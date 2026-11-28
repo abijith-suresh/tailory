@@ -195,3 +195,151 @@
     outline: none;
   }
 }
+
+/* The month picker: a field-sized button, and a small calendar of months in the top layer. */
+@layer components {
+  .month-picker {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    text-align: left;
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .month-picker[data-empty] .month-picker__value {
+    color: var(--color-fg-subtle);
+  }
+
+  .month-picker:disabled .month-picker__value {
+    color: var(--color-fg-muted);
+  }
+
+  .month-picker__icon {
+    width: 1rem;
+    height: 1rem;
+    flex: none;
+    color: var(--color-fg-subtle);
+  }
+
+  .month-panel {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    width: 15.5rem;
+    padding: var(--space-2);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-xl);
+    background: var(--color-surface);
+    color: var(--color-fg);
+    box-shadow: var(--shadow-popover);
+    opacity: 0;
+    translate: 0 var(--motion-drop);
+    transition:
+      opacity var(--duration-exit) var(--ease-in),
+      translate var(--duration-exit) var(--ease-in),
+      display var(--duration-exit) allow-discrete,
+      overlay var(--duration-exit) allow-discrete;
+  }
+
+  .month-panel:popover-open {
+    opacity: 1;
+    translate: 0 0;
+    transition-duration: var(--duration-enter);
+    transition-timing-function: var(--ease-out);
+  }
+
+  @starting-style {
+    .month-panel:popover-open {
+      opacity: 0;
+      translate: 0 var(--motion-drop);
+    }
+  }
+
+  .month-panel__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: var(--space-1);
+  }
+
+  .month-panel__year {
+    font-weight: 640;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .month-panel__step,
+  .month-panel__month,
+  .month-panel__clear {
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    transition:
+      background-color var(--duration-hover) var(--ease-out),
+      var(--press-transition);
+  }
+
+  .month-panel__step {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    color: var(--color-fg-muted);
+  }
+
+  .month-panel__step svg {
+    width: 1rem;
+    height: 1rem;
+  }
+
+  .month-panel__grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2px;
+  }
+
+  .month-panel__month {
+    height: 2.25rem;
+    font-size: var(--text-sm);
+    font-weight: 520;
+  }
+
+  .month-panel__step:hover,
+  .month-panel__month:hover,
+  .month-panel__clear:hover {
+    background: var(--color-tint-hover);
+  }
+
+  .month-panel__step:active,
+  .month-panel__month:active,
+  .month-panel__clear:active {
+    background: var(--color-tint-press);
+    scale: var(--motion-press-scale);
+    --press-transition: scale var(--duration-press) var(--ease-out);
+  }
+
+  .month-panel__month[aria-pressed="true"] {
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+    font-weight: 620;
+  }
+
+  .month-panel__foot {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: var(--space-1);
+    padding-top: var(--space-1);
+    border-top: 1px solid var(--color-line);
+  }
+
+  .month-panel__clear {
+    height: 1.875rem;
+    padding-inline: var(--space-3);
+    color: var(--color-fg-muted);
+    font-size: var(--text-xs);
+    font-weight: 560;
+  }
+}

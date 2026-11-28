@@ -1,0 +1,183 @@
+import type { JSX } from "@solidjs/web";
+import { createContext, createSignal, For, onCleanup, onSettled, Show, useContext } from "solid-js";
+
+import { flip } from "../../lib/motion";
+import { Button } from "../Button";
+import { Icon } from "../Icon";
+
+// The section editor's shell, shared by Profile and Tailor: sections on the left, the chosen
+// section in the middle, the live preview on the right. What goes in each pane is the caller's;
+// the shell owns the layout, the section list and how the preview opens on smaller screens.
+// See "The section editor" in apps/app/README.md.
+
+export type EditorSection = {
+  /** `basics`, `summary`, a section key, or anything the mode adds, such as `job`. */
+  key: string;
+  label: string;
+  /** Beside the label: entries in the section ("4"), or kept of total in Tailor ("3/4"). */
+  count?: string | number;
+};
+
+export type SectionEditorProps = {
+  /** Names the section list for screen readers: "Profile sections". */
+  label: string;
+  /** Top of the left pane: a heading, or a link back to the application. */
+  head: JSX.Element;
+  /** Bottom of the left pane: Import a resume, Download PDF. On phones it sits beside the head. */
+  foot?: JSX.Element;
+  sections: readonly EditorSection[];
+  /** The key of the section the middle pane shows. */
+  current: string;
+  onSelect: (key: string) => void;
+  /** The middle pane: the current section's editor. */
+  children: JSX.Element;
+  /** The right pane: usually a ResumePreview. */
+  preview: JSX.Element;
+  /** The button that opens the preview on smaller screens: "Preview · 2 pages". */
+  previewButton: string;
+};
+
+type Shell = { previewOpen: () => boolean; closePreview: () => void };
+
+const ShellContext = createContext<Shell | undefined>(undefined);
+
+/** The button that closes the preview when it is a drawer or full screen. Put it in the bar. */
+export function PreviewClose() {
+  const shell = useContext(ShellContext);
+  return (
+    <Button
+      variant="quiet"
+      icon
+      size="small"
+      class="section-editor__close"
+      aria-label="Close preview"
+      onClick={() => shell?.closePreview()}
+    >
+      <Icon name="close" />
+    </Button>
+  );
+}
+
+const SECTION_LIST = "section-editor__sections";
+
+/**
+ * Runs a change to the order of the sections through FLIP, so the sidebar's items slide to their
+ * new places. Use it when moving a section.
+ */
+export function flipSections(change: () => unknown) {
+  const list = document.querySelector<HTMLElement>(`.${SECTION_LIST}`);
+  return list ? flip(list, change) : Promise.resolve(change()).then(() => []);
+}
+
+/** Three panes: sections, the current section, and the preview. */
+export function SectionEditor(props: SectionEditorProps) {
+  const [open, setOpen] = createSignal(false);
+  let fab: HTMLButtonElement | undefined;
+  let pane: HTMLElement | undefined;
+
+  const openPreview = () => {
+    setOpen(true);
+    requestAnimationFrame(() =>
+      pane?.querySelector<HTMLElement>(".section-editor__close")?.focus()
+    );
+  };
+  const closePreview = () => {
+    if (!open()) return;
+    setOpen(false);
+    // The button is hidden while the preview is open; focus it once it shows again.
+    requestAnimationFrame(() => fab?.focus());
+  };
+
+  // On phones the sections are a row of chips: bring the current one into view.
+  onSettled(() => {
+    const nav = document.querySelector<HTMLElement>(".section-editor__nav");
+    const current = nav?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (nav && current && nav.scrollWidth > nav.clientWidth) {
+      nav.scrollLeft = current.offsetLeft - nav.clientWidth / 2 + current.offsetWidth / 2;
+    }
+  });
+
+  if (typeof window !== "undefined") {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !open() || document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      closePreview();
+    };
+    // The drawer can't stay open when the window grows past it.
+    const wide = window.matchMedia("(min-width: 64rem)");
+    const onWide = () => {
+      if (wide.matches) setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    wide.addEventListener("change", onWide);
+    onCleanup(() => {
+      window.removeEventListener("keydown", onKey);
+      wide.removeEventListener("change", onWide);
+    });
+  }
+
+  return (
+    <ShellContext value={{ previewOpen: open, closePreview }}>
+      <div class="section-editor" data-preview-open={open() ? "" : undefined}>
+        <aside class="section-editor__side">
+          <div class="section-editor__head">{props.head}</div>
+          <nav class="sidenav section-editor__nav" aria-label={props.label}>
+            <ul class={`sidenav__list ${SECTION_LIST}`}>
+              <For each={props.sections} keyed={(section) => section.key}>
+                {(section) => (
+                  <li data-flip-key={section().key}>
+                    <a
+                      class="sidenav__link"
+                      href={`?sec=${section().key}`}
+                      aria-current={section().key === props.current ? "true" : "false"}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        props.onSelect(section().key);
+                        event.currentTarget.scrollIntoView?.({
+                          block: "nearest",
+                          inline: "nearest",
+                        });
+                      }}
+                    >
+                      <span>{section().label}</span>
+                      <Show when={section().count !== undefined && section().count !== ""}>
+                        <span class="sidenav__count">{section().count}</span>
+                      </Show>
+                    </a>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </nav>
+          {/* Read once: reading a JSX prop twice builds it twice and upsets hydration. */}
+          <div class="section-editor__foot">{props.foot}</div>
+        </aside>
+        <section class="section-editor__main" aria-label="Section">
+          {props.children}
+        </section>
+        <div class="section-editor__scrim" aria-hidden="true" onClick={closePreview} />
+        <section
+          ref={(element) => {
+            pane = element;
+          }}
+          class="section-editor__preview"
+          aria-label="Preview"
+        >
+          {props.preview}
+        </section>
+        <button
+          ref={(element) => {
+            fab = element;
+          }}
+          type="button"
+          class="section-editor__fab press"
+          aria-expanded={open() ? "true" : "false"}
+          onClick={openPreview}
+        >
+          <Icon name="eye" />
+          <span>{props.previewButton}</span>
+        </button>
+      </div>
+    </ShellContext>
+  );
+}

@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createUniqueId, onCleanup, Show } from "solid-js";
+import { children, createEffect, createUniqueId, onCleanup, Show } from "solid-js";
 
 import { Button } from "./Button";
 import { Icon } from "./Icon";
@@ -97,11 +97,15 @@ export function Dialog(props: DialogProps) {
     if (!inside) dialog.close();
   };
 
+  // Resolved once: reading a JSX prop in `when` and again in the body would build it twice, and
+  // the second copy misses its server-rendered element when the page hydrates.
+  const footer = children(() => props.footer);
+
   const content = () => (
     <>
       <div class="dialog__body">{props.children}</div>
-      <Show when={props.footer}>
-        <div class="dialog__foot">{props.footer}</div>
+      <Show when={footer.toArray().length > 0}>
+        <div class="dialog__foot">{footer()}</div>
       </Show>
     </>
   );

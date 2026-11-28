@@ -1,4 +1,4 @@
-import { normalizeResume, type ResumeSchema } from "@tailory/core";
+import { normalizeResume, profileSectionOrder, type ResumeSchema } from "@tailory/core";
 
 import {
   type ChangeRecord,
@@ -106,6 +106,7 @@ export const toResumeInput = (value: unknown): ResumeSchema => {
   for (const key of PROFILE_SECTIONS) {
     if (Array.isArray(value[key])) resume[key] = value[key];
   }
+  if (Array.isArray(value.sectionOrder)) resume.sectionOrder = value.sectionOrder;
   return resume as unknown as ResumeSchema;
 };
 
@@ -117,7 +118,8 @@ export const describeProfileEdit = (before: ResumeSchema, after: ResumeSchema) =
   const changed = (["basics", ...PROFILE_SECTIONS] as const).filter(
     (key) => !sameJson(before[key], after[key])
   );
-  if (changed.length === 0) return "Edited the profile";
+  const reordered = !sameJson(profileSectionOrder(before), profileSectionOrder(after));
+  if (changed.length === 0) return reordered ? "Changed the section order" : "Edited the profile";
   if (changed.length > 3) return `Edited ${changed.length} sections`;
   return `Edited ${listWords(changed.map((key) => SECTION_NAMES[key]))}`;
 };

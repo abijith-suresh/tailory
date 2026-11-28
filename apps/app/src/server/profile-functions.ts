@@ -3,6 +3,8 @@
 // Server functions for the Profile page. Each acts as the signed-in user (or the local user), and
 // every write is logged with the user as its author.
 
+import { normalizeResume } from "@tailory/core";
+
 import type { DataContext } from "./data";
 import {
   importProfile,
@@ -10,8 +12,10 @@ import {
   type ProfileState,
   type SaveResult,
   saveProfile,
+  toResumeInput,
   undoProfileChange,
 } from "./profile-page";
+import { type PrintedPreview, printProfilePreview } from "./render";
 import { getDatabase } from "./runtime";
 import { requireViewer } from "./session";
 
@@ -39,4 +43,13 @@ export async function importProfileFile(resume: unknown, fileName: string): Prom
 /** Undoes the newest change to the profile. */
 export async function undoProfileEdit(changeId: string): Promise<SaveResult> {
   return undoProfileChange(await asUser(), String(changeId));
+}
+
+/**
+ * The profile as the editor has it, saved or not, printed for the preview with where each section
+ * and entry lands. Nothing is written. Null when there is nothing to print yet.
+ */
+export async function previewProfile(resume: unknown): Promise<PrintedPreview | null> {
+  await requireViewer();
+  return printProfilePreview(normalizeResume(toResumeInput(resume)));
 }

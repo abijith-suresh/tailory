@@ -1,0 +1,13 @@
+{
+  "basics": { "name": "Sam Okafor", "label": "Data analyst", "email": "sam@example.com" },
+  "work": [
+    {
+      "position": "Data analyst",
+      "name": "Brightline Energy",
+      "startDate": "2021-04",
+      "endDate": "Present",
+      "highlights": ["Built the weekly demand forecast the trading desk plans around."]
+    }
+  ],
+  "skills": [{ "name": "Tools", "keywords": ["SQL", "Python", "dbt"] }]
+}
