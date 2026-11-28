@@ -53,7 +53,9 @@ function hasEntries<T>(entries: T[] | undefined): entries is T[] {
   return Array.isArray(entries) && entries.length > 0;
 }
 
-function buildEntriesSection<T>(options: EntrySectionOptions<T>): ResumeSectionModel | null {
+function buildEntriesSection<T extends { id?: string }>(
+  options: EntrySectionOptions<T>
+): ResumeSectionModel | null {
   if (!hasEntries(options.entries)) {
     return null;
   }
@@ -63,7 +65,10 @@ function buildEntriesSection<T>(options: EntrySectionOptions<T>): ResumeSectionM
     kind: "entries",
     title: options.title,
     dividerAfter: options.dividerAfter,
-    entries: options.entries.map(options.mapEntry),
+    entries: options.entries.map((entry) => {
+      const model = options.mapEntry(entry);
+      return typeof entry.id === "string" && entry.id ? { ...model, itemId: entry.id } : model;
+    }),
   };
 }
 

@@ -13,9 +13,18 @@ interface NodeInfo {
   pageNumbers?: number[];
 }
 
+/** Where one block starts: its page (from 1), and its top edge in points from the page's top. */
+export interface BlockPlace {
+  id: string;
+  page: number;
+  top: number;
+}
+
 /** How a document falls onto pages. */
 export interface PageLayout {
   pageCount: number;
+  /** Every named block, in reading order, with where it starts. */
+  blocks: BlockPlace[];
   /** For each page after the first, the block it starts with. */
   pageStarts: { page: number; blockId: string }[];
   /** Points of content past the end of page `pages`. 0 when it fits. */
@@ -124,8 +133,20 @@ export function createPageMeasurer(
         ? Math.min(1, Math.max(0, (end.top - top) / end.pageInnerHeight))
         : 0;
 
+    const places: BlockPlace[] = [];
+    for (const block of content) {
+      if (block.id && block.startPosition) {
+        places.push({
+          id: block.id,
+          page: block.startPosition.pageNumber,
+          top: block.startPosition.top,
+        });
+      }
+    }
+
     return {
       pageCount,
+      blocks: places,
       pageStarts,
       heightPast,
       lastPageFill: Math.round(lastPageFill * 1000) / 1000,

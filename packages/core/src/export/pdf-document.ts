@@ -13,22 +13,44 @@ export interface PdfDocumentOptions {
   sectionOrder?: readonly ResumeSectionKey[];
 }
 
-/** The id pdfmake reports a block by, which the preview puts on the same block. */
-export const blockId = (index: number) => `block-${index}`;
+/**
+ * The id pdfmake reports a block by. A block that prints part of the resume carries where it
+ * came from after an `@`: `basics`, a section key, or `section/itemId` for one entry.
+ */
+export const blockId = (index: number, anchor?: string) =>
+  anchor ? `block-${index}@${anchor}` : `block-${index}`;
+
+/** What part of the resume a block prints, read from its id. */
+export interface BlockAnchor {
+  /** `basics` or a section key. */
+  section: string;
+  /** The entry's id, for a block inside one entry. */
+  item?: string;
+}
+
+/** The part of the resume a block id names, or null for a block that names none. */
+export function readBlockAnchor(id: string): BlockAnchor | null {
+  const at = id.indexOf("@");
+  if (at < 0) return null;
+  const [section = "", item] = id.slice(at + 1).split("/");
+  return item ? { section, item } : { section };
+}
 
 /**
  * Names every block of the page in reading order: each line of text, row and rule a stack holds.
- * The parts of a row are not blocks; the row is.
+ * The parts of a row are not blocks; the row is. A node's `anchor` mark (see pdf-renderer) goes
+ * into the ids of its blocks and comes off the node.
  */
-function nameBlocks(content: Content, next: { index: number }): Content {
-  if (Array.isArray(content)) return content.map((item) => nameBlocks(item, next));
+function nameBlocks(content: Content, next: { index: number }, anchor?: string): Content {
+  if (Array.isArray(content)) return content.map((item) => nameBlocks(item, next, anchor));
   if (typeof content !== "object" || content === null) return content;
 
-  const node = content as unknown as Record<string, unknown>;
+  const { anchor: own, ...node } = content as unknown as Record<string, unknown>;
+  const here = typeof own === "string" ? own : anchor;
   if (Array.isArray(node.stack)) {
-    return { ...node, stack: nameBlocks(node.stack as Content, next) } as unknown as Content;
+    return { ...node, stack: nameBlocks(node.stack as Content, next, here) } as unknown as Content;
   }
-  return { ...node, id: blockId(next.index++) } as unknown as Content;
+  return { ...node, id: blockId(next.index++, here) } as unknown as Content;
 }
 
 /**

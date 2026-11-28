@@ -86,7 +86,7 @@ describe("compactAtsTemplate", () => {
 
     const doc = compactAtsTemplate(resume);
     const content = doc.content as unknown[];
-    expect(content[1]).toEqual({
+    expect(content[1]).toMatchObject({
       text: [
         "Senior Frontend Engineer",
         " | ",
@@ -138,8 +138,8 @@ describe("compactAtsTemplate", () => {
 
     const doc = compactAtsTemplate(resume);
     const content = doc.content as unknown[];
-    expect(content[0]).toEqual({ text: "Jane Doe", style: "name" });
-    expect(content[1]).toEqual({
+    expect(content[0]).toMatchObject({ text: "Jane Doe", style: "name" });
+    expect(content[1]).toMatchObject({
       text: "Senior Frontend Engineer | jane.doe.very.long.email@example.dev | +1 (555) 123-4567 | San Francisco, CA",
       style: "contact",
       margin: [0, 1, 0, 8],
