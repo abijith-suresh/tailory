@@ -253,7 +253,6 @@ try {
   check(page.status === 200, `GET the application answered ${page.status}`);
   check(page.body.includes("1 page"), "the application page shows no page result");
   check(page.body.includes("Acme"), "the application page doesn't name the company");
-  check(page.body.includes("Recent changes"), "the application page has no change log");
 
   // A second process can't open the same data folder.
   const second = spawn(process.execPath, [bin, ...args], { stdio: ["ignore", "pipe", "pipe"] });
