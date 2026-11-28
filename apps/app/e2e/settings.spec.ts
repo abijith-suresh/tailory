@@ -147,7 +147,7 @@ test("erasing needs the word typed, and Cancel keeps everything", async ({ page 
 
   await eraseAll(page);
   await page.goto("/profile");
-  await expect(page.getByLabel("Name", { exact: true }).first()).toHaveValue("");
+  await expect(page.getByRole("heading", { level: 1, name: "Start your profile" })).toBeVisible();
 });
 
 test("first run shows only on an empty install, and leads to Agents and import", async ({
@@ -166,7 +166,9 @@ test("first run shows only on an empty install, and leads to Agents and import",
 
   await page.getByRole("link", { name: /Choose a file/ }).click();
   await expect(page).toHaveURL(/\/profile\?import$/);
-  await expect(page.locator("#import")).toBeFocused();
+  const importDialog = page.getByRole("dialog", { name: "Import a resume" });
+  await expect(importDialog).toBeVisible();
+  await importDialog.getByRole("button", { name: "Close" }).click();
 
   // Once the profile has something in it, home is the board again.
   await fillProfile(page, "First Run Check");
