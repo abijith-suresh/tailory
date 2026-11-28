@@ -1,0 +1,158 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { EMPTY_RESUME, type ResumeSchema } from "@tailory/core";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { deleteUser } from "./account";
+import {
+  createApplication,
+  type DataContext,
+  getApplication,
+  getProfile,
+  listChanges,
+  replaceProfile,
+} from "./data";
+import { type Database, openDatabase, schema } from "./db";
+import { editApplication } from "./pages";
+import { loadTailor, previewTailor, rewordInProfile, type TailorDraft } from "./tailor-page";
+
+const profile = (): ResumeSchema => {
+  const base = structuredClone(EMPTY_RESUME);
+  return {
+    ...base,
+    basics: { ...base.basics, name: "Ada Lovelace", label: "Engineer", summary: "Builds things." },
+    work: [
+      {
+        id: "job",
+        name: "Acme",
+        position: "Engineer",
+        startDate: "2020-01",
+        highlights: Array.from({ length: 40 }, (_, index) => ({
+          id: `b${index}`,
+          text: `Shipped improvement number ${index} to the checkout, cutting load time by a measurable amount for every shopper.`,
+        })),
+      },
+    ],
+  };
+};
+
+const draftOf = (application: Awaited<ReturnType<typeof getApplication>>): TailorDraft => ({
+  excluded: application.excluded,
+  rewordings: application.rewordings,
+  sectionOrder: application.sectionOrder,
+  pageTarget: application.pageTarget,
+  autoFit: application.autoFit,
+});
+
+describe("the Tailor page's server side", () => {
+  let database: Database;
+  let dataDir: string;
+  let you: DataContext;
+  let applicationId: string;
+
+  beforeAll(async () => {
+    dataDir = mkdtempSync(path.join(tmpdir(), "tailory-tailor-"));
+    database = await openDatabase({ dataDir, mode: "local" });
+  });
+
+  afterAll(async () => {
+    await database.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  });
+
+  beforeEach(async () => {
+    const { db } = database;
+    await deleteUser(db, "ada");
+    await db.insert(schema.user).values({ id: "ada", name: "Ada", email: "ada@example.com" });
+    you = { db, userId: "ada", actor: { kind: "user" } };
+    await replaceProfile(you, profile());
+    applicationId = (await createApplication(you, { company: "Northwind", role: "Staff" })).id;
+  });
+
+  it("loads the application with the profile, and nothing for an unknown id", async () => {
+    const state = await loadTailor(you, applicationId);
+    expect(state?.application.company).toBe("Northwind");
+    expect(state?.profile.work?.[0]?.highlights).toHaveLength(40);
+    expect(await loadTailor(you, "nope")).toBeNull();
+  });
+
+  it("prints the draft as the page has it, without saving it", async () => {
+    const application = await getApplication(you, applicationId);
+    const draft = { ...draftOf(application), pageTarget: 1, autoFit: false };
+    const over = await previewTailor(you, applicationId, draft);
+    expect(over?.page).toMatchObject({ fits: false, pageTarget: 1 });
+    expect(over?.page.linesOver).toBeGreaterThan(0);
+    expect(over?.preview?.blocks.some((block) => block.item === "job")).toBe(true);
+    expect(over?.trail).toBeNull();
+
+    const fewer = await previewTailor(you, applicationId, {
+      ...draft,
+      excluded: Array.from({ length: 30 }, (_, index) => `b${index}`),
+    });
+    expect(fewer?.page.fits).toBe(true);
+    // Nothing was written.
+    expect((await getApplication(you, applicationId)).pageTarget).toBeNull();
+    expect(await previewTailor(you, applicationId, { excluded: "all" })).toBeNull();
+  });
+
+  it("measures each step towards the target for the fit moment", async () => {
+    const application = await getApplication(you, applicationId);
+    const result = await previewTailor(
+      you,
+      applicationId,
+      { ...draftOf(application), pageTarget: 2, autoFit: true },
+      { trail: true }
+    );
+    const trail = result?.trail ?? [];
+    expect(trail.length).toBeGreaterThan(0);
+    expect(trail[0]?.stepIndex).toBe(0);
+    expect(trail.at(-1)?.linesOver).toBe(result?.page.fits ? 0 : result?.page.linesOver);
+  });
+
+  it("saves new wording to the profile too, and drops the application's own", async () => {
+    await editApplication(you, applicationId, {
+      type: "reword",
+      itemId: "b1",
+      field: "text",
+      text: "Shipped a faster checkout.",
+    });
+    expect((await getApplication(you, applicationId)).rewordings).toHaveLength(1);
+
+    const result = await rewordInProfile(you, applicationId, {
+      itemId: "b1",
+      field: "text",
+      text: "  Shipped a faster checkout for everyone. ",
+    });
+    expect(result).toEqual({ ok: true, value: undefined });
+    const { resume } = await getProfile(you);
+    expect(resume.work?.[0]?.highlights?.[1]?.text).toBe("Shipped a faster checkout for everyone.");
+    expect((await getApplication(you, applicationId)).rewordings).toEqual([]);
+    const [change] = await listChanges(you, { kind: "profile", id: "profile" }, { limit: 1 });
+    expect(change).toMatchObject({
+      summary: expect.stringContaining("from tailoring"),
+      actor: { kind: "user" },
+    });
+
+    const headline = await rewordInProfile(you, applicationId, {
+      itemId: "basics",
+      field: "label",
+      text: "Staff engineer",
+    });
+    expect(headline.ok).toBe(true);
+    expect((await getProfile(you)).resume.basics.label).toBe("Staff engineer");
+  });
+
+  it("refuses wording it can't put in the profile", async () => {
+    expect(
+      await rewordInProfile(you, applicationId, { itemId: "job", field: "name", text: "X" })
+    ).toEqual({ ok: false, error: "That line isn't in your profile any more." });
+    expect(
+      await rewordInProfile(you, applicationId, { itemId: "b1", field: "text", text: " " })
+    ).toMatchObject({ ok: false });
+    expect(await rewordInProfile(you, "nope", { itemId: "b1", field: "text", text: "X" })).toEqual({
+      ok: false,
+      error: "This application no longer exists.",
+    });
+  });
+});

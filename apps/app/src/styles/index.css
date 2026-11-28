@@ -27,6 +27,7 @@
 @import "./screens/application.css";
 @import "./screens/editor.css";
 @import "./screens/profile.css";
+@import "./screens/tailor.css";
 @import "./screens/settings.css";
 @import "./screens/first-run.css";
 @import "./screens/dev-components.css";

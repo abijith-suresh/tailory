@@ -9,7 +9,7 @@ import {
   veryLongResume,
 } from "../test/support.ts";
 import type { ResumeSchema } from "../types/resume.ts";
-import { type FitInput, fitApplication, fitDocument, fitResume } from "./fit.ts";
+import { type FitInput, fitApplication, fitDocument, fitResume, fitTrail } from "./fit.ts";
 import { createPageMeasurer, type MeasurePages } from "./measure.ts";
 import { fitSteps } from "./steps.ts";
 
@@ -189,5 +189,36 @@ describe("fitApplication", () => {
     expect(cut.fit).toMatchObject({ status: "fits", stepIndex: 0, pagesNeeded: 1 });
     expect(cut.resume.work?.map((entry) => entry.id)).toEqual(["work-A", "work-B"]);
     expect(cut.staleRewordings).toEqual([]);
+  });
+});
+
+describe("fitTrail", () => {
+  it("measures each step until one fits, ending where fitResume lands", async () => {
+    const fit = input(longResume(), 1);
+    const [trail, result] = await Promise.all([
+      fitTrail(fit, measurePages),
+      fitResume(fit, measurePages),
+    ]);
+
+    expect(trail.map((step) => step.stepIndex)).toEqual(
+      Array.from({ length: result.stepIndex + 1 }, (_, index) => index)
+    );
+    expect(trail.at(-1)).toMatchObject({ linesOver: 0, pagesNeeded: 1 });
+    // Every step before the last runs over: the trail stops at the first fit.
+    expect(trail.slice(0, -1).every((step) => step.linesOver > 0)).toBe(true);
+    expect(trail.map((step) => step.level)).toEqual(
+      [...trail.map((step) => step.level)].sort((a, b) => a - b)
+    );
+  });
+
+  it("ends at the tightest, still over, when nothing fits", async () => {
+    const trail = await fitTrail(input(veryLongResume(), 1), measurePages);
+    expect(trail).toHaveLength(fitSteps("modern").length);
+    expect(trail.at(-1)?.linesOver).toBeGreaterThan(0);
+    expect(trail.at(-1)?.level).toBe(1);
+  });
+
+  it("is empty without a target", async () => {
+    expect(await fitTrail(input(longResume(), null), measurePages)).toEqual([]);
   });
 });

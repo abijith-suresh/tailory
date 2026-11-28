@@ -74,6 +74,11 @@ export type ResumePreviewProps = {
   bar?: JSX.Element;
   /** Shown on the empty page when there's nothing to print. */
   emptyText?: string;
+  /**
+   * Drawn over each page, after its marks: Tailor's cut line. Gets the page number and the print
+   * the pages were drawn from, which says where the margins are.
+   */
+  pageOverlay?: (page: number, printed: PrintedPreview) => JSX.Element;
 };
 
 /** The live preview in the section editor's right pane. */
@@ -262,6 +267,9 @@ export function ResumePreview(props: ResumePreviewProps) {
                       );
                     }}
                   </For>
+                  <Show when={props.pageOverlay && drawn()}>
+                    {(printed) => props.pageOverlay?.(index() + 1, printed())}
+                  </Show>
                   <span class="preview__number" aria-hidden="true">
                     {index() + 1} / {pages().length}
                   </span>

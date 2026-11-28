@@ -21,6 +21,8 @@ export type IconName =
   | "chevron-left"
   | "chevron-right"
   | "upload"
+  | "download"
+  | "scissors"
   | "eye";
 
 /** A 16px line icon in the text colour. Decorative: label the control, not the icon. */
@@ -104,6 +106,14 @@ export function Icon(props: { name: IconName; class?: string }) {
         </Match>
         <Match when={props.name === "upload"}>
           <path d="M8 10.5v-8M4.5 6 8 2.5 11.5 6M3 13.5h10" />
+        </Match>
+        <Match when={props.name === "download"}>
+          <path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10" />
+        </Match>
+        <Match when={props.name === "scissors"}>
+          <circle cx="4" cy="4.5" r="2" />
+          <circle cx="4" cy="11.5" r="2" />
+          <path d="M5.6 5.7 13.5 12M5.6 10.3 13.5 4" />
         </Match>
         <Match when={props.name === "eye"}>
           <path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8Z" />

@@ -11,8 +11,10 @@ import {
   type FitDensity,
   type FitResult,
   type FitStep,
+  type FitTrailStep,
   fitApplication,
   fitResume,
+  fitTrail,
   PDF_FONT_FAMILY,
   type PdfLayoutRuntime,
   profileSectionOrder,
@@ -265,9 +267,57 @@ const A4: [number, number] = [595.28, 841.89];
 export async function printProfilePreview(profile: ResumeSchema): Promise<PrintedPreview | null> {
   const { resume } = resolveApplication(profile, { excluded: [], rewordings: [] });
   if (!validateResumeForExport(resume).ok) return null;
-  const doc = buildPdfDocument(resume, DEFAULT_TEMPLATE_ID, {
-    sectionOrder: profileSectionOrder(profile),
+  return printPreview(
+    buildPdfDocument(resume, DEFAULT_TEMPLATE_ID, { sectionOrder: profileSectionOrder(profile) })
+  );
+}
+
+/** An application's resume printed for the Tailor preview, and how it falls on its target. */
+export interface TailoredPreview {
+  /** Null when there is nothing to print. */
+  preview: PrintedPreview | null;
+  page: PageResult;
+}
+
+/**
+ * An application's resume printed as it downloads, fitted to its page target, with where each
+ * part lands: the Tailor preview. Nothing is written.
+ */
+export async function printApplicationPreview(
+  profile: ResumeSchema,
+  application: Application
+): Promise<TailoredPreview> {
+  const fitted = await fitApplicationResult(profile, application);
+  if (!validateResumeForExport(fitted.resume).ok) return { preview: null, page: fitted.page };
+  const doc = buildPdfDocument(fitted.resume, fitted.template, {
+    fitStep: fitted.fit.step,
+    sectionOrder: application.sectionOrder,
   });
+  return { preview: await printPreview(doc), page: fitted.page };
+}
+
+/**
+ * Each step from as designed towards the tightest, measured, until one fits the application's
+ * page target (see core's `fitTrail`). The Tailor fit moment counts down through it.
+ */
+export async function applicationFitTrail(
+  profile: ResumeSchema,
+  application: Application
+): Promise<FitTrailStep[]> {
+  const { resume } = resolveApplication(profile, application);
+  return fitTrail(
+    {
+      resume,
+      template: application.templateId,
+      sectionOrder: application.sectionOrder,
+      pageTarget: application.pageTarget,
+      autoFit: true,
+    },
+    measurePages
+  );
+}
+
+async function printPreview(doc: TDocumentDefinitions): Promise<PrintedPreview> {
   // The measure lays out a copy first: pdfmake writes into the nodes it prints.
   const layout = await measurePages(doc);
   const pdf = await (await loadPdfMake()).createPdf(doc).getBuffer();

@@ -21,6 +21,8 @@ export type EditorSection = {
 export type SectionEditorProps = {
   /** Names the section list for screen readers: "Profile sections". */
   label: string;
+  /** A class for the mode's own styles: "tailor". */
+  class?: string;
   /** Top of the left pane: a heading, or a link back to the application. */
   head: JSX.Element;
   /** Bottom of the left pane: Import a resume, Download PDF. On phones it sits beside the head. */
@@ -118,7 +120,7 @@ export function SectionEditor(props: SectionEditorProps) {
 
   return (
     <ShellContext value={{ previewOpen: open, closePreview }}>
-      <div class="section-editor" data-preview-open={open() ? "" : undefined}>
+      <div class={["section-editor", props.class]} data-preview-open={open() ? "" : undefined}>
         <aside class="section-editor__side">
           <div class="section-editor__head">{props.head}</div>
           <nav class="sidenav section-editor__nav" aria-label={props.label}>
