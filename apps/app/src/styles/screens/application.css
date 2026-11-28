@@ -124,16 +124,27 @@
     min-width: 0;
   }
 
+  /*
+   * The bars stick under the header as one solid block: the canvas fills the space above them
+   * and between them, so the page never shows through while it scrolls underneath.
+   */
   .stage__bars {
     position: sticky;
-    top: calc(var(--header-height) + var(--space-3));
+    top: var(--header-height);
     z-index: 5;
     display: grid;
     gap: var(--space-2);
     width: min(100%, var(--sheet-width));
+    margin-top: calc(var(--space-3) * -1);
+    padding-block: var(--space-3) var(--space-2);
+    background: var(--color-canvas);
+    /* Wider than the page too, over the margin marks that sit just outside its edge. */
+    box-shadow:
+      calc(var(--space-4) * -1) 0 0 var(--color-canvas),
+      var(--space-4) 0 0 var(--color-canvas);
   }
 
-  .stage__bars:empty {
+  .stage__bars:not(:has(.stage-bar, .stage-missing)) {
     display: none;
   }
 
@@ -145,8 +156,7 @@
     padding: var(--space-2) var(--space-2) var(--space-2) 0.875rem;
     border: 1px solid var(--color-line);
     border-radius: var(--radius-xl);
-    background: color-mix(in srgb, var(--color-surface) 92%, transparent);
-    backdrop-filter: blur(8px);
+    background: var(--color-surface);
     box-shadow: 0 6px 20px -14px var(--color-shadow-deep);
     font-size: var(--text-sm);
     line-height: var(--text-sm--lh);
@@ -176,7 +186,7 @@
 
   .stage-bar--over {
     border-color: color-mix(in srgb, var(--color-over) 40%, var(--color-line));
-    background: color-mix(in srgb, var(--color-surface) 92%, var(--color-over) 4%);
+    background: color-mix(in srgb, var(--color-surface) 96%, var(--color-over));
   }
 
   .stage-bar__swatch--over {
@@ -263,11 +273,6 @@
 
   /* Where the page target ends: a dashed cut line between the pages. */
   .cut-line {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2) var(--space-3);
     margin-block: calc(var(--space-2) * -1);
     padding-block: var(--space-2);
     border-top: 2px dashed var(--color-over);
@@ -667,10 +672,6 @@
 
     .app-main:has(.app-head__download) {
       padding-bottom: calc(var(--space-16) + 2rem);
-    }
-
-    .stage__bars {
-      top: calc(var(--header-height) + var(--space-2));
     }
 
     .stage-bar {

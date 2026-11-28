@@ -192,6 +192,9 @@ test("draws the cut line past the page target, and tightens to fit", async ({ pa
   await page.goto(`/applications/${id}`);
   await drawn(page);
   await expect(page.locator(".cut-line")).toContainText("Page 1 ends here");
+  // One Tighten button, in the bar; the cut line is only a label.
+  await expect(page.getByRole("button", { name: "Tighten to fit" })).toHaveCount(1);
+  await expect(page.locator(".cut-line button")).toHaveCount(0);
   await expect(page.locator(".sheet--over .sheet__hatch")).toHaveCount(1);
   await expect(page.locator(".page-count")).toContainText("over 1 page");
 
@@ -259,4 +262,42 @@ test("archives from the menu and deletes after asking", async ({ page }) => {
   await expect(page).toHaveURL(/\/$/);
   await page.goto(`/applications/${id}`);
   await expect(page.locator("main h1")).toHaveText("Application not found");
+});
+
+test("offers only leaving things out when even the tightest spacing won't fit", async ({
+  page,
+}) => {
+  const id = await firstPass(
+    agent,
+    { company: "Orbital Maps", role: "Senior frontend engineer, map platform" },
+    { autoFit: false }
+  );
+  await page.goto(`/applications/${id}`);
+  await drawn(page);
+  const over = page.locator(".stage-bar--over");
+  await expect(over).toContainText("Even the tightest spacing won't fit it.");
+  await expect(page.getByRole("button", { name: "Tighten to fit" })).toHaveCount(0);
+  const leaveOut = over.getByRole("link", { name: "Choose what to leave out" });
+  await expect(leaveOut).toHaveClass(/button--primary/);
+  await expect(leaveOut).toHaveAttribute("href", `/applications/${id}/tailor`);
+});
+
+test("keeps the page from showing through the bars as it scrolls", async ({ page }) => {
+  const id = await firstPass(
+    agent,
+    { company: "Halcyon", role: "Frontend engineer" },
+    { autoFit: false, extraCuts: true }
+  );
+  await secondPass(agent, id);
+  await page.goto(`/applications/${id}`);
+  await drawn(page);
+  await page.locator(".cut-line").scrollIntoViewIfNeeded();
+  const stack = await page.locator(".stage__bars").boundingBox();
+  const header = await page.locator(".app-header").boundingBox();
+  // Stuck right under the header, with no gap for the page to show through.
+  expect(Math.abs((stack?.y ?? 0) - ((header?.y ?? 0) + (header?.height ?? 0)))).toBeLessThan(2);
+  const backing = await page
+    .locator(".stage__bars")
+    .evaluate((element) => getComputedStyle(element).backgroundColor);
+  expect(backing).not.toMatch(/rgba\(.*, 0\)|transparent/);
 });

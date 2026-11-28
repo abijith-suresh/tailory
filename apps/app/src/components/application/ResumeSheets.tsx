@@ -16,8 +16,6 @@ type ResumeSheetsProps = {
   placeholder?: string;
   /** Drawn over each page: the agent's marks. */
   overlay?: (page: DrawnPage, index: number) => JSX.Element;
-  /** Sits on the cut line when the resume runs over: Tighten to fit. */
-  cutAction?: JSX.Element;
 };
 
 /** Where text sits on a page, top and bottom, as fractions: what an overflow hatch covers. */
@@ -62,7 +60,6 @@ export function ResumeSheets(props: ResumeSheetsProps) {
                   <span class="cut-line__label">
                     {`Page ${props.pageTarget} ends here · ${plural(props.linesOver, "line")} over`}
                   </span>
-                  {props.cutAction}
                 </div>
               </Show>
               <div

@@ -381,6 +381,8 @@ function ApplicationScreen(props: {
   ];
 
   const tailorHref = () => `/applications/${id()}/tailor`;
+  // Tightening is offered only when it would fit; past that, only leaving things out helps.
+  const canTighten = () => !app().autoFit && props.view.tightenFits === true;
   const over = () => (props.view.page && !props.view.page.fits ? props.view.page : null);
 
   return (
@@ -464,12 +466,12 @@ function ApplicationScreen(props: {
                     <span class="stage-bar__swatch stage-bar__swatch--over" aria-hidden="true" />
                     <span>
                       <b>{`${plural(page().linesOver, "line")} over ${plural(page().pageTarget ?? 0, "page")}.`}</b>{" "}
-                      {app().autoFit || props.view.tightenFits === false
-                        ? "Even the tightest spacing won't fit it."
-                        : "Tighter spacing would fit it."}
+                      {canTighten()
+                        ? "Tighter spacing would fit it."
+                        : "Even the tightest spacing won't fit it."}
                     </span>
                   </span>
-                  <Show when={!app().autoFit}>
+                  <Show when={canTighten()}>
                     <Button
                       size="small"
                       variant="primary"
@@ -479,7 +481,11 @@ function ApplicationScreen(props: {
                       Tighten to fit
                     </Button>
                   </Show>
-                  <LinkButton size="small" href={tailorHref()}>
+                  <LinkButton
+                    size="small"
+                    variant={canTighten() ? "secondary" : "primary"}
+                    href={tailorHref()}
+                  >
                     Choose what to leave out
                   </LinkButton>
                 </div>
@@ -566,13 +572,6 @@ function ApplicationScreen(props: {
                 drawError()
                   ? "The pages couldn't be drawn. Download the PDF to see them."
                   : undefined
-              }
-              cutAction={
-                <Show when={!app().autoFit}>
-                  <Button size="small" disabled={busy()} onClick={() => void tighten()}>
-                    Tighten to fit
-                  </Button>
-                </Show>
               }
               overlay={(_page, pageIndex) => (
                 <Show when={!marksHidden()}>
