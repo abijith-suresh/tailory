@@ -252,7 +252,7 @@ try {
   const page = await get(`${first.url}/applications/${created.application.id}`);
   check(page.status === 200, `GET the application answered ${page.status}`);
   check(page.body.includes("1 page"), "the application page shows no page result");
-  check(page.body.includes("Shipped the thing"), "the application page doesn't list the bullet");
+  check(page.body.includes("Acme"), "the application page doesn't name the company");
   check(page.body.includes("Recent changes"), "the application page has no change log");
 
   // A second process can't open the same data folder.
