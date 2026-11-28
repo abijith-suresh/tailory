@@ -278,7 +278,7 @@ const str = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 const joined = (separator: string, ...parts: unknown[]) =>
   parts.map(str).filter(Boolean).join(separator);
 
-const entryTitle = (section: EntrySection, entry: AnyEntry) => {
+export const entryTitle = (section: EntrySection, entry: AnyEntry) => {
   switch (section) {
     case "work":
       return joined(", ", entry.position, entry.name);

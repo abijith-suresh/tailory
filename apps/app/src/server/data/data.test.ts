@@ -25,8 +25,11 @@ import {
   listChanges,
   listPendingChanges,
   recordToolCall,
+  reopenChanges,
   replaceProfile,
+  reviseLines,
   undoAllChanges,
+  undoAllLines,
   undoChange,
   updateApplication,
   updateProfile,
@@ -590,6 +593,103 @@ describe.each(drivers)("the data layer on $name", ({ open }) => {
         (change) => change.id === partly?.id
       );
       expect(reviewed).toMatchObject({ review: "kept", reviewer: { kind: "user" } });
+    });
+
+    it("undoes one line of a change, past later edits, and redoes it", async () => {
+      const { id, b1, b2 } = await setUp();
+      await updateApplication(asAgent(), id, {
+        excluded: [b2],
+        rewordings: [{ itemId: b1, field: "text", text: "Uno", baseText: "One" }],
+      });
+      // A later edit of the user's would stop an undo of the whole change.
+      await updateApplication(alice, id, { notes: "Mine" });
+      const [change] = await listPendingChanges(alice, id);
+      const changeId = change?.id as string;
+
+      const reword = { changeId, kind: "reword", itemId: b1, field: "text" } as const;
+      await reviseLines(alice, id, [reword], "undo");
+      expect(await getApplication(alice, id)).toMatchObject({
+        rewordings: [],
+        excluded: [b2],
+        notes: "Mine",
+      });
+      // The change still shows its other line, so it waits.
+      const [still] = await listPendingChanges(alice, id);
+      expect(still).toMatchObject({ id: changeId, reworded: [], leftOut: [{ id: b2 }] });
+
+      await reviseLines(alice, id, [{ changeId, kind: "leave-out", id: b2 }], "undo");
+      expect(await listPendingChanges(alice, id)).toEqual([]);
+      const undone = (await listChanges(alice, { kind: "application", id })).find(
+        (entry) => entry.id === changeId
+      );
+      expect(undone).toMatchObject({ review: "undone", reviewer: { kind: "user" } });
+
+      // Redo puts the line back as the change had it, and the change waits again.
+      await reviseLines(alice, id, [reword], "redo");
+      expect((await getApplication(alice, id)).rewordings).toEqual([
+        expect.objectContaining({ itemId: b1, text: "Uno" }),
+      ]);
+      expect((await listPendingChanges(alice, id)).map((entry) => entry.id)).toEqual([changeId]);
+    });
+
+    it("refuses to undo a line that reads differently since, and says what it reads", async () => {
+      const { id, b1 } = await setUp();
+      await updateApplication(asAgent(), id, {
+        rewordings: [{ itemId: b1, field: "text", text: "Uno", baseText: "One" }],
+      });
+      const [first] = await listPendingChanges(alice, id);
+      await updateApplication(asAgent(), id, {
+        rewordings: [{ itemId: b1, field: "text", text: "Ein", baseText: "One" }],
+      });
+      await expect(
+        reviseLines(
+          alice,
+          id,
+          [{ changeId: first?.id as string, kind: "reword", itemId: b1, field: "text" }],
+          "undo"
+        )
+      ).rejects.toMatchObject({ code: "conflict", message: expect.stringContaining("“Ein”") });
+    });
+
+    it("undoes every line on the page at once and keeps the agent's new application", async () => {
+      const created = await createApplication(asAgent(), { company: "Stripe", role: "Engineer" });
+      const saved = await replaceProfile(alice, resume("Alice", ["One", "Two"]));
+      const [b1, b2] = (saved.resume.work?.[0]?.highlights ?? []).map((bullet) => bullet.id);
+      const id = created.id;
+      await updateApplication(asAgent(), id, {
+        rewordings: [{ itemId: b1 as string, field: "text", text: "Uno", baseText: "One" }],
+      });
+      await updateApplication(alice, id, { notes: "Mine" });
+      // Two changes to one line: undone back past both.
+      await updateApplication(asAgent(), id, {
+        excluded: [b2 as string],
+        rewordings: [{ itemId: b1 as string, field: "text", text: "Ein", baseText: "One" }],
+      });
+
+      const lines = await undoAllLines(alice, id);
+      expect(lines).toHaveLength(3);
+      expect(await getApplication(alice, id)).toMatchObject({
+        rewordings: [],
+        excluded: [],
+        notes: "Mine",
+      });
+      expect(await listPendingChanges(alice, id)).toEqual([]);
+
+      // Redo, oldest first, brings back what the agent left.
+      await reviseLines(alice, id, [...lines].reverse(), "redo");
+      expect(await getApplication(alice, id)).toMatchObject({
+        excluded: [b2],
+        rewordings: [expect.objectContaining({ text: "Ein" })],
+      });
+    });
+
+    it("takes back a Keep", async () => {
+      const { id, b1 } = await setUp();
+      await updateApplication(asAgent(), id, { excluded: [b1] });
+      const [change] = await listPendingChanges(alice, id);
+      await keepAllChanges(alice, { kind: "application", id });
+      await reopenChanges(alice, id, [change?.id as string]);
+      expect((await listPendingChanges(alice, id)).map((entry) => entry.id)).toEqual([change?.id]);
     });
 
     it("lists an agent's new application as created", async () => {

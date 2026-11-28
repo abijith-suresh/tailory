@@ -6,5 +6,6 @@ export * from "./applications";
 export * from "./changes";
 export * from "./context";
 export * from "./everything";
+export * from "./lines";
 export * from "./profile";
 export * from "./review";

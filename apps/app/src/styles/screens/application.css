@@ -1,68 +1,512 @@
-/* One application (/applications/:id): preview, job details, changes and tailoring. */
+/*
+ * One application (/applications/:id): the resume as it prints, large, with the agent's changes
+ * marked on its lines, and the job beside it.
+ */
 
 @layer screens {
-  /* ── Preview ────────────────────────────────────────────────────── */
+  /* ── Head ───────────────────────────────────────────────────────── */
 
-  .preview-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-2) var(--space-4);
-    margin-bottom: var(--space-3);
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    height: 1.75rem;
+    margin-left: calc(var(--space-1) * -1);
+    padding: 0 var(--space-2) 0 var(--space-1);
+    border-radius: var(--radius-md);
+    color: var(--color-fg-muted);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--lh);
+    font-weight: 540;
+    text-decoration: none;
+    transition:
+      background-color var(--duration-hover),
+      color var(--duration-hover);
   }
 
-  .preview-head__result .page-result {
+  .back-link:hover {
+    background: var(--color-tint-hover);
+    color: var(--color-fg);
+  }
+
+  .back-link__icon {
+    width: 0.875rem;
+    height: 0.875rem;
+    rotate: 90deg;
+    transition: translate var(--duration-hover) var(--ease-out);
+  }
+
+  .back-link:hover .back-link__icon {
+    translate: -2px 0;
+  }
+
+  .app-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-4) var(--space-6);
+    margin: var(--space-2) 0 var(--space-6);
+  }
+
+  .app-head__name {
+    min-width: 0;
+  }
+
+  .app-head__role {
+    margin-top: 2px;
+    color: var(--color-fg-muted);
+    font-size: 1rem;
+  }
+
+  .app-head__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .status-pill {
+    gap: var(--space-2);
+  }
+
+  .status-pill .pill {
+    height: 1.25rem;
+  }
+
+  .status-pill__chevron {
+    width: 0.75rem;
+    height: 0.75rem;
+    color: var(--color-fg-subtle);
+  }
+
+  .page-count {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding-inline: var(--space-1);
+    color: var(--color-fg-muted);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--lh);
+    white-space: nowrap;
+  }
+
+  .page-count svg {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+
+  .page-count--over {
+    color: var(--color-over);
+    font-weight: 560;
+  }
+
+  .app-head__icon {
+    width: 1rem;
+    height: 1rem;
+  }
+
+  /* ── Layout: the page is the hero, the job sits beside it ───────── */
+
+  .app-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    gap: var(--space-8);
+    align-items: start;
+  }
+
+  .stage {
+    /* A4 at 96 dpi, as wide as the page prints. */
+    --sheet-width: 49.625rem;
+    display: grid;
+    justify-items: center;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .stage__bars {
+    position: sticky;
+    top: calc(var(--header-height) + var(--space-3));
+    z-index: 5;
+    display: grid;
+    gap: var(--space-2);
+    width: min(100%, var(--sheet-width));
+  }
+
+  .stage__bars:empty {
+    display: none;
+  }
+
+  .stage-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-2) var(--space-2) var(--space-2) 0.875rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-xl);
+    background: color-mix(in srgb, var(--color-surface) 92%, transparent);
+    backdrop-filter: blur(8px);
+    box-shadow: 0 6px 20px -14px var(--color-shadow-deep);
     font-size: var(--text-sm);
     line-height: var(--text-sm--lh);
   }
 
-  .pdf-preview {
+  .stage-bar__text {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-right: auto;
+    color: var(--color-fg-muted);
+  }
+
+  .stage-bar__text b {
+    color: var(--color-fg);
+    font-weight: 600;
+  }
+
+  .stage-bar__swatch {
+    width: 0.875rem;
+    height: 0.875rem;
+    flex: none;
+    border-radius: 3px;
+    background: var(--mark-fill-strong);
+    box-shadow: -3px 0 0 -1px var(--mark-edge);
+  }
+
+  .stage-bar--over {
+    border-color: color-mix(in srgb, var(--color-over) 40%, var(--color-line));
+    background: color-mix(in srgb, var(--color-surface) 92%, var(--color-over) 4%);
+  }
+
+  .stage-bar__swatch--over {
+    border: 1.5px dashed var(--color-over);
+    background: color-mix(in srgb, var(--color-over) 10%, transparent);
+    box-shadow: none;
+  }
+
+  .stage-missing {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    padding: 0;
+    list-style: none;
+  }
+
+  .stage-missing__item {
+    max-width: 100%;
+    padding: var(--space-1) var(--space-3);
+    overflow: hidden;
+    border: 1px dashed var(--mark-edge);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    color: var(--color-fg-muted);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--lh);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .stage-missing__item:hover {
+    background-image: linear-gradient(var(--color-tint-hover), var(--color-tint-hover));
+  }
+
+  /* ── The pages ──────────────────────────────────────────────────── */
+
+  .sheets {
     display: grid;
-    gap: var(--space-4);
+    gap: var(--space-5);
+    width: min(100%, var(--sheet-width));
     transition: opacity var(--duration-hover);
   }
 
-  .pdf-preview--stale {
-    opacity: 0.55;
+  .sheets--stale {
+    opacity: 0.6;
   }
 
-  .pdf-preview__page {
-    aspect-ratio: 8.5 / 11;
-    border: 1px solid var(--color-line);
+  .sheet {
+    position: relative;
     background: #ffffff;
-    box-shadow: 0 1px 2px var(--color-shadow);
+    box-shadow:
+      0 1px 2px var(--color-shadow),
+      0 18px 40px -28px var(--color-shadow-deep);
   }
 
-  .pdf-preview__page > canvas {
+  .sheet--empty {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 210 / 297;
+    padding: var(--space-6);
+    color: #6f717a;
+    font-size: var(--text-sm);
+    text-align: center;
+  }
+
+  .sheet__canvas,
+  .sheet__canvas > canvas {
     display: block;
     width: 100%;
     height: 100%;
   }
 
-  .pdf-preview__page--empty {
+  /* Text past the page target, hatched. */
+  .sheet__hatch {
+    position: absolute;
+    inset-inline: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(-45deg, rgb(194 65 12 / 0.1) 0 2px, transparent 2px 9px);
+    box-shadow:
+      inset 0 1px 0 rgb(194 65 12 / 0.25),
+      inset 0 -1px 0 rgb(194 65 12 / 0.25);
+  }
+
+  /* Where the page target ends: a dashed cut line between the pages. */
+  .cut-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-3);
+    margin-block: calc(var(--space-2) * -1);
+    padding-block: var(--space-2);
+    border-top: 2px dashed var(--color-over);
+    color: var(--color-over);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--lh);
+    font-weight: 560;
+  }
+
+  /* On target: a quiet seam. */
+  .seam {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: calc(var(--space-3) * -1);
+    padding-top: var(--space-2);
+    border-top: 2px solid color-mix(in srgb, var(--color-fits) 70%, transparent);
+    color: var(--color-fits);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--lh);
+    font-weight: 560;
+  }
+
+  /* ── The agent's marks ──────────────────────────────────────────── */
+
+  .stage,
+  .stage-bar {
+    --mark-fill: rgb(43 63 209 / 0.1);
+    --mark-fill-strong: rgb(43 63 209 / 0.22);
+    --mark-edge: #2b3fd1;
+  }
+
+  .marks {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .mark-line {
+    position: absolute;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 2px;
+    background: var(--mark-fill);
+    pointer-events: auto;
+    cursor: pointer;
+    mix-blend-mode: multiply;
+    transition: background-color var(--duration-hover);
+  }
+
+  .mark-line:hover,
+  .mark-line.is-active {
+    background: var(--mark-fill-strong);
+  }
+
+  .mark-line:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  .mark-bar {
+    position: absolute;
+    left: calc(var(--text-left) - 1.125rem);
+    width: 3px;
+    border-radius: 2px;
+    background: var(--mark-edge);
+    opacity: 0.8;
+  }
+
+  .mark-bar.is-active {
+    opacity: 1;
+  }
+
+  .mark-cut {
+    position: absolute;
+    left: calc(var(--text-left) - 2.25rem);
     display: grid;
     place-items: center;
-    padding: var(--space-6);
-    color: var(--color-fg-subtle);
+    width: 1.5rem;
+    height: 1.25rem;
+    padding: 0;
+    translate: 0 -50%;
+    border: 1px dashed var(--mark-edge);
+    border-radius: var(--radius-sm);
+    background: #f2f3fd;
+    color: var(--mark-edge);
+    pointer-events: auto;
+    cursor: pointer;
+    transition:
+      background-color var(--duration-hover),
+      var(--press-transition, scale var(--duration-press));
+  }
+
+  .mark-cut svg {
+    width: 0.75rem;
+    height: 0.75rem;
+  }
+
+  .mark-cut:hover,
+  .mark-cut.is-active {
+    background: #e1e5fb;
+  }
+
+  .mark-cut:active {
+    scale: var(--motion-press-scale);
+  }
+
+  /* ── The change popover ─────────────────────────────────────────── */
+
+  .change-pop {
+    position: fixed;
+    inset: auto;
+    width: min(21.25rem, calc(100vw - var(--space-4)));
+    margin: 0;
+    padding: 0.875rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-xl);
+    background: var(--color-surface);
+    color: var(--color-fg);
+    box-shadow: var(--shadow-popover);
     font-size: var(--text-sm);
-    text-align: center;
+    line-height: var(--text-sm--lh);
+    opacity: 0;
+    translate: 0 var(--motion-drop);
+    scale: var(--motion-scale);
+    transform-origin: top left;
+    transition:
+      opacity var(--duration-exit) var(--ease-in),
+      translate var(--duration-exit) var(--ease-in),
+      scale var(--duration-exit) var(--ease-in),
+      display var(--duration-exit) allow-discrete,
+      overlay var(--duration-exit) allow-discrete;
+  }
+
+  .change-pop:popover-open {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+    transition-duration: var(--duration-enter);
+    transition-timing-function: var(--ease-out);
+  }
+
+  @starting-style {
+    .change-pop:popover-open {
+      opacity: 0;
+      translate: 0 var(--motion-drop);
+      scale: var(--motion-scale);
+    }
+  }
+
+  .change-pop__meta {
+    margin-bottom: var(--space-2);
+    color: var(--color-fg-muted);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--lh);
+  }
+
+  .change-pop__who {
+    color: var(--color-fg);
+    font-weight: 600;
+  }
+
+  .change-pop__was {
+    padding: var(--space-2) 0.625rem;
+    border-radius: var(--radius-md);
+    background: var(--color-canvas);
+    color: var(--color-fg-muted);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--lh);
+  }
+
+  .change-pop__was-label {
+    display: block;
+    margin-bottom: 2px;
+    color: var(--color-fg-subtle);
+    font-size: 0.6875rem;
+    font-weight: 620;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .change-pop__edit {
+    width: 100%;
+    min-height: 5rem;
+    font-size: var(--text-sm);
+  }
+
+  .change-pop__actions {
+    display: flex;
+    gap: 0.375rem;
+    margin-top: var(--space-3);
+  }
+
+  .change-pop__keep {
+    margin-left: auto;
+  }
+
+  .change-pop__note {
+    margin-top: var(--space-2);
+    color: var(--color-fg-subtle);
+    font-size: var(--text-2xs);
+    line-height: var(--text-2xs--lh);
   }
 
   /* ── Job details ────────────────────────────────────────────────── */
 
-  .disclosure__summary {
-    font-size: var(--text-sm);
-    line-height: var(--text-sm--lh);
-    font-weight: 500;
-    cursor: pointer;
+  .job {
+    position: sticky;
+    top: calc(var(--header-height) + var(--space-5));
+    display: grid;
+    gap: var(--space-5);
   }
 
-  .disclosure__body {
-    margin-top: var(--space-3);
+  .job__section {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
   }
 
-  .disclosure__body .field__label {
+  .job__section + .job__section {
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--color-line);
+  }
+
+  .job__title {
+    color: var(--color-fg-muted);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--lh);
+    font-weight: 600;
+  }
+
+  .job__row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+    gap: var(--space-2);
+  }
+
+  /* The section title already names the field. */
+  .job__select .field__head {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -71,194 +515,196 @@
     white-space: nowrap;
   }
 
-  /* ── Change log ─────────────────────────────────────────────────── */
-
-  .change-list {
-    margin-top: var(--space-3);
-    padding: 0;
-    list-style: none;
-    max-height: 22rem;
-    overflow-y: auto;
-  }
-
-  .change {
+  .job__fit {
     display: flex;
-    align-items: start;
+    flex-wrap: wrap;
+    align-items: center;
     justify-content: space-between;
     gap: var(--space-3);
-    padding-block: var(--space-3);
   }
 
-  .change + .change {
-    border-top: 1px solid var(--color-line);
-  }
-
-  .change__summary {
-    font-size: var(--text-sm);
-    line-height: var(--text-sm--lh);
-    overflow-wrap: anywhere;
-  }
-
-  .change__meta {
-    margin-top: var(--space-1);
-    color: var(--color-fg-subtle);
+  .job__fit-result {
+    color: var(--color-fg-muted);
     font-size: var(--text-xs);
     line-height: var(--text-xs--lh);
   }
 
-  .change__who {
-    font-weight: 500;
-    color: var(--color-fg-muted);
+  .job__fit-result--over {
+    color: var(--color-over);
   }
 
-  .change__who--agent {
-    color: var(--color-status-active-fg);
-  }
-
-  .change__undo {
-    flex-shrink: 0;
-  }
-
-  /* ── Section order ──────────────────────────────────────────────── */
-
-  .order {
-    padding: 0;
-    list-style: none;
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-lg);
-  }
-
-  .order__item {
+  .posting-link {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
-    font-size: var(--text-sm);
-    line-height: var(--text-sm--lh);
-  }
-
-  .order__item + .order__item {
-    border-top: 1px solid var(--color-line);
-  }
-
-  .order__buttons {
-    display: flex;
-    gap: var(--space-1);
-  }
-
-  /* ── What to keep ───────────────────────────────────────────────── */
-
-  .tree {
-    display: grid;
-    gap: var(--space-5);
-    margin-top: var(--space-2);
-  }
-
-  .tree__section {
+    gap: var(--space-2);
     min-width: 0;
-    margin: 0;
+    padding: 0.625rem var(--space-3);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    color: var(--color-fg-muted);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--lh);
+    text-decoration: none;
+    transition:
+      border-color var(--duration-hover),
+      background-color var(--duration-hover);
+  }
+
+  .posting-link:hover {
+    border-color: var(--color-line-strong);
+    background-image: linear-gradient(var(--color-tint-hover), var(--color-tint-hover));
+  }
+
+  .posting-link__text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .posting-link svg {
+    width: 0.875rem;
+    height: 0.875rem;
+    flex: none;
+    margin-left: auto;
+  }
+
+  .job__jd {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--color-fg-muted);
+    font-size: var(--text-sm);
+    line-height: 1.35rem;
+    white-space: pre-line;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 6;
+  }
+
+  .job__jd--open {
+    display: block;
+  }
+
+  .job__more {
+    justify-self: start;
     padding: 0;
     border: 0;
-  }
-
-  .tree__legend {
-    margin-bottom: var(--space-2);
-    padding: 0;
-    color: var(--color-fg-subtle);
+    border-radius: 4px;
+    background: none;
+    color: var(--color-primary);
     font-size: var(--text-xs);
     line-height: var(--text-xs--lh);
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    font-weight: 580;
+    cursor: pointer;
   }
 
-  .tree__entries,
-  .tree__bullets {
-    display: grid;
-    gap: var(--space-2);
-    padding: 0;
-    list-style: none;
+  .job__more:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
-  .tree__entry {
-    padding: var(--space-3);
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-lg);
-  }
-
-  .tree__title {
-    font-weight: 600;
-  }
-
-  .tree__detail {
-    margin-left: var(--space-2);
+  .job__empty {
     color: var(--color-fg-subtle);
-    font-size: var(--text-xs);
-  }
-
-  .tree__children {
-    display: grid;
-    gap: var(--space-2);
-    margin: var(--space-2) 0 0 var(--space-6);
-  }
-
-  .tree__bullet {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    column-gap: var(--space-2);
-  }
-
-  .line__view {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: start;
-    justify-content: space-between;
-    gap: var(--space-1) var(--space-3);
-  }
-
-  .line__text {
-    flex: 1 1 14rem;
-    min-width: 0;
     font-size: var(--text-sm);
-    line-height: 1.5rem;
-    overflow-wrap: anywhere;
   }
 
-  .line__actions {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
+  .job__notes {
+    min-height: 5.5rem;
+    font-size: var(--text-sm);
   }
 
-  .line__note {
-    flex-basis: 100%;
-    color: var(--color-status-progress-fg);
+  .job__dates {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: var(--space-1) var(--space-4);
     font-size: var(--text-xs);
     line-height: var(--text-xs--lh);
   }
 
-  .line--reworded > .line__view > .line__text {
-    padding-left: var(--space-2);
-    border-left: 2px solid var(--color-primary);
-  }
-
-  .line__form {
-    display: grid;
-    gap: var(--space-2);
-  }
-
-  .line__buttons {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-  }
-
-  /* Left out of this application: struck through, still readable. */
-  .tree__entry--out .tree__title,
-  .tree__bullet--out .line__view > .line__text {
+  .job__dates dt {
     color: var(--color-fg-subtle);
-    text-decoration: line-through;
-    text-decoration-color: var(--color-cut);
+  }
+
+  /* ── Narrower: the job goes under the page ──────────────────────── */
+
+  @media (max-width: 67.5rem) {
+    .app-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .job {
+      position: static;
+      grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+      align-items: start;
+    }
+
+    .job__section + .job__section {
+      padding-top: 0;
+      border-top: 0;
+    }
+  }
+
+  @media (max-width: 45rem) {
+    .app-head {
+      margin-bottom: var(--space-4);
+    }
+
+    .app-head__actions {
+      width: 100%;
+    }
+
+    .app-head__tailor-label {
+      display: none;
+    }
+
+    /* Download stays in reach under the thumb. */
+    .app-head__download {
+      position: fixed;
+      z-index: 30;
+      inset: auto var(--space-4) max(var(--space-4), env(safe-area-inset-bottom));
+      height: 3rem;
+      box-shadow: var(--shadow-lift);
+    }
+
+    .app-main:has(.app-head__download) {
+      padding-bottom: calc(var(--space-16) + 2rem);
+    }
+
+    .stage__bars {
+      top: calc(var(--header-height) + var(--space-2));
+    }
+
+    .stage-bar {
+      font-size: var(--text-xs);
+      line-height: var(--text-xs--lh);
+    }
+
+    .stage-bar__text {
+      width: 100%;
+    }
+
+    .sheets {
+      gap: var(--space-3);
+    }
+
+    /* The page is narrow, so the margin marks sit at the very edge and stay big enough to tap. */
+    .mark-bar {
+      left: 2px;
+    }
+
+    .mark-cut {
+      left: 0;
+      width: 1.75rem;
+      height: 1.75rem;
+      translate: -35% -50%;
+    }
+
+    .job {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .job__section + .job__section {
+      padding-top: var(--space-5);
+      border-top: 1px solid var(--color-line);
+    }
   }
 }
