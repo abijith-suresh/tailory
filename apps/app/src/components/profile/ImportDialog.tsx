@@ -1,0 +1,156 @@
+import { createSignal, For, Match, Show, Switch } from "solid-js";
+
+import { describeFound, type ImportPreview } from "../../lib/import/import-file";
+import { Button } from "../Button";
+import { Dialog } from "../Dialog";
+import { Icon } from "../Icon";
+
+export const IMPORT_ACCEPT =
+  ".pdf,.docx,.json,application/pdf,application/json,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+type ImportDialogProps = {
+  open: boolean;
+  onClose: () => void;
+  /** Replaces the profile with what the file held. Resolves true once it has. */
+  onConfirm: (preview: ImportPreview) => Promise<boolean>;
+};
+
+type Step =
+  | { kind: "pick"; error?: string }
+  | { kind: "reading"; name: string }
+  | { kind: "found"; preview: ImportPreview };
+
+/**
+ * Import a resume: pick or drop a PDF, DOCX or JSON Resume file, see what was found in it, then
+ * replace the profile. The file is read in the browser; only what you confirm is saved.
+ */
+export function ImportDialog(props: ImportDialogProps) {
+  const [step, setStep] = createSignal<Step>({ kind: "pick" });
+  const [over, setOver] = createSignal(false);
+  const [busy, setBusy] = createSignal(false);
+
+  const read = async (file: File | undefined) => {
+    if (!file) return;
+    setStep({ kind: "reading", name: file.name });
+    const { readResumeFile } = await import("../../lib/import/import-file");
+    const outcome = await readResumeFile(file);
+    setStep(
+      outcome.ok
+        ? { kind: "found", preview: outcome.preview }
+        : { kind: "pick", error: outcome.error }
+    );
+  };
+
+  const close = () => {
+    setStep({ kind: "pick" });
+    props.onClose();
+  };
+
+  const confirm = async () => {
+    const current = step();
+    if (current.kind !== "found") return;
+    setBusy(true);
+    try {
+      if (await props.onConfirm(current.preview)) close();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const found = () => {
+    const current = step();
+    return current.kind === "found" ? current.preview : null;
+  };
+
+  return (
+    <Dialog
+      open={props.open}
+      onClose={close}
+      title="Import a resume"
+      class="import-dialog"
+      footer={
+        <Show when={found()}>
+          <Button onClick={() => setStep({ kind: "pick" })} disabled={busy()}>
+            Choose another file
+          </Button>
+          <Button variant="primary" busy={busy()} onClick={() => void confirm()}>
+            Replace my profile
+          </Button>
+        </Show>
+      }
+    >
+      <Switch>
+        <Match when={step().kind === "pick"}>
+          <label
+            class={["import-drop", { "import-drop--over": over() }]}
+            onDragEnter={(event) => {
+              event.preventDefault();
+              setOver(true);
+            }}
+            onDragOver={(event) => {
+              event.preventDefault();
+              setOver(true);
+            }}
+            onDragLeave={() => setOver(false)}
+            onDrop={(event) => {
+              event.preventDefault();
+              setOver(false);
+              void read(event.dataTransfer?.files[0]);
+            }}
+          >
+            <Icon name="upload" class="import-drop__icon" />
+            <span class="import-drop__title">Drop your resume here, or choose a file</span>
+            <span class="import-drop__text">PDF, Word (.docx) or JSON Resume</span>
+            <input
+              type="file"
+              class="visually-hidden"
+              accept={IMPORT_ACCEPT}
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                void read(file);
+              }}
+            />
+          </label>
+          <Show when={(step() as { error?: string }).error}>
+            {(error) => (
+              <p class="form-error" role="alert">
+                {error()}
+              </p>
+            )}
+          </Show>
+        </Match>
+        <Match when={step().kind === "reading"}>
+          <p class="import-reading" role="status">
+            Reading <b>{(step() as { name: string }).name}</b>
+          </p>
+          <div class="import-progress" aria-hidden="true">
+            <span />
+          </div>
+        </Match>
+        <Match when={found()}>
+          {(preview) => (
+            <div class="import-found">
+              <p>
+                Found in <b>{preview().fileName}</b>:
+              </p>
+              <ul class="import-found__list">
+                <Show when={preview().resume.basics.name?.trim()}>
+                  <li>{preview().resume.basics.name}</li>
+                </Show>
+                <For each={describeFound(preview().resume)}>{(line) => <li>{line}</li>}</For>
+              </ul>
+              <Show when={preview().kind !== "json"}>
+                <p class="import-found__note">
+                  Reading a {preview().kind === "pdf" ? "PDF" : "Word file"} is best effort. Check
+                  each section afterwards.
+                </p>
+              </Show>
+              <p class="import-found__note">This replaces your profile. You can undo it.</p>
+            </div>
+          )}
+        </Match>
+      </Switch>
+    </Dialog>
+  );
+}

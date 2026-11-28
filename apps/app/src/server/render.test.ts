@@ -13,6 +13,7 @@ import {
   fitApplicationResult,
   fitProfileResult,
   loadPdfMake,
+  printProfilePreview,
   renderJsonResume,
   renderPdf,
 } from "./render";
@@ -153,5 +154,30 @@ describe("renderJsonResume", () => {
     const document = renderJsonResume(sampleProfile(), null);
     expect((document.basics as { name: string }).name).toBe("Jane Doe");
     expect(document.work).toHaveLength(2);
+  });
+});
+
+describe("printProfilePreview", () => {
+  it("prints the profile with where its header, sections and entries start", async () => {
+    const profile = sampleProfile();
+    const printed = await printProfilePreview(profile);
+    if (!printed) throw new Error("nothing printed");
+    expect(countPdfPages(Buffer.from(printed.pdf, "base64"))).toBe(printed.pages);
+    expect(printed.blocks[0]).toMatchObject({ page: 1, section: "basics" });
+    for (const job of profile.work ?? []) {
+      expect(printed.blocks.some((block) => block.item === job.id)).toBe(true);
+    }
+    expect(printed.margins).toHaveLength(4);
+  });
+
+  it("prints sections in the profile's own order", async () => {
+    const profile = { ...sampleProfile(), sectionOrder: ["skills" as const, "work" as const] };
+    const printed = await printProfilePreview(profile);
+    const sections = [...new Set(printed?.blocks.map((block) => block.section))];
+    expect(sections.indexOf("skills")).toBeLessThan(sections.indexOf("work"));
+  });
+
+  it("gives nothing for a profile with nothing to print", async () => {
+    expect(await printProfilePreview(structuredClone(EMPTY_RESUME))).toBeNull();
   });
 });

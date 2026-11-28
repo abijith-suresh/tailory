@@ -1,0 +1,181 @@
+{
+  "basics": {
+    "name": "Maya Fernandes",
+    "label": "Senior frontend engineer",
+    "email": "maya.fernandes@example.com",
+    "phone": "+351 912 000 418",
+    "summary": "Frontend engineer with nine years of building fast, accessible product interfaces. I lead design-system work, mentor engineers, and care about the last 10% of polish that makes software feel trustworthy.",
+    "location": {
+      "city": "Lisbon",
+      "countryCode": "PT"
+    },
+    "profiles": [
+      {
+        "url": "https://github.com/mayafernandes"
+      },
+      {
+        "url": "https://www.linkedin.com/in/mayafernandes"
+      },
+      {
+        "url": "https://mayaf.dev"
+      }
+    ]
+  },
+  "work": [
+    {
+      "position": "Senior frontend engineer",
+      "name": "Cartwheel",
+      "startDate": "Mar 2022",
+      "endDate": "Present",
+      "highlights": [
+        "Lead the web platform team of six, owning the React design system used by 40 product engineers across three apps.",
+        "Cut the checkout bundle by 38% and median interaction latency from 210 ms to 90 ms by moving to route-level code splitting.",
+        "Introduced visual regression testing with Playwright, catching 120+ UI regressions before release in the first year.",
+        "Ran the WCAG 2.2 AA programme: audited 60 screens, fixed 300 issues, and trained every squad on accessible patterns.",
+        "Mentored four engineers to senior; wrote the frontend career ladder now used company-wide.",
+        "Partnered with design to ship a token pipeline from Figma to code, removing hand-copied colour values.",
+        "Built a feature-flag and experiment framework in the frontend that the growth team uses for 30+ tests a quarter.",
+        "Set up real-user performance monitoring and a weekly web-vitals review; kept p75 LCP under 2 s on mobile for 18 months."
+      ]
+    },
+    {
+      "position": "Frontend engineer",
+      "name": "Fernway Travel",
+      "startDate": "Jun 2019",
+      "endDate": "Feb 2022",
+      "highlights": [
+        "Rebuilt the booking flow in TypeScript and React, lifting mobile conversion by 11% across 14 markets.",
+        "Built an interactive route map with Mapbox GL and WebGL overlays rendering 50,000 points at 60 fps.",
+        "Set up the team's first CI pipeline and component test suite, taking release time from a day to under an hour.",
+        "Localised the product into nine languages, including right-to-left layouts for Arabic and Hebrew.",
+        "Ran fortnightly frontend guild sessions for 25 engineers.",
+        "Moved styling from global Sass to CSS modules and design tokens, deleting 18,000 lines of unused CSS.",
+        "Worked with the payments team to integrate 3-D Secure and Apple Pay into the web checkout."
+      ]
+    },
+    {
+      "position": "Web developer",
+      "name": "Pixelmint Studio",
+      "startDate": "Jan 2017",
+      "endDate": "May 2019",
+      "highlights": [
+        "Built marketing sites and web apps for 20+ clients in retail, culture and health.",
+        "Introduced a shared component library that halved build time for new client sites.",
+        "Created an award-shortlisted data story for a national museum using D3 and scroll-driven animation.",
+        "Taught clients to edit content themselves with a headless CMS.",
+        "Ran accessibility reviews on every launch and wrote the studio's accessibility checklist.",
+        "Prototyped interactive installations for two museum exhibitions with WebGL and touch screens."
+      ]
+    },
+    {
+      "position": "Software engineering intern",
+      "name": "Northbeam Labs",
+      "startDate": "Jun 2016",
+      "endDate": "Dec 2016",
+      "highlights": [
+        "Built internal dashboards in Angular for the operations team.",
+        "Wrote end-to-end tests for the customer portal.",
+        "Fixed 40 bugs in the legacy jQuery admin and documented its build."
+      ]
+    }
+  ],
+  "education": [
+    {
+      "institution": "Atlantic Institute of Technology",
+      "studyType": "MSc",
+      "area": "Human-computer interaction",
+      "startDate": "Sep 2015",
+      "endDate": "Jul 2016"
+    },
+    {
+      "institution": "Atlantic Institute of Technology",
+      "studyType": "BSc",
+      "area": "Computer science",
+      "startDate": "Sep 2012",
+      "endDate": "Jul 2015"
+    }
+  ],
+  "projects": [
+    {
+      "name": "tidepool",
+      "entity": "Open source",
+      "url": "https://github.com/mayafernandes/tidepool",
+      "startDate": "Apr 2021",
+      "endDate": "Present",
+      "highlights": [
+        "Virtualised data grid for React, 2,400 GitHub stars; renders 1M rows smoothly in under 4 MB of memory."
+      ]
+    },
+    {
+      "name": "contrast-cli",
+      "entity": "Open source",
+      "url": "https://github.com/mayafernandes/contrast-cli",
+      "startDate": "Feb 2020",
+      "endDate": "Present",
+      "highlights": [
+        "Command-line checker that flags low-contrast colour pairs in design tokens; used in CI by 300+ repos."
+      ]
+    },
+    {
+      "name": "Maps that move",
+      "entity": "Talk, FrontEnd Lisbon",
+      "startDate": "Oct 2023",
+      "endDate": "Oct 2023",
+      "highlights": [
+        "Talk on smooth, accessible map interactions with WebGL and reduced-motion fallbacks."
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "name": "Languages",
+      "keywords": ["TypeScript", "JavaScript", "HTML", "CSS", "GLSL"]
+    },
+    {
+      "name": "Frameworks",
+      "keywords": ["React", "Solid", "Next.js", "Vite", "Mapbox GL", "D3"]
+    },
+    {
+      "name": "Practice",
+      "keywords": [
+        "Design systems",
+        "accessibility (WCAG 2.2)",
+        "performance",
+        "Playwright",
+        "Vitest"
+      ]
+    }
+  ],
+  "volunteer": [
+    {
+      "position": "Mentor",
+      "organization": "Code Club Lisboa",
+      "startDate": "Jan 2020",
+      "endDate": "Present",
+      "highlights": [
+        "Teach a weekly web basics class for 12 teenagers; four went on to study computing."
+      ]
+    }
+  ],
+  "awards": [
+    {
+      "title": "Shortlisted, Information is Beautiful Awards",
+      "awarder": "Museum data story",
+      "date": "Nov 2018"
+    }
+  ],
+  "languages": [
+    {
+      "language": "Portuguese",
+      "fluency": "Native"
+    },
+    {
+      "language": "English",
+      "fluency": "Fluent"
+    },
+    {
+      "language": "Spanish",
+      "fluency": "Professional"
+    }
+  ]
+}
