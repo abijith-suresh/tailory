@@ -1,0 +1,268 @@
+import { join } from "node:path";
+
+import { expect, type Page, test } from "@playwright/test";
+
+/**
+ * The profile in the section editor: import, sections, rows that open in place, Add with the
+ * entry landing in date order, Delete with Undo, the live preview, saving and conflicts. Every
+ * test starts from the same imported profile.
+ */
+
+const fixture = (name: string) => join(import.meta.dirname, "fixtures", name);
+const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 720;
+
+const rows = (page: Page) => page.locator(".entry-row__title");
+const sidebar = (page: Page) => page.getByRole("navigation", { name: "Profile sections" });
+
+async function importFile(page: Page, name: string) {
+  await page.getByRole("button", { name: "Import a resume" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Import a resume" });
+  await dialog.locator('input[type="file"]').setInputFiles(fixture(name));
+  await expect(dialog.getByText(`Found in ${name}`)).toBeVisible();
+  await dialog.getByRole("button", { name: "Replace my profile" }).click();
+  await expect(dialog).toBeHidden();
+}
+
+/** Opens a section from the sidebar, or the chips on a phone. */
+async function openSection(page: Page, name: string) {
+  await sidebar(page)
+    .getByRole("link", { name: new RegExp(`^${name}`) })
+    .click();
+  await expect(page.locator(".pane-head__title")).toHaveText(name);
+}
+
+/** Waits for the autosave to reach the server. */
+const saved = (page: Page) =>
+  page.waitForResponse((response) => response.url().includes("saveProfileEdit"));
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/profile");
+  await importFile(page, "maya.json");
+  await page.locator(".toast").getByRole("button", { name: "Dismiss" }).click();
+});
+
+test("import shows what it found, replaces the profile, and Undo puts it back", async ({
+  page,
+}) => {
+  await importFile(page, "short.json");
+  const toast = page.locator(".toast");
+  await expect(toast).toContainText("Replaced your profile with short.json");
+  await openSection(page, "Work");
+  await expect(rows(page)).toHaveText(["Data analyst"]);
+
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(rows(page)).toHaveCount(4);
+  await expect(rows(page).first()).toHaveText("Senior frontend engineer");
+});
+
+test("sections list every part with counts, and the preview follows the selection", async ({
+  page,
+}) => {
+  test.skip(isPhone(page), "The preview is beside the editor on wide screens");
+  await expect(sidebar(page).getByRole("link")).toHaveText([
+    "Basics",
+    "Summary",
+    "Work4",
+    "Projects3",
+    "Education2",
+    "Volunteering1",
+    "Awards1",
+    "Certificates0",
+    "Skills3",
+    "Languages3",
+  ]);
+  const scroller = page.locator(".preview__scroll");
+  await expect(page.locator(".preview__page canvas")).not.toHaveCount(0);
+
+  await openSection(page, "Education");
+  await expect(page).toHaveURL(/sec=education/);
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(200);
+  const education = await scroller.evaluate((el) => el.scrollTop);
+
+  await openSection(page, "Work");
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeLessThan(education);
+
+  // Opening an entry tints it on the page; closing it takes the tint away.
+  await expect(page.locator(".preview__mark")).toHaveCount(0);
+  await page.getByRole("button", { name: /Frontend engineer Fernway/ }).click();
+  await expect(page.locator(".preview__mark")).toHaveCount(1);
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(page.locator(".preview__mark")).toHaveCount(0);
+
+  // A reload lands on the same section.
+  await page.reload();
+  await expect(page.locator(".pane-head__title")).toHaveText("Work");
+});
+
+test("Add asks for what's missing, then the entry lands in date order", async ({ page }) => {
+  await openSection(page, "Work");
+  await page.getByRole("button", { name: "Add role" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Add role" });
+  await dialog.getByRole("button", { name: "Add role" }).click();
+  await expect(dialog.getByText("Role is needed")).toBeVisible();
+
+  await dialog.getByLabel("Role", { exact: true }).fill("Frontend lead");
+  await dialog.getByLabel("Company").fill("Harbour Labs");
+  await dialog.getByRole("button", { name: "Add role" }).click();
+  await expect(dialog.getByText("Start is needed")).toBeVisible();
+
+  // Start: January 2020, picked from the month picker.
+  await dialog.getByRole("button", { name: /^Start/ }).click();
+  const panel = page.getByRole("dialog", { name: "Start: pick a month" });
+  await expect(panel).toBeVisible();
+  const year = Number(await panel.locator(".month-panel__year").textContent());
+  for (let at = year; at > 2020; at--)
+    await panel.getByRole("button", { name: "Previous year" }).click();
+  await panel.getByRole("button", { name: "January 2020" }).click();
+  await expect(dialog.getByRole("button", { name: /^Start/ })).toContainText("Jan 2020");
+
+  await dialog.getByRole("button", { name: /^End/ }).click();
+  const end = page.getByRole("dialog", { name: "End: pick a month" });
+  const endYear = Number(await end.locator(".month-panel__year").textContent());
+  for (let at = endYear; at > 2021; at--)
+    await end.getByRole("button", { name: "Previous year" }).click();
+  await end.getByRole("button", { name: "March 2021" }).click();
+
+  await dialog.getByRole("button", { name: "Add role" }).click();
+  await expect(dialog).toBeHidden();
+  // Newest first by end date: Now, Feb 2022, then Mar 2021.
+  await expect(rows(page)).toHaveText([
+    "Senior frontend engineer",
+    "Frontend engineer",
+    "Frontend lead",
+    "Web developer",
+    "Software engineering intern",
+  ]);
+  await expect(page.locator(".entry-row").nth(2)).toHaveClass(/motion-landed/);
+  await expect(sidebar(page).getByRole("link", { name: /^Work/ })).toContainText("5");
+});
+
+test("a row opens in place to edit, and Delete has Undo", async ({ page }) => {
+  await openSection(page, "Work");
+  await page.getByRole("button", { name: /Web developer/ }).click();
+  const role = page.locator(".entry-row--open").getByLabel("Role", { exact: true });
+  const save = saved(page);
+  await role.fill("Web engineer");
+  await save;
+  await expect(rows(page).nth(2)).toHaveText("Web engineer");
+
+  await page.locator(".entry-row--open").getByRole("button", { name: "Delete" }).click();
+  await expect(rows(page)).toHaveCount(3);
+  const toast = page.locator(".toast");
+  await expect(toast).toContainText("Deleted Web engineer");
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(rows(page)).toHaveCount(4);
+
+  // Saved: a reload shows the edit.
+  await saved(page);
+  await page.reload();
+  await expect(rows(page).nth(2)).toHaveText("Web engineer");
+});
+
+test("the profile's section order can change", async ({ page }) => {
+  await openSection(page, "Projects");
+  const save = saved(page);
+  await page.getByRole("button", { name: "Move Projects up the page" }).click();
+  await save;
+  const links = sidebar(page).getByRole("link");
+  await expect(links.nth(2)).toHaveText(/^Projects/);
+  await expect(links.nth(3)).toHaveText(/^Work/);
+  await page.reload();
+  await expect(sidebar(page).getByRole("link").nth(2)).toHaveText(/^Projects/);
+
+  // An import keeps the profile's order, so put it back for the tests after this one.
+  const back = saved(page);
+  await page.getByRole("button", { name: "Move Projects down the page" }).click();
+  await back;
+  await expect(sidebar(page).getByRole("link").nth(2)).toHaveText(/^Work/);
+});
+
+test("a change made elsewhere asks whether to load it or keep this version", async ({
+  page,
+  context,
+}) => {
+  const other = await context.newPage();
+  await other.goto("/profile");
+  const otherSave = saved(other);
+  await other.getByLabel("Headline").fill("Staff engineer");
+  await otherSave;
+  await other.close();
+
+  await page.getByLabel("Headline").fill("Principal engineer");
+  const conflict = page.getByRole("dialog", { name: "Your profile changed somewhere else" });
+  await expect(conflict).toBeVisible();
+  await conflict.getByRole("button", { name: "Load the latest" }).click();
+  await expect(conflict).toBeHidden();
+  await expect(page.getByLabel("Headline")).toHaveValue("Staff engineer");
+
+  // And the other way: keep this version over the other change.
+  const third = await context.newPage();
+  await third.goto("/profile");
+  const thirdSave = saved(third);
+  await third.getByLabel("Headline").fill("Engineering manager");
+  await thirdSave;
+  await third.close();
+  await page.getByLabel("Headline").fill("Design engineer");
+  await expect(conflict).toBeVisible();
+  const keep = saved(page);
+  await conflict.getByRole("button", { name: "Keep my version" }).click();
+  await keep;
+  await expect(conflict).toBeHidden();
+  await page.reload();
+  await expect(page.getByLabel("Headline")).toHaveValue("Design engineer");
+});
+
+test("saving says nothing when it works and is loud when it fails", async ({ page }) => {
+  await page.route("**/saveProfileEdit*", (route) => route.abort());
+  await page.getByLabel("Headline").fill("Offline engineer");
+  const toast = page.locator(".toast--error");
+  await expect(toast).toContainText("Couldn't save");
+  await page.unroute("**/saveProfileEdit*");
+  const save = saved(page);
+  await toast.getByRole("button", { name: "Retry" }).click();
+  await save;
+  await expect(toast).toHaveCount(0);
+  await expect(page.getByText(/saved/i)).toHaveCount(0);
+});
+
+test("on a phone the preview opens full screen from a button with the page count", async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), "Phones only");
+  const button = page.locator(".section-editor__fab");
+  await expect(button).toHaveText(/Preview · \d pages?/);
+  const preview = page.getByRole("region", { name: "Preview" });
+  await expect(preview).not.toBeInViewport();
+  await button.click();
+  await expect(preview).toBeInViewport({ ratio: 0.95 });
+  await expect(page.getByRole("button", { name: "Close preview" })).toBeFocused();
+  await page.getByRole("button", { name: "Close preview" }).click();
+  await expect(preview).not.toBeInViewport();
+  await expect(button).toBeFocused();
+});
+
+test("leaving and coming back leaves nothing behind", async ({ page }) => {
+  await openSection(page, "Work");
+  await page.getByRole("button", { name: /Frontend engineer Fernway/ }).click();
+  await page
+    .getByRole("button", { name: /^Start/ })
+    .first()
+    .click();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Settings" })
+    .click();
+  await expect(page.locator("main#main h1")).toHaveText("Settings");
+  const leftovers = () =>
+    page.evaluate(() => ({
+      dialogs: document.querySelectorAll("dialog[open]").length,
+      popovers: document.querySelectorAll(":popover-open").length,
+      editor: document.querySelectorAll(".section-editor, .preview__mark").length,
+    }));
+  expect(await leftovers()).toEqual({ dialogs: 0, popovers: 0, editor: 0 });
+
+  await page.goBack();
+  await expect(page.locator(".pane-head__title")).toHaveText("Work");
+  await expect(page.locator(".entry-row--open")).toHaveCount(0);
+  expect((await leftovers()).popovers).toBe(0);
+});

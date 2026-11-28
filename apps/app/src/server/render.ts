@@ -15,9 +15,11 @@ import {
   fitResume,
   PDF_FONT_FAMILY,
   type PdfLayoutRuntime,
+  profileSectionOrder,
   ResumeExportValidationError,
   type ResumeSchema,
   type Rewording,
+  readBlockAnchor,
   resolveApplication,
   type TemplateId,
   UNTIGHTENED,
@@ -193,10 +195,16 @@ export async function renderPdf(
     // Without a target there is nothing to fit, so skip the measure.
     if ((options.pageTarget ?? null) === null) {
       const { resume } = resolveApplication(profile, { excluded: [], rewordings: [] });
-      return printPdf(resume, options.template ?? DEFAULT_TEMPLATE_ID, { step: UNTIGHTENED });
+      return printPdf(resume, options.template ?? DEFAULT_TEMPLATE_ID, {
+        step: UNTIGHTENED,
+        sectionOrder: profileSectionOrder(profile),
+      });
     }
     const fitted = await fitProfileResult(profile, options);
-    return printPdf(fitted.resume, fitted.template, { step: fitted.fit.step });
+    return printPdf(fitted.resume, fitted.template, {
+      step: fitted.fit.step,
+      sectionOrder: profileSectionOrder(profile),
+    });
   }
   return (await printApplication(profile, application)).pdf;
 }
@@ -224,4 +232,59 @@ export function renderJsonResume(
 ): Record<string, unknown> {
   const { resume } = resolveApplication(profile, application ?? { excluded: [], rewordings: [] });
   return exportJsonResumeDocument(resume);
+}
+
+/** Where one part of the resume starts on the printed page, in points from the page's top. */
+export interface PreviewBlock {
+  page: number;
+  top: number;
+  /** `basics` or a section key. */
+  section: string;
+  /** The entry's id, for a block inside one entry. */
+  item?: string;
+}
+
+/** A resume printed for the editor's preview, with where each part of it starts. */
+export interface PrintedPreview {
+  /** The PDF, base64. */
+  pdf: string;
+  pages: number;
+  /** Page size in points, and the margins (left, top, right, bottom). */
+  pageSize: [number, number];
+  margins: [number, number, number, number];
+  /** Every block that prints part of the resume, in reading order. */
+  blocks: PreviewBlock[];
+}
+
+const A4: [number, number] = [595.28, 841.89];
+
+/**
+ * The bare profile printed as it downloads, in its own section order, for the section editor's
+ * preview. Null for a profile with nothing to print yet.
+ */
+export async function printProfilePreview(profile: ResumeSchema): Promise<PrintedPreview | null> {
+  const { resume } = resolveApplication(profile, { excluded: [], rewordings: [] });
+  if (!validateResumeForExport(resume).ok) return null;
+  const doc = buildPdfDocument(resume, DEFAULT_TEMPLATE_ID, {
+    sectionOrder: profileSectionOrder(profile),
+  });
+  // The measure lays out a copy first: pdfmake writes into the nodes it prints.
+  const layout = await measurePages(doc);
+  const pdf = await (await loadPdfMake()).createPdf(doc).getBuffer();
+  const margins = doc.pageMargins;
+  const blocks: PreviewBlock[] = [];
+  for (const block of layout.blocks) {
+    const anchor = readBlockAnchor(block.id);
+    if (anchor) blocks.push({ page: block.page, top: block.top, ...anchor });
+  }
+  return {
+    pdf: Buffer.from(pdf).toString("base64"),
+    pages: layout.pageCount,
+    pageSize: A4,
+    margins:
+      Array.isArray(margins) && margins.length === 4
+        ? (margins as [number, number, number, number])
+        : [40, 40, 40, 40],
+    blocks,
+  };
 }

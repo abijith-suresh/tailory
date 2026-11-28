@@ -178,6 +178,11 @@ describe("toResumeInput", () => {
     });
     expect(Object.keys(input).sort()).toEqual(["basics", "work"]);
   });
+
+  it("keeps the section order, which the editor can change", () => {
+    const input = toResumeInput({ basics: { name: "Ada" }, sectionOrder: ["skills", "work"] });
+    expect(input.sectionOrder).toEqual(["skills", "work"]);
+  });
 });
 
 describe("describeProfileEdit", () => {
@@ -203,5 +208,12 @@ describe("describeProfileEdit", () => {
         languages: [{ id: "l", language: "French" }],
       })
     ).toBe("Edited 4 sections");
+  });
+
+  it("names a change to the section order", () => {
+    const base = resume("Ada");
+    expect(describeProfileEdit(base, { ...base, sectionOrder: ["skills", "work"] })).toBe(
+      "Changed the section order"
+    );
   });
 });

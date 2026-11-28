@@ -11,7 +11,8 @@ import { FIRST_RUN, fillProfile } from "./helpers";
 type Stop = { name: string; heading: RegExp };
 
 const HOME: Stop = { name: "Applications", heading: /^Applications$/ };
-const PROFILE: Stop = { name: "Profile", heading: /^Profile$/ };
+// A new profile greets you with "Start your profile"; one with content shows the editor.
+const PROFILE: Stop = { name: "Profile", heading: /^(Profile|Start your profile)$/ };
 const SETTINGS: Stop = { name: "Settings", heading: /^Settings$/ };
 const APPLICATION: Stop = { name: "Application", heading: /^Shell check/ };
 

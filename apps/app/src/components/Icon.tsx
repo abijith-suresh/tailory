@@ -16,7 +16,12 @@ export type IconName =
   | "scissors"
   | "download"
   | "external"
-  | "page";
+  | "page"
+  | "calendar"
+  | "chevron-left"
+  | "chevron-right"
+  | "upload"
+  | "eye";
 
 /** A 16px line icon in the text colour. Decorative: label the control, not the icon. */
 export function Icon(props: { name: IconName; class?: string }) {
@@ -86,6 +91,23 @@ export function Icon(props: { name: IconName; class?: string }) {
         </Match>
         <Match when={props.name === "trash"}>
           <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.5 8.5h6l.5-8.5" />
+        </Match>
+        <Match when={props.name === "calendar"}>
+          <rect x="2.5" y="3.5" width="11" height="10" rx="1.5" />
+          <path d="M2.5 6.5h11M5.5 2v3M10.5 2v3" />
+        </Match>
+        <Match when={props.name === "chevron-left"}>
+          <path d="m10 4-4 4 4 4" />
+        </Match>
+        <Match when={props.name === "chevron-right"}>
+          <path d="m6 4 4 4-4 4" />
+        </Match>
+        <Match when={props.name === "upload"}>
+          <path d="M8 10.5v-8M4.5 6 8 2.5 11.5 6M3 13.5h10" />
+        </Match>
+        <Match when={props.name === "eye"}>
+          <path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8Z" />
+          <circle cx="8" cy="8" r="2" />
         </Match>
       </Switch>
     </svg>

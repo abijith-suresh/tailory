@@ -139,19 +139,34 @@ Past the page target, a dashed line marks where the last page ends and the text 
 hatched, with Tighten to fit while tightening is off; on target, a green seam sits under the
 last page.
 
-**Profile** (`/profile`) edits the whole career history: the basics and every section of the
-resume model, with entries and bullets to add, remove and reorder. Edits save on their own 0.8 s
-after you stop typing (`src/lib/autosave.ts`). Each save is one change in the log, named for the
-sections it touched ("Edited work and skills"), and records you as its author. A save sends the
-profile the page last saw. If an agent or another tab changed the profile since, nothing is
-written and the page asks whether to load the latest or keep your version.
+**Profile** (`/profile`) edits the whole career history in the section editor (below): Basics,
+Summary, Work, Projects, Education, Volunteering, Awards, Certificates, Skills and Languages, each
+with its count; Publications, Interests and References show too once they have entries. The
+sidebar lists them in the order the page prints them, and the arrows beside a section's title
+move it up or down: that is the profile's `sectionOrder`, which new applications start from.
+`?sec=work` opens a section, so a reload or a link lands there.
 
-Import reads a PDF, DOCX or JSON Resume file in the browser (`src/lib/import`, ported from the
-site's editor): pdf.js and mammoth turn PDF and DOCX into text, and core's text parser reads it,
-best effort; JSON goes through core's JSON Resume import. The page shows what it found. Confirming
-replaces the profile as one change. The recent changes list offers Undo on the newest change, and
-Redo after an undo. Older changes can't be undone from there, because undoing them would throw
-away the later ones.
+- **Basics** is a form: name, headline, email, phone, city, the country picker, website, and
+  links that name their site from the address. **Summary** is one text box.
+- **Every other section** is a list of compact rows, newest first (ongoing, then by end date,
+  then start date). A row opens in place to edit; Escape or Done closes it, and says what's
+  missing in the field's label ("Start is needed"). Dates use the month picker, with a "Current"
+  switch on the end date. Changing a date re-sorts the rows, which slide to their places.
+- **Add** opens a dialog with the same fields. On saving, the rows slide to make room and the new
+  one lands in date order with a cobalt wash and a stitch outline that fades.
+- **Delete** removes an entry at once, with Undo in the toast.
+- **Saving** is silent: edits save 0.8 s after you stop typing (`src/lib/autosave.ts`), each as one
+  change in the log, by you. A save that fails is a red toast with Retry. A save sends the profile
+  the page last saw; if an agent or another tab changed it since, nothing is written and a dialog
+  asks whether to load the latest or keep your version.
+- **Import a resume** (the sidebar's foot, or the start screen of an empty profile) reads a PDF,
+  DOCX or JSON Resume file in the browser (`src/lib/import`): pdf.js and mammoth turn PDF and DOCX
+  into text, and core's text parser reads it, best effort; JSON goes through core's JSON Resume
+  import. The dialog says what it found. Confirming replaces the profile as one change, with Undo
+  in the toast. An import keeps the profile's section order.
+
+The preview prints the profile as it is in the editor, saved or not, about 0.3 s after an edit
+(`previewProfile`; nothing is written).
 
 **Settings** (`/settings/*`) has its own navigation, a row of chips on phones:
 
@@ -172,6 +187,51 @@ away the later ones.
   type "delete" first. Local mode has no account, so no Account page.
 
 `/connect`, the old Connect an agent page, redirects to `/settings/agents`.
+
+## The section editor
+
+Profile and Tailor share one shell, `src/components/editor/SectionEditor.tsx`. It owns the
+layout, the section list, and how the preview opens on smaller screens; each mode fills the panes.
+
+```tsx
+<SectionEditor
+  label="Profile sections"          // names the section list
+  head={<h1>Profile</h1>}           // top of the left pane (Tailor: a link back to the application)
+  foot={<Button>Import a resume</Button>} // bottom of the left pane; beside the head on phones
+  sections={[{ key: "work", label: "Work", count: 4 }]} // in print order; count may be "3/4"
+  current="work"
+  onSelect={(key) => …}             // the caller keeps `?sec=` and the middle pane in step
+  previewButton="Preview · 2 pages" // the button that opens the preview under 64rem
+  preview={<ResumePreview … />}
+>
+  {/* the middle pane for the current section */}
+</SectionEditor>
+```
+
+| Width       | Sections                        | Middle   | Preview                                  |
+| ----------- | ------------------------------- | -------- | ---------------------------------------- |
+| 64rem+      | sidebar (14rem, 12.5rem ≤80rem) | flexible | beside it, scrolling on its own          |
+| 45–64rem    | sidebar                         | the rest | a drawer from the right, from the button |
+| under 45rem | chips along the top, sticky     | the page | full screen, from the button             |
+
+Each pane scrolls on its own above 45rem. Escape, the scrim and `PreviewClose` close the drawer
+and give focus back to the button. `flipSections(change)` runs a change to the section order
+through FLIP, so the sidebar's items slide.
+
+`ResumePreview` (`src/components/editor/ResumePreview.tsx`) draws a `PrintedPreview` with pdf.js:
+the same PDF a download gives, with where each part of it starts. Core marks every block it
+prints with its section and entry (`basics`, `work`, `work/<entry id>`; see `readBlockAnchor`),
+and the page measure reports where each block starts. The preview scrolls to `target.section`
+when it changes and tints `target.item` with a bar in the margin, from its first block to under
+its last line of text. **Whole page** and **Close up** (the page width, never above its real
+size) set the zoom. Props: `preview` (undefined while the first print is on its way, null for
+nothing to print), `target`, `label`, `status` ("2 pages"), `bar` (more of the bar: Tailor's fit
+controls) and `emptyText`.
+
+Pass a JSX slot once and render it once: reading a JSX prop twice (in a `<Show when>` and again
+inside it) builds it twice, and the second copy misses its server-rendered element on hydration,
+which detaches everything after it. Make effects on the server too, even when they only matter in
+the browser: each takes a hydration id.
 
 ## Data
 

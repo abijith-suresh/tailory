@@ -15,6 +15,22 @@ import {
 /** The font family every template renders with; the browser registers its files before export. */
 export const PDF_FONT_FAMILY = "Roboto";
 
+/**
+ * Marks nodes with the part of the resume they print: a section key, or `section/itemId` for one
+ * entry. A node already marked keeps its own mark. `buildPdfDocument` turns the marks into block
+ * ids, so the preview can find them.
+ */
+function mark(nodes: Content[], anchor: string): Content[] {
+  return nodes.map((node) =>
+    typeof node === "object" && node !== null && !Array.isArray(node) && !("anchor" in node)
+      ? ({ ...node, anchor } as unknown as Content)
+      : node
+  );
+}
+
+const entryAnchor = (section: ResumeSectionModel, entry: ResumeEntryModel) =>
+  entry.itemId ? `${section.id}/${entry.itemId}` : section.id;
+
 function renderEntryBody(
   entry: ResumeEntryModel,
   bulletStyle: string,
@@ -37,31 +53,38 @@ function renderMinimalSection(section: ResumeSectionModel, model: ResumeRenderMo
   const body =
     section.kind === "text"
       ? [{ text: section.text ?? "", style: "body" } satisfies Content]
-      : (section.entries ?? []).flatMap((entry) => [
-          ...renderEntryHeader({
-            dateStyle: "date",
-            dateText: entry.meta,
-            margin: spacing.before(6),
-            pageMargins: model.pageMargins,
-            subtitle: entry.subtitle,
-            subtitleMode: entry.subtitleMode ?? "stacked",
-            title: entry.title,
-            titleStyle: "entryTitle",
-          }),
-          ...renderEntryBody(entry, "body", "body"),
-        ]);
+      : (section.entries ?? []).flatMap((entry) =>
+          mark(
+            [
+              ...renderEntryHeader({
+                dateStyle: "date",
+                dateText: entry.meta,
+                margin: spacing.before(6),
+                pageMargins: model.pageMargins,
+                subtitle: entry.subtitle,
+                subtitleMode: entry.subtitleMode ?? "stacked",
+                title: entry.title,
+                titleStyle: "entryTitle",
+              }),
+              ...renderEntryBody(entry, "body", "body"),
+            ],
+            entryAnchor(section, entry)
+          )
+        );
 
   return {
+    anchor: section.id,
     stack: [
       { text: section.title.toUpperCase(), style: "sectionTitle", headlineLevel: 1 },
       ...body,
     ],
     margin: spacing.after(8),
-  };
+  } as unknown as Content;
 }
 
 function renderModernSection(section: ResumeSectionModel, model: ResumeRenderModel): Content[] {
   const title = {
+    anchor: section.id,
     stack: [
       { text: section.title.toUpperCase(), style: "sectionTitle", headlineLevel: 1 },
       {
@@ -74,25 +97,30 @@ function renderModernSection(section: ResumeSectionModel, model: ResumeRenderMod
         headlineLevel: 1,
       } as Content,
     ],
-  } satisfies Content;
+  } as unknown as Content;
 
   const body =
     section.kind === "text"
-      ? [{ text: section.text ?? "", style: "body", margin: spacing.after(12) } satisfies Content]
-      : (section.entries ?? []).flatMap((entry) => [
-          ...renderEntryHeader({
-            dateStyle: "dateRange",
-            dateText: entry.meta,
-            margin: spacing.before(6),
-            pageMargins: model.pageMargins,
-            subtitle: entry.subtitle,
-            subtitleMode: entry.subtitleMode ?? "stacked",
-            subtitleStyle: "entrySubtitle",
-            title: entry.title,
-            titleStyle: "entryTitle",
-          }),
-          ...renderEntryBody(entry, "bullet", "body"),
-        ]);
+      ? mark([{ text: section.text ?? "", style: "body", margin: spacing.after(12) }], section.id)
+      : (section.entries ?? []).flatMap((entry) =>
+          mark(
+            [
+              ...renderEntryHeader({
+                dateStyle: "dateRange",
+                dateText: entry.meta,
+                margin: spacing.before(6),
+                pageMargins: model.pageMargins,
+                subtitle: entry.subtitle,
+                subtitleMode: entry.subtitleMode ?? "stacked",
+                subtitleStyle: "entrySubtitle",
+                title: entry.title,
+                titleStyle: "entryTitle",
+              }),
+              ...renderEntryBody(entry, "bullet", "body"),
+            ],
+            entryAnchor(section, entry)
+          )
+        );
 
   return [title, ...body];
 }
@@ -101,37 +129,45 @@ function renderCompactSection(section: ResumeSectionModel, model: ResumeRenderMo
   const body =
     section.kind === "text"
       ? [{ text: section.text ?? "", style: "body", margin: spacing.after(6) } satisfies Content]
-      : (section.entries ?? []).flatMap((entry) => [
-          ...renderEntryHeader({
-            dateStyle: "date",
-            dateText: entry.meta,
-            margin: spacing.before(3),
-            pageMargins: model.pageMargins,
-            subtitle: entry.subtitle,
-            subtitleMode: entry.subtitleMode ?? "stacked",
-            subtitleStyle: "role",
-            title: entry.title,
-            titleStyle: entry.subtitle ? "company" : "body",
-          }),
-          ...renderEntryBody(entry, "body", "body"),
-        ]);
+      : (section.entries ?? []).flatMap((entry) =>
+          mark(
+            [
+              ...renderEntryHeader({
+                dateStyle: "date",
+                dateText: entry.meta,
+                margin: spacing.before(3),
+                pageMargins: model.pageMargins,
+                subtitle: entry.subtitle,
+                subtitleMode: entry.subtitleMode ?? "stacked",
+                subtitleStyle: "role",
+                title: entry.title,
+                titleStyle: entry.subtitle ? "company" : "body",
+              }),
+              ...renderEntryBody(entry, "body", "body"),
+            ],
+            entryAnchor(section, entry)
+          )
+        );
 
-  return [
-    {
-      text: section.title.toUpperCase(),
-      style: "sectionTitle",
-      headlineLevel: 1,
-    } satisfies Content,
-    ...body,
-    ...(section.dividerAfter
-      ? [
-          renderDivider({
-            color: "#d1d5db",
-            pageMargins: model.pageMargins,
-          }),
-        ]
-      : []),
-  ];
+  return mark(
+    [
+      {
+        text: section.title.toUpperCase(),
+        style: "sectionTitle",
+        headlineLevel: 1,
+      } satisfies Content,
+      ...body,
+      ...(section.dividerAfter
+        ? [
+            renderDivider({
+              color: "#d1d5db",
+              pageMargins: model.pageMargins,
+            }),
+          ]
+        : []),
+    ],
+    section.id
+  );
 }
 
 function renderContactLine(
@@ -170,6 +206,7 @@ export function renderPdfResumeModel(model: ResumeRenderModel): TDocumentDefinit
     return {
       content: [
         {
+          anchor: "basics",
           stack: [
             { text: model.header.name, style: "name" },
             model.header.label ? { text: model.header.label, style: "label" } : null,
@@ -177,7 +214,7 @@ export function renderPdfResumeModel(model: ResumeRenderModel): TDocumentDefinit
             model.header.urlLine ? { text: model.header.urlLine, style: "contactLine" } : null,
           ].filter(Boolean) as Content[],
           margin: spacing.after(16),
-        },
+        } as Content,
         ...model.sections.flatMap((section) => renderModernSection(section, model)),
       ],
       styles: {
@@ -207,15 +244,20 @@ export function renderPdfResumeModel(model: ResumeRenderModel): TDocumentDefinit
     const contact = renderContactLine(model.header, "contact", spacing.y(1, 8));
     return {
       content: [
-        { text: model.header.name, style: "name" },
-        ...(contact ? [contact] : []),
+        ...mark(
+          [{ text: model.header.name, style: "name" }, ...(contact ? [contact] : [])],
+          "basics"
+        ),
         ...(model.header.dividerAfter
-          ? [
-              renderDivider({
-                color: "#d1d5db",
-                pageMargins: model.pageMargins,
-              }),
-            ]
+          ? mark(
+              [
+                renderDivider({
+                  color: "#d1d5db",
+                  pageMargins: model.pageMargins,
+                }),
+              ],
+              "basics"
+            )
           : []),
         ...model.sections.flatMap((section) => renderCompactSection(section, model)),
       ],
@@ -244,6 +286,7 @@ export function renderPdfResumeModel(model: ResumeRenderModel): TDocumentDefinit
   return {
     content: [
       {
+        anchor: "basics",
         stack: [
           { text: model.header.name, style: "name" },
           model.header.label ? { text: model.header.label, style: "label" } : null,
@@ -251,7 +294,7 @@ export function renderPdfResumeModel(model: ResumeRenderModel): TDocumentDefinit
           model.header.urlLine ? { text: model.header.urlLine, style: "contact" } : null,
         ].filter(Boolean) as Content[],
         margin: spacing.after(20),
-      },
+      } as Content,
       ...model.sections.map((section) => renderMinimalSection(section, model)),
     ],
     styles: {

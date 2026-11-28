@@ -72,7 +72,7 @@ describe("template registry", () => {
       header: { name: "Jane Doe" },
       sections: [],
     });
-    expect(emptyDoc.content).toEqual([{ text: "Jane Doe", style: "name" }]);
+    expect(emptyDoc.content).toMatchObject([{ text: "Jane Doe", style: "name" }]);
 
     const legacyModern = renderPdfResumeModel({
       template: "modern",

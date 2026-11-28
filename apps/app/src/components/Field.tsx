@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createUniqueId, omit, Show } from "solid-js";
+import { children, createUniqueId, omit, Show } from "solid-js";
 
 type HeadProps = {
   /** The control's id, which the label points at. */
@@ -19,6 +19,9 @@ type HeadProps = {
  * has it, so a grid of fields lines up whatever is wrong with them. For custom controls.
  */
 export function FieldHead(props: HeadProps) {
+  // Resolved once: a JSX prop read in `when` and again in the body is built twice, and the second
+  // copy misses its server-rendered element when the page hydrates.
+  const aside = children(() => props.aside);
   return (
     <div class="field__head">
       <label class={props.error ? "field__label visually-hidden" : "field__label"} for={props.for}>
@@ -32,8 +35,8 @@ export function FieldHead(props: HeadProps) {
           {props.error}
         </span>
       </Show>
-      <Show when={props.aside}>
-        <span class="field__aside">{props.aside}</span>
+      <Show when={aside.toArray().length > 0}>
+        <span class="field__aside">{aside()}</span>
       </Show>
     </div>
   );

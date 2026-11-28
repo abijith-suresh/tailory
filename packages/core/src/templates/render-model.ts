@@ -19,6 +19,8 @@ export interface ResumeHeaderModel {
 
 export interface ResumeEntryModel {
   body?: string;
+  /** The profile entry this prints, so the preview can find it on the page. */
+  itemId?: string;
   bullets?: string[];
   details?: string[];
   link?: string;
