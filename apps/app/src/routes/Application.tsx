@@ -1,52 +1,59 @@
 import { Title } from "@solidjs/meta";
-import { useParams } from "@solidjs/router";
-import { APPLICATION_OUTCOMES } from "@tailory/core";
-import { createMemo, createSignal, isPending, Loading, refresh, Show } from "solid-js";
-
-import { Button, LinkButton } from "../components/Button";
-import { ChangeList } from "../components/ChangeList";
-import { Checkbox } from "../components/Checkbox";
-import { EmptyState } from "../components/EmptyState";
-import { Field, TextArea } from "../components/Field";
-import { PageResult } from "../components/PageResult";
-import { PdfPreview } from "../components/PdfPreview";
-import { ResumeTree, type SaveEdit, SectionOrder } from "../components/ResumeEditor";
-import { Select } from "../components/Select";
-import { STATUS_LABELS, STATUSES, StatusBadge } from "../components/StatusBadge";
+import { useNavigate, useParams } from "@solidjs/router";
+import { isServer } from "@solidjs/web";
 import {
-  changeApplication,
-  getApplicationScreen,
-  getDownloadUrl,
-  undoApplication,
-} from "../server/functions";
-import type { ApplicationView, ChangeView } from "../server/pages";
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  isPending,
+  Loading,
+  refresh,
+  Show,
+} from "solid-js";
 
-// Closing says how it ended, so each outcome is its own choice: "closed:rejected".
-const STATUS_OPTIONS = [
-  ...STATUSES.filter((value) => value !== "closed").map((value) => ({
-    value,
-    label: STATUS_LABELS[value],
-  })),
-  ...APPLICATION_OUTCOMES.map((outcome) => ({
-    value: `closed:${outcome}`,
-    label: `Closed, ${outcome}`,
-  })),
-];
-
-const statusValue = (app: { status: string; outcome: string | null }) =>
-  app.status === "closed" ? `closed:${app.outcome}` : app.status;
-
-const PAGE_TARGET_OPTIONS = [
-  { value: "", label: "No target" },
-  ...[1, 2, 3, 4].map((pages) => ({
-    value: String(pages),
-    label: `${pages} ${pages === 1 ? "page" : "pages"}`,
-  })),
-];
+import {
+  ChangePopover,
+  MarkLayer,
+  markLabel,
+  type PlacedMark,
+} from "../components/application/ChangeMarks";
+import { JobDetails, type StatusMove } from "../components/application/JobDetails";
+import { ResumeSheets } from "../components/application/ResumeSheets";
+import { Button, LinkButton } from "../components/Button";
+import { Dialog } from "../components/Dialog";
+import { EmptyState } from "../components/EmptyState";
+import { Icon } from "../components/Icon";
+import { Menu, type MenuEntry } from "../components/Menu";
+import {
+  BOARD_STATUS_LABELS,
+  OfferTag,
+  OUTCOME_LABELS,
+  OUTCOMES,
+  OutcomeTag,
+  StatusTag,
+} from "../components/StatusTag";
+import { timeAgo } from "../lib/applications";
+import { type DrawnPage, drawPdf } from "../lib/pdf-pages";
+import { indexRuns, placeLine, placePoint, textLeft } from "../lib/pdf-marks";
+import { toast } from "../lib/toast";
+import {
+  deleteApplicationById,
+  getApplicationPageView,
+  keepAllChanges,
+  redoChangeLines,
+  reopenChanges,
+  undoAllChangeLines,
+  undoChangeLines,
+} from "../server/application-functions";
+import type { ApplicationPage, ChangeMark } from "../server/application-page";
+import type { ChangeLine } from "../server/data";
+import { changeApplication, getDownloadUrl, keepAgentChange } from "../server/functions";
+import type { WriteResult } from "../server/pages";
 
 export default function Application() {
   const params = useParams<{ id: string }>();
-  const screen = createMemo(() => getApplicationScreen(params.id));
+  const screen = createMemo(() => getApplicationPageView(params.id));
 
   return (
     <Loading fallback={<p class="muted">Loading the application…</p>}>
@@ -72,213 +79,478 @@ export default function Application() {
         }
       >
         {(view) => (
-          <ApplicationScreen
-            view={view()}
-            pending={isPending(() => screen())}
-            reload={() => refresh(screen)}
-          />
+          // A new id is a new screen: nothing from the last application carries over.
+          <Show when={view().application.id} keyed>
+            <ApplicationScreen
+              view={view()}
+              pending={isPending(() => screen())}
+              reload={() => refresh(screen)}
+            />
+          </Show>
         )}
       </Show>
     </Loading>
   );
 }
 
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
 function ApplicationScreen(props: {
-  view: ApplicationView;
+  view: ApplicationPage;
   pending: boolean;
   reload: () => Promise<unknown>;
 }) {
-  const [error, setError] = createSignal("");
-  const [undoError, setUndoError] = createSignal("");
-  const [undoing, setUndoing] = createSignal<string | null>(null);
-  const [announcement, setAnnouncement] = createSignal("");
-
+  const navigate = useNavigate();
   const app = () => props.view.application;
   const id = () => app().id;
   const name = () => [app().company, app().role].filter(Boolean).join(", ");
 
-  /** Saves one edit, then reloads the screen so the preview and page result follow. */
-  const save: SaveEdit = async (edit) => {
-    setError("");
-    const result = await changeApplication(id(), edit);
-    if (!result.ok) {
-      setError(result.error);
-      await props.reload();
-      return false;
+  // ── The pages ──────────────────────────────────────────────────────────────────────────────
+  const [pages, setPages] = createSignal<DrawnPage[]>([]);
+  const [drawError, setDrawError] = createSignal(false);
+  // Drawn in the browser only. The effect is made on the server too, so both sides make the
+  // same computations and hydration lines up; only its body is skipped there.
+  let drawing = 0;
+  const draw = async (pdf: string, current: number) => {
+    try {
+      const drawn = await drawPdf(pdf);
+      if (current !== drawing) return;
+      setDrawError(false);
+      setPages(drawn);
+    } catch {
+      if (current === drawing) setDrawError(true);
     }
-    await props.reload();
+  };
+  createEffect(
+    () => props.view.pdf,
+    (pdf) => {
+      if (isServer) return;
+      const current = ++drawing;
+      if (pdf) void draw(pdf, current);
+      else setPages([]);
+    }
+  );
+
+  // ── The agent's marks ──────────────────────────────────────────────────────────────────────
+  const [settling, setSettling] = createSignal<ReadonlySet<string>>(new Set());
+  const [marksHidden, setMarksHidden] = createSignal(false);
+  const [open, setOpen] = createSignal<{ mark: ChangeMark; anchor: HTMLElement } | null>(null);
+  const [busy, setBusy] = createSignal(false);
+  const [announcement, setAnnouncement] = createSignal("");
+
+  // Marks someone just acted on fade at once; the next view has them gone for real.
+  createEffect(
+    () => props.view,
+    () => {
+      setSettling(new Set<string>());
+    }
+  );
+
+  const marks = () => props.view.marks.filter((mark) => !settling().has(mark.key));
+  const index = createMemo(() => indexRuns(pages().flatMap((page) => page.runs)));
+  const left = createMemo(() => textLeft(pages().flatMap((page) => page.runs)));
+  const placed = createMemo(() => {
+    const found: PlacedMark[] = [];
+    const missing: ChangeMark[] = [];
+    if (pages().length === 0) return { found, missing };
+    for (const mark of marks()) {
+      const place =
+        mark.kind === "reword"
+          ? placeLine(index(), mark.newText)
+          : placePoint(index(), mark.anchor);
+      if (place) found.push({ mark, place });
+      else missing.push(mark);
+    }
+    return { found, missing };
+  });
+
+  const counts = () => ({
+    reworded: marks().filter((mark) => mark.kind === "reword").length,
+    leftOut: marks().filter((mark) => mark.kind === "leave-out").length,
+  });
+  const agentLine = () => {
+    const { reworded, leftOut } = counts();
+    const what = [
+      reworded > 0 && `reworded ${plural(reworded, "line")}`,
+      leftOut > 0 && `left out ${leftOut}`,
+    ]
+      .filter(Boolean)
+      .join(" and ");
+    return what;
+  };
+  const who = () => marks()[0]?.who ?? "Your agent";
+  const newest = () =>
+    marks()
+      .map((mark) => mark.at)
+      .sort()
+      .at(-1) ?? "";
+
+  const settle = (keys: string[]) => setSettling(new Set([...settling(), ...keys]));
+
+  /** Runs a write, then reloads. Speaks only when it fails. */
+  const run = async <T,>(work: () => Promise<WriteResult<T>>): Promise<T | null> => {
+    setBusy(true);
+    try {
+      const result = await work();
+      if (!result.ok) {
+        setSettling(new Set<string>());
+        toast(result.error, { tone: "error" });
+        await props.reload();
+        return null;
+      }
+      await props.reload();
+      return result.value;
+    } catch {
+      setSettling(new Set<string>());
+      toast("Couldn't reach Tailory. Check that it's running and try again.", { tone: "error" });
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const redo = async (lines: ChangeLine[]) => {
+    // Undone newest first, so done again oldest first.
+    await run(() => redoChangeLines(id(), [...lines].reverse()));
+  };
+
+  const undoMark = async (mark: ChangeMark) => {
+    setOpen(null);
+    settle([mark.key]);
+    const done = await run(() => undoChangeLines(id(), [mark.line]));
+    if (!done) return;
+    toast(mark.kind === "reword" ? "Back to the earlier wording" : "Put back", {
+      action: { label: "Redo", run: () => void redo(done.lines) },
+    });
+  };
+
+  const keepMark = async (mark: ChangeMark) => {
+    setOpen(null);
+    settle(props.view.marks.filter((other) => other.changeId === mark.changeId).map((m) => m.key));
+    if (await run(() => keepAgentChange(mark.changeId))) {
+      setAnnouncement(mark.changeLines > 1 ? `Kept ${mark.changeLines} lines.` : "Kept.");
+    }
+  };
+
+  const editMark = async (mark: ChangeMark & { kind: "reword" }, text: string) => {
+    if (!text.trim()) return false;
+    const done = await run(() =>
+      changeApplication(id(), { type: "reword", itemId: mark.itemId, field: mark.field, text })
+    );
+    if (done === null) return false;
+    setOpen(null);
     return true;
   };
 
-  const undo = async (change: ChangeView) => {
-    setUndoError("");
-    setUndoing(change.id);
-    const result = await undoApplication(id(), change.id);
-    setUndoing(null);
-    if (!result.ok) {
-      setUndoError(result.error);
-      return;
+  const keepAll = async () => {
+    setOpen(null);
+    settle(props.view.marks.map((mark) => mark.key));
+    const done = await run(() => keepAllChanges(id()));
+    if (!done || done.ids.length === 0) return;
+    toast(`Kept ${plural(done.ids.length, "change")}`, {
+      action: { label: "Undo", run: () => void run(() => reopenChanges(id(), done.ids)) },
+    });
+  };
+
+  const undoAll = async () => {
+    setOpen(null);
+    const agent = who();
+    settle(props.view.marks.map((mark) => mark.key));
+    const done = await run(() => undoAllChangeLines(id()));
+    if (!done || done.lines.length === 0) return;
+    toast(`Undid ${plural(done.lines.length, "change")} by ${agent}`, {
+      action: { label: "Redo", run: () => void redo(done.lines) },
+    });
+  };
+
+  // ── Status, fit, archive, delete, download ─────────────────────────────────────────────────
+  const statusWords = (status: string, outcome: string | null) =>
+    status === "closed" && outcome
+      ? `Closed, ${OUTCOME_LABELS[outcome as keyof typeof OUTCOME_LABELS].toLowerCase()}`
+      : BOARD_STATUS_LABELS[status as keyof typeof BOARD_STATUS_LABELS];
+
+  const move = async (next: StatusMove) => {
+    const before = { status: app().status, outcome: app().outcome, offer: app().offer };
+    const statusMoves =
+      next.status !== before.status || (next.outcome ?? before.outcome) !== before.outcome;
+    const done = await run(() => changeApplication(id(), { type: "status", ...next }));
+    if (done === null || !statusMoves) return;
+    toast(`Moved to ${statusWords(next.status, next.outcome ?? null)}`, {
+      action: {
+        label: "Undo",
+        run: () => void run(() => changeApplication(id(), { type: "status", ...before })),
+      },
+    });
+  };
+
+  const setFit = (change: { pageTarget?: number | null; autoFit?: boolean }) =>
+    run(() => changeApplication(id(), { type: "fit", ...change }));
+
+  const tighten = async () => {
+    if ((await setFit({ autoFit: true })) === null) return;
+    const page = props.view.page;
+    const said = page?.fits
+      ? `Fits on ${plural(page.pageTarget ?? 1, "page")}`
+      : `Still ${plural(page?.linesOver ?? 0, "line")} over at the tightest`;
+    toast(said, {
+      action: { label: "Undo", run: () => void setFit({ autoFit: false }) },
+    });
+  };
+
+  const archive = async () => {
+    const archived = !app().archived;
+    if ((await run(() => changeApplication(id(), { type: "archive", archived }))) === null) return;
+    toast(archived ? "Archived. It's hidden from the board." : "Back on the board", {
+      action: {
+        label: "Undo",
+        run: () =>
+          void run(() => changeApplication(id(), { type: "archive", archived: !archived })),
+      },
+    });
+  };
+
+  const [confirmDelete, setConfirmDelete] = createSignal(false);
+  const remove = async () => {
+    setBusy(true);
+    try {
+      const result = await deleteApplicationById(id());
+      if (!result.ok) {
+        toast(result.error, { tone: "error" });
+        return;
+      }
+      setConfirmDelete(false);
+      navigate("/");
+    } finally {
+      setBusy(false);
     }
-    await props.reload();
-    setAnnouncement(`Undid: ${change.summary}`);
-    // By id: refs taken during hydration can miss the element on the page.
-    document.getElementById("changes-title")?.focus();
   };
 
   const download = async (format: "pdf" | "json") => {
-    setError("");
-    try {
-      window.location.assign(await getDownloadUrl(id(), format));
-    } catch {
-      setError("Couldn't start the download. Try again.");
+    const go = async () => {
+      try {
+        window.location.assign(await getDownloadUrl(id(), format));
+      } catch {
+        toast("Couldn't start the download. Try again.", { tone: "error" });
+      }
+    };
+    const page = props.view.page;
+    if (format === "pdf" && page && !page.fits && page.pageTarget !== null) {
+      toast(`This prints ${plural(page.linesOver, "line")} onto page ${page.pageTarget + 1}.`, {
+        action: { label: "Download anyway", run: () => void go() },
+      });
+      return;
     }
+    await go();
   };
 
-  /** Saves a text field when it changes and the value differs from what's stored. */
-  const saveField =
-    (field: "company" | "role" | "postingUrl" | "jobDescription" | "notes") =>
-    (event: Event & { currentTarget: HTMLInputElement | HTMLTextAreaElement }) => {
-      const value = event.currentTarget.value;
-      if (value.trim() === (app()[field] ?? "").trim()) return;
-      if ((field === "company" || field === "role") && !value.trim()) {
-        setError(`The ${field} can't be empty.`);
-        event.currentTarget.value = app()[field];
-        return;
-      }
-      void save({ type: "details", [field]: value });
-    };
+  const statusItems = (): MenuEntry[] => [
+    ...(["drafting", "applied", "interviewing"] as const).map(
+      (status): MenuEntry => ({
+        kind: "checkbox",
+        label: BOARD_STATUS_LABELS[status],
+        checked: app().status === status,
+        onChange: () => {
+          if (app().status !== status) void move({ status });
+        },
+      })
+    ),
+    { kind: "separator" },
+    { kind: "label", label: "Closed" },
+    ...OUTCOMES.map(
+      (outcome): MenuEntry => ({
+        kind: "checkbox",
+        label: OUTCOME_LABELS[outcome],
+        checked: app().status === "closed" && app().outcome === outcome,
+        onChange: () => {
+          if (app().status !== "closed" || app().outcome !== outcome)
+            void move({ status: "closed", outcome });
+        },
+      })
+    ),
+    ...(app().status === "closed"
+      ? []
+      : ([
+          { kind: "separator" },
+          {
+            kind: "checkbox",
+            label: "Offer",
+            checked: app().offer,
+            onChange: (offer: boolean) => void move({ status: app().status, offer }),
+          },
+        ] as MenuEntry[])),
+  ];
+
+  const tailorHref = () => `/applications/${id()}/tailor`;
+  // Tightening is offered only when it would fit; past that, only leaving things out helps.
+  const canTighten = () => !app().autoFit && props.view.tightenFits === true;
+  const over = () => (props.view.page && !props.view.page.fits ? props.view.page : null);
 
   return (
     <>
-      <Title>{`${name() || "Application"} · Tailory`}</Title>
-      <p class="back">
-        <a class="link" href="/">
-          Applications
-        </a>
-      </p>
-      <div class="page-head">
-        <div>
+      <Title>{`${app().company || "Application"} · Tailory`}</Title>
+      <a class="back-link" href="/">
+        <Icon name="chevron-down" class="back-link__icon" />
+        Applications
+      </a>
+      <div class="app-head">
+        <div class="app-head__name">
           <h1 class="page-title">{app().company || "No company"}</h1>
-          <p class="page-lede app-lede">
-            <span>{app().role}</span>
-            <StatusBadge status={app().status} />
-            <Show when={app().archived}>
-              <span class="tag">Archived</span>
-            </Show>
-          </p>
+          <p class="app-head__role">{app().role}</p>
         </div>
-        <div class="page-head__actions">
-          <Button variant="primary" disabled={!props.view.pdf} onClick={() => void download("pdf")}>
+        <div class="app-head__actions">
+          <Menu
+            items={statusItems()}
+            triggerClass="button button--secondary status-pill"
+            triggerLabel={`Status: ${statusWords(app().status, app().outcome)}${app().offer ? ", offer" : ""}`}
+            trigger={
+              <>
+                <StatusTag status={app().status} />
+                <Show when={app().status === "closed" && app().outcome}>
+                  {(outcome) => <OutcomeTag outcome={outcome()} />}
+                </Show>
+                <Show when={app().offer}>
+                  <OfferTag />
+                </Show>
+                <Icon name="chevron-down" class="status-pill__chevron" />
+              </>
+            }
+          />
+          <Show when={props.view.page}>
+            {(page) => (
+              <span class={["page-count", { "page-count--over": !page().fits }]}>
+                <Icon name="page" />
+                {page().fits || page().pageTarget === null
+                  ? plural(page().pagesNeeded, "page")
+                  : `${plural(page().linesOver, "line")} over ${plural(page().pageTarget ?? 0, "page")}`}
+              </span>
+            )}
+          </Show>
+          <LinkButton href={tailorHref()} class="app-head__tailor" aria-label="Tailor">
+            <Icon name="scissors" class="app-head__icon" />
+            <span class="app-head__tailor-label">Tailor</span>
+          </LinkButton>
+          <Button
+            variant="primary"
+            class="app-head__download"
+            disabled={!props.view.pdf}
+            onClick={() => void download("pdf")}
+          >
+            <Icon name="download" class="app-head__icon" />
             Download PDF
           </Button>
-          <Button onClick={() => void download("json")}>Download JSON</Button>
+          <Menu
+            align="end"
+            triggerLabel="More actions"
+            triggerClass="button button--secondary button--icon"
+            trigger={<Icon name="more" />}
+            items={[
+              { label: "Download JSON", onSelect: () => void download("json") },
+              { label: app().archived ? "Unarchive" : "Archive", onSelect: () => void archive() },
+              { kind: "separator" },
+              { label: "Delete application", danger: true, onSelect: () => setConfirmDelete(true) },
+            ]}
+          />
         </div>
       </div>
-      <p class="form-error" role="alert">
-        {error()}
-      </p>
 
-      <div class="app-layout">
-        <section class="panel app-layout__details" aria-labelledby="job-title">
-          <h2 class="panel__title" id="job-title">
-            Job
-          </h2>
-          <div class="stack app-form">
-            <Select
-              label="Status"
-              options={STATUS_OPTIONS}
-              value={statusValue(app())}
-              onChange={(event) => {
-                const [status, outcome] = event.currentTarget.value.split(":");
-                void save({
-                  type: "status",
-                  status: status as (typeof STATUSES)[number],
-                  outcome: (outcome ?? null) as (typeof APPLICATION_OUTCOMES)[number] | null,
-                });
-              }}
-            />
-            <div class="form-row">
-              <Field label="Company" value={app().company} onChange={saveField("company")} />
-              <Field label="Role" value={app().role} onChange={saveField("role")} />
-            </div>
-            <div class="field">
-              <Field
-                label="Job posting link"
-                type="url"
-                optional
-                placeholder="https://"
-                value={app().postingUrl ?? ""}
-                onChange={saveField("postingUrl")}
-              />
-              <Show when={app().postingUrl}>
-                {(url) => (
-                  <a
-                    class="link field__hint"
-                    href={url()}
-                    target="_blank"
-                    rel="noopener noreferrer"
+      <div class="app-grid">
+        <section class="stage" aria-label="Resume as it prints">
+          <p class="visually-hidden" role="status">
+            {announcement()}
+          </p>
+          <div class="stage__bars">
+            <Show when={over()}>
+              {(page) => (
+                <div class="stage-bar stage-bar--over">
+                  <span class="stage-bar__text">
+                    <span class="stage-bar__swatch stage-bar__swatch--over" aria-hidden="true" />
+                    <span>
+                      <b>{`${plural(page().linesOver, "line")} over ${plural(page().pageTarget ?? 0, "page")}.`}</b>{" "}
+                      {canTighten()
+                        ? "Tighter spacing would fit it."
+                        : "Even the tightest spacing won't fit it."}
+                    </span>
+                  </span>
+                  <Show when={canTighten()}>
+                    <Button
+                      size="small"
+                      variant="primary"
+                      disabled={busy()}
+                      onClick={() => void tighten()}
+                    >
+                      Tighten to fit
+                    </Button>
+                  </Show>
+                  <LinkButton
+                    size="small"
+                    variant={canTighten() ? "secondary" : "primary"}
+                    href={tailorHref()}
                   >
-                    Open the posting
-                  </a>
-                )}
-              </Show>
-            </div>
-            <details class="disclosure">
-              <summary class="disclosure__summary">
-                Job description
-                <Show when={!app().jobDescription}>
-                  <span class="field__optional"> (none)</span>
-                </Show>
-              </summary>
-              <TextArea
-                label="Job description"
-                class="disclosure__body"
-                rows={10}
-                value={app().jobDescription ?? ""}
-                onChange={saveField("jobDescription")}
-              />
-            </details>
-            <TextArea
-              label="Notes"
-              rows={3}
-              value={app().notes}
-              hint="Only for you. They aren't printed."
-              onChange={saveField("notes")}
-            />
+                    Choose what to leave out
+                  </LinkButton>
+                </div>
+              )}
+            </Show>
+            <Show when={marks().length > 0}>
+              <div class="stage-bar">
+                <span class="stage-bar__text">
+                  <span class="stage-bar__swatch" aria-hidden="true" />
+                  <span>
+                    <b>{who()}</b> {agentLine()}
+                    {" · "}
+                    <time datetime={newest()}>{timeAgo(newest())}</time>
+                  </span>
+                </span>
+                <Button
+                  size="small"
+                  variant="quiet"
+                  aria-pressed={marksHidden() ? "true" : "false"}
+                  onClick={() => {
+                    setOpen(null);
+                    setMarksHidden(!marksHidden());
+                  }}
+                >
+                  {marksHidden() ? "Show marks" : "Hide marks"}
+                </Button>
+                <Button size="small" disabled={busy()} onClick={() => void undoAll()}>
+                  Undo all
+                </Button>
+                <Button
+                  size="small"
+                  variant="primary"
+                  disabled={busy()}
+                  onClick={() => void keepAll()}
+                >
+                  Keep all
+                </Button>
+              </div>
+            </Show>
+            <Show when={!marksHidden() && pages().length > 0 && placed().missing.length > 0}>
+              <ul class="stage-missing" aria-label="Changes not shown on the page">
+                <For each={placed().missing}>
+                  {(mark) => (
+                    <li>
+                      <button
+                        type="button"
+                        class="stage-missing__item"
+                        data-mark={mark.key}
+                        onClick={(event) => setOpen({ mark, anchor: event.currentTarget })}
+                      >
+                        {markLabel(mark)}
+                      </button>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </Show>
           </div>
-          <div class="panel__actions">
-            <Button onClick={() => void save({ type: "archive", archived: !app().archived })}>
-              {app().archived ? "Unarchive" : "Archive"}
-            </Button>
-          </div>
-        </section>
 
-        <section class="app-layout__preview" aria-labelledby="preview-title">
-          <div class="preview-head">
-            <h2 class="panel__title" id="preview-title">
-              Resume
-            </h2>
-            <p class="preview-head__result" aria-live="polite" aria-atomic="true">
-              <PageResult result={props.view.page} />
-              <Show when={props.pending}>
-                <span class="visually-hidden"> (updating)</span>
-              </Show>
-            </p>
-          </div>
-          <Show when={props.view.staleCount > 0}>
-            <p class="notice">
-              {props.view.staleCount === 1
-                ? "1 reworded line is"
-                : `${props.view.staleCount} reworded lines are`}{" "}
-              based on profile text that has changed since.
-            </p>
-          </Show>
           <Show
             when={props.view.pdf}
             fallback={
               <EmptyState
                 title="Nothing to print yet"
-                level={3}
+                level={2}
                 actions={<LinkButton href="/profile">Go to your profile</LinkButton>}
               >
                 <p>
@@ -289,95 +561,77 @@ function ApplicationScreen(props: {
               </EmptyState>
             }
           >
-            {(pdf) => (
-              <PdfPreview
-                pdf={pdf()}
-                stale={props.pending}
-                label={`Resume for ${name()}, as it will print`}
-              />
-            )}
+            <ResumeSheets
+              pages={pages()}
+              label={`Resume for ${name()}, as it will print`}
+              stale={props.pending}
+              pageTarget={props.view.page?.pageTarget ?? null}
+              fits={props.view.page?.fits ?? true}
+              linesOver={props.view.page?.linesOver ?? 0}
+              placeholder={
+                drawError()
+                  ? "The pages couldn't be drawn. Download the PDF to see them."
+                  : undefined
+              }
+              overlay={(_page, pageIndex) => (
+                <Show when={!marksHidden()}>
+                  <MarkLayer
+                    page={pageIndex}
+                    marks={placed().found}
+                    textLeft={left()}
+                    active={open()?.mark.key ?? null}
+                    onOpen={(mark, anchor) =>
+                      setOpen(open()?.mark.key === mark.key ? null : { mark, anchor })
+                    }
+                  />
+                </Show>
+              )}
+            />
           </Show>
         </section>
 
-        <section class="panel app-layout__changes" aria-labelledby="changes-title">
-          <h2 class="panel__title" id="changes-title" tabindex="-1">
-            Recent changes
-          </h2>
-          <p class="visually-hidden" role="status">
-            {announcement()}
-          </p>
-          <p class="form-error" role="alert">
-            {undoError()}
-          </p>
-          <ChangeList
-            changes={props.view.changes}
-            undoing={undoing()}
-            onUndo={(change) => void undo(change)}
-          />
-        </section>
-
-        <section class="panel app-layout__edit" aria-labelledby="edit-title">
-          <h2 class="panel__title" id="edit-title">
-            Tailor the resume
-          </h2>
-          <p class="panel__text">Every change saves at once and shows in the preview.</p>
-          <div class="stack app-form">
-            <div class="form-row">
-              <Select
-                label="Template"
-                options={props.view.templates.map((template) => ({
-                  value: template.id,
-                  label: template.label,
-                }))}
-                value={app().templateId}
-                onChange={(event) =>
-                  void save({
-                    type: "template",
-                    templateId: event.currentTarget
-                      .value as ApplicationView["application"]["templateId"],
-                  })
-                }
-              />
-              <Select
-                label="Page target"
-                options={PAGE_TARGET_OPTIONS}
-                value={app().pageTarget === null ? "" : String(app().pageTarget)}
-                onChange={(event) => {
-                  const value = event.currentTarget.value;
-                  void save({ type: "fit", pageTarget: value ? Number(value) : null });
-                }}
-              />
-            </div>
-            <Checkbox
-              label="Tighten spacing to fit the page target"
-              checked={app().autoFit}
-              disabled={app().pageTarget === null}
-              onChange={(event) => void save({ type: "fit", autoFit: event.currentTarget.checked })}
-            />
-            <Show when={props.view.order.length > 1}>
-              <div class="field">
-                <h3 class="field__label" id="order-title">
-                  Section order
-                </h3>
-                <SectionOrder order={props.view.order} onSave={save} />
-              </div>
-            </Show>
-            <div class="field">
-              <h3 class="field__label">What to keep</h3>
-              <p class="field__hint">
-                Untick what this job doesn't need. Rewording a line changes it here only, not in
-                your profile.
-              </p>
-              <Show
-                when={props.view.sections.length > 0}
-                fallback={<p class="panel__text">Your profile has nothing to choose from yet.</p>}
-              >
-                <ResumeTree sections={props.view.sections} onSave={save} />
-              </Show>
-            </div>
-          </div>
-        </section>
+        <JobDetails
+          application={app()}
+          page={props.view.page}
+          onMove={(next) => void move(next)}
+          onFit={(change) => void setFit(change)}
+          saveNotes={async (notes) => {
+            try {
+              const result = await changeApplication(id(), { type: "details", notes });
+              return result.ok;
+            } catch {
+              return false;
+            }
+          }}
+        />
       </div>
+
+      <ChangePopover
+        open={open()}
+        busy={busy()}
+        onClose={() => setOpen(null)}
+        onUndo={(mark) => void undoMark(mark)}
+        onKeep={(mark) => void keepMark(mark)}
+        onEdit={editMark}
+      />
+
+      <Dialog
+        open={confirmDelete()}
+        onClose={() => setConfirmDelete(false)}
+        title={`Delete ${app().company || "this application"}?`}
+        size="small"
+        dismissable
+        footer={
+          <>
+            <Button onClick={() => setConfirmDelete(false)}>Cancel</Button>
+            <Button variant="danger-solid" busy={busy()} onClick={() => void remove()}>
+              Delete
+            </Button>
+          </>
+        }
+      >
+        <p>Its tailored resume, notes and dates go. Your profile stays as it is.</p>
+      </Dialog>
     </>
   );
 }

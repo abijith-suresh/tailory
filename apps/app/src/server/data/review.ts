@@ -70,7 +70,7 @@ const placeItems = (profile: ResumeSchema): Map<string, Placed> => {
 };
 
 /** The text an application prints for one field: its own wording, or the profile's. */
-const printedText = (
+export const printedText = (
   application: Pick<Application, "rewordings">,
   items: ReturnType<typeof indexProfileItems>,
   itemId: string,

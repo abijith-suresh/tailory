@@ -13,6 +13,10 @@ export type IconName =
   | "arrow-up"
   | "arrow-down"
   | "trash"
+  | "scissors"
+  | "download"
+  | "external"
+  | "page"
   | "calendar"
   | "chevron-left"
   | "chevron-right"
@@ -70,6 +74,20 @@ export function Icon(props: { name: IconName; class?: string }) {
         </Match>
         <Match when={props.name === "arrow-down"}>
           <path d="M8 3v10M4 9l4 4 4-4" />
+        </Match>
+        <Match when={props.name === "scissors"}>
+          <circle cx="4.5" cy="4.5" r="2" />
+          <circle cx="4.5" cy="11.5" r="2" />
+          <path d="M6.2 5.7 13.5 12M6.2 10.3 13.5 4" />
+        </Match>
+        <Match when={props.name === "download"}>
+          <path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10" />
+        </Match>
+        <Match when={props.name === "external"}>
+          <path d="M6.5 3.5h6v6M12.5 3.5l-8 8" />
+        </Match>
+        <Match when={props.name === "page"}>
+          <path d="M4 2.5h5.5L12 5v8.5H4z" />
         </Match>
         <Match when={props.name === "trash"}>
           <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.5 8.5h6l.5-8.5" />

@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { CardPage } from "../lib/board";
-import type { ApplicationRow, ChangeView, SectionView } from "../server/pages";
+import type { ApplicationRow } from "../server/pages";
 import { BoardCard } from "./board/BoardCard";
-import { ChangeList } from "./ChangeList";
 import { PageResult } from "./PageResult";
-import { ResumeTree } from "./ResumeEditor";
 import { renderHtml } from "./render.testing";
 
 const row = (
@@ -111,93 +109,5 @@ describe("PageResult", () => {
     expect(renderHtml(() => <PageResult result={null} />).body.textContent).toBe(
       "Nothing to print"
     );
-  });
-});
-
-describe("ChangeList", () => {
-  const change = (id: string, overrides: Partial<ChangeView> = {}): ChangeView => ({
-    id,
-    who: "You",
-    byAgent: false,
-    summary: `Change ${id}`,
-    undoable: true,
-    createdAt: new Date().toISOString(),
-    ...overrides,
-  });
-
-  it("says who made each change and offers Undo, except on the one that created it", () => {
-    const doc = renderHtml(() => (
-      <ChangeList
-        changes={[
-          change("2", { who: "claude-code", byAgent: true }),
-          change("1", { summary: "Created Acme", undoable: false }),
-        ]}
-        onUndo={() => {}}
-      />
-    ));
-    const items = [...doc.querySelectorAll(".change")];
-    expect(items.map((item) => item.querySelector(".change__who")?.textContent)).toEqual([
-      "claude-code",
-      "You",
-    ]);
-    expect(items[0]?.querySelector("button")?.getAttribute("aria-label")).toBe("Undo: Change 2");
-    expect(items[1]?.querySelector("button")).toBeNull();
-  });
-});
-
-describe("ResumeTree", () => {
-  const sections: SectionView[] = [
-    {
-      id: "work",
-      key: "work",
-      label: "Experience",
-      lines: [],
-      entries: [
-        {
-          id: "w1",
-          title: "Engineer, Acme",
-          detail: "2020",
-          included: true,
-          lines: [],
-          bullets: [
-            {
-              id: "b1",
-              itemId: "b1",
-              field: "text",
-              text: "Shipped payments",
-              profileText: "Shipped the thing",
-              baseText: "Shipped it",
-              stale: true,
-              included: true,
-            },
-            {
-              id: "b2",
-              itemId: "b2",
-              field: "text",
-              text: "Wrote docs",
-              profileText: "Wrote docs",
-              baseText: null,
-              stale: false,
-              included: false,
-            },
-          ],
-        },
-      ],
-    },
-  ];
-
-  it("shows what's kept as checkboxes, and flags rewordings the profile has moved past", () => {
-    const doc = renderHtml(() => <ResumeTree sections={sections} onSave={async () => true} />);
-    expect(doc.querySelector("legend")?.textContent).toBe("Experience");
-    const boxes = [...doc.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
-    expect(boxes.map((box) => box.checked)).toEqual([true, true, false]);
-    expect(boxes[2]?.getAttribute("aria-label")).toBe("Keep: Wrote docs");
-
-    const [stale, plain] = [...doc.querySelectorAll(".tree__bullet")];
-    expect(stale?.textContent).toContain("Reworded");
-    expect(stale?.textContent).toContain("Profile changed");
-    expect(stale?.textContent).toContain("Your profile now says: Shipped the thing");
-    expect(plain?.className).toContain("tree__bullet--out");
-    expect(plain?.textContent).not.toContain("Reworded");
   });
 });

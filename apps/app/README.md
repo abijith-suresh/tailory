@@ -105,19 +105,39 @@ archived cards back. "New application" asks for the company, role, and optionall
 link and job description, for when you aren't using an agent, then opens the new application.
 Thumbnails are drawn with pdf.js once a card comes into view, a few at a time.
 
-**Application** (`/applications/<id>`) shows the resume as it will print, its page result ("1
-page, fits", "about 3 lines over 1 page"), the job details and notes, the status, and Archive.
-Recent changes lists the application's change log, newest first, with who made each change (you
-or the agent by name) and Undo; an undo that a later change is in the way of says so and changes
-nothing. Below that you tailor the resume: tick or untick profile entries and bullets, reword a
-line for this application only (it shows the profile text it was based on and flags it when the
-profile has changed since), set the page target and whether spacing may tighten to meet it,
-choose the template, and move sections up or down. Every edit saves at once and is logged.
-Download PDF and Download JSON use the same signed links as `export_resume`.
+**Application** (`/applications/<id>`) is the resume as it will print, large, with the job beside
+it (below it on phones). The header has the status (a menu: drafting, applied, interviewing, closed
+with its outcome, and the Offer flag), the page count, Tailor (`/applications/<id>/tailor`),
+Download PDF, and a menu with Download JSON, Archive and Delete (which asks first). The column
+beside the page has the status again as a select (choosing Closed asks how it ended before it
+saves), page fit (pages and Tighten), the posting link, the job description (six lines until
+"Show all"), notes that save on their own after a pause and say so only when saving fails, and
+when it was created, applied and last moved. There is no change log on the page.
 
-The preview is the PDF the server prints, drawn page by page with pdf.js in the browser. Phones
-don't show PDFs in a frame, so canvases are the one way that looks the same everywhere. pdf.js
-loads only on this screen and the board.
+The agent's pending changes are drawn on the page. A reworded line is highlighted with a bar in
+the margin; a left-out line or entry gets a scissors tab in the margin where it was. Clicking or
+tapping one opens what it said before, with Undo (or Put it back), Edit (rewords the line for
+this application only) and Keep. Keep keeps the whole change, so a change of three lines says
+"Keep all 3". One line above the page says what the agent did and when ("Claude reworded 3 lines
+and left out 2 · 5 minutes ago"), with Hide marks, Undo all and Keep all. Undo and Undo all offer
+Redo in a toast, Keep all offers Undo. Downloading doesn't keep anything.
+
+Undo works line by line (`reviseLines` in `src/server/data/lines.ts`): it puts back what that one
+line printed before the change, so a later note or status move doesn't get in the way, and it
+refuses only when that line itself reads differently since, saying what it reads now. Once
+nothing of a change shows, the change is marked undone. Undo all reverts every marked line in one
+write, newest change first, and keeps the change that created the application.
+
+The pages are the PDF the server prints, drawn with pdf.js onto canvases, so they are exactly
+what downloads. pdf.js also reads where every run of text sits on each page, and the marks are
+placed by finding the line's text in those runs (`src/lib/pdf-marks.ts`): a reworded line by its
+new wording, a left-out item just after the nearest line before it that still prints (the server
+works that out in `src/server/application-page.ts`, using the template's own entry titles). A
+mark whose text can't be found is listed under the line above the page instead.
+
+Past the page target, a dashed line marks where the last page ends and the text that runs over is
+hatched, with Tighten to fit while tightening is off; on target, a green seam sits under the
+last page.
 
 **Profile** (`/profile`) edits the whole career history in the section editor (below): Basics,
 Summary, Work, Projects, Education, Volunteering, Awards, Certificates, Skills and Languages, each
@@ -250,23 +270,28 @@ transaction. The model lives in `packages/core`.
 
 The web app calls these server functions:
 
-| Function                             | Does                                                                                                    |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `getBoard()`                         | Every application, archived too, with its pending agent changes in brief                                |
-| `getPageResults(ids)`                | The page result of each application                                                                     |
-| `getCardPdf(id)`                     | An application's PDF, for its card's thumbnail                                                          |
-| `newApplication(input)`              | Creates an application: company, role, posting URL, job description                                     |
-| `changeApplication(id, edit)`        | One edit, including `{ type: "status", status, outcome, offer }`; says which change it logged, for Undo |
-| `getPendingChanges(applicationId)`   | The agent's pending changes, with reworded lines and left-out items to mark                             |
-| `keepAgentChange(changeId)`          | Keeps one change                                                                                        |
-| `undoAgentChange(changeId)`          | Undoes one change and marks it undone                                                                   |
-| `keepAllAgentChanges(applicationId)` | Keeps every pending change to an application                                                            |
-| `undoAllAgentChanges(applicationId)` | Undoes every pending change to an application, all or none                                              |
-| `exportAllData()`                    | The profile and every application as one JSON file (`fileName`, `data`)                                 |
-| `eraseAllData()`                     | Local mode: erases the local user's rows. Server mode: deletes the account                              |
-| `getAgentConnection()`               | The agent's last MCP call, for Settings › Agents to poll                                                |
-| `getDataInfo()`                      | Where the data lives, and how many applications erasing removes                                         |
-| `isFirstRun()`                       | True with an empty profile and no applications: the home shows first run                                |
+| Function                                       | Does                                                                                                    |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `getBoard()`                                   | Every application, archived too, with its pending agent changes in brief                                |
+| `getPageResults(ids)`                          | The page result of each application                                                                     |
+| `getCardPdf(id)`                               | An application's PDF, for its card's thumbnail                                                          |
+| `newApplication(input)`                        | Creates an application: company, role, posting URL, job description                                     |
+| `changeApplication(id, edit)`                  | One edit, including `{ type: "status", status, outcome, offer }`; says which change it logged, for Undo |
+| `getPendingChanges(applicationId)`             | The agent's pending changes, with reworded lines and left-out items to mark                             |
+| `getApplicationPageView(id)`                   | The Application page: PDF, fit, job, and the agent's changes as marks                                   |
+| `undoChangeLines(id, lines)`                   | Undoes single lines of the agent's changes; `redoChangeLines` does them again                           |
+| `undoAllChangeLines(id)`                       | Undoes every marked line, all or none                                                                   |
+| `keepAllChanges(id)`, `reopenChanges(id, ids)` | Keeps every pending change, and takes that back                                                         |
+| `deleteApplicationById(id)`                    | Deletes an application                                                                                  |
+| `keepAgentChange(changeId)`                    | Keeps one change                                                                                        |
+| `undoAgentChange(changeId)`                    | Undoes one change and marks it undone                                                                   |
+| `keepAllAgentChanges(applicationId)`           | Keeps every pending change to an application                                                            |
+| `undoAllAgentChanges(applicationId)`           | Undoes every pending change to an application, all or none                                              |
+| `exportAllData()`                              | The profile and every application as one JSON file (`fileName`, `data`)                                 |
+| `eraseAllData()`                               | Local mode: erases the local user's rows. Server mode: deletes the account                              |
+| `getAgentConnection()`                         | The agent's last MCP call, for Settings › Agents to poll                                                |
+| `getDataInfo()`                                | Where the data lives, and how many applications erasing removes                                         |
+| `isFirstRun()`                                 | True with an empty profile and no applications: the home shows first run                                |
 
 ## MCP
 
