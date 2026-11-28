@@ -3,10 +3,24 @@ import { createMemo, Loading, Show } from "solid-js";
 import { LinkButton } from "../components/Button";
 import { Board } from "../components/board/Board";
 import { EmptyState } from "../components/EmptyState";
+import { FirstRun } from "../components/FirstRun";
 import { NewApplication } from "../components/NewApplication";
 import { getBoard } from "../server/functions";
+import { isFirstRun } from "../server/settings-functions";
 
+/** A fresh install (no profile, no applications) gets the first-run screen instead. */
 export default function Home() {
+  const firstRun = createMemo(() => isFirstRun());
+  return (
+    <Loading fallback={null}>
+      <Show when={!firstRun()} fallback={<FirstRun />}>
+        <Applications />
+      </Show>
+    </Loading>
+  );
+}
+
+function Applications() {
   const board = createMemo(() => getBoard());
 
   return (
@@ -33,7 +47,7 @@ export default function Home() {
               <EmptyState
                 title="No applications yet"
                 actions={
-                  <LinkButton variant="primary" href="/connect">
+                  <LinkButton variant="primary" href="/settings/agents">
                     Connect an agent
                   </LinkButton>
                 }
