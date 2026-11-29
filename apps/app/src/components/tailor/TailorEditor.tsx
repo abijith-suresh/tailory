@@ -468,26 +468,34 @@ export function TailorEditor(props: { initial: TailorState }) {
         setCounting(number);
       }
     }
+    const before = document.querySelector(".preview__page canvas");
     setPrinted(next);
     setCounting(null);
     setFitting(false);
     if (!next.page.fits) return;
     setSeam(true);
-    settleWhenDrawn(run);
+    settleWhenDrawn(run, before);
     toast(fitsText(target), {
       action: { label: "Undo", run: () => setTighten(false) },
     });
   };
 
   /** Once the fitted pages are drawn, brings the seam into view and settles the page. */
-  const settleWhenDrawn = (run: number, tries = 0) => {
-    if (run !== momentRun || tries > 90) return;
+  const settleWhenDrawn = (run: number, before: Element | null, tries = 0) => {
+    if (run !== momentRun || tries > 180) return;
     const seamMark = document.querySelector<HTMLElement>(".tailor-cut--fits");
-    if (!seamMark) {
-      requestAnimationFrame(() => settleWhenDrawn(run, tries + 1));
+    // Wait for the fitted pages: the old ones go when the new print is drawn.
+    const redrawn = document.querySelector(".preview__page canvas") !== before;
+    if (!seamMark || !redrawn) {
+      requestAnimationFrame(() => settleWhenDrawn(run, before, tries + 1));
       return;
     }
-    showCut(false);
+    // The preview brings the section into view a frame after it draws; the seam comes after.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (run === momentRun) showCut(true);
+      })
+    );
     const page = seamMark.closest(".preview__page");
     if (page) {
       void play(page, [{ scale: "1.012" }, { scale: "1" }], {

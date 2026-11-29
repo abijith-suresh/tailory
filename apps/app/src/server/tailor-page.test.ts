@@ -128,7 +128,7 @@ describe("the Tailor page's server side", () => {
     const { resume } = await getProfile(you);
     expect(resume.work?.[0]?.highlights?.[1]?.text).toBe("Shipped a faster checkout for everyone.");
     expect((await getApplication(you, applicationId)).rewordings).toEqual([]);
-    const [change] = await listChanges(you, { kind: "profile", id: "profile" }, { limit: 1 });
+    const [change] = await listChanges(you, { kind: "profile" }, { limit: 1 });
     expect(change).toMatchObject({
       summary: expect.stringContaining("from tailoring"),
       actor: { kind: "user" },

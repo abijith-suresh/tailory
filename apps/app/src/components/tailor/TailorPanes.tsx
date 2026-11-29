@@ -149,10 +149,13 @@ function RewordBox(props: {
         ref={(element) => {
           input = element;
           if (props.autofocus) {
-            requestAnimationFrame(() => {
+            // As soon as it is in the page, so the first keys typed after the click land in it.
+            const take = () => {
+              if (!element.isConnected) return requestAnimationFrame(take);
               element.focus();
               element.setSelectionRange(element.value.length, element.value.length);
-            });
+            };
+            queueMicrotask(take);
           }
         }}
         id={id}

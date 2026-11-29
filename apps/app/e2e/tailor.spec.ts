@@ -2,6 +2,8 @@ import { join } from "node:path";
 
 import { expect, type Page, test } from "@playwright/test";
 
+import { type Agent, connectAgent } from "./agent";
+
 /**
  * Tailor (/applications/:id/tailor): one application in the section editor. Keep or leave out
  * entries, lines and contact details; reword a line for this application or the profile too;
@@ -27,6 +29,33 @@ async function openSection(page: Page, name: string) {
 }
 
 let tailorUrl = "";
+
+// The specs share one database. These tests import their own profile and change it; the profile
+// that was there goes back afterwards, for the specs that run after these.
+let agent: Agent;
+let before: unknown;
+
+test.beforeAll(async ({ baseURL }) => {
+  agent = await connectAgent(baseURL as string);
+  before = (await agent.call("get_profile")).profile;
+});
+
+/** A profile as get_profile gives it, as the JSON Resume `replace` reads: lines as text. */
+const asJsonResume = (profile: unknown) =>
+  JSON.parse(JSON.stringify(profile), (key, value) =>
+    key === "highlights" && Array.isArray(value)
+      ? value.map((line: { text?: string } | string) =>
+          typeof line === "string" ? line : (line.text ?? "")
+        )
+      : value
+  );
+
+test.afterAll(async () => {
+  // An empty profile can't be written back; the next spec sets up its own.
+  const had = before as { basics?: { name?: string } } | undefined;
+  if (had?.basics?.name) await agent.call("update_profile", { replace: asJsonResume(before) });
+  await agent?.close();
+});
 
 test.beforeEach(async ({ page }) => {
   // Setting up goes through Profile and the board, which have their own phone tests; it runs
@@ -263,6 +292,7 @@ test("fitting counts down to a green seam, and reports what's over at the tighte
   await expect(readout(page)).toHaveText("Fits on 2 pages");
   clearInterval(watcher);
   await expect(page.locator(".tailor-cut--fits")).toContainText("Fits on 2 pages");
+  await expect(page.locator(".tailor-cut--fits")).toBeInViewport();
   await expect(page.locator(".toast")).toContainText("Fits on 2 pages");
   await expect(page.getByRole("switch", { name: "Tighten" })).toBeChecked();
   // The readout counted down through real numbers on the way.
