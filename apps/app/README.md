@@ -168,6 +168,44 @@ move it up or down: that is the profile's `sectionOrder`, which new applications
 The preview prints the profile as it is in the editor, saved or not, about 0.3 s after an edit
 (`previewProfile`; nothing is written).
 
+**Tailor** (`/applications/<id>/tailor`) shapes one application from the profile in the section
+editor. Nothing in Tailor changes the profile unless you ask it to. The header names the company
+and role and links back to the application; the sidebar lists **Job** first, then the sections in
+this application's order, each with what it keeps out of its total ("3/4"), and **Download PDF** at
+its foot. `?sec=` opens a section, as on Profile.
+
+- **Job** edits the company, role, posting link and job description, each saved 0.8 s after you
+  stop typing. The description is also a collapsible panel at the top of every section, which
+  stays open or closed as you move between them.
+- **Basics** has the headline for this application and a tick per contact detail: email, phone,
+  location, website and each link by its site. **Summary** has "Include a summary" and the summary
+  for this application.
+- **Every other section** has a keep tick on each entry, newest first. A left-out entry stays in
+  the list, struck through, and says "Left out". Sections with lines open a row to show them,
+  each with its own tick. Click a line to reword it for this application: the profile's words
+  show under it ("Profile: …"), flagged when the profile has changed since, with **Use profile
+  wording** and a **Save to profile too** checkbox, off by default, that puts the new words in the
+  profile instead. Enter, Escape or clicking away closes it and saves.
+- The arrows beside a section's title move it up or down the page for this application only.
+  Entries within a section stay newest first.
+- **The fit bar** over the preview picks the page count (1, 2 or 3), has the **Tighten** switch, and
+  says where the resume stands: "6 lines over 1 page", "Fits on 1 page", or, past the tightest
+  spacing, "at the tightest. Leave a line or two out." With Tighten off and the resume over,
+  **Fit to 1 page** turns it on. With Tighten on, the resume always prints at the smallest density
+  that fits, down to 9.5 pt body text and 10 mm margins.
+- **The fit moment** plays when you turn Tighten on, press Fit, or change the page count with
+  Tighten on: the preview scrolls to the cut line, the server measures the page at each step
+  from as designed until one fits (`fitTrail` in core), and the readout counts down through those
+  real numbers before the fitted page lands and the dashed cut line turns into a green seam. A
+  toast says "Fits on 1 page" with Undo. Reduced motion skips the count. Content edits refit
+  silently.
+- **Saving** is silent: every tick, rewording and move saves at once in the background, in order
+  (`src/lib/edit-queue.ts`), each logged as your change. A save that fails is a red toast with
+  Retry, and nothing after it is sent until it goes through. The preview prints the tailoring as
+  the page has it, saved or not, about 0.3 s after an edit.
+- On phones the sections are chips, the section is the page, and the preview opens full screen
+  from a button that shows the fit ("Preview · 2 over").
+
 **Settings** (`/settings/*`) has its own navigation, a row of chips on phones:
 
 - **General:** the theme, System, Light or Dark. It is kept in this browser (localStorage) and set
@@ -201,6 +239,7 @@ layout, the section list, and how the preview opens on smaller screens; each mod
   sections={[{ key: "work", label: "Work", count: 4 }]} // in print order; count may be "3/4"
   current="work"
   onSelect={(key) => …}             // the caller keeps `?sec=` and the middle pane in step
+  class="tailor"                     // optional, for the mode's own styles
   previewButton="Preview · 2 pages" // the button that opens the preview under 64rem
   preview={<ResumePreview … />}
 >
@@ -226,7 +265,8 @@ when it changes and tints `target.item` with a bar in the margin, from its first
 its last line of text. **Whole page** and **Close up** (the page width, never above its real
 size) set the zoom. Props: `preview` (undefined while the first print is on its way, null for
 nothing to print), `target`, `label`, `status` ("2 pages"), `bar` (more of the bar: Tailor's fit
-controls) and `emptyText`.
+controls), `emptyText`, and `pageOverlay(page, printed)`, drawn over each page (Tailor's cut line
+and seam).
 
 Pass a JSX slot once and render it once: reading a JSX prop twice (in a `<Show when>` and again
 inside it) builds it twice, and the second copy misses its server-rendered element on hydration,
@@ -292,6 +332,9 @@ The web app calls these server functions:
 | `getAgentConnection()`                         | The agent's last MCP call, for Settings › Agents to poll                                                |
 | `getDataInfo()`                                | Where the data lives, and how many applications erasing removes                                         |
 | `isFirstRun()`                                 | True with an empty profile and no applications: the home shows first run                                |
+| `getTailorState(id)`                           | Tailor: the application and the profile it takes from                                                   |
+| `previewTailored(id, draft, trail)`            | Tailor: the tailoring as the page has it, printed, with its page result; `trail` adds the fit steps     |
+| `saveRewordToProfile(id, line)`                | Tailor's "Save to profile too": new words in the profile, and the application's own wording dropped     |
 
 ## MCP
 

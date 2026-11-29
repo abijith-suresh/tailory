@@ -16,12 +16,14 @@ import NotFound from "./routes/NotFound";
 import Profile from "./routes/Profile";
 import Settings from "./routes/Settings";
 import SignIn from "./routes/SignIn";
+import Tailor from "./routes/Tailor";
 import { getViewer } from "./server/functions";
 
 const Router = createRouter({
   routes: [
     { path: "/", component: Home },
     { path: "/applications/:id", component: Application },
+    { path: "/applications/:id/tailor", component: Tailor },
     { path: "/profile", component: Profile },
     { path: "/connect", component: ConnectRedirect },
     {

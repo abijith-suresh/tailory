@@ -149,6 +149,42 @@ export async function fitResume(input: FitInput, measure: MeasurePages): Promise
   return result("tightened", high);
 }
 
+/** One step on the way to a fit: how far it tightens, and how much still runs over. */
+export interface FitTrailStep {
+  stepIndex: number;
+  /** From 0, as designed, to 1, the tightest. */
+  level: number;
+  pagesNeeded: number;
+  /** Roughly how many lines of body text run past the target. 0 once it fits. */
+  linesOver: number;
+}
+
+/**
+ * Every step from the template as designed towards its tightest, measured, until one fits the
+ * page target: what the fit moment counts down through. It ends at the first step that fits, or
+ * at the tightest when none does. Empty without a target. Each step is a real layout, so this
+ * costs one measure per step; call it when the person asks for a fit, not on every edit.
+ */
+export async function fitTrail(input: FitInput, measure: MeasurePages): Promise<FitTrailStep[]> {
+  const target = input.pageTarget;
+  if (target === null) return [];
+  const steps = fitSteps(input.template);
+  const trail: FitTrailStep[] = [];
+  for (const [index, step] of steps.entries()) {
+    const doc = fitDocument(input, step);
+    const layout = await measure(doc);
+    const over = layout.pageCount > target;
+    trail.push({
+      stepIndex: index,
+      level: stepDensity(input.template, index),
+      pagesNeeded: layout.pageCount,
+      linesOver: over ? Math.max(1, Math.ceil(layout.heightPast(target) / bodyLineHeight(doc))) : 0,
+    });
+    if (!over) break;
+  }
+  return trail;
+}
+
 /** An application's resume as it will print, and how it falls on its page target. */
 export interface FittedApplication extends ResolvedApplication {
   fit: FitResult;

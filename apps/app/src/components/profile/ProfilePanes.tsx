@@ -32,7 +32,7 @@ export type Edit = (change: (draft: ResumeSchema) => void) => void;
 export type SectionMoves = { up?: () => void; down?: () => void; label: string };
 
 /** The heading of the middle pane: title, a line under it, and its actions. */
-function PaneHead(props: {
+export function PaneHead(props: {
   title: string;
   sub?: string;
   moves?: SectionMoves;
