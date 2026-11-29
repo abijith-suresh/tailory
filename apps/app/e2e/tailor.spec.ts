@@ -58,10 +58,6 @@ test.afterAll(async () => {
 });
 
 test.beforeEach(async ({ page }) => {
-  // Setting up goes through Profile and the board, which have their own phone tests; it runs
-  // wide, and Tailor itself at the project's size.
-  const size = page.viewportSize();
-  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/profile");
   await page.getByRole("button", { name: "Import a resume" }).first().click();
   const dialog = page.getByRole("dialog", { name: "Import a resume" });
@@ -80,7 +76,6 @@ test.beforeEach(async ({ page }) => {
   await form.getByRole("button", { name: "Create application" }).click();
   await page.waitForURL(/\/applications\/[^/]+$/);
   tailorUrl = `${new URL(page.url()).pathname}/tailor`;
-  if (size) await page.setViewportSize(size);
   await page.goto(tailorUrl);
   await expect(page.locator(".pane-head__title")).toHaveText("Work");
 });
