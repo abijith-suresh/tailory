@@ -60,7 +60,7 @@ describe("fitApplicationResult", () => {
     expect(fitted.page.pagesNeeded).toBeGreaterThan(1);
     expect(fitted.page.linesOver).toBeGreaterThan(0);
     expect(fitted.page.message).toBe(
-      `about ${fitted.page.linesOver} lines over 1 page at the tightest; leave a line or two out`
+      `about ${fitted.page.linesOver} lines over 1 page at the tightest; leave some lines out`
     );
     // Past the floor it reports the overflow rather than shrink further.
     expect(fitted.page.density).toMatchObject({ level: 1 });
@@ -112,7 +112,7 @@ describe("describeFit", () => {
 
   it("names one line and one page in the singular", () => {
     expect(describeFit(result({}), true)).toBe(
-      "about 1 line over 1 page at the tightest; leave a line or two out"
+      "about 1 line over 1 page at the tightest; leave some lines out"
     );
     expect(describeFit(result({ status: "none", pagesNeeded: 1 }), true)).toBe("1 page");
   });
@@ -177,7 +177,16 @@ describe("printProfilePreview", () => {
     expect(sections.indexOf("skills")).toBeLessThan(sections.indexOf("work"));
   });
 
-  it("gives nothing for a profile with nothing to print", async () => {
+  it("gives nothing for a profile without a name", async () => {
     expect(await printProfilePreview(structuredClone(EMPTY_RESUME))).toBeNull();
+  });
+
+  it("prints the header as soon as the profile has a name, before it could be exported", async () => {
+    const profile = structuredClone(EMPTY_RESUME);
+    profile.basics = { ...profile.basics, name: "Ada Lovelace", email: "ada@example.com" };
+    const printed = await printProfilePreview(profile);
+    if (!printed) throw new Error("nothing printed");
+    expect(printed.pages).toBe(1);
+    expect(printed.blocks[0]).toMatchObject({ page: 1, section: "basics" });
   });
 });

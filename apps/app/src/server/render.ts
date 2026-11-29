@@ -15,6 +15,7 @@ import {
   fitApplication,
   fitResume,
   fitTrail,
+  normalizeResume,
   PDF_FONT_FAMILY,
   type PdfLayoutRuntime,
   profileSectionOrder,
@@ -118,7 +119,7 @@ export function describeFit(fit: FitResult, autoFit: boolean): string {
     case "over": {
       const over = `about ${plural(fit.linesOver, "line")} over ${plural(target ?? 0, "page")}`;
       return autoFit
-        ? `${over} at the tightest; leave a line or two out`
+        ? `${over} at the tightest; leave some lines out`
         : `${over}; tightening is off`;
     }
   }
@@ -262,11 +263,12 @@ const A4: [number, number] = [595.28, 841.89];
 
 /**
  * The bare profile printed as it downloads, in its own section order, for the section editor's
- * preview. Null for a profile with nothing to print yet.
+ * preview. Null until the profile has a name. The preview prints from the name on, before the
+ * profile has enough to export, so filling in Basics shows the header taking shape.
  */
 export async function printProfilePreview(profile: ResumeSchema): Promise<PrintedPreview | null> {
   const { resume } = resolveApplication(profile, { excluded: [], rewordings: [] });
-  if (!validateResumeForExport(resume).ok) return null;
+  if (!normalizeResume(resume).basics.name) return null;
   return printPreview(
     buildPdfDocument(resume, DEFAULT_TEMPLATE_ID, { sectionOrder: profileSectionOrder(profile) })
   );

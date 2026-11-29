@@ -308,7 +308,7 @@ test("fitting counts down to a green seam, and reports what's over at the tighte
   await expect(readout(page)).toHaveText("Fits on 2 pages");
   await pages.getByText("1", { exact: true }).click();
   await expect(page.locator(".fit-readout__hint")).toHaveText(
-    /at the tightest\. Leave a line or two out\./
+    /at the tightest\. Leave some lines out\./
   );
   await expect(readout(page)).toHaveText(/lines? over 1 page$/);
   await expect(page.locator(".tailor-cut--fits")).toHaveCount(0);
