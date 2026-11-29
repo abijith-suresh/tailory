@@ -72,6 +72,8 @@
   /* ── Columns ────────────────────────────────────────────────────── */
 
   .board {
+    /* Keep .visually-hidden in off-screen columns clipped inside the horizontal scroller. */
+    position: relative;
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: minmax(14.5rem, 1fr);
