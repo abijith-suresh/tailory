@@ -29,7 +29,7 @@ export function readout(page: PageResult): Readout {
   return {
     tone: "over",
     text: overText(page.linesOver, target),
-    hint: page.density.level >= 1 ? "at the tightest. Leave a line or two out." : undefined,
+    hint: page.density.level >= 1 ? "at the tightest. Leave some lines out." : undefined,
   };
 }
 

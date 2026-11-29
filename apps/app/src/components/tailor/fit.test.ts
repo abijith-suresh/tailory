@@ -37,7 +37,7 @@ describe("the fit bar's words", () => {
     });
     expect(readout(tightest)).toMatchObject({
       text: "1 line over 1 page",
-      hint: "at the tightest. Leave a line or two out.",
+      hint: "at the tightest. Leave some lines out.",
     });
   });
 
