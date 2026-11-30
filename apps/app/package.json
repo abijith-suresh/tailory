@@ -61,7 +61,7 @@
     "@solidjs/web": "^2.0.4",
     "@tailory/core": "*",
     "@types/jsdom": "^30.0.0",
-    "@types/node": "^24.19.4",
+    "@types/node": "^26.6.11",
     "@types/pdfmake": "^0.3.3",
     "@vitest/coverage-v8": "5.1.1",
     "better-auth": "^1.7.28",
