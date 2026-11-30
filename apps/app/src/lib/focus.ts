@@ -3,10 +3,25 @@
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-/** What Tab reaches inside `root`, in order, leaving out anything hidden or inert. */
+/** A radio Tab skips: one in a group where another radio is the checked one. */
+const skippedRadio = (element: HTMLElement) => {
+  if (!(element instanceof HTMLInputElement) || element.type !== "radio" || element.checked) {
+    return false;
+  }
+  const group = element.form ?? element.ownerDocument;
+  return Boolean(
+    element.name &&
+      group.querySelector(`input[type="radio"][name="${CSS.escape(element.name)}"]:checked`)
+  );
+};
+
+/**
+ * What Tab reaches inside `root`, in order, leaving out anything hidden or inert, and the radios
+ * of a group other than its checked one, as the browser does.
+ */
 export const focusables = (root: HTMLElement) =>
   [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-    (element) => !element.closest("[hidden], [inert]")
+    (element) => !element.closest("[hidden], [inert]") && !skippedRadio(element)
   );
 
 /** Keeps Tab inside `root`: past the last item it wraps to the first, and back again. */

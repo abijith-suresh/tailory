@@ -258,7 +258,8 @@ test("on a phone the preview opens full screen from a button with the page count
 /** Opens the preview drawer and checks it is a modal dialog that keeps the keyboard inside. */
 async function checkDrawer(page: Page) {
   const button = page.locator(".section-editor__fab");
-  await expect(page.getByRole("region", { name: "Preview" })).toBeAttached();
+  // Closed, the drawer is off screen and out of the accessibility tree.
+  await expect(page.locator(".section-editor__preview")).toBeAttached();
   await button.click();
   const drawer = page.getByRole("dialog", { name: "Preview" });
   await expect(drawer).toHaveAttribute("aria-modal", "true");
@@ -271,7 +272,7 @@ async function checkDrawer(page: Page) {
     expect(await drawer.evaluate((element) => element.contains(document.activeElement))).toBe(true);
   }
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("region", { name: "Preview" })).toBeAttached();
+  await expect(page.getByRole("dialog", { name: "Preview" })).toHaveCount(0);
   await expect(page.locator("[inert]")).toHaveCount(0);
   await expect(button).toBeFocused();
 }

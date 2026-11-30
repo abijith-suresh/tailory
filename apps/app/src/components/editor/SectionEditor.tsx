@@ -10,7 +10,7 @@ import {
   useContext,
 } from "solid-js";
 
-import { trapTab } from "../../lib/focus";
+import { focusables, trapTab } from "../../lib/focus";
 import { flip } from "../../lib/motion";
 import { Button } from "../Button";
 import { Icon } from "../Icon";
@@ -94,9 +94,13 @@ export function SectionEditor(props: SectionEditorProps) {
 
   const openPreview = () => {
     setOpen(true);
-    requestAnimationFrame(() =>
-      pane?.querySelector<HTMLElement>(".section-editor__close")?.focus()
-    );
+    // Into the drawer: its close button on phones, else the first thing in it (the zoom, as the
+    // close button only shows full screen).
+    requestAnimationFrame(() => {
+      if (!pane) return;
+      const close = pane.querySelector<HTMLElement>(".section-editor__close");
+      (close?.offsetParent ? close : focusables(pane)[0])?.focus();
+    });
   };
   const closePreview = () => {
     if (!open()) return;
@@ -132,14 +136,16 @@ export function SectionEditor(props: SectionEditorProps) {
       window.removeEventListener("keydown", onKey);
       wide.removeEventListener("change", onWide);
     });
-
-    // The app header is outside the shell; it goes inert with the panes behind the drawer.
-    createEffect(open, (modal) => {
-      const header = document.querySelector(".app-header");
-      header?.toggleAttribute("inert", modal);
-      return () => header?.removeAttribute("inert");
-    });
   }
+
+  // The app header is outside the shell; it goes inert with the panes behind the drawer. Made on
+  // the server too, so hydration ids line up; only the body is skipped there.
+  createEffect(open, (modal) => {
+    if (typeof document === "undefined") return;
+    const header = document.querySelector(".app-header");
+    header?.toggleAttribute("inert", modal);
+    return () => header?.removeAttribute("inert");
+  });
 
   return (
     <ShellContext value={{ previewOpen: open, closePreview }}>
