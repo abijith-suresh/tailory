@@ -31,8 +31,8 @@ export type SectionSpec = {
   lines?: boolean;
   /** The field that has to be filled in; it names the entry. */
   required: string;
-  /** The start date, and the end date when there is one. */
-  dates?: { start: string; end?: string };
+  /** The start date, the end date when there is one, and whether the start date is required. */
+  dates?: { start: string; end?: string; required?: boolean };
   /** The label on the switch that means the entry hasn't ended. */
   current?: string;
   /** The row's title and the line under it. */
@@ -55,6 +55,7 @@ const listText = (value: unknown) => (Array.isArray(value) ? value.join(", ") : 
 const START = { key: "startDate", label: "Start", kind: "month" } as const;
 const END = { key: "endDate", label: "End", kind: "end" } as const;
 const RANGE = { start: "startDate", end: "endDate" };
+const REQUIRED_RANGE = { ...RANGE, required: true };
 const LINK = { key: "url", label: "Link", kind: "link" } as const;
 
 export const SECTIONS: SectionSpec[] = [
@@ -73,7 +74,7 @@ export const SECTIONS: SectionSpec[] = [
     ],
     lines: true,
     required: "position",
-    dates: RANGE,
+    dates: REQUIRED_RANGE,
     current: "Current",
     rowTitle: (e) => text(e.position) || text(e.name),
     rowSub: (e) => (text(e.position) ? text(e.name) : ""),
@@ -113,7 +114,7 @@ export const SECTIONS: SectionSpec[] = [
       { key: "courses", label: "Courses", kind: "list" },
     ],
     required: "institution",
-    dates: RANGE,
+    dates: REQUIRED_RANGE,
     current: "Studying",
     rowTitle: (e) => join([e.studyType, e.area], ", ") || text(e.institution),
     rowSub: (e) => (join([e.studyType, e.area], "") ? text(e.institution) : ""),
@@ -133,7 +134,7 @@ export const SECTIONS: SectionSpec[] = [
     ],
     lines: true,
     required: "position",
-    dates: RANGE,
+    dates: REQUIRED_RANGE,
     current: "Current",
     rowTitle: (e) => text(e.position) || text(e.organization),
     rowSub: (e) => (text(e.position) ? text(e.organization) : ""),
@@ -304,7 +305,8 @@ export const blankEntry = (spec: SectionSpec, id: string): Entry => {
 
 /**
  * What a filled-in entry is missing, as `[field, message]` in the label's place, or null. The
- * required field and the start date must be there, and an end can't come before the start.
+ * required field must be there, a required start date must be there, and an end can't come before
+ * the start.
  */
 export function entryProblem(spec: SectionSpec, entry: Entry): [string, string] | null {
   const required = spec.fields.find((field) => field.key === spec.required);
@@ -312,9 +314,11 @@ export function entryProblem(spec: SectionSpec, entry: Entry): [string, string] 
   if (spec.dates) {
     const start = text(entry[spec.dates.start]);
     const startLabel = spec.fields.find((field) => field.key === spec.dates?.start)?.label;
-    if (!start) return [spec.dates.start, `${startLabel ?? "Start"} is needed`];
+    if (spec.dates.required && !start) {
+      return [spec.dates.start, `${startLabel ?? "Start"} is needed`];
+    }
     const end = spec.dates.end ? text(entry[spec.dates.end]) : "";
-    if (end && spec.dates.end && monthRank(end) < monthRank(start)) {
+    if (start && end && spec.dates.end && monthRank(end) < monthRank(start)) {
       return [spec.dates.end, "Ends before it starts"];
     }
   }
