@@ -313,7 +313,7 @@ test("offers only leaving things out when even the tightest spacing won't fit", 
   await page.goto(`/applications/${id}`);
   await drawn(page);
   const over = page.locator(".stage-bar--over");
-  await expect(over).toContainText("Even the tightest spacing won't fit it.");
+  await expect(over).toContainText("Even the tightest spacing won’t fit it.");
   await expect(page.getByRole("button", { name: "Tighten to fit" })).toHaveCount(0);
   const leaveOut = over.getByRole("link", { name: "Choose what to leave out" });
   await expect(leaveOut).toHaveClass(/button--primary/);

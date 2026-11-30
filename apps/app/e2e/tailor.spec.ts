@@ -319,7 +319,7 @@ test("a save that fails says so, and Retry sends it", async ({ page }) => {
   const intern = page.locator(".tailor-row", { hasText: "Software engineering intern" });
   await intern.getByRole("checkbox").uncheck();
   const toast = page.locator(".toast--error");
-  await expect(toast).toContainText("Couldn't save your last change");
+  await expect(toast).toContainText("Couldn’t save your last change");
   await page.unroute("**/*changeApplication*");
   const save = saved(page);
   await toast.getByRole("button", { name: "Retry" }).click();

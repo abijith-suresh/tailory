@@ -14,7 +14,15 @@ const server = vi.hoisted(() => ({
 }));
 
 vi.mock("../../server/functions", () => server);
-vi.mock("@solidjs/router", () => ({ useNavigate: () => vi.fn() }));
+// The address's query, as useSearchParams sees it.
+const router = vi.hoisted(() => ({
+  params: {} as Record<string, string | undefined>,
+  setParams: vi.fn(),
+}));
+vi.mock("@solidjs/router", () => ({
+  useNavigate: () => vi.fn(),
+  useSearchParams: () => [router.params, router.setParams],
+}));
 
 const { Board } = await import("./Board");
 
@@ -74,6 +82,7 @@ describe("Board", () => {
   afterEach(() => {
     clearToasts();
     document.body.replaceChildren();
+    router.params = {};
     vi.clearAllMocks();
   });
 
@@ -125,7 +134,7 @@ describe("Board", () => {
     expect(columnOf("Lumen Health")).toBe("applied");
     const [error] = messages();
     expect(error?.tone).toBe("error");
-    expect(error?.message).toBe("Couldn't move Lumen Health. Tailory didn't answer.");
+    expect(error?.message).toBe("Couldn’t move Lumen Health. Tailory didn't answer.");
     expect(error?.action?.label).toBe("Try again");
   });
 
@@ -204,6 +213,42 @@ describe("Board", () => {
     await settle();
     expect(columnOf("Quarry Commerce")).toBe("closed");
     expect(view?.hasAttribute("data-active")).toBe(true);
+    expect(router.setParams).toHaveBeenLastCalledWith(
+      { archived: "1" },
+      { replace: true, scroll: false }
+    );
+  });
+
+  it("keeps the search and Show archived in the address", async () => {
+    router.params = { q: "quarry", archived: "1" };
+    mount(() => <Board rows={ROWS} />);
+    const search = document.querySelector<HTMLInputElement>('input[type="search"]');
+    expect(search?.value).toBe("quarry");
+    expect(document.querySelectorAll(".board-card")).toHaveLength(1);
+    expect(columnOf("Quarry Commerce")).toBe("closed");
+
+    type(search as HTMLInputElement, "lumen");
+    expect(router.setParams).toHaveBeenLastCalledWith(
+      { q: "lumen" },
+      { replace: true, scroll: false }
+    );
+  });
+
+  it("clears the search with its button, and puts the caret back", async () => {
+    mount(() => <Board rows={ROWS} />);
+    const search = document.querySelector<HTMLInputElement>('input[type="search"]');
+    expect(document.querySelector('[aria-label="Clear search"]')).toBeNull();
+    type(search as HTMLInputElement, "lumen");
+    await settle();
+    click(document.querySelector('[aria-label="Clear search"]'));
+    await settle();
+    expect(search?.value).toBe("");
+    expect(document.activeElement).toBe(search);
+    expect(document.querySelector('[aria-label="Clear search"]')).toBeNull();
+    expect(router.setParams).toHaveBeenLastCalledWith(
+      { q: undefined },
+      { replace: true, scroll: false }
+    );
   });
 
   it("archives from the card's menu, with Undo", async () => {

@@ -294,7 +294,7 @@ export default function Components() {
             </Button>
             <Button
               onClick={() =>
-                toast("Couldn't save. Check your connection.", {
+                toast("Couldn’t save. Check your connection.", {
                   tone: "error",
                   action: { label: "Retry", run: () => {} },
                 })
@@ -345,7 +345,7 @@ export default function Components() {
               </>
             }
           >
-            <p class="muted">Your profile and 6 applications go. This can't be undone.</p>
+            <p class="muted">Your profile and 6 applications go. This can’t be undone.</p>
           </Dialog>
         </Section>
 

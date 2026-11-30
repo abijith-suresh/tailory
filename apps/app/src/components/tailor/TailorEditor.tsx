@@ -181,7 +181,7 @@ export function TailorEditor(props: { initial: TailorState }) {
     },
     onStatus: (status) => {
       if (status === "error" && errorToast === null) {
-        errorToast = toast("Couldn't save your last change. It's only in this tab for now.", {
+        errorToast = toast("Couldn’t save your last change. It’s only in this tab for now.", {
           tone: "error",
           action: {
             label: "Retry",
@@ -455,7 +455,7 @@ export function TailorEditor(props: { initial: TailorState }) {
     if (!next) {
       setFitting(false);
       setCounting(null);
-      toast("Couldn't fit the page. Try again.", { tone: "error" });
+      toast("Couldn’t fit the page. Try again.", { tone: "error" });
       return;
     }
     const numbers = countdown(next.trail ?? []);
@@ -554,7 +554,7 @@ export function TailorEditor(props: { initial: TailorState }) {
       try {
         window.location.assign(await getDownloadUrl(id, "pdf"));
       } catch {
-        toast("Couldn't start the download. Try again.", { tone: "error" });
+        toast("Couldn’t start the download. Try again.", { tone: "error" });
       }
     };
     const result = page();
@@ -615,7 +615,7 @@ export function TailorEditor(props: { initial: TailorState }) {
       preview={
         <ResumePreview
           preview={printed() === undefined ? undefined : (printed() as TailorPreview).preview}
-          label="This application's resume as it prints"
+          label="This application’s resume as it prints"
           target={target()}
           emptyText="Nothing to print yet. Keep something, or fill in your profile."
           bar={

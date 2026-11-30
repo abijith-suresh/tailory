@@ -1,4 +1,4 @@
-import { useNavigate } from "@solidjs/router";
+import { useNavigate, useSearchParams } from "@solidjs/router";
 import {
   APPLICATION_OUTCOMES,
   type ApplicationOutcome,
@@ -30,7 +30,7 @@ import { BoardCard, cardLinkSelector } from "./BoardCard";
 
 type Moved = Standing & Pick<ApplicationRow, "statusChangedAt">;
 
-const OFFLINE = "Tailory didn't answer.";
+const OFFLINE = "Tailory didn’t answer.";
 
 /** The pointer drag in progress, outside Solid: it changes every frame. */
 type Drag = {
@@ -61,8 +61,10 @@ export function Board(props: { rows: ApplicationRow[] }) {
   // The cards as the page knows them. They follow the server's rows when the board reloads,
   // and move ahead of the server while a save is on its way.
   const [rows, setRows] = createSignal(() => props.rows);
-  const [query, setQuery] = createSignal("");
-  const [showArchived, setShowArchived] = createSignal(false);
+  // Search and Show archived live in the address too (?q=, ?archived=1), so a reload keeps them.
+  const [params, setParams] = useSearchParams<{ q?: string; archived?: string }>();
+  const [query, setQuery] = createSignal(typeof params.q === "string" ? params.q : "");
+  const [showArchived, setShowArchived] = createSignal(params.archived === "1");
   // A card on its way to a column: shown there while dragged, picked up or asking for an outcome.
   const [preview, setPreview] = createSignal<Preview | null>(null);
   const [lifted, setLifted] = createSignal<string | null>(null);
@@ -166,7 +168,7 @@ export function Board(props: { rows: ApplicationRow[] }) {
     if (!result.ok) {
       // Loud: the card goes back where it was, and the toast says why.
       await animate(() => patch(id, before));
-      toast(`Couldn't move ${name}. ${result.error}`, {
+      toast(`Couldn’t move ${name}. ${result.error}`, {
         tone: "error",
         action: { label: "Try again", run: () => void move(id, status, next.outcome) },
       });
@@ -200,7 +202,7 @@ export function Board(props: { rows: ApplicationRow[] }) {
     }));
     if (!result.ok) {
       await animate(() => patch(id, after));
-      toast(`Couldn't undo for ${name}. ${result.error}`, { tone: "error" });
+      toast(`Couldn’t undo for ${name}. ${result.error}`, { tone: "error" });
     }
   };
 
@@ -215,7 +217,7 @@ export function Board(props: { rows: ApplicationRow[] }) {
     }));
     if (!result.ok) {
       await animate(() => patch(id, { archived: !archived }));
-      toast(`Couldn't ${archived ? "archive" : "unarchive"} ${name}. ${result.error}`, {
+      toast(`Couldn’t ${archived ? "archive" : "unarchive"} ${name}. ${result.error}`, {
         tone: "error",
         action: { label: "Try again", run: () => void setArchived(id, archived) },
       });
@@ -497,6 +499,11 @@ export function Board(props: { rows: ApplicationRow[] }) {
 
   const search = (value: string) => {
     void animate(() => setQuery(value));
+    setParams({ q: value || undefined }, { replace: true, scroll: false });
+  };
+  const clearSearch = () => {
+    search("");
+    document.getElementById(searchId)?.focus();
   };
 
   // Runs in the browser only. Created on both sides, so hydration keys match.
@@ -541,7 +548,7 @@ export function Board(props: { rows: ApplicationRow[] }) {
             id={searchId}
             class="input board-search__input"
             type="search"
-            placeholder="Search"
+            placeholder="Search…"
             autocomplete="off"
             aria-keyshortcuts="/"
             value={query()}
@@ -556,6 +563,16 @@ export function Board(props: { rows: ApplicationRow[] }) {
           <span class="board-search__key" aria-hidden="true">
             /
           </span>
+          <Show when={query()}>
+            <button
+              type="button"
+              class="board-search__clear"
+              aria-label="Clear search"
+              onClick={clearSearch}
+            >
+              <Icon name="close" />
+            </button>
+          </Show>
         </search>
         <Menu
           triggerClass="button button--quiet board-view"
@@ -573,7 +590,13 @@ export function Board(props: { rows: ApplicationRow[] }) {
               kind: "checkbox",
               label: `Show archived${archivedCount() > 0 ? ` (${archivedCount()})` : ""}`,
               checked: showArchived(),
-              onChange: (checked) => void animate(() => setShowArchived(checked)),
+              onChange: (checked) => {
+                void animate(() => setShowArchived(checked));
+                setParams(
+                  { archived: checked ? "1" : undefined },
+                  { replace: true, scroll: false }
+                );
+              },
             },
           ]}
         />
@@ -592,7 +615,7 @@ export function Board(props: { rows: ApplicationRow[] }) {
       <Show when={shownCount() === 0 && !moving()}>
         <p class="board-none">
           {query().trim()
-            ? `No application's company or role contains “${query().trim()}”.`
+            ? `No application’s company or role contains “${query().trim()}”.`
             : "Every application is archived. Show them from View."}
         </p>
       </Show>

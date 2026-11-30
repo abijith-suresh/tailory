@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@solidjs/router", () => ({
+  useSearchParams: () => [{ client: "codex" }, vi.fn()],
+}));
 
 import { AgentSetup, agentClients, MCP_REVISION } from "./AgentSetup";
 import { connectedText } from "./ConnectionCheck";
@@ -52,6 +56,11 @@ describe("agentClients", () => {
     const local = renderHtml(() => <AgentSetup url={LOCAL} mode="local" />);
     expect(local.body.textContent).not.toContain("codex mcp login");
     expect(local.querySelectorAll('[role="tab"]')).toHaveLength(4);
+  });
+
+  it("opens on the client the address names", () => {
+    const doc = renderHtml(() => <AgentSetup url={LOCAL} mode="local" />);
+    expect(doc.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Codex");
   });
 
   it("speaks one MCP revision", () => {

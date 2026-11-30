@@ -34,7 +34,7 @@ export function FirstRun() {
       <div class="first-run__board" aria-hidden="true">
         <For each={COLUMNS}>{(column) => <div class="first-run__column">{column}</div>}</For>
       </div>
-      <h1 class="first-run__title">Let's get your resume in</h1>
+      <h1 class="first-run__title">Let’s get your resume in</h1>
       <div class="first-run__paths">
         <section class="first-run__card" aria-labelledby="first-run-agent">
           <span class="first-run__mark" aria-hidden="true">
@@ -46,7 +46,18 @@ export function FirstRun() {
           <p class="first-run__text">
             Then your agent sets up your profile and tailors each application.
           </p>
-          <Loading fallback={null}>
+          <Loading
+            fallback={
+              // The same box with a typical command in it, unseen, so nothing shifts when the
+              // real address lands.
+              <div class="code-block code-block--wait" aria-hidden="true">
+                <pre class="code-block__pre">
+                  <code>claude mcp add --transport http tailory http://127.0.0.1:4413/mcp</code>
+                </pre>
+                <span class="button button--quiet copy-button">Copy</span>
+              </div>
+            }
+          >
             <CodeBlock
               code={`claude mcp add --transport http tailory ${info().mcpUrl}`}
               label="Claude Code command"

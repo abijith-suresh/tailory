@@ -24,7 +24,7 @@ export default function Tailor() {
               <h1 class="page-title">Application not found</h1>
             </div>
             <EmptyState
-              title="This application isn't here"
+              title="This application isn’t here"
               actions={
                 <LinkButton variant="primary" href="/">
                   Go to applications

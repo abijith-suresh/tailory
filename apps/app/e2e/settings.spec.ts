@@ -60,12 +60,17 @@ test("the theme switches at once and stays after a reload", async ({ page }) => 
   const theme = page.getByRole("radiogroup", { name: "Theme" });
   await expect(theme.getByLabel("System")).toBeChecked();
 
+  // The browser bar follows a pinned theme, whichever scheme the system prefers.
+  const barColors = page.locator('meta[name="theme-color"]');
   await theme.getByText("Dark").click();
   await expect(html).toHaveAttribute("data-theme", "dark");
+  await expect(barColors.first()).toHaveAttribute("content", "#141518");
+  await expect(barColors.last()).toHaveAttribute("content", "#141518");
   const dark = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   await page.reload();
   await expect(html).toHaveAttribute("data-theme", "dark");
   await expect(theme.getByLabel("Dark")).toBeChecked();
+  await expect(barColors.first()).toHaveAttribute("content", "#141518");
 
   await theme.getByText("Light").click();
   await expect(html).toHaveAttribute("data-theme", "light");
@@ -73,6 +78,8 @@ test("the theme switches at once and stays after a reload", async ({ page }) => 
 
   await theme.getByText("System").click();
   await expect(html).not.toHaveAttribute("data-theme");
+  await expect(barColors.first()).toHaveAttribute("content", "#f4f3ef");
+  await expect(barColors.last()).toHaveAttribute("content", "#141518");
   await page.reload();
   await expect(html).not.toHaveAttribute("data-theme");
 });
@@ -97,6 +104,10 @@ test("copies the MCP address and each client's setup", async ({ page, context })
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
     `[mcp_servers.tailory]\nurl = "${url}"`
   );
+  // The chosen client is in the address, so a reload keeps it.
+  await expect(page).toHaveURL(/[?&]client=codex\b/);
+  await page.reload();
+  await expect(tabs.filter({ hasText: "Codex" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText("Tailory speaks MCP 2026-07-28 only.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Full setup guide" })).toHaveAttribute(
     "target",
