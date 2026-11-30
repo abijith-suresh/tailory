@@ -11,6 +11,7 @@
 
   .checkbox__input {
     appearance: none;
+    position: relative;
     display: grid;
     place-content: center;
     width: 1.125rem;
@@ -24,6 +25,24 @@
       background-color var(--duration-hover) var(--ease-out),
       border-color var(--duration-hover) var(--ease-out),
       var(--press-transition);
+  }
+
+  /* Hit area at least 24×24 (44×44 on touch) while keeping the 18×18 box. */
+  .checkbox__input::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 1.5rem;
+    height: 1.5rem;
+    translate: -50% -50%;
+  }
+
+  @media (pointer: coarse) {
+    .checkbox__input::before {
+      width: 2.75rem;
+      height: 2.75rem;
+    }
   }
 
   .checkbox__input::after {
@@ -78,6 +97,7 @@
   /* ── Switch ─────────────────────────────────────────────────────── */
 
   .switch {
+    position: relative;
     display: inline-flex;
     align-items: center;
     gap: 0.625rem;
@@ -85,6 +105,19 @@
     line-height: var(--text-sm--lh);
     cursor: pointer;
     user-select: none;
+  }
+
+  /* Hit area at least 24 px tall (44 px on touch) without growing the 20 px label row. */
+  .switch::before {
+    content: "";
+    position: absolute;
+    inset: -0.125rem 0;
+  }
+
+  @media (pointer: coarse) {
+    .switch::before {
+      inset: -0.75rem 0;
+    }
   }
 
   .switch--small {

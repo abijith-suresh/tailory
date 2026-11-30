@@ -108,6 +108,16 @@
     color: inherit;
   }
 
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  label,
+  summary {
+    touch-action: manipulation;
+  }
+
   code,
   kbd {
     font-family: var(--font-mono);

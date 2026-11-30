@@ -388,6 +388,19 @@
     }
   }
 
+  @media (pointer: coarse) {
+    .board-card__company {
+      padding-right: 2.5rem;
+    }
+
+    .board-card__more {
+      top: 0.125rem;
+      right: 0.125rem;
+      width: 2.75rem;
+      height: 2.75rem;
+    }
+  }
+
   /* ── The page result ───────────────────────────────────────────── */
 
   .page-fit {

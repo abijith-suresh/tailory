@@ -306,6 +306,19 @@
     transition: background-color var(--duration-hover);
   }
 
+  /* Keep the highlight matching the line height while giving at least a 24 px tap target. */
+  .mark-line::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 100%;
+    min-width: 1.5rem;
+    height: 100%;
+    min-height: 1.5rem;
+    translate: -50% -50%;
+  }
+
   .mark-line:hover,
   .mark-line.is-active {
     background: var(--mark-fill-strong);
@@ -347,6 +360,24 @@
     transition:
       background-color var(--duration-hover),
       var(--press-transition, scale var(--duration-press));
+  }
+
+  /* Keep the scissors tab compact while meeting the 24 px (44 px on touch) hit target. */
+  .mark-cut::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 1.5rem);
+    height: max(100%, 1.5rem);
+    translate: -50% -50%;
+  }
+
+  @media (pointer: coarse) {
+    .mark-cut::before {
+      width: 2.75rem;
+      height: 2.75rem;
+    }
   }
 
   .mark-cut svg {
@@ -626,7 +657,9 @@
     .app-head__download {
       position: fixed;
       z-index: 30;
-      inset: auto var(--space-4) max(var(--space-4), env(safe-area-inset-bottom));
+      inset: auto max(var(--space-4), env(safe-area-inset-right))
+        max(var(--space-4), env(safe-area-inset-bottom))
+        max(var(--space-4), env(safe-area-inset-left));
       height: 3rem;
       box-shadow: var(--shadow-lift);
     }

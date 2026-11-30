@@ -130,4 +130,12 @@
       bottom: max(var(--space-4), env(safe-area-inset-bottom));
     }
   }
+
+  /* Lift the toaster clear of fixed bottom actions on phones. */
+  @media (max-width: 45rem) {
+    body:has(.app-head__download, .section-editor:not([data-preview-open]) .section-editor__fab)
+      .toaster {
+      bottom: calc(max(var(--space-4), env(safe-area-inset-bottom)) + 3rem + var(--space-3));
+    }
+  }
 }

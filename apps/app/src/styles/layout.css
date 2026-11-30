@@ -2,15 +2,17 @@
 @layer layout {
   /* The page container: full width up to --container-page, with the side gutter inside. */
   .page-x {
+    --page-gutter-x: var(--space-4);
     margin-inline: auto;
     width: 100%;
     max-width: var(--container-page);
-    padding-inline: var(--space-4);
+    padding-left: max(var(--page-gutter-x), env(safe-area-inset-left));
+    padding-right: max(var(--page-gutter-x), env(safe-area-inset-right));
   }
 
   @media (min-width: 48rem) {
     .page-x {
-      padding-inline: var(--space-6);
+      --page-gutter-x: var(--space-6);
     }
   }
 
