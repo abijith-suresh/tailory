@@ -92,13 +92,30 @@ export function ResumePreview(props: ResumePreviewProps) {
   let scroller: HTMLDivElement | undefined;
 
   const pageSize = () => drawn()?.pageSize ?? [595.28, 841.89];
+  /** The share of the page's width the text runs across, between the side margins. */
+  const textShare = () => {
+    const [w] = pageSize();
+    const [left, , right] = drawn()?.margins ?? [0, 0, 0, 0];
+    return { left: left / w, text: (w - left - right) / w };
+  };
+  // Whole page fits the page in the pane. Close up crops the side margins so the text runs the
+  // pane's full width, and scrolls to the section being edited: on a narrow pane that is about
+  // half as large again, on a wide one it stops at twice the page's real size.
+  // The scroll area's content box, inside its padding: where Close up runs the text.
+  const textRoom = () => Math.max(160, box().width);
   const width = createMemo(() => {
     const [w, h] = pageSize();
+    if (zoom() === "close") return Math.min(textRoom() / textShare().text, REAL_WIDTH * 2);
     const room = Math.max(160, box().width - GUTTER * 2);
-    const close = Math.min(room, REAL_WIDTH);
-    if (zoom() === "close") return close;
-    return Math.min(close, Math.max(120, (box().height - GUTTER * 2 - 20) * (w / h)));
+    return Math.min(room, REAL_WIDTH, Math.max(120, (box().height - GUTTER * 2 - 20) * (w / h)));
   });
+  /** How far Close up moves the page left, so its left margin sits off the pane. */
+  const shift = () => {
+    if (zoom() !== "close") return 0;
+    const text = width() * textShare().text;
+    // Centred when the text is narrower than the pane, at the twice-real-size cap.
+    return width() * textShare().left - Math.max(0, (textRoom() - text) / 2);
+  };
 
   const regions = createMemo((): Region[] => {
     const printed = drawn();
@@ -108,6 +125,30 @@ export function ResumePreview(props: ResumePreviewProps) {
       pages().map((page) => page.lines),
       props.target
     );
+  });
+
+  // Close up fades everything but the section being edited: these are the stretches to fade,
+  // per page, in points.
+  const veils = createMemo((): Region[] => {
+    const printed = drawn();
+    if (zoom() !== "close" || !printed) return [];
+    const [, height] = printed.pageSize;
+    const shown = regionsFor(
+      printed.blocks,
+      pages().map((page) => page.lines),
+      { section: props.target.section }
+    );
+    const faded: Region[] = [];
+    pages().forEach((_, index) => {
+      const page = index + 1;
+      let top = 0;
+      for (const region of shown.filter((r) => r.page === page).sort((a, b) => a.top - b.top)) {
+        if (region.top - 6 > top) faded.push({ page, top, bottom: region.top - 6 });
+        top = Math.max(top, region.bottom + 6);
+      }
+      if (top < height) faded.push({ page, top, bottom: height });
+    });
+    return faded;
   });
 
   /** The first place the target starts, or null when it isn't on the page. */
@@ -221,12 +262,15 @@ export function ResumePreview(props: ResumePreviewProps) {
       </div>
       <div
         ref={observe}
-        class="preview__scroll"
+        class={["preview__scroll", { "preview__scroll--close": zoom() === "close" }]}
         role="group"
         aria-label={props.label}
         aria-busy={props.preview === undefined ? "true" : "false"}
       >
-        <div class="preview__pages" style={{ "--page-width": `${width()}px` }}>
+        <div
+          class="preview__pages"
+          style={{ "--page-width": `${width()}px`, "--page-shift": `${shift()}px` }}
+        >
           <Show
             when={pages().length > 0 && !failed()}
             fallback={
@@ -249,6 +293,18 @@ export function ResumePreview(props: ResumePreviewProps) {
                   aria-label={`Page ${index() + 1} of ${pages().length}`}
                 >
                   {page.canvas}
+                  <For each={veils().filter((veil) => veil.page === index() + 1)}>
+                    {(veil) => (
+                      <div
+                        class="preview__veil"
+                        aria-hidden="true"
+                        style={{
+                          top: percent(veil.top, pageSize()[1]),
+                          height: percent(veil.bottom - veil.top, pageSize()[1]),
+                        }}
+                      />
+                    )}
+                  </For>
                   <For each={regions().filter((region) => region.page === index() + 1)}>
                     {(region) => {
                       const [w, h] = pageSize();
