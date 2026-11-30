@@ -6,6 +6,12 @@ import { Dialog } from "./Dialog";
 import { Field, TextArea } from "./Field";
 import { Icon } from "./Icon";
 
+const FIELDS = ["company", "role", "postingUrl", "jobDescription"] as const;
+type FieldName = (typeof FIELDS)[number];
+
+const fieldId = (name: FieldName) => `new-application-${name}`;
+const isField = (name: string | undefined): name is FieldName => FIELDS.includes(name as FieldName);
+
 /**
  * "New application", for people who don't use an agent: a button that opens a dialog asking for
  * the job, then goes to the new application.
@@ -13,12 +19,21 @@ import { Icon } from "./Icon";
 export function NewApplication() {
   const [open, setOpen] = createSignal(false);
   const [error, setError] = createSignal("");
+  // A server error that names a field shows on that field instead.
+  const [fieldError, setFieldError] = createSignal<{ name: FieldName; message: string }>();
   const [pending, setPending] = createSignal(false);
+
+  const errorFor = (name: FieldName) =>
+    fieldError()?.name === name ? fieldError()?.message : undefined;
+  const clearFor = (name: FieldName) => {
+    if (fieldError()?.name === name) setFieldError(undefined);
+  };
 
   const submit = async (event: SubmitEvent & { currentTarget: HTMLFormElement }) => {
     const data = new FormData(event.currentTarget);
     setPending(true);
     setError("");
+    setFieldError(undefined);
     const result = await newApplication({
       company: String(data.get("company") ?? ""),
       role: String(data.get("role") ?? ""),
@@ -26,7 +41,11 @@ export function NewApplication() {
       jobDescription: String(data.get("jobDescription") ?? ""),
     });
     if (!result.ok) {
-      setError(result.error);
+      const name = result.field;
+      if (isField(name)) {
+        setFieldError({ name, message: result.error });
+        requestAnimationFrame(() => document.getElementById(fieldId(name))?.focus());
+      } else setError(result.error);
       setPending(false);
       return;
     }
@@ -42,6 +61,7 @@ export function NewApplication() {
         aria-haspopup="dialog"
         onClick={() => {
           setError("");
+          setFieldError(undefined);
           setOpen(true);
         }}
       >
@@ -63,18 +83,48 @@ export function NewApplication() {
         }
       >
         <div class="form-row">
-          <Field name="company" label="Company" required autocomplete="off" />
-          <Field name="role" label="Role" required autocomplete="off" />
+          <Field
+            id={fieldId("company")}
+            name="company"
+            label="Company"
+            required
+            autocomplete="off"
+            error={errorFor("company")}
+            onInput={() => clearFor("company")}
+          />
+          <Field
+            id={fieldId("role")}
+            name="role"
+            label="Role"
+            required
+            autocomplete="off"
+            error={errorFor("role")}
+            onInput={() => clearFor("role")}
+          />
         </div>
         <Field
+          id={fieldId("postingUrl")}
           name="postingUrl"
           label="Posting link"
           type="url"
+          inputmode="url"
+          spellcheck={false}
+          autocapitalize="off"
           optional
           placeholder="https://"
           autocomplete="off"
+          error={errorFor("postingUrl")}
+          onInput={() => clearFor("postingUrl")}
         />
-        <TextArea name="jobDescription" label="Job description" optional rows={5} />
+        <TextArea
+          id={fieldId("jobDescription")}
+          name="jobDescription"
+          label="Job description"
+          optional
+          rows={5}
+          error={errorFor("jobDescription")}
+          onInput={() => clearFor("jobDescription")}
+        />
         <p class="form-error" role="alert">
           {error()}
         </p>

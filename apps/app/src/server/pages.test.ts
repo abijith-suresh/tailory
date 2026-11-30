@@ -247,13 +247,13 @@ describe("the Applications screens' server side", () => {
   describe("edits", () => {
     it("creates an application from the form, and checks it", async () => {
       const bad = await createApplicationFromForm(ada, { company: " ", role: "Engineer" });
-      expect(bad).toEqual({ ok: false, error: "Enter the company." });
+      expect(bad).toEqual({ ok: false, error: "Enter the company.", field: "company" });
       const badUrl = await createApplicationFromForm(ada, {
         company: "Stripe",
         role: "Engineer",
         postingUrl: "javascript:alert(1)",
       });
-      expect(badUrl.ok).toBe(false);
+      expect(badUrl).toMatchObject({ ok: false, field: "postingUrl" });
 
       const made = await createApplicationFromForm(ada, {
         company: "Stripe",
