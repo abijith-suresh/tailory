@@ -44,7 +44,7 @@ export default function Consent() {
         <h1 class="panel__title" id="consent-title">
           Allow an agent to use your Tailory account?
         </h1>
-        <p class="panel__text">If you allow it, the agent can use Tailory's tools as you.</p>
+        <p class="panel__text">If you allow it, the agent can use Tailory’s tools as you.</p>
         <dl class="stack">
           <div class="definition">
             <dt>Agent</dt>

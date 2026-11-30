@@ -285,7 +285,7 @@ test("saving says nothing when it works and is loud when it fails", async ({ pag
   await page.route("**/saveProfileEdit*", (route) => route.abort());
   await page.getByLabel("Headline").fill("Offline engineer");
   const toast = page.locator(".toast--error");
-  await expect(toast).toContainText("Couldn't save");
+  await expect(toast).toContainText("Couldn’t save");
   await page.unroute("**/saveProfileEdit*");
   const save = saved(page);
   await toast.getByRole("button", { name: "Retry" }).click();

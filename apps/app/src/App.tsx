@@ -3,10 +3,11 @@ import "./styles/index.css";
 import { Link, Meta, Title } from "@solidjs/meta";
 import { createRouter, useLocation } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, Loading, lazy } from "solid-js";
+import { createEffect, createMemo, Loading, lazy, onSettled } from "solid-js";
 
 import { AppHeader } from "./components/AppHeader";
 import { Toaster } from "./components/Toaster";
+import { syncThemeColor, themeColor } from "./lib/theme";
 import { clearToasts } from "./lib/toast";
 import Application from "./routes/Application";
 import ConnectRedirect from "./routes/ConnectRedirect";
@@ -54,6 +55,11 @@ function Shell(props: { children?: JSX.Element }) {
   // Signed-out people reach only the bare pages, so those never ask who is signed in.
   const viewer = createMemo(() => (bare() ? undefined : getViewer()));
 
+  // Runs in the browser only: the server can't know the pinned theme.
+  onSettled(() => {
+    syncThemeColor();
+  });
+
   createEffect(
     () => location.pathname,
     (_pathname, previous) => {
@@ -64,8 +70,13 @@ function Shell(props: { children?: JSX.Element }) {
   return (
     <>
       <Title>Tailory</Title>
-      <Meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f3ef" />
-      <Meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141518" />
+      {/* Both follow a pinned theme, so the browser bar matches the page. */}
+      <Meta
+        name="theme-color"
+        media="(prefers-color-scheme: light)"
+        content={themeColor("light")}
+      />
+      <Meta name="theme-color" media="(prefers-color-scheme: dark)" content={themeColor("dark")} />
       <Link rel="icon" type="image/svg+xml" href="/favicon.svg" />
       {/* The router takes in-page links over, so the skip link moves focus itself. */}
       {/* biome-ignore lint/a11y/useValidAnchor: a real in-page link; the click only adds focus */}

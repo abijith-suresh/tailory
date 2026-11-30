@@ -34,7 +34,7 @@ export default function Data() {
       const file = await exportAllData();
       saveJson(file.fileName, file.data);
     } catch {
-      toast("Couldn't export. Try again.", {
+      toast("Couldn’t export. Try again.", {
         tone: "error",
         action: { label: "Retry", run: () => void exportEverything() },
       });
@@ -47,7 +47,7 @@ export default function Data() {
     try {
       await eraseAllData();
     } catch {
-      throw new Error("Couldn't erase your data. Try again.");
+      throw new Error("Couldn’t erase your data. Try again.");
     }
     // A fresh page load, so nothing on screen still shows what was erased.
     window.location.assign("/");
@@ -73,7 +73,7 @@ export default function Data() {
               <Switch>
                 <Match when={server()}>
                   <span class="settings-row__name">Stored on the server</span>
-                  <span class="settings-row__desc">In this Tailory's hosted database.</span>
+                  <span class="settings-row__desc">In this Tailory’s hosted database.</span>
                 </Match>
                 <Match when={!folder()}>
                   <span class="settings-row__name">Stored in your database</span>

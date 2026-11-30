@@ -286,7 +286,7 @@ export function ResumePreview(props: ResumePreviewProps) {
                 <div class="preview__page preview__page--empty">
                   <p>
                     {failed()
-                      ? "The preview couldn't be drawn."
+                      ? "The preview couldn’t be drawn."
                       : (props.emptyText ?? "Nothing to show yet.")}
                   </p>
                 </div>

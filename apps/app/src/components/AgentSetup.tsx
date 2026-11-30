@@ -1,3 +1,4 @@
+import { useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 
@@ -126,6 +127,8 @@ export function agentClients(url: string, mode: Mode): AgentClient[] {
 
 /** One tab per agent client, each with its line of setup to copy. */
 export function AgentSetup(props: { url: string; mode: Mode }) {
+  // The chosen client lives in the address (?client=), so a reload keeps it.
+  const [params, setParams] = useSearchParams<{ client?: string }>();
   const tabs = (): Tab[] =>
     agentClients(props.url, props.mode).map((client) => ({
       id: client.id,
@@ -138,5 +141,17 @@ export function AgentSetup(props: { url: string; mode: Mode }) {
         </div>
       ),
     }));
-  return <Tabs label="Agent client" tabs={tabs()} class="agent-tabs" />;
+  const initial = () => {
+    const id = params.client;
+    return tabs().some((tab) => tab.id === id) ? (id as string) : undefined;
+  };
+  return (
+    <Tabs
+      label="Agent client"
+      tabs={tabs()}
+      initial={initial()}
+      onChange={(id) => setParams({ client: id }, { replace: true, scroll: false })}
+      class="agent-tabs"
+    />
+  );
 }

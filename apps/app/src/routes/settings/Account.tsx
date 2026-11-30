@@ -14,7 +14,7 @@ export default function Account(props: { name: string; email: string }) {
     try {
       await deleteAccount();
     } catch {
-      throw new Error("Couldn't delete the account. Try again.");
+      throw new Error("Couldn’t delete the account. Try again.");
     }
     window.location.assign("/sign-in");
   };

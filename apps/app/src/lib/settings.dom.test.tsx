@@ -1,8 +1,9 @@
+import { flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AgentActivity } from "../server/data";
 import { watchAgent } from "./agent-watch";
-import { readTheme, setTheme, THEME_KEY, THEME_SCRIPT } from "./theme";
+import { readTheme, setTheme, THEME_KEY, THEME_SCRIPT, themeColor } from "./theme";
 
 describe("theme", () => {
   afterEach(() => {
@@ -30,6 +31,27 @@ describe("theme", () => {
     localStorage.setItem(THEME_KEY, "light");
     new Function(THEME_SCRIPT)();
     expect(document.documentElement.dataset.theme).toBe("light");
+  });
+
+  it("colours the browser bar for a pinned theme, whatever the system says", () => {
+    const meta = document.createElement("meta");
+    meta.name = "theme-color";
+    meta.media = "(prefers-color-scheme: dark)";
+    meta.content = "#141518";
+    document.head.append(meta);
+    localStorage.setItem(THEME_KEY, "light");
+    new Function(THEME_SCRIPT)();
+    document.dispatchEvent(new Event("DOMContentLoaded"));
+    expect(meta.content).toBe("#f4f3ef");
+    meta.remove();
+
+    setTheme("light");
+    flush();
+    expect(themeColor("dark")).toBe("#f4f3ef");
+    setTheme("system");
+    flush();
+    expect(themeColor("dark")).toBe("#141518");
+    expect(themeColor("light")).toBe("#f4f3ef");
   });
 });
 

@@ -49,7 +49,7 @@ export function JobDetails(props: JobDetailsProps) {
     save: async () => ((await props.saveNotes(notes())) ? "saved" : "failed"),
     onStatus: (status) => {
       if (status === "error") {
-        toast("Couldn't save your notes. They're still here.", {
+        toast("Couldn’t save your notes. They’re still here.", {
           tone: "error",
           action: { label: "Retry", run: () => void autosave.flush() },
         });

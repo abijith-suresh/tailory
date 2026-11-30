@@ -15,4 +15,4 @@ export async function fillProfile(page: Page, name: string) {
   expect((await saved).ok()).toBe(true);
 }
 
-export const FIRST_RUN = "Let's get your resume in";
+export const FIRST_RUN = "Let’s get your resume in";

@@ -51,6 +51,7 @@
 
   .app-head__name {
     min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .app-head__role {
@@ -145,6 +146,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
+    min-width: 0;
     margin-right: auto;
     color: var(--color-fg-muted);
   }
@@ -409,6 +411,7 @@
     box-shadow: var(--shadow-popover);
     font-size: var(--text-sm);
     line-height: var(--text-sm--lh);
+    overscroll-behavior: contain;
     opacity: 0;
     translate: 0 var(--motion-drop);
     scale: var(--motion-scale);
@@ -616,6 +619,7 @@
     gap: var(--space-1) var(--space-4);
     font-size: var(--text-xs);
     line-height: var(--text-xs--lh);
+    font-variant-numeric: tabular-nums;
   }
 
   .job__dates dt {

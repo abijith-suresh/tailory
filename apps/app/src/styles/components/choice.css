@@ -129,6 +129,8 @@
   .switch__input {
     --switch-w: 2.125rem;
     --switch-h: 1.25rem;
+    /* Held down, the knob grows by 5px across: (h + 1px) / (h - 4px). */
+    --switch-stretch: 1.3125;
     appearance: none;
     position: relative;
     flex: none;
@@ -144,6 +146,7 @@
   .switch--small .switch__input {
     --switch-w: 1.75rem;
     --switch-h: 1rem;
+    --switch-stretch: 1.4167;
   }
 
   .switch__input::after {
@@ -156,14 +159,15 @@
     border-radius: 50%;
     background: #ffffff;
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+    transform-origin: left center;
     transition:
       translate var(--duration-move) var(--ease-spring),
-      width var(--duration-press) var(--ease-out);
+      scale var(--duration-press) var(--ease-out);
   }
 
   /* Held down, the knob stretches a little toward where it will go. */
   .switch__input:active:not(:disabled)::after {
-    width: calc(var(--switch-h) + 1px);
+    scale: var(--switch-stretch) 1;
   }
 
   .switch__input:checked {
@@ -172,10 +176,7 @@
 
   .switch__input:checked::after {
     translate: calc(var(--switch-w) - var(--switch-h)) 0;
-  }
-
-  .switch__input:checked:active:not(:disabled)::after {
-    translate: calc(var(--switch-w) - var(--switch-h) - 5px) 0;
+    transform-origin: right center;
   }
 
   .switch__input:focus-visible {

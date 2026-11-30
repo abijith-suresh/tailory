@@ -106,7 +106,7 @@ export function ProfileEditor(props: { initial: ProfileState }) {
     const before = status();
     setStatus(next);
     if (next === "error" && before !== "error") {
-      errorToast = toast("Couldn't save your last change. It's only in this tab for now.", {
+      errorToast = toast("Couldn’t save your last change. It’s only in this tab for now.", {
         tone: "error",
         action: { label: "Retry", run: () => void saver.flush() },
       });
@@ -180,7 +180,7 @@ export function ProfileEditor(props: { initial: ProfileState }) {
     try {
       show(await getProfileState());
     } catch {
-      toast("Couldn't load the latest profile. Try again.", { tone: "error" });
+      toast("Couldn’t load the latest profile. Try again.", { tone: "error" });
     } finally {
       setBusy(false);
     }
@@ -194,7 +194,7 @@ export function ProfileEditor(props: { initial: ProfileState }) {
       base = latest.resume;
       await saver.retry();
     } catch {
-      toast("Couldn't save your version. Try again.", { tone: "error" });
+      toast("Couldn’t save your version. Try again.", { tone: "error" });
     } finally {
       setBusy(false);
     }
@@ -222,7 +222,7 @@ export function ProfileEditor(props: { initial: ProfileState }) {
                   const undone = await undoProfileEdit(changeId).catch(() => null);
                   if (undone?.ok) show(undone);
                   else
-                    toast(undone?.message ?? "Couldn't undo the import.", {
+                    toast(undone?.message ?? "Couldn’t undo the import.", {
                       tone: "error",
                     });
                 })();
@@ -232,7 +232,7 @@ export function ProfileEditor(props: { initial: ProfileState }) {
       });
       return true;
     } catch {
-      toast("Couldn't import that file. Try again.", { tone: "error" });
+      toast("Couldn’t import that file. Try again.", { tone: "error" });
       return false;
     }
   };
@@ -385,7 +385,7 @@ export function ProfileEditor(props: { initial: ProfileState }) {
         open={status() === "conflict" && !conflictAside()}
         onClose={() => {
           setConflictAside(true);
-          toast("Your profile changed somewhere else. Your edits aren't saved.", {
+          toast("Your profile changed somewhere else. Your edits aren’t saved.", {
             tone: "error",
             action: { label: "Choose", run: () => setConflictAside(false) },
           });

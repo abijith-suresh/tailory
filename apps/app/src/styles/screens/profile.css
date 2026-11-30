@@ -96,6 +96,7 @@
   }
 
   .profile-start__prompt code {
+    min-width: 0;
     font-family: var(--font-mono);
     font-size: var(--text-xs);
   }

@@ -39,7 +39,7 @@ export function CopyButton(props: CopyButtonProps) {
         </span>
       </Button>
       <span class="visually-hidden" role="status">
-        {state() === "copied" ? "Copied" : state() === "failed" ? "Couldn't copy" : ""}
+        {state() === "copied" ? "Copied" : state() === "failed" ? "Couldn’t copy" : ""}
       </span>
     </>
   );

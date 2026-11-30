@@ -68,7 +68,7 @@ export default function Application() {
               <h1 class="page-title">Application not found</h1>
             </div>
             <EmptyState
-              title="This application isn't here"
+              title="This application isn’t here"
               actions={
                 <LinkButton variant="primary" href="/">
                   Go to applications
@@ -214,7 +214,7 @@ function ApplicationScreen(props: {
       return result.value;
     } catch {
       setSettling(new Set<string>());
-      toast("Couldn't reach Tailory. Check that it's running and try again.", { tone: "error" });
+      toast("Couldn’t reach Tailory. Check that it’s running and try again.", { tone: "error" });
       return null;
     } finally {
       setBusy(false);
@@ -312,7 +312,7 @@ function ApplicationScreen(props: {
   const archive = async () => {
     const archived = !app().archived;
     if ((await run(() => changeApplication(id(), { type: "archive", archived }))) === null) return;
-    toast(archived ? "Archived. It's hidden from the board." : "Back on the board", {
+    toast(archived ? "Archived. It’s hidden from the board." : "Back on the board", {
       action: {
         label: "Undo",
         run: () =>
@@ -342,7 +342,7 @@ function ApplicationScreen(props: {
       try {
         window.location.assign(await getDownloadUrl(id(), format));
       } catch {
-        toast("Couldn't start the download. Try again.", { tone: "error" });
+        toast("Couldn’t start the download. Try again.", { tone: "error" });
       }
     };
     const page = props.view.page;
@@ -470,7 +470,7 @@ function ApplicationScreen(props: {
                       <b>{`${plural(page().linesOver, "line")} over ${plural(page().pageTarget ?? 0, "page")}.`}</b>{" "}
                       {canTighten()
                         ? "Tighter spacing would fit it."
-                        : "Even the tightest spacing won't fit it."}
+                        : "Even the tightest spacing won’t fit it."}
                     </span>
                   </span>
                   <Show when={canTighten()}>
@@ -572,7 +572,7 @@ function ApplicationScreen(props: {
               linesOver={props.view.page?.linesOver ?? 0}
               placeholder={
                 drawError()
-                  ? "The pages couldn't be drawn. Download the PDF to see them."
+                  ? "The pages couldn’t be drawn. Download the PDF to see them."
                   : undefined
               }
               overlay={(_page, pageIndex) => (
