@@ -110,6 +110,8 @@ export default function Components() {
   const [theme, setTheme] = createSignal<"system" | "light" | "dark">("system");
   const [pages, setPages] = createSignal<"1" | "2" | "3">("1");
   const [country, setCountry] = createSignal<string | undefined>("PT");
+  const [link, setLink] = createSignal("https://github.com/ada");
+  const [website, setWebsite] = createSignal("");
   const [current, setCurrent] = createSignal(true);
   const [busy, setBusy] = createSignal(false);
 
@@ -194,8 +196,13 @@ export default function Components() {
             />
             <Select label="Status" options={statusOptions} value="interviewing" />
             <CountryPicker value={country()} onChange={setCountry} />
-            <LinkField label="Link" value="https://github.com/ada" onInput={() => {}} />
-            <LinkField label="Website" value="" placeholder="https://" onInput={() => {}} />
+            <LinkField label="Link" value={link()} onInput={setLink} />
+            <LinkField
+              label="Website"
+              value={website()}
+              placeholder="https://"
+              onInput={setWebsite}
+            />
           </div>
           <TextArea label="Job description" rows={3} />
         </Section>

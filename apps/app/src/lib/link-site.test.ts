@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { siteFromUrl } from "./link-site";
+import { emailProblem, linkProblem, siteFromUrl } from "./link-site";
 
 describe("siteFromUrl", () => {
   it("names well-known sites, with or without the scheme and www", () => {
@@ -33,5 +33,23 @@ describe("siteFromUrl", () => {
     expect(siteFromUrl("hello")?.label).toBe("Link");
     expect(siteFromUrl("mailto:ada@example.com")?.label).toBe("Email");
     expect(siteFromUrl("javascript:alert(1)")?.label).toBe("Link");
+  });
+});
+
+describe("linkProblem and emailProblem", () => {
+  it("accept addresses with or without a scheme, and empty fields", () => {
+    for (const value of ["", "  ", "github.com/ada", "https://ada.dev", "mailto:ada@ada.dev"]) {
+      expect(linkProblem(value)).toBeUndefined();
+    }
+    for (const value of ["", "ada@example.com", " ada@ada.dev "]) {
+      expect(emailProblem(value)).toBeUndefined();
+    }
+  });
+
+  it("name what's wrong with text that isn't an address", () => {
+    expect(linkProblem("my github")).toBe("Enter a web address, like github.com/you");
+    expect(linkProblem("javascript:alert(1)")).toBeDefined();
+    expect(emailProblem("ada")).toBe("Enter an email address, like you@example.com");
+    expect(emailProblem("ada@example")).toBeDefined();
   });
 });

@@ -3,7 +3,7 @@ import { createSignal, For, onCleanup, Show, untrack } from "solid-js";
 
 import { focusIsAdrift, trapTab } from "../lib/focus";
 import { formatMonth, isPresent, MONTHS, type MonthValue, parseMonth } from "../lib/months";
-import { FieldHead, fieldIds } from "./Field";
+import { FieldError, FieldHead, fieldIds } from "./Field";
 import { Icon } from "./Icon";
 
 type MonthPickerProps = {
@@ -116,13 +116,7 @@ export function MonthPicker(props: MonthPickerProps) {
 
   return (
     <div class={props.class ? `field ${props.class}` : "field"}>
-      <FieldHead
-        for={ids.id}
-        label={props.label}
-        error={props.error}
-        errorId={ids.errorId}
-        aside={props.aside}
-      />
+      <FieldHead for={ids.id} label={props.label} aside={props.aside} />
       <button
         ref={(element) => {
           button = element;
@@ -220,6 +214,7 @@ export function MonthPicker(props: MonthPickerProps) {
           </div>
         </Show>
       </div>
+      <FieldError id={ids.errorId} error={props.error} />
     </div>
   );
 }

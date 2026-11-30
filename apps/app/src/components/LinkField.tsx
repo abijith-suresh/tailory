@@ -1,8 +1,8 @@
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, omit, Show } from "solid-js";
+import { createMemo, omit, Show } from "solid-js";
 
 import { siteFromUrl } from "../lib/link-site";
-import { FieldHead, fieldIds } from "./Field";
+import { FieldError, FieldHead, fieldIds } from "./Field";
 import { Icon } from "./Icon";
 
 type LinkFieldProps = Omit<JSX.InputHTMLAttributes<HTMLInputElement>, "value" | "onInput"> & {
@@ -21,19 +21,13 @@ export function LinkField(props: LinkFieldProps) {
   const rest = omit(props, "label", "value", "onInput", "error", "optional", "id", "class");
   const ids = fieldIds(props);
   const siteId = `${ids.id}-site`;
-  const [text, setText] = createSignal(props.value);
-  const site = createMemo(() => siteFromUrl(text()));
+  // From the value the caller holds, so undo, reload and import move the name with the text.
+  const site = createMemo(() => siteFromUrl(props.value));
   let input: HTMLInputElement | undefined;
 
   return (
     <div class={props.class ? `field ${props.class}` : "field"}>
-      <FieldHead
-        for={ids.id}
-        label={props.label}
-        error={props.error}
-        errorId={ids.errorId}
-        optional={props.optional}
-      />
+      <FieldHead for={ids.id} label={props.label} optional={props.optional} />
       <div
         class="link-input"
         data-invalid={props.error ? "" : undefined}
@@ -68,12 +62,10 @@ export function LinkField(props: LinkFieldProps) {
             [site() && siteId, props.error && ids.errorId].filter(Boolean).join(" ") || undefined
           }
           aria-invalid={props.error ? "true" : undefined}
-          onInput={(event) => {
-            setText(event.currentTarget.value);
-            props.onInput(event.currentTarget.value);
-          }}
+          onInput={(event) => props.onInput(event.currentTarget.value)}
         />
       </div>
+      <FieldError id={ids.errorId} error={props.error} />
     </div>
   );
 }

@@ -5,9 +5,6 @@ type HeadProps = {
   /** The control's id, which the label points at. */
   for: string;
   label: string;
-  /** What's wrong. It takes the label's place in the row; the label stays for screen readers. */
-  error?: string;
-  errorId: string;
   /** Adds "(optional)" to the label. */
   optional?: boolean;
   /** Something at the right end of the label row, such as a "Current" switch. */
@@ -15,8 +12,8 @@ type HeadProps = {
 };
 
 /**
- * The one-line row over a control: its label, or its error in the label's place. Every field
- * has it, so a grid of fields lines up whatever is wrong with them. For custom controls.
+ * The one-line row over a control: its label, and anything beside it. Every field has it, so a
+ * grid of fields lines up. For custom controls; they put a FieldError under the control.
  */
 export function FieldHead(props: HeadProps) {
   // Resolved once: a JSX prop read in `when` and again in the body is built twice, and the second
@@ -24,17 +21,12 @@ export function FieldHead(props: HeadProps) {
   const aside = children(() => props.aside);
   return (
     <div class="field__head">
-      <label class={props.error ? "field__label visually-hidden" : "field__label"} for={props.for}>
+      <label class="field__label" for={props.for}>
         {props.label}
         <Show when={props.optional}>
           <span class="field__optional"> (optional)</span>
         </Show>
       </label>
-      <Show when={props.error}>
-        <span class="field__error" id={props.errorId}>
-          {props.error}
-        </span>
-      </Show>
       <Show when={aside.toArray().length > 0}>
         <span class="field__aside">{aside()}</span>
       </Show>
@@ -65,6 +57,17 @@ export function fieldIds(props: { id?: unknown; hint?: string; error?: string })
   return { id, hintId, errorId, describedBy };
 }
 
+/** What's wrong, in full under the control. The control points at it with aria-describedby. */
+export function FieldError(props: { id: string; error?: string }) {
+  return (
+    <Show when={props.error}>
+      <p class="field__error" id={props.id}>
+        {props.error}
+      </p>
+    </Show>
+  );
+}
+
 function Hint(props: { id: string; hint?: string }) {
   return (
     <Show when={props.hint}>
@@ -83,14 +86,7 @@ export function Field(props: FieldProps) {
   const ids = fieldIds(props);
   return (
     <div class={props.class ? `field ${props.class}` : "field"}>
-      <FieldHead
-        for={ids.id}
-        label={props.label}
-        error={props.error}
-        errorId={ids.errorId}
-        optional={props.optional}
-        aside={props.aside}
-      />
+      <FieldHead for={ids.id} label={props.label} optional={props.optional} aside={props.aside} />
       <input
         {...rest}
         id={ids.id}
@@ -98,6 +94,7 @@ export function Field(props: FieldProps) {
         aria-describedby={ids.describedBy()}
         aria-invalid={props.error ? "true" : undefined}
       />
+      <FieldError id={ids.errorId} error={props.error} />
       <Hint id={ids.hintId} hint={props.hint} />
     </div>
   );
@@ -111,14 +108,7 @@ export function TextArea(props: TextAreaProps) {
   const ids = fieldIds(props);
   return (
     <div class={props.class ? `field ${props.class}` : "field"}>
-      <FieldHead
-        for={ids.id}
-        label={props.label}
-        error={props.error}
-        errorId={ids.errorId}
-        optional={props.optional}
-        aside={props.aside}
-      />
+      <FieldHead for={ids.id} label={props.label} optional={props.optional} aside={props.aside} />
       <textarea
         {...rest}
         id={ids.id}
@@ -126,6 +116,7 @@ export function TextArea(props: TextAreaProps) {
         aria-describedby={ids.describedBy()}
         aria-invalid={props.error ? "true" : undefined}
       />
+      <FieldError id={ids.errorId} error={props.error} />
       <Hint id={ids.hintId} hint={props.hint} />
     </div>
   );

@@ -40,12 +40,13 @@
   .basics-links__row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    align-items: end;
+    /* From the top, so an error under the field doesn't move the Remove button. */
+    align-items: start;
     gap: var(--space-1);
   }
 
   .basics-links__row > .button {
-    margin-bottom: 0.3125rem;
+    margin-top: 0.3125rem;
   }
 
   /* The link fields in the list say their number to screen readers only. */

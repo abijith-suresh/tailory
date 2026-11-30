@@ -3,7 +3,7 @@
   .button {
     --button-bg: var(--color-surface);
     --button-fg: var(--color-fg);
-    --button-line: var(--color-line-strong);
+    --button-line: var(--color-control-border);
     --button-tint: transparent;
     position: relative;
     display: inline-flex;
