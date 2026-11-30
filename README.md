@@ -64,7 +64,7 @@ releases, and the server app's pages are still placeholders. There are no stable
 npx tailory@dev            # or: npm i -g tailory@dev && tailory
 ```
 
-This starts local mode on `http://127.0.0.1:4413` with data in `~/.tailory`. To run the image
+This starts local mode on `http://127.0.0.1:4413` with data in your system's standard data folder (`~/.local/share/tailory` on Linux, `~/Library/Application Support/Tailory` on macOS, `%LOCALAPPDATA%\Tailory` on Windows). To run the image
 instead, see [apps/app/README.md](./apps/app/README.md#try-the-dev-build).
 
 ## Stack
