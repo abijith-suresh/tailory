@@ -13,17 +13,19 @@
     --font-mono: "Geist Mono", ui-monospace, monospace;
 
     /*
-     * Surfaces and ink. Contrast (light): fg-muted on canvas 6.5:1; fg-subtle 4.9:1 on surface but
-     * 4.4:1 on canvas, so set fg-subtle text on surfaces only. Primary on surface 7.7:1.
+     * Surfaces and ink. Contrast (light): fg-muted on canvas 6.5:1; fg-subtle >=4.5:1 on
+     * canvas-deep (4.54:1), canvas (4.92:1) and surface (5.47:1). Primary on surface 7.7:1.
      */
     --color-canvas: light-dark(#f4f3ef, #141518);
     --color-canvas-deep: light-dark(#ebeae4, #101114);
     --color-surface: light-dark(#ffffff, #1c1d22);
     --color-fg: light-dark(#1b1c20, #ecedf0);
     --color-fg-muted: light-dark(#55575f, #a9abb3);
-    --color-fg-subtle: light-dark(#6f717a, #8b8d96);
+    --color-fg-subtle: light-dark(#676972, #8b8d96);
     --color-line: light-dark(#e3e2dc, #2c2e35);
     --color-line-strong: light-dark(#cfcec7, #3a3c44);
+    /* Control boundaries (inputs, selects, buttons, checkboxes, switches): >=3:1 on surface and canvas. */
+    --color-control-border: light-dark(#878682, #686a72);
     --color-cut: light-dark(#a0a2aa, #5d5f68);
 
     /* Cobalt means one of two things: where you are, or the main action. Nothing else. */
@@ -40,8 +42,8 @@
     --color-danger: light-dark(#b42318, #f87171);
     --color-danger-hover: light-dark(#931c13, #fb9a9a);
     --color-danger-tint: light-dark(#fbeae8, #3a1d1d);
-    --color-over: light-dark(#c2410c, #fb923c);
-    --color-fits: light-dark(#1d7a43, #4ade80);
+    --color-over: light-dark(#ba3e0b, #fb923c);
+    --color-fits: light-dark(#1c7842, #4ade80);
 
     --color-scrim: light-dark(rgb(20 21 24 / 0.32), rgb(0 0 0 / 0.55));
     --color-toast: light-dark(#1b1c20, #ecedf0);
