@@ -14,6 +14,7 @@ import {
 
 import {
   ChangePopover,
+  createMarkFocus,
   MarkLayer,
   markLabel,
   type PlacedMark,
@@ -138,6 +139,7 @@ function ApplicationScreen(props: {
   const [open, setOpen] = createSignal<{ mark: ChangeMark; anchor: HTMLElement } | null>(null);
   const [busy, setBusy] = createSignal(false);
   const [announcement, setAnnouncement] = createSignal("");
+  const markFocus = createMarkFocus();
 
   // Marks someone just acted on fade at once; the next view has them gone for real.
   createEffect(
@@ -164,6 +166,15 @@ function ApplicationScreen(props: {
     }
     return { found, missing };
   });
+
+  // The marks are drawn anew when one settles and when the view reloads: focus that was on one
+  // (or in its popover) finds its way back.
+  createEffect(
+    () => (open() ? null : placed()),
+    (shown) => {
+      if (shown) markFocus.restore();
+    }
+  );
 
   const counts = () => ({
     reworded: marks().filter((mark) => mark.kind === "reword").length,
@@ -603,6 +614,7 @@ function ApplicationScreen(props: {
         onUndo={(mark) => void undoMark(mark)}
         onKeep={(mark) => void keepMark(mark)}
         onEdit={editMark}
+        focus={markFocus}
       />
 
       <Dialog

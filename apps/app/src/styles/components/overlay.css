@@ -217,7 +217,12 @@
   .menu__item:hover,
   .menu__item:focus-visible {
     background: var(--color-tint-hover);
-    outline: none;
+  }
+
+  /* Inset, so the menu's edge doesn't clip it. */
+  .menu__item:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: -2px;
   }
 
   .menu__item:active {

@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, onCleanup, Show, untrack } from "solid-js";
 
+import { focusIsAdrift, trapTab } from "../lib/focus";
 import { formatMonth, isPresent, MONTHS, type MonthValue, parseMonth } from "../lib/months";
 import { FieldError, FieldHead, fieldIds } from "./Field";
 import { Icon } from "./Icon";
@@ -27,7 +28,8 @@ const monthName = (month: number) => LONG.format(new Date(2000, month, 1));
 /**
  * A month and year, picked from a small calendar of months: a year with arrows either side, and
  * the twelve months under it. It writes "Mar 2021", the way the profile keeps dates. Arrow keys
- * move through the months, Page Up and Page Down change the year, Escape closes it.
+ * move through the months, Page Up and Page Down change the year, Tab stays inside it, and Escape
+ * closes it (and only it, inside a dialog). Focus goes back to the button however it closes.
  */
 export function MonthPicker(props: MonthPickerProps) {
   const ids = fieldIds(props);
@@ -150,13 +152,18 @@ export function MonthPicker(props: MonthPickerProps) {
         aria-label={`${props.label}: pick a month`}
         popover="auto"
         onToggle={(event) => {
-          if ((event as ToggleEvent).newState === "closed" && open()) setOpen(false);
+          if ((event as ToggleEvent).newState !== "closed" || !open()) return;
+          // Light dismiss: focus goes back to the button, unless a click put it somewhere else.
+          setOpen(false);
+          if (focusIsAdrift(panel)) button?.focus();
         }}
         onKeyDown={(event) => {
           if (event.key === "Escape") {
+            // Handled here: a dialog around it stays open.
             event.preventDefault();
+            event.stopPropagation();
             hide();
-          }
+          } else if (panel) trapTab(event, panel);
         }}
       >
         <div class="month-panel__head">

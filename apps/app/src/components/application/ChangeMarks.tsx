@@ -1,6 +1,7 @@
 import { createEffect, createSignal, createUniqueId, For, onCleanup, Show } from "solid-js";
 
 import { timeAgo } from "../../lib/applications";
+import { focusIsAdrift } from "../../lib/focus";
 import type { MarkPlace } from "../../lib/pdf-marks";
 import type { ChangeMark } from "../../server/application-page";
 import { Button } from "../Button";
@@ -123,6 +124,50 @@ export function MarkLayer(props: MarkLayerProps) {
   );
 }
 
+/** Where focus goes once a mark's popover closes. See `createMarkFocus`. */
+export type MarkFocus = ReturnType<typeof createMarkFocus>;
+
+/**
+ * Puts focus back on a mark once its popover closes: the mark it opened from, else (when Keep or
+ * Undo took that mark away) the next mark on the page, else the one before. The marks are drawn
+ * again whenever the view reloads, so it goes by key, and `restore` runs again after each redraw.
+ * It only takes focus that nothing else holds, and lets go once the person clicks somewhere.
+ */
+export function createMarkFocus() {
+  let target: { key: string; order: string[] } | null = null;
+  const marks = () => [...document.querySelectorAll<HTMLElement>("button[data-mark]")];
+
+  if (typeof window !== "undefined") {
+    const letGo = () => {
+      target = null;
+    };
+    document.addEventListener("pointerdown", letGo, true);
+    onCleanup(() => document.removeEventListener("pointerdown", letGo, true));
+  }
+
+  return {
+    /** A popover opened from this mark. */
+    from(anchor: HTMLElement) {
+      const key = anchor.dataset.mark;
+      target = key ? { key, order: marks().map((mark) => mark.dataset.mark ?? "") } : null;
+    },
+    /** Focuses the mark, or its nearest neighbour, if focus is adrift (or still in `within`). */
+    restore(within?: Element | null) {
+      if (!target || !focusIsAdrift(within)) return;
+      const { key, order } = target;
+      const at = order.indexOf(key);
+      const tries = [key, ...order.slice(at + 1), ...order.slice(0, Math.max(at, 0)).reverse()];
+      for (const candidate of tries) {
+        const mark = marks().find((element) => element.dataset.mark === candidate);
+        if (mark) {
+          mark.focus();
+          return;
+        }
+      }
+    },
+  };
+}
+
 type ChangePopoverProps = {
   open: { mark: ChangeMark; anchor: HTMLElement } | null;
   /** An action is under way; the buttons wait. */
@@ -132,6 +177,8 @@ type ChangePopoverProps = {
   onKeep: (mark: ChangeMark) => void;
   /** Saves new wording for a reworded line, for this application only. */
   onEdit: (mark: ChangeMark & { kind: "reword" }, text: string) => Promise<boolean>;
+  /** Where focus goes when it closes. */
+  focus: MarkFocus;
 };
 
 const GAP = 8;
@@ -139,7 +186,8 @@ const EDGE = 8;
 
 /**
  * What one mark changed, beside it: the old wording (or what was left out), with Undo, Edit and
- * Keep. A popover in the top layer; a click outside or Escape closes it.
+ * Keep. A popover in the top layer; a click outside or Escape closes it. However it closes, focus
+ * goes back to the mark (or the next one, when the mark went), and Cancel goes back to Edit.
  */
 export function ChangePopover(props: ChangePopoverProps) {
   const titleId = createUniqueId();
@@ -165,13 +213,15 @@ export function ChangePopover(props: ChangePopoverProps) {
 
   createEffect(
     () => props.open,
-    (open) => {
+    (open, was) => {
       if (!element) return;
       setEditing(false);
       if (!open) {
         if (element.matches(":popover-open")) element.hidePopover();
+        if (was) props.focus.restore(element);
         return;
       }
+      props.focus.from(open.anchor);
       if (!element.matches(":popover-open")) element.showPopover();
       place();
       element.querySelector<HTMLElement>("[data-autofocus]")?.focus({ preventScroll: true });
@@ -200,6 +250,11 @@ export function ChangePopover(props: ChangePopoverProps) {
       box?.select();
       place();
     });
+  };
+
+  const stopEdit = () => {
+    setEditing(false);
+    queueMicrotask(() => element?.querySelector<HTMLElement>("[data-edit]")?.focus());
   };
 
   const save = async (current: ChangeMark & { kind: "reword" }) => {
@@ -260,7 +315,7 @@ export function ChangePopover(props: ChangePopoverProps) {
                   if (event.key === "Escape") {
                     event.preventDefault();
                     event.stopPropagation();
-                    setEditing(false);
+                    stopEdit();
                   }
                 }}
               />
@@ -281,6 +336,7 @@ export function ChangePopover(props: ChangePopoverProps) {
                       <Button
                         size="small"
                         variant="quiet"
+                        data-edit
                         disabled={props.busy}
                         onClick={() => startEdit(current() as ChangeMark & { kind: "reword" })}
                       >
@@ -304,7 +360,7 @@ export function ChangePopover(props: ChangePopoverProps) {
                   </>
                 }
               >
-                <Button size="small" variant="quiet" onClick={() => setEditing(false)}>
+                <Button size="small" variant="quiet" onClick={stopEdit}>
                   Cancel
                 </Button>
                 <Button

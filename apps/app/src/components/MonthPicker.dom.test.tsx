@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createSignal, flush } from "solid-js";
 import { describe, expect, it } from "vitest";
 
 import { click, mount, press } from "../testing/dom";
@@ -45,6 +45,49 @@ describe("MonthPicker", () => {
     press("Enter");
     click(document.activeElement);
     expect(value()).toBe("Dec 2019");
+    dispose();
+  });
+
+  it("closes on Escape without closing a dialog around it, and goes back to its button", async () => {
+    const { dispose } = mount(() => <Picker initial="Jan 2020" />);
+    let reached = false;
+    document.body.addEventListener("keydown", () => {
+      reached = true;
+    });
+    click(button());
+    await frame();
+    const closing = press("Escape");
+    expect(closing.defaultPrevented).toBe(true);
+    expect(reached).toBe(false);
+    expect(button().getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(button());
+    dispose();
+  });
+
+  it("keeps Tab inside the panel", async () => {
+    const { dispose } = mount(() => <Picker initial="Jan 2020" />);
+    click(button());
+    await frame();
+    const previous = document.querySelector<HTMLElement>('[aria-label="Previous year"]');
+    const clear = document.querySelector<HTMLElement>(".month-panel__clear");
+    clear?.focus();
+    expect(press("Tab").defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(previous);
+    expect(press("Tab", { shiftKey: true }).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(clear);
+    dispose();
+  });
+
+  it("gives focus back to its button on light dismiss", async () => {
+    const { dispose } = mount(() => <Picker initial="Jan 2020" />);
+    click(button());
+    await frame();
+    expect(document.activeElement).toBe(month("January 2020"));
+    // The browser hides it on a click outside or its own Escape.
+    document.querySelector<HTMLElement>(".month-panel")?.hidePopover();
+    flush();
+    expect(button().getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(button());
     dispose();
   });
 

@@ -333,6 +333,7 @@ const tidy = (entry: Entry): Entry =>
 /** A section of entries: compact rows, newest first. A row opens in place; Add opens a dialog. */
 export function ListPane(props: ListPaneProps) {
   let list: HTMLUListElement | undefined;
+  let pane: HTMLDivElement | undefined;
   const entries = () => (props.resume[props.spec.key] ?? []) as unknown as Entry[];
   const rows = () => sortEntries(props.spec, entries());
   const [errors, setErrors] = createSignal<Record<string, string>>({});
@@ -393,6 +394,11 @@ export function ListPane(props: ListPaneProps) {
     if (at < 0) return;
     const removed = structuredClone(snapshot(entry)) as Entry;
     const label = props.spec.rowTitle(entry) || `this ${props.spec.one}`;
+    // Focus was on Delete, which goes with the row: it moves to the next row, else the one
+    // before, else Add.
+    const shown = rows();
+    const here = shown.findIndex((item) => item.id === entry.id);
+    const neighbour = shown[here + 1] ?? shown[here - 1];
     props.onOpen(null);
     const apply = () =>
       props.edit((resume) => {
@@ -400,6 +406,12 @@ export function ListPane(props: ListPaneProps) {
       });
     if (list) void flip(list, apply);
     else apply();
+    requestAnimationFrame(() =>
+      (neighbour
+        ? document.querySelector<HTMLElement>(`#${rowId(neighbour.id)} .entry-row__button`)
+        : pane?.querySelector<HTMLElement>("[data-add-entry]")
+      )?.focus()
+    );
     toast(`Deleted ${label}`, {
       action: {
         label: "Undo",
@@ -447,7 +459,12 @@ export function ListPane(props: ListPaneProps) {
   };
 
   return (
-    <div class="pane">
+    <div
+      class="pane"
+      ref={(element) => {
+        pane = element;
+      }}
+    >
       <PaneHead
         title={props.spec.title}
         sub={
@@ -457,7 +474,7 @@ export function ListPane(props: ListPaneProps) {
         }
         moves={rows().length > 0 ? props.moves : undefined}
       >
-        <Button size="small" onClick={openAdd}>
+        <Button size="small" data-add-entry onClick={openAdd}>
           <Icon name="plus" />
           Add {props.spec.one}
         </Button>
@@ -468,7 +485,7 @@ export function ListPane(props: ListPaneProps) {
         fallback={
           <div class="pane-empty">
             <p>No {props.spec.many} yet.</p>
-            <Button variant="primary" size="small" onClick={openAdd}>
+            <Button variant="primary" size="small" data-add-entry onClick={openAdd}>
               <Icon name="plus" />
               Add {props.spec.one}
             </Button>

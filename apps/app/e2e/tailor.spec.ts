@@ -337,7 +337,7 @@ test("on a phone the sections are chips and the preview shows the fit", async ({
   const button = page.locator(".section-editor__fab");
   await expect(button).toHaveText(/Preview · \d+ pages?/);
   await button.click();
-  const preview = page.getByRole("region", { name: "Preview" });
+  const preview = page.getByRole("dialog", { name: "Preview" });
   await expect(preview).toBeInViewport({ ratio: 0.95 });
   await preview.getByRole("switch", { name: "Tighten" }).uncheck();
   await preview.getByRole("radiogroup", { name: "Pages" }).getByText("1", { exact: true }).click();
