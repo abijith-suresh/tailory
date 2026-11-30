@@ -89,6 +89,18 @@ test("sections list every part with counts, and the preview follows the selectio
   await page.getByRole("button", { name: "Done" }).click();
   await expect(page.locator(".preview__mark")).toHaveCount(0);
 
+  // Close up runs the text across the pane and fades the rest; Whole page shows it all, smaller.
+  const pageWidth = () =>
+    page
+      .locator(".preview__page")
+      .first()
+      .evaluate((el) => el.clientWidth);
+  await expect(page.locator(".preview__veil")).not.toHaveCount(0);
+  const close = await pageWidth();
+  await page.getByText("Whole page", { exact: true }).click();
+  await expect(page.locator(".preview__veil")).toHaveCount(0);
+  expect(await pageWidth()).toBeLessThan(close * 0.9);
+
   // A reload lands on the same section.
   await page.reload();
   await expect(page.locator(".pane-head__title")).toHaveText("Work");

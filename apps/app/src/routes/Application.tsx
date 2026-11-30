@@ -25,6 +25,7 @@ import { Dialog } from "../components/Dialog";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
 import { Menu, type MenuEntry } from "../components/Menu";
+import { ApplicationSkeleton } from "../components/Skeleton";
 import {
   BOARD_STATUS_LABELS,
   OfferTag,
@@ -34,8 +35,8 @@ import {
   StatusTag,
 } from "../components/StatusTag";
 import { timeAgo } from "../lib/applications";
-import { type DrawnPage, drawPdf } from "../lib/pdf-pages";
 import { indexRuns, placeLine, placePoint, textLeft } from "../lib/pdf-marks";
+import { type DrawnPage, drawPdf } from "../lib/pdf-pages";
 import { toast } from "../lib/toast";
 import {
   deleteApplicationById,
@@ -56,7 +57,7 @@ export default function Application() {
   const screen = createMemo(() => getApplicationPageView(params.id));
 
   return (
-    <Loading fallback={<p class="muted">Loading the application…</p>}>
+    <Loading fallback={<ApplicationSkeleton />}>
       <Show
         when={screen()}
         fallback={
@@ -415,16 +416,6 @@ function ApplicationScreen(props: {
               </>
             }
           />
-          <Show when={props.view.page}>
-            {(page) => (
-              <span class={["page-count", { "page-count--over": !page().fits }]}>
-                <Icon name="page" />
-                {page().fits || page().pageTarget === null
-                  ? plural(page().pagesNeeded, "page")
-                  : `${plural(page().linesOver, "line")} over ${plural(page().pageTarget ?? 0, "page")}`}
-              </span>
-            )}
-          </Show>
           <LinkButton href={tailorHref()} class="app-head__tailor" aria-label="Tailor">
             <Icon name="scissors" class="app-head__icon" />
             <span class="app-head__tailor-label">Tailor</span>
@@ -593,7 +584,6 @@ function ApplicationScreen(props: {
         <JobDetails
           application={app()}
           page={props.view.page}
-          onMove={(next) => void move(next)}
           onFit={(change) => void setFit(change)}
           saveNotes={async (notes) => {
             try {

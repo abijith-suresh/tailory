@@ -2,6 +2,7 @@ import { Title } from "@solidjs/meta";
 import { createMemo, Loading } from "solid-js";
 
 import { ProfileEditor } from "../components/profile/ProfileEditor";
+import { EditorSkeleton } from "../components/Skeleton";
 import { getProfileState } from "../server/profile-functions";
 
 export default function Profile() {
@@ -9,7 +10,7 @@ export default function Profile() {
   return (
     <>
       <Title>Profile · Tailory</Title>
-      <Loading fallback={<p class="loading-note">Loading your profile…</p>}>
+      <Loading fallback={<EditorSkeleton />}>
         <ProfileEditor initial={state()} />
       </Loading>
     </>

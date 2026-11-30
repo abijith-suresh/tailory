@@ -3,6 +3,7 @@ import { createMemo, createSignal, Loading, Match, Switch } from "solid-js";
 import { Button } from "../../components/Button";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { CopyButton } from "../../components/CopyButton";
+import { RowsSkeleton } from "../../components/Skeleton";
 import { toast } from "../../lib/toast";
 import { eraseAllData, exportAllData } from "../../server/functions";
 import { getDataInfo } from "../../server/settings-functions";
@@ -65,7 +66,7 @@ export default function Data() {
   return (
     <>
       <h2 class="settings__title">Data</h2>
-      <Loading fallback={<p class="loading-note">Loading…</p>}>
+      <Loading fallback={<RowsSkeleton />}>
         <div class="settings-rows">
           <div class="settings-row">
             <div class="settings-row__text">
