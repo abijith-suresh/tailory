@@ -69,6 +69,21 @@ describe("CountryPicker", () => {
     expect(input().getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("says how many countries match, from a live region that is always there", () => {
+    mount(() => <Picker initial="PT" />);
+    const live = document.querySelector('.combobox [aria-live="polite"]');
+    expect(live?.textContent).toBe("");
+    input().focus();
+    type(input(), "germany");
+    expect(live?.textContent).toBe("1 match");
+    type(input(), "ger");
+    expect(live?.textContent).toMatch(/^\d+ matches$/);
+    type(input(), "zzz");
+    expect(live?.textContent).toBe("No matches");
+    press("Escape");
+    expect(live?.textContent).toBe("");
+  });
+
   it("puts the choice back on Escape", () => {
     mount(() => <Picker initial="PT" />);
     input().focus();

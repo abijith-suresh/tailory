@@ -159,6 +159,68 @@ export function Menu(props: MenuProps) {
     run();
   };
 
+  // A label opens a group that runs to the next label or separator, so each item is announced
+  // as part of it. Items before the first label stand on their own.
+  const sections = () => {
+    const out: { label?: string; entries: Exclude<MenuEntry, { kind: "label" }>[] }[] = [];
+    let current: (typeof out)[number] | undefined;
+    for (const item of props.items) {
+      if (item.kind === "label") {
+        current = { label: item.label, entries: [] };
+        out.push(current);
+      } else if (item.kind === "separator") {
+        out.push({ entries: [item] });
+        current = undefined;
+      } else {
+        if (!current) {
+          current = { entries: [] };
+          out.push(current);
+        }
+        current.entries.push(item);
+      }
+    }
+    return out;
+  };
+
+  const entry = (value: Exclude<MenuEntry, { kind: "label" }>) => (
+    <Switch>
+      <Match when={value.kind === "separator"}>
+        <hr class="menu__separator" />
+      </Match>
+      <Match when={value.kind === "checkbox" && value}>
+        {(item) => (
+          <button
+            type="button"
+            class="menu__item"
+            role="menuitemcheckbox"
+            tabindex="-1"
+            data-menu-item
+            aria-checked={item().checked ? "true" : "false"}
+            onClick={() => choose(() => item().onChange(!item().checked))}
+          >
+            {item().label}
+            <Icon name="check" class="menu__check" />
+          </button>
+        )}
+      </Match>
+      <Match when={(value.kind === undefined || value.kind === "item") && value}>
+        {(item) => (
+          <button
+            type="button"
+            class={["menu__item", { "menu__item--danger": Boolean(item().danger) }]}
+            role="menuitem"
+            tabindex="-1"
+            data-menu-item
+            onClick={() => choose(item().onSelect)}
+          >
+            {item().icon}
+            {item().label}
+          </button>
+        )}
+      </Match>
+    </Switch>
+  );
+
   return (
     <>
       <button
@@ -193,51 +255,18 @@ export function Menu(props: MenuProps) {
         }}
       >
         <Show when={props.header}>{props.header}</Show>
-        <For each={props.items}>
-          {(entry) => (
-            <Switch>
-              <Match when={entry.kind === "separator"}>
-                <hr class="menu__separator" />
-              </Match>
-              <Match when={entry.kind === "label" && entry}>
-                {(label) => (
-                  <div class="menu__label" role="presentation">
-                    {label().label}
+        <For each={sections()}>
+          {(section, index) => (
+            <Show when={section.label} fallback={<For each={section.entries}>{entry}</For>}>
+              {(label) => (
+                <div role="group" aria-labelledby={`${id}-group-${index()}`}>
+                  <div class="menu__label" id={`${id}-group-${index()}`} aria-hidden="true">
+                    {label()}
                   </div>
-                )}
-              </Match>
-              <Match when={entry.kind === "checkbox" && entry}>
-                {(item) => (
-                  <button
-                    type="button"
-                    class="menu__item"
-                    role="menuitemcheckbox"
-                    tabindex="-1"
-                    data-menu-item
-                    aria-checked={item().checked ? "true" : "false"}
-                    onClick={() => choose(() => item().onChange(!item().checked))}
-                  >
-                    {item().label}
-                    <Icon name="check" class="menu__check" />
-                  </button>
-                )}
-              </Match>
-              <Match when={(entry.kind === undefined || entry.kind === "item") && entry}>
-                {(item) => (
-                  <button
-                    type="button"
-                    class={["menu__item", { "menu__item--danger": Boolean(item().danger) }]}
-                    role="menuitem"
-                    tabindex="-1"
-                    data-menu-item
-                    onClick={() => choose(item().onSelect)}
-                  >
-                    {item().icon}
-                    {item().label}
-                  </button>
-                )}
-              </Match>
-            </Switch>
+                  <For each={section.entries}>{entry}</For>
+                </div>
+              )}
+            </Show>
           )}
         </For>
       </div>

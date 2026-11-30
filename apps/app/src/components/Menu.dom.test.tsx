@@ -111,6 +111,41 @@ describe("Menu", () => {
     expect(document.activeElement).toBe(trigger());
   });
 
+  it("groups the items under a label, and the keys move across groups", () => {
+    mount(() => (
+      <Menu
+        trigger="Card"
+        items={[
+          { label: "Open", onSelect: () => {} },
+          { kind: "label", label: "Move to" },
+          { label: "Applied", onSelect: () => {} },
+          { label: "Interviewing", onSelect: () => {} },
+          { kind: "separator" },
+          { label: "Archive", onSelect: () => {} },
+        ]}
+      />
+    ));
+    const group = menu().querySelector('[role="group"]') as HTMLElement;
+    const label = document.getElementById(group.getAttribute("aria-labelledby") ?? "");
+    expect(label?.textContent).toBe("Move to");
+    expect([...group.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent)).toEqual([
+      "Applied",
+      "Interviewing",
+    ]);
+
+    click(trigger());
+    expect(focused()).toBe("Open");
+    press("ArrowDown");
+    expect(focused()).toBe("Applied");
+    press("ArrowDown");
+    press("ArrowDown");
+    expect(focused()).toBe("Archive");
+    press("ArrowUp");
+    expect(focused()).toBe("Interviewing");
+    press("i");
+    expect(focused()).toBe("Interviewing");
+  });
+
   it("follows the browser when it light-dismisses", () => {
     mount(() => <ViewMenu />);
     click(trigger());

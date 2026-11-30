@@ -112,6 +112,7 @@ export function agentClients(url: string, mode: Mode): AgentClient[] {
           At{" "}
           <a class="link" href="https://chatgpt.com/plugins" rel="noreferrer" target="_blank">
             chatgpt.com/plugins
+            <span class="visually-hidden"> (opens in a new tab)</span>
           </a>
           , choose <strong>+ › Add custom MCP server</strong>, name it Tailory, choose OAuth and
           paste:

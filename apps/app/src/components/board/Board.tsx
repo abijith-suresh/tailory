@@ -81,6 +81,14 @@ export function Board(props: { rows: ApplicationRow[] }) {
   );
   const archivedCount = () => rows().filter((row) => row.archived).length;
   const shownCount = () => COLUMNS.reduce((sum, status) => sum + columns()[status].length, 0);
+  // What a search finds, said as it changes. Empty when not searching.
+  const searchCount = () => {
+    const typed = query().trim();
+    if (!typed) return "";
+    const count = shownCount();
+    if (count === 0) return `No application's company or role contains “${typed}”.`;
+    return count === 1 ? "1 application matches" : `${count} applications match`;
+  };
 
   const rowOf = (id: string) => rows().find((row) => row.id === id);
   const nameOf = (id: string) => rowOf(id)?.company || "The application";
@@ -578,8 +586,11 @@ export function Board(props: { rows: ApplicationRow[] }) {
       <p class="visually-hidden" role="status" aria-live="assertive">
         {announcement()}
       </p>
+      <p class="visually-hidden" aria-live="polite">
+        {searchCount()}
+      </p>
       <Show when={shownCount() === 0 && !moving()}>
-        <p class="board-none" role="status">
+        <p class="board-none">
           {query().trim()
             ? `No application's company or role contains “${query().trim()}”.`
             : "Every application is archived. Show them from View."}

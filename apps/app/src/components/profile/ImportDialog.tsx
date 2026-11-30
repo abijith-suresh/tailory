@@ -98,6 +98,9 @@ export function ImportDialog(props: ImportDialogProps) {
         </Show>
       }
     >
+      <p class="visually-hidden" role="status">
+        {step().kind === "reading" ? `Reading ${(step() as { name: string }).name}` : ""}
+      </p>
       <Switch>
         <Match when={step().kind === "pick"}>
           <label
@@ -141,7 +144,8 @@ export function ImportDialog(props: ImportDialogProps) {
           </Show>
         </Match>
         <Match when={step().kind === "reading"}>
-          <p class="import-reading" role="status" tabindex="-1" data-step-focus="reading">
+          {/* Focus lands here while reading; the always-mounted status above announces it. */}
+          <p class="import-reading" tabindex="-1" data-step-focus="reading">
             Reading <b>{(step() as { name: string }).name}</b>
           </p>
           <div class="import-progress" aria-hidden="true">

@@ -25,20 +25,23 @@ export function CopyButton(props: CopyButtonProps) {
     timer = setTimeout(() => setState("idle"), 2000);
   };
 
+  // The status sits beside the button, not in it, so it isn't part of the button's name.
   return (
-    <Button
-      variant="quiet"
-      class="copy-button"
-      aria-label={props.label}
-      onClick={() => void copy()}
-    >
-      <span aria-hidden={props.label ? "true" : undefined}>
-        {state() === "copied" ? "Copied" : state() === "failed" ? "Select and copy" : "Copy"}
-      </span>
+    <>
+      <Button
+        variant="quiet"
+        class="copy-button"
+        aria-label={props.label}
+        onClick={() => void copy()}
+      >
+        <span aria-hidden={props.label ? "true" : undefined}>
+          {state() === "copied" ? "Copied" : state() === "failed" ? "Select and copy" : "Copy"}
+        </span>
+      </Button>
       <span class="visually-hidden" role="status">
         {state() === "copied" ? "Copied" : state() === "failed" ? "Couldn't copy" : ""}
       </span>
-    </Button>
+    </>
   );
 }
 

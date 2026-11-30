@@ -596,10 +596,10 @@ export function TailorEditor(props: { initial: TailorState }) {
       head={
         <a class="tailor-back" href={`/applications/${id}`}>
           <Icon name="chevron-left" class="tailor-back__icon" />
-          <span class="tailor-back__text">
-            <span class="tailor-back__company">{tailoring.company || "No company"}</span>
+          <div class="tailor-back__text">
+            <h1 class="tailor-back__company">{tailoring.company || "No company"}</h1>
             <span class="tailor-back__role">{tailoring.role}</span>
-          </span>
+          </div>
         </a>
       }
       foot={
@@ -639,6 +639,8 @@ export function TailorEditor(props: { initial: TailorState }) {
               <span
                 class={["fit-readout", `fit-readout--${shownReadout()?.tone ?? "none"}`]}
                 role="status"
+                // The countdown changes the text every few frames: announce only where it lands.
+                aria-live={counting() !== null || fitting() ? "off" : "polite"}
                 aria-busy={fitting() ? "true" : "false"}
               >
                 <span class="fit-readout__page" aria-hidden="true" />
