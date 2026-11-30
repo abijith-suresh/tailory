@@ -56,10 +56,13 @@ const get = (url, headers = {}) =>
   });
 
 /** Starts the installed bin and resolves with its URL once it prints one. */
-const start = (bin, args) =>
+const start = (bin, args, env) =>
   new Promise((resolve, reject) => {
     const started = performance.now();
-    const child = spawn(process.execPath, [bin, ...args], { stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, [bin, ...args], {
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
     let output = "";
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
@@ -121,7 +124,7 @@ try {
   const tarball = pack();
 
   const project = path.join(work, "project");
-  const dataDir = path.join(work, "data");
+  const dataHome = path.join(work, "data");
   mkdirSync(project);
   writeFileSync(path.join(project, "package.json"), '{ "private": true }\n');
 
@@ -179,9 +182,10 @@ try {
   );
 
   const bin = path.join(modules, "tailory", "bin", "tailory.mjs");
-  const args = ["--port", "0", "--data-dir", dataDir];
+  const args = ["--port", "0"];
+  const env = { ...process.env, XDG_DATA_HOME: dataHome };
 
-  const first = await start(bin, args);
+  const first = await start(bin, args, env);
   const home = await get(first.url);
   check(home.status === 200, `GET / answered ${home.status}`);
   check(home.body.includes("Connect your agent"), "GET / is missing the first-run screen");
@@ -255,7 +259,10 @@ try {
   check(page.body.includes("Acme"), "the application page doesn't name the company");
 
   // A second process can't open the same data folder.
-  const second = spawn(process.execPath, [bin, ...args], { stdio: ["ignore", "pipe", "pipe"] });
+  const second = spawn(process.execPath, [bin, ...args], {
+    env,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
   let secondError = "";
   second.stderr.on("data", (chunk) => {
     secondError += chunk;
@@ -265,9 +272,12 @@ try {
   check(secondError.includes("Another Tailory"), `unexpected lock message: ${secondError}`);
 
   await stop(first.child);
-  check(!existsSync(path.join(dataDir, "tailory.lock")), "stopping left the lock file behind");
+  check(
+    !existsSync(path.join(dataHome, "tailory", "tailory.lock")),
+    "stopping left the lock file behind"
+  );
 
-  const warm = await start(bin, args);
+  const warm = await start(bin, args, env);
   await stop(warm.child);
 
   const mb = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;

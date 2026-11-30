@@ -6,14 +6,14 @@ COPY .pack/tailory-*.tgz /tmp/
 RUN npm install --global --no-audit --no-fund /tmp/tailory-*.tgz \
   && rm /tmp/tailory-*.tgz \
   && npm cache clean --force \
-  && mkdir /data \
-  && chown node:node /data
+  && mkdir -p /data/tailory \
+  && chown -R node:node /data
 
 ENV NODE_ENV=production \
   TAILORY_MODE=server \
   TAILORY_HOST=0.0.0.0 \
   PORT=4413 \
-  TAILORY_DATA_DIR=/data
+  XDG_DATA_HOME=/data
 
 # Holds the database when DATABASE_URL is unset.
 VOLUME /data

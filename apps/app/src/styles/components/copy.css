@@ -51,10 +51,6 @@
     font-size: var(--text-sm);
   }
 
-  .loading-note {
-    color: var(--color-fg-muted);
-  }
-
   /* Status dot: grey not checked, green connected, orange not found, cobalt waiting. */
   .status-dot {
     flex: none;

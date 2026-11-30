@@ -1,0 +1,220 @@
+/*
+ * Skeletons: grey shapes where a screen's content will be. They wait a moment before showing,
+ * so a quick load goes straight to the content without a flash of grey.
+ */
+@layer components {
+  .skeleton {
+    animation: skeleton-in var(--duration-hover) var(--ease-out) 300ms both;
+  }
+
+  .skeleton__body {
+    display: contents;
+  }
+
+  .bone {
+    display: block;
+    flex: none;
+    max-width: 100%;
+    height: 1rem;
+    border-radius: var(--radius-md);
+    background: var(--color-tint-press);
+    animation: skeleton-pulse 1.6s ease-in-out 300ms infinite;
+  }
+
+  .bone--text {
+    height: 0.75rem;
+    border-radius: var(--radius-sm);
+  }
+
+  .bone--round {
+    border-radius: 999px;
+  }
+
+  @keyframes skeleton-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes skeleton-pulse {
+    50% {
+      opacity: 0.55;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .bone {
+      animation: none;
+    }
+  }
+
+  /* A resume page: white, with grey lines, as the drawn pages are. */
+  .skeleton-sheet {
+    display: grid;
+    align-content: start;
+    gap: var(--space-2);
+    width: min(100%, var(--sheet-width, 49.625rem));
+    aspect-ratio: 210 / 297;
+    padding: 7% 8%;
+    background: #ffffff;
+    box-shadow:
+      0 1px 2px var(--color-shadow),
+      0 18px 40px -28px var(--color-shadow-deep);
+  }
+
+  /* Inside a page box that is already there: no second page, just the lines. */
+  .skeleton-sheet--inside {
+    width: 100%;
+    height: 100%;
+    aspect-ratio: auto;
+    background: none;
+    box-shadow: none;
+  }
+
+  .skeleton-sheet .bone {
+    background: rgb(27 28 32 / 0.08);
+  }
+
+  .skeleton-sheet__name {
+    height: 1.5rem;
+  }
+
+  .skeleton-sheet__section {
+    display: grid;
+    gap: var(--space-2);
+    margin-top: var(--space-4);
+  }
+
+  .skeleton-sheet__heading {
+    height: 0.75rem;
+    margin-bottom: var(--space-1);
+  }
+
+  /* The board. */
+  .skeleton-board {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(14.5rem, 1fr));
+    gap: var(--space-3);
+    overflow: hidden;
+  }
+
+  .skeleton-board__column {
+    display: grid;
+    align-content: start;
+    gap: var(--space-2);
+    min-height: calc(100dvh - 13rem);
+    padding: var(--space-3) 0.375rem;
+    border-radius: var(--radius-2xl);
+    background: var(--color-canvas-deep);
+  }
+
+  .skeleton-board__column > .bone {
+    margin: 0 var(--space-2) var(--space-2);
+  }
+
+  .skeleton-card {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border-radius: var(--radius-xl);
+    background: var(--color-surface);
+  }
+
+  /* One application. */
+  .skeleton-app__back {
+    margin-bottom: var(--space-4);
+  }
+
+  .skeleton-app__name {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .skeleton-app__actions {
+    display: flex;
+    gap: var(--space-2);
+  }
+
+  .skeleton-app__job {
+    display: grid;
+    gap: var(--space-6);
+  }
+
+  .skeleton-app__section {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  /* Profile and Tailor: the editor runs edge to edge, as the real one does. */
+  .app-main:has(> .skeleton--editor) {
+    max-width: none;
+    padding: 0;
+  }
+
+  .skeleton-editor__nav {
+    display: grid;
+    gap: var(--space-4);
+    padding: var(--space-3) 0.625rem;
+  }
+
+  .skeleton-editor__item {
+    width: 80%;
+  }
+
+  .skeleton-editor__fields {
+    display: grid;
+    gap: var(--space-5);
+    margin-top: var(--space-6);
+  }
+
+  .skeleton-editor__field {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .skeleton-editor__preview {
+    align-items: center;
+    padding: var(--space-12) var(--space-6);
+  }
+
+  /* Settings and small panels. */
+  .skeleton--rows {
+    display: grid;
+    gap: var(--space-6);
+  }
+
+  .skeleton-settings__nav {
+    display: grid;
+    align-content: start;
+    gap: var(--space-4);
+  }
+
+  .skeleton-row {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  @media (max-width: 45rem) {
+    .skeleton-app__actions {
+      display: none;
+    }
+
+    /* The sections are a row of chips on a phone. */
+    .skeleton-editor__nav {
+      grid-auto-flow: column;
+      grid-auto-columns: 5rem;
+      overflow: hidden;
+      padding-block: 0;
+    }
+
+    .skeleton-editor__item {
+      width: 100%;
+      height: 2rem;
+      border-radius: 999px;
+    }
+
+    .skeleton-settings__nav > .bone:not(:first-child) {
+      display: none;
+    }
+  }
+}

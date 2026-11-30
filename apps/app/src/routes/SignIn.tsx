@@ -3,6 +3,7 @@ import { createMemo, createSignal, Loading, Show } from "solid-js";
 
 import { Button } from "../components/Button";
 import { Field } from "../components/Field";
+import { RowsSkeleton } from "../components/Skeleton";
 import { authClient, nextPath, redirectOf } from "../lib/auth-client";
 import { getSignInMethods } from "../server/functions";
 
@@ -55,7 +56,7 @@ export default function SignIn() {
         <h1 class="panel__title" id="sign-in-title">
           Sign in to Tailory
         </h1>
-        <Loading fallback={<p class="panel__text">Loading…</p>}>
+        <Loading fallback={<RowsSkeleton />}>
           <Show when={hasSocial()}>
             <div class="stack">
               <Show when={methods().github}>

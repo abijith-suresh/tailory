@@ -2,6 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 
 import type { DrawnPage } from "../../lib/pdf-pages";
+import { DrawingPage } from "../Skeleton";
 
 type ResumeSheetsProps = {
   pages: readonly DrawnPage[];
@@ -50,7 +51,11 @@ export function ResumeSheets(props: ResumeSheetsProps) {
     >
       <Show
         when={props.pages.length > 0}
-        fallback={<div class="sheet sheet--empty">{props.placeholder ?? "Drawing the pages…"}</div>}
+        fallback={
+          <div class={["sheet", "sheet--empty", { "sheet--drawing": !props.placeholder }]}>
+            {props.placeholder ?? <DrawingPage />}
+          </div>
+        }
       >
         <For each={props.pages}>
           {(page, index) => (

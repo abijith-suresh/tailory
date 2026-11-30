@@ -3,6 +3,7 @@ import { useParams } from "@solidjs/router";
 import { createMemo, Loading, Match, Show, Switch } from "solid-js";
 
 import { SideNav } from "../components/SideNav";
+import { SettingsSkeleton } from "../components/Skeleton";
 import { getViewer } from "../server/functions";
 import NotFound from "./NotFound";
 import Account from "./settings/Account";
@@ -27,7 +28,7 @@ export default function Settings() {
   const current = () => pages().find((item) => item.id === page());
 
   return (
-    <Loading fallback={<p class="loading-note">Loading…</p>}>
+    <Loading fallback={<SettingsSkeleton />}>
       <Show when={current()} fallback={<NotFound />}>
         {(item) => (
           <>

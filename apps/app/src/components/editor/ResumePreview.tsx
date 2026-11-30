@@ -5,6 +5,7 @@ import { prefersReducedMotion } from "../../lib/motion";
 import { decodeBase64, loadPdfJs } from "../../lib/pdf";
 import type { PrintedPreview } from "../../server/render";
 import { Segmented } from "../Segmented";
+import { DrawingPage } from "../Skeleton";
 import { type PreviewTarget, type Region, regionsFor, type TextLine } from "./regions";
 import { PreviewClose } from "./SectionEditor";
 
@@ -274,15 +275,22 @@ export function ResumePreview(props: ResumePreviewProps) {
           <Show
             when={pages().length > 0 && !failed()}
             fallback={
-              <div class="preview__page preview__page--empty">
-                <p>
-                  {failed()
-                    ? "The preview couldn't be drawn."
-                    : props.preview === null
-                      ? (props.emptyText ?? "Nothing to show yet.")
-                      : ""}
-                </p>
-              </div>
+              <Show
+                when={failed() || props.preview === null}
+                fallback={
+                  <div class="preview__page preview__page--empty preview__page--drawing">
+                    <DrawingPage />
+                  </div>
+                }
+              >
+                <div class="preview__page preview__page--empty">
+                  <p>
+                    {failed()
+                      ? "The preview couldn't be drawn."
+                      : (props.emptyText ?? "Nothing to show yet.")}
+                  </p>
+                </div>
+              </Show>
             }
           >
             <For each={pages()}>
