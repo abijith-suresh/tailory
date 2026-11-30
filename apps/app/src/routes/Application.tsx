@@ -25,6 +25,7 @@ import { Dialog } from "../components/Dialog";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
 import { Menu, type MenuEntry } from "../components/Menu";
+import { ApplicationSkeleton } from "../components/Skeleton";
 import {
   BOARD_STATUS_LABELS,
   OfferTag,
@@ -56,7 +57,7 @@ export default function Application() {
   const screen = createMemo(() => getApplicationPageView(params.id));
 
   return (
-    <Loading fallback={<p class="muted">Loading the application…</p>}>
+    <Loading fallback={<ApplicationSkeleton />}>
       <Show
         when={screen()}
         fallback={
