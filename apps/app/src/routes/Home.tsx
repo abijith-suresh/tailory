@@ -5,6 +5,7 @@ import { Board } from "../components/board/Board";
 import { EmptyState } from "../components/EmptyState";
 import { FirstRun } from "../components/FirstRun";
 import { NewApplication } from "../components/NewApplication";
+import { BoardSkeleton } from "../components/Skeleton";
 import { getBoard } from "../server/functions";
 import { isFirstRun } from "../server/settings-functions";
 
@@ -12,7 +13,7 @@ import { isFirstRun } from "../server/settings-functions";
 export default function Home() {
   const firstRun = createMemo(() => isFirstRun());
   return (
-    <Loading fallback={null}>
+    <Loading fallback={<BoardLoading />}>
       <Show when={!firstRun()} fallback={<FirstRun />}>
         <Applications />
       </Show>
@@ -26,16 +27,7 @@ function Applications() {
   return (
     <>
       <Title>Applications · Tailory</Title>
-      <Loading
-        fallback={
-          <>
-            <div class="board-head">
-              <h1 class="page-title">Applications</h1>
-            </div>
-            <p class="muted">Loading applications…</p>
-          </>
-        }
-      >
+      <Loading fallback={<BoardLoading />}>
         <Show
           when={board().rows.length > 0}
           fallback={
@@ -63,6 +55,17 @@ function Applications() {
           <Board rows={board().rows} />
         </Show>
       </Loading>
+    </>
+  );
+}
+
+function BoardLoading() {
+  return (
+    <>
+      <div class="board-head">
+        <h1 class="page-title">Applications</h1>
+      </div>
+      <BoardSkeleton />
     </>
   );
 }

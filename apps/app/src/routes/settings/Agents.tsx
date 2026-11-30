@@ -3,6 +3,7 @@ import { createMemo, Loading, Show } from "solid-js";
 import { AgentSetup, MCP_REVISION, SETUP_GUIDE_URL } from "../../components/AgentSetup";
 import { ConnectionCheck } from "../../components/ConnectionCheck";
 import { CopyButton } from "../../components/CopyButton";
+import { RowsSkeleton } from "../../components/Skeleton";
 import { getAgentConnection, getConnectInfo } from "../../server/connect-functions";
 
 export default function Agents() {
@@ -10,7 +11,7 @@ export default function Agents() {
   return (
     <>
       <h2 class="settings__title">Agents</h2>
-      <Loading fallback={<p class="loading-note">Loading…</p>}>
+      <Loading fallback={<RowsSkeleton />}>
         <section class="settings-block" aria-labelledby="mcp-address">
           <h3 class="settings-block__label" id="mcp-address">
             MCP server

@@ -4,6 +4,7 @@ import { createMemo, Loading, Show } from "solid-js";
 
 import { LinkButton } from "../components/Button";
 import { EmptyState } from "../components/EmptyState";
+import { EditorSkeleton } from "../components/Skeleton";
 import { TailorEditor } from "../components/tailor/TailorEditor";
 import { getTailorState } from "../server/tailor-functions";
 
@@ -12,7 +13,7 @@ export default function Tailor() {
   const params = useParams<{ id: string }>();
   const state = createMemo(() => getTailorState(params.id));
   return (
-    <Loading fallback={<p class="loading-note">Loading the application…</p>}>
+    <Loading fallback={<EditorSkeleton />}>
       <Show
         when={state()}
         keyed
