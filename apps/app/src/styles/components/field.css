@@ -1,6 +1,6 @@
 /*
- * Field: a one-line label row over the control, so a grid of fields lines up. An error takes the
- * label's place in the same row (the label stays for screen readers), so nothing jumps.
+ * Field: a one-line label row over the control, so a grid of fields lines up. What's wrong shows
+ * in full under the control, and the label stays.
  */
 @layer components {
   .field {
@@ -36,14 +36,13 @@
     font-weight: 450;
   }
 
+  /* Under the control, wrapping, so a long message reads in full. */
   .field__error {
-    overflow: hidden;
     color: var(--color-danger);
     font-size: var(--text-xs);
-    line-height: 1.25rem;
+    line-height: var(--text-xs--lh);
     font-weight: 560;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
 
   /* Something beside the label, such as the "Current" switch on an end date. */
@@ -63,7 +62,7 @@
     width: 100%;
     height: var(--control-height);
     padding-inline: var(--space-3);
-    border: 1px solid var(--color-line-strong);
+    border: 1px solid var(--color-control-border);
     border-radius: var(--radius-lg);
     background: var(--color-surface);
     color: var(--color-fg);
@@ -77,11 +76,10 @@
 
   .input::placeholder {
     color: var(--color-fg-subtle);
-    opacity: 0.8;
   }
 
   .input:hover {
-    border-color: color-mix(in srgb, var(--color-line-strong) 60%, var(--color-fg-subtle));
+    border-color: color-mix(in srgb, var(--color-control-border) 60%, var(--color-fg-subtle));
   }
 
   .input:focus,

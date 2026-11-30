@@ -10,7 +10,8 @@ export default function Consent() {
   const [client, setClient] = createSignal("");
   const [scopes, setScopes] = createSignal<string[]>([]);
   const [error, setError] = createSignal("");
-  const [pending, setPending] = createSignal(false);
+  // The answer being sent: its button shows it's working, the other waits.
+  const [pending, setPending] = createSignal<"allow" | "deny" | null>(null);
 
   onSettled(() => {
     const query = new URLSearchParams(window.location.search);
@@ -19,7 +20,8 @@ export default function Consent() {
   });
 
   const decide = async (accept: boolean) => {
-    setPending(true);
+    if (pending()) return;
+    setPending(accept ? "allow" : "deny");
     setError("");
     const { data, error: failure } = await authClient.$fetch("/oauth2/consent", {
       method: "POST",
@@ -28,7 +30,7 @@ export default function Consent() {
     const to = redirectOf(data);
     if (failure || !to) {
       setError(failure?.message ?? "Something went wrong. Try again.");
-      setPending(false);
+      setPending(null);
       return;
     }
     window.location.assign(to);
@@ -54,10 +56,19 @@ export default function Consent() {
           </div>
         </dl>
         <div class="panel__actions">
-          <Button variant="primary" disabled={pending()} onClick={() => void decide(true)}>
+          <Button
+            variant="primary"
+            busy={pending() === "allow"}
+            disabled={pending() === "deny"}
+            onClick={() => void decide(true)}
+          >
             Allow
           </Button>
-          <Button disabled={pending()} onClick={() => void decide(false)}>
+          <Button
+            busy={pending() === "deny"}
+            disabled={pending() === "allow"}
+            onClick={() => void decide(false)}
+          >
             Deny
           </Button>
         </div>

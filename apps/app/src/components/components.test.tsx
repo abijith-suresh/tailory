@@ -40,12 +40,15 @@ describe("Button", () => {
 });
 
 describe("Field", () => {
-  it("puts an error in the label's row and keeps the label for screen readers", () => {
+  it("keeps the label in view and puts the error in full under the input", () => {
     const doc = renderHtml(() => <Field id="start" label="Start" error="Start is needed" />);
     const label = doc.querySelector("label");
     expect(label?.textContent).toBe("Start");
-    expect(label?.classList.contains("visually-hidden")).toBe(true);
-    expect(doc.querySelector(".field__head .field__error")?.textContent).toBe("Start is needed");
+    expect(label?.classList.contains("visually-hidden")).toBe(false);
+    expect(doc.querySelector(".field__head .field__error")).toBeNull();
+    const error = doc.querySelector("input + .field__error");
+    expect(error?.textContent).toBe("Start is needed");
+    expect(error?.id).toBe("start-error");
     expect(doc.querySelector(".field__hint")).toBeNull();
   });
 

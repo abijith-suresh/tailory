@@ -79,6 +79,22 @@ describe("CountryPicker", () => {
     expect(input().getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("keeps an Escape it handles from the dialog around it", () => {
+    mount(() => <Picker initial="PT" />);
+    let reached = false;
+    document.body.addEventListener("keydown", () => {
+      reached = true;
+    });
+    input().focus();
+    type(input(), "fra");
+    const closing = press("Escape");
+    expect(closing.defaultPrevented).toBe(true);
+    expect(reached).toBe(false);
+    // With nothing open, Escape is the dialog's again.
+    press("Escape");
+    expect(reached).toBe(true);
+  });
+
   it("chooses with a click", () => {
     mount(() => <Picker />);
     input().focus();

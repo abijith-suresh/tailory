@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { For, omit, Show } from "solid-js";
 
-import { FieldHead, fieldIds } from "./Field";
+import { FieldError, FieldHead, fieldIds } from "./Field";
 import { Icon } from "./Icon";
 
 export type SelectOption = { value: string; label: string; disabled?: boolean };
@@ -24,13 +24,7 @@ export function Select(props: SelectProps) {
   const ids = fieldIds(props);
   return (
     <div class={props.class ? `field ${props.class}` : "field"}>
-      <FieldHead
-        for={ids.id}
-        label={props.label}
-        error={props.error}
-        errorId={ids.errorId}
-        optional={props.optional}
-      />
+      <FieldHead for={ids.id} label={props.label} optional={props.optional} />
       <div class="select-wrap">
         <select
           {...rest}
@@ -57,6 +51,7 @@ export function Select(props: SelectProps) {
         </select>
         <Icon name="chevron-down" class="select-wrap__arrow" />
       </div>
+      <FieldError id={ids.errorId} error={props.error} />
       <Show when={props.hint}>
         <p class="field__hint" id={ids.hintId}>
           {props.hint}

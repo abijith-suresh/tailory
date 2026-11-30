@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 
 import { countries } from "../lib/countries";
-import { FieldHead, fieldIds } from "./Field";
+import { FieldError, FieldHead, fieldIds } from "./Field";
 import { Icon } from "./Icon";
 
 export type ComboboxOption = { value: string; label: string; badge?: string };
@@ -147,7 +147,9 @@ export function Combobox(props: ComboboxProps) {
         return;
       case "Escape":
         if (!open() && query() === null) return;
+        // Handled here: a dialog around it stays open.
         event.preventDefault();
+        event.stopPropagation();
         setQuery(null);
         hide();
         return;
@@ -175,13 +177,7 @@ export function Combobox(props: ComboboxProps) {
 
   return (
     <div class={props.class ? `field ${props.class}` : "field"}>
-      <FieldHead
-        for={ids.id}
-        label={props.label}
-        error={props.error}
-        errorId={ids.errorId}
-        optional={props.optional}
-      />
+      <FieldHead for={ids.id} label={props.label} optional={props.optional} />
       <div class={["combobox", { "combobox--badged": Boolean(selected()?.badge) }]}>
         <input
           ref={(element) => {
@@ -259,6 +255,7 @@ export function Combobox(props: ComboboxProps) {
           </For>
         </div>
       </div>
+      <FieldError id={ids.errorId} error={props.error} />
     </div>
   );
 }

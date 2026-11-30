@@ -84,12 +84,17 @@ export function Menu(props: MenuProps) {
     if (returnFocus) trigger?.focus();
   };
 
-  const onResize = () => {
+  // It follows the trigger when the window resizes or anything scrolls under it.
+  const onReposition = () => {
     if (open()) place();
   };
   if (typeof window !== "undefined") {
-    window.addEventListener("resize", onResize);
-    onCleanup(() => window.removeEventListener("resize", onResize));
+    window.addEventListener("resize", onReposition);
+    window.addEventListener("scroll", onReposition, true);
+    onCleanup(() => {
+      window.removeEventListener("resize", onReposition);
+      window.removeEventListener("scroll", onReposition, true);
+    });
   }
   onCleanup(() => {
     if (open()) menu?.hidePopover();

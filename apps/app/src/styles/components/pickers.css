@@ -129,7 +129,7 @@
     gap: var(--space-2);
     height: var(--control-height);
     padding-inline: 0.375rem var(--space-3);
-    border: 1px solid var(--color-line-strong);
+    border: 1px solid var(--color-control-border);
     border-radius: var(--radius-lg);
     background: var(--color-surface);
     cursor: text;
@@ -144,7 +144,7 @@
   }
 
   .link-input:hover {
-    border-color: color-mix(in srgb, var(--color-line-strong) 60%, var(--color-fg-subtle));
+    border-color: color-mix(in srgb, var(--color-control-border) 60%, var(--color-fg-subtle));
   }
 
   .link-input:focus-within {
@@ -193,6 +193,10 @@
     background: transparent;
     font-size: var(--text-md);
     outline: none;
+  }
+
+  .link-input__input::placeholder {
+    color: var(--color-fg-subtle);
   }
 }
 

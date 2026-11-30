@@ -1,4 +1,4 @@
-import { createSignal, For, Match, Show, Switch } from "solid-js";
+import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
 
 import { describeFound, type ImportPreview } from "../../lib/import/import-file";
 import { Button } from "../Button";
@@ -57,6 +57,19 @@ export function ImportDialog(props: ImportDialogProps) {
     }
   };
 
+  // Each step's control goes away with the last one, so focus moves to the new step's: the file
+  // picker, the reading line, or Replace my profile.
+  createEffect(
+    () => props.open && step().kind,
+    (kind) => {
+      if (!kind) return;
+      document
+        .querySelector("dialog.import-dialog")
+        ?.querySelector<HTMLElement>(`[data-step-focus="${kind}"]`)
+        ?.focus();
+    }
+  );
+
   const found = () => {
     const current = step();
     return current.kind === "found" ? current.preview : null;
@@ -68,12 +81,18 @@ export function ImportDialog(props: ImportDialogProps) {
       onClose={close}
       title="Import a resume"
       class="import-dialog"
+      busy={busy()}
       footer={
         <Show when={found()}>
           <Button onClick={() => setStep({ kind: "pick" })} disabled={busy()}>
             Choose another file
           </Button>
-          <Button variant="primary" busy={busy()} onClick={() => void confirm()}>
+          <Button
+            variant="primary"
+            busy={busy()}
+            data-step-focus="found"
+            onClick={() => void confirm()}
+          >
             Replace my profile
           </Button>
         </Show>
@@ -105,6 +124,7 @@ export function ImportDialog(props: ImportDialogProps) {
               type="file"
               class="visually-hidden"
               accept={IMPORT_ACCEPT}
+              data-step-focus="pick"
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0];
                 event.currentTarget.value = "";
@@ -121,7 +141,7 @@ export function ImportDialog(props: ImportDialogProps) {
           </Show>
         </Match>
         <Match when={step().kind === "reading"}>
-          <p class="import-reading" role="status">
+          <p class="import-reading" role="status" tabindex="-1" data-step-focus="reading">
             Reading <b>{(step() as { name: string }).name}</b>
           </p>
           <div class="import-progress" aria-hidden="true">

@@ -42,6 +42,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
       title={props.title}
       size="small"
       class="confirm-dialog"
+      busy={busy()}
       onSubmit={async () => {
         if (!matches() || busy()) return;
         setBusy(true);

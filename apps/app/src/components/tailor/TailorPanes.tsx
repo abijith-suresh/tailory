@@ -103,7 +103,7 @@ export function JobPane(props: {
 /**
  * Rewording one line for this application: a text box, the profile's words under it when they
  * differ (flagged when the profile changed since), and "Save to profile too". It saves when it
- * closes: focus leaving it, Enter, or Escape.
+ * closes: focus leaving it, Enter in the text box, or Escape anywhere in it.
  */
 function RewordBox(props: {
   label: string;
@@ -126,12 +126,26 @@ function RewordBox(props: {
   let box: HTMLDivElement | undefined;
   let input: HTMLTextAreaElement | undefined;
 
+  /** Closes it from a key: focus leaves, it saves, and focus goes back to the line. */
+  const close = () => {
+    byKey = true;
+    const at = document.activeElement;
+    if (at instanceof HTMLElement && box?.contains(at)) at.blur();
+  };
+
   return (
+    // Escape anywhere in it closes it: the text box, the checkbox, Use profile wording.
     <div
       ref={(element) => {
         box = element;
       }}
       class={["reword", { "reword--field": props.visibleLabel }]}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      }}
       onFocusOut={(event) => {
         const next = event.relatedTarget as Node | null;
         if (next && box?.contains(next)) return;
@@ -165,14 +179,9 @@ function RewordBox(props: {
         value={props.value}
         onInput={(event) => props.onInput(event.currentTarget.value)}
         onKeyDown={(event) => {
-          const close =
-            event.key === "Escape" ||
-            (!props.visibleLabel && event.key === "Enter" && !event.shiftKey);
-          if (!close) return;
+          if (props.visibleLabel || event.key !== "Enter" || event.shiftKey) return;
           event.preventDefault();
-          event.stopPropagation();
-          byKey = true;
-          event.currentTarget.blur();
+          close();
         }}
       />
       <div class="reword__meta">

@@ -180,7 +180,7 @@
     outline-offset: 2px;
   }
 
-  .board-card--archived {
+  .board-card--archived .board-thumb {
     opacity: 0.62;
   }
 
@@ -342,7 +342,6 @@
     margin-left: auto;
     overflow: hidden;
     font-weight: 500;
-    opacity: 0.8;
     text-overflow: ellipsis;
   }
 

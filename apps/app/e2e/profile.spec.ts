@@ -89,6 +89,18 @@ test("sections list every part with counts, and the preview follows the selectio
   await page.getByRole("button", { name: "Done" }).click();
   await expect(page.locator(".preview__mark")).toHaveCount(0);
 
+  // Close up runs the text across the pane and fades the rest; Whole page shows it all, smaller.
+  const pageWidth = () =>
+    page
+      .locator(".preview__page")
+      .first()
+      .evaluate((el) => el.clientWidth);
+  await expect(page.locator(".preview__veil")).not.toHaveCount(0);
+  const close = await pageWidth();
+  await page.getByText("Whole page", { exact: true }).click();
+  await expect(page.locator(".preview__veil")).toHaveCount(0);
+  expect(await pageWidth()).toBeLessThan(close * 0.9);
+
   // A reload lands on the same section.
   await page.reload();
   await expect(page.locator(".pane-head__title")).toHaveText("Work");
@@ -148,6 +160,8 @@ test("a row opens in place to edit, and Delete has Undo", async ({ page }) => {
 
   await page.locator(".entry-row--open").getByRole("button", { name: "Delete" }).click();
   await expect(rows(page)).toHaveCount(3);
+  // Focus moves to the next row, the one under the deleted entry.
+  await expect(page.locator(".entry-row__button").nth(2)).toBeFocused();
   const toast = page.locator(".toast");
   await expect(toast).toContainText("Deleted Web engineer");
   await toast.getByRole("button", { name: "Undo" }).click();
@@ -157,6 +171,61 @@ test("a row opens in place to edit, and Delete has Undo", async ({ page }) => {
   await saved(page);
   await page.reload();
   await expect(rows(page).nth(2)).toHaveText("Web engineer");
+});
+
+test("removing a link or a line has Undo, which puts it back where it was", async ({ page }) => {
+  const links = page.locator(".basics-links__field input");
+  await expect(links).toHaveCount(3);
+  await page.getByRole("button", { name: "Remove GitHub" }).click();
+  await expect(links).toHaveCount(2);
+  // The import's toast may still be on its way out.
+  const toast = page.locator(".toast:not([data-leaving])");
+  await expect(toast).toContainText("Removed the GitHub link");
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(links).toHaveCount(3);
+  await expect(links.first()).toHaveValue("https://github.com/mayafernandes");
+  await expect(page.locator(".basics-links__field .link-input__site").first()).toHaveText("GitHub");
+
+  await openSection(page, "Work");
+  await page.getByRole("button", { name: /Web developer/ }).click();
+  const lines = page.locator(".entry-row--open .entry-lines__text");
+  await expect(lines).toHaveCount(6);
+  const second = await lines.nth(1).inputValue();
+  await page.getByRole("button", { name: "Remove line 2" }).click();
+  await expect(lines).toHaveCount(5);
+  await expect(toast).toContainText("Removed line 2");
+  const save = saved(page);
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(lines).toHaveCount(6);
+  await expect(lines.nth(1)).toHaveValue(second);
+  await expect(lines.nth(1)).toBeFocused();
+
+  // Saved: a reload shows the line back in its place.
+  await save;
+  await page.reload();
+  await page.getByRole("button", { name: /Web developer/ }).click();
+  await expect(lines.nth(1)).toHaveValue(second);
+});
+
+test("Basics checks an email or web address when you leave the field", async ({ page }) => {
+  const email = page.getByLabel("Email", { exact: true });
+  const problem = page.getByText("Enter an email address, like you@example.com");
+  await email.fill("maya");
+  await expect(problem).toHaveCount(0);
+  await email.press("Tab");
+  await expect(problem).toBeVisible();
+  await expect(email).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator("label", { hasText: /^Email$/ })).toBeVisible();
+
+  // Typing takes the error away once the address is right.
+  await email.fill("maya@example.com");
+  await expect(problem).toHaveCount(0);
+  await expect(email).not.toHaveAttribute("aria-invalid", "true");
+
+  const website = page.getByLabel("Website", { exact: true });
+  await website.fill("my site");
+  await website.press("Tab");
+  await expect(page.getByText("Enter a web address, like github.com/you")).toBeVisible();
 });
 
 test("the profile's section order can change", async ({ page }) => {
@@ -231,7 +300,7 @@ test("on a phone the preview opens full screen from a button with the page count
   test.skip(!isPhone(page), "Phones only");
   const button = page.locator(".section-editor__fab");
   await expect(button).toHaveText(/Preview · \d pages?/);
-  const preview = page.getByRole("region", { name: "Preview" });
+  const preview = page.locator(".section-editor__preview");
   await expect(preview).not.toBeInViewport();
   await button.click();
   await expect(preview).toBeInViewport({ ratio: 0.95 });
@@ -239,6 +308,40 @@ test("on a phone the preview opens full screen from a button with the page count
   await page.getByRole("button", { name: "Close preview" }).click();
   await expect(preview).not.toBeInViewport();
   await expect(button).toBeFocused();
+});
+
+/** Opens the preview drawer and checks it is a modal dialog that keeps the keyboard inside. */
+async function checkDrawer(page: Page) {
+  const button = page.locator(".section-editor__fab");
+  // Closed, the drawer is off screen and out of the accessibility tree.
+  await expect(page.locator(".section-editor__preview")).toBeAttached();
+  await button.click();
+  const drawer = page.getByRole("dialog", { name: "Preview" });
+  await expect(drawer).toHaveAttribute("aria-modal", "true");
+  for (const behind of [".app-header", ".section-editor__side", ".section-editor__main"]) {
+    await expect(page.locator(behind)).toHaveAttribute("inert", "");
+  }
+  // Tab and Shift+Tab go round inside it.
+  for (const key of ["Tab", "Tab", "Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab"]) {
+    await page.keyboard.press(key);
+    expect(await drawer.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  }
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Preview" })).toHaveCount(0);
+  await expect(page.locator("[inert]")).toHaveCount(0);
+  await expect(button).toBeFocused();
+}
+
+test("on a phone the open preview is a modal dialog, and Escape closes it", async ({ page }) => {
+  test.skip(!isPhone(page), "Phones only");
+  await checkDrawer(page);
+});
+
+test("on a tablet the preview is a drawer, a modal dialog while open", async ({ page }) => {
+  test.skip(isPhone(page), "The tablet width is set from a desktop project");
+  await expect(page.getByRole("region", { name: "Preview" })).toBeVisible();
+  await page.setViewportSize({ width: 800, height: 900 });
+  await checkDrawer(page);
 });
 
 test("leaving and coming back leaves nothing behind", async ({ page }) => {

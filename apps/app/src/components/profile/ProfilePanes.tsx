@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { createId, type ResumeSchema } from "@tailory/core";
 import { createSignal, createStore, For, Show, snapshot } from "solid-js";
 
-import { siteFromUrl } from "../../lib/link-site";
+import { emailProblem, linkProblem, siteFromUrl } from "../../lib/link-site";
 import { flip, land } from "../../lib/motion";
 import { toast } from "../../lib/toast";
 import { Button } from "../Button";
@@ -81,6 +81,29 @@ export function PaneHead(props: {
   );
 }
 
+/**
+ * Errors for fields checked when you leave them. Leaving a field shows what's wrong with it;
+ * typing only takes an error away once the value is right, so nothing turns red mid-word.
+ */
+function leaveChecks() {
+  const [errors, setErrors] = createSignal<Record<string, string>>({});
+  const set = (key: string, problem: string | undefined) =>
+    setErrors((current) => {
+      if (current[key] === problem) return current;
+      const next = { ...current };
+      if (problem) next[key] = problem;
+      else delete next[key];
+      return next;
+    });
+  return {
+    error: (key: string) => errors()[key],
+    left: set,
+    typed: (key: string, problem: string | undefined) => {
+      if (errors()[key] && !problem) set(key, undefined);
+    },
+  };
+}
+
 /** Name, headline, contact details and links. Every field saves as you type. */
 export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
   const basics = () => props.resume.basics;
@@ -93,6 +116,7 @@ export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
       draft.basics.location ??= {};
       draft.basics.location[key] = value ?? "";
     });
+  const checks = leaveChecks();
 
   return (
     <div class="pane">
@@ -118,8 +142,15 @@ export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
             label="Email"
             type="email"
             autocomplete="email"
+            spellcheck={false}
+            autocapitalize="off"
             value={basics().email ?? ""}
-            onInput={(event) => set("email", event.currentTarget.value)}
+            error={checks.error("email")}
+            onInput={(event) => {
+              set("email", event.currentTarget.value);
+              checks.typed("email", emailProblem(event.currentTarget.value));
+            }}
+            onBlur={(event) => checks.left("email", emailProblem(event.currentTarget.value))}
           />
         </div>
         <div class="entry-form__cell">
@@ -150,18 +181,57 @@ export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
             label="Website"
             placeholder="https://"
             value={basics().url ?? ""}
-            onInput={(value) => set("url", value)}
+            error={checks.error("url")}
+            onInput={(value) => {
+              set("url", value);
+              checks.typed("url", linkProblem(value));
+            }}
+            onBlur={(event) => checks.left("url", linkProblem(event.currentTarget.value))}
           />
         </div>
       </div>
-      <Links resume={props.resume} edit={props.edit} />
+      <Links resume={props.resume} edit={props.edit} checks={checks} />
     </div>
   );
 }
 
-function Links(props: { resume: ResumeSchema; edit: Edit }) {
+function Links(props: {
+  resume: ResumeSchema;
+  edit: Edit;
+  checks: ReturnType<typeof leaveChecks>;
+}) {
   const links = () => props.resume.basics.profiles ?? [];
   const fieldId = (id: string) => `link-${id}`;
+  const focusSoon = (elementId: string) =>
+    requestAnimationFrame(() => document.getElementById(elementId)?.focus());
+
+  const remove = (id: string) => {
+    const at = links().findIndex((item) => item.id === id);
+    if (at < 0) return;
+    const removed = structuredClone(snapshot(links()[at]));
+    props.edit((draft) => {
+      draft.basics.profiles?.splice(at, 1);
+    });
+    props.checks.left(fieldId(id), undefined);
+    focusSoon("add-link");
+    // An empty link holds nothing to get back.
+    if (!removed.url?.trim()) return;
+    const site = siteFromUrl(removed.url);
+    toast(site?.known ? `Removed the ${site.label} link` : `Removed ${removed.url.trim()}`, {
+      action: {
+        label: "Undo",
+        run: () => {
+          props.edit((draft) => {
+            draft.basics.profiles ??= [];
+            const list = draft.basics.profiles;
+            list.splice(Math.min(at, list.length), 0, structuredClone(removed));
+          });
+          focusSoon(fieldId(id));
+        },
+      },
+    });
+  };
+
   return (
     <fieldset class="basics-links">
       <legend class="entry-lines__legend">Links</legend>
@@ -175,6 +245,7 @@ function Links(props: { resume: ResumeSchema; edit: Edit }) {
                 class="basics-links__field"
                 placeholder="https://"
                 value={link().url ?? ""}
+                error={props.checks.error(fieldId(link().id))}
                 onInput={(value) => {
                   const id = link().id;
                   props.edit((draft) => {
@@ -183,21 +254,18 @@ function Links(props: { resume: ResumeSchema; edit: Edit }) {
                     item.url = value;
                     item.network = siteFromUrl(value)?.network ?? "";
                   });
+                  props.checks.typed(fieldId(id), linkProblem(value));
                 }}
+                onBlur={(event) =>
+                  props.checks.left(fieldId(link().id), linkProblem(event.currentTarget.value))
+                }
               />
               <Button
                 variant="quiet"
                 icon
                 size="small"
                 aria-label={`Remove ${siteFromUrl(link().url ?? "")?.label ?? `link ${index() + 1}`}`}
-                onClick={() => {
-                  const id = link().id;
-                  props.edit((draft) => {
-                    const at = draft.basics.profiles?.findIndex((p) => p.id === id) ?? -1;
-                    if (at >= 0) draft.basics.profiles?.splice(at, 1);
-                  });
-                  requestAnimationFrame(() => document.getElementById("add-link")?.focus());
-                }}
+                onClick={() => remove(link().id)}
               >
                 <Icon name="close" />
               </Button>
@@ -214,7 +282,7 @@ function Links(props: { resume: ResumeSchema; edit: Edit }) {
             draft.basics.profiles ??= [];
             draft.basics.profiles.push({ id, network: "", username: "", url: "" });
           });
-          requestAnimationFrame(() => document.getElementById(fieldId(id))?.focus());
+          focusSoon(fieldId(id));
         }}
       >
         <Icon name="plus" />
@@ -265,6 +333,7 @@ const tidy = (entry: Entry): Entry =>
 /** A section of entries: compact rows, newest first. A row opens in place; Add opens a dialog. */
 export function ListPane(props: ListPaneProps) {
   let list: HTMLUListElement | undefined;
+  let pane: HTMLDivElement | undefined;
   const entries = () => (props.resume[props.spec.key] ?? []) as unknown as Entry[];
   const rows = () => sortEntries(props.spec, entries());
   const [errors, setErrors] = createSignal<Record<string, string>>({});
@@ -325,6 +394,11 @@ export function ListPane(props: ListPaneProps) {
     if (at < 0) return;
     const removed = structuredClone(snapshot(entry)) as Entry;
     const label = props.spec.rowTitle(entry) || `this ${props.spec.one}`;
+    // Focus was on Delete, which goes with the row: it moves to the next row, else the one
+    // before, else Add.
+    const shown = rows();
+    const here = shown.findIndex((item) => item.id === entry.id);
+    const neighbour = shown[here + 1] ?? shown[here - 1];
     props.onOpen(null);
     const apply = () =>
       props.edit((resume) => {
@@ -332,6 +406,12 @@ export function ListPane(props: ListPaneProps) {
       });
     if (list) void flip(list, apply);
     else apply();
+    requestAnimationFrame(() =>
+      (neighbour
+        ? document.querySelector<HTMLElement>(`#${rowId(neighbour.id)} .entry-row__button`)
+        : pane?.querySelector<HTMLElement>("[data-add-entry]")
+      )?.focus()
+    );
     toast(`Deleted ${label}`, {
       action: {
         label: "Undo",
@@ -379,7 +459,12 @@ export function ListPane(props: ListPaneProps) {
   };
 
   return (
-    <div class="pane">
+    <div
+      class="pane"
+      ref={(element) => {
+        pane = element;
+      }}
+    >
       <PaneHead
         title={props.spec.title}
         sub={
@@ -389,7 +474,7 @@ export function ListPane(props: ListPaneProps) {
         }
         moves={rows().length > 0 ? props.moves : undefined}
       >
-        <Button size="small" onClick={openAdd}>
+        <Button size="small" data-add-entry onClick={openAdd}>
           <Icon name="plus" />
           Add {props.spec.one}
         </Button>
@@ -400,7 +485,7 @@ export function ListPane(props: ListPaneProps) {
         fallback={
           <div class="pane-empty">
             <p>No {props.spec.many} yet.</p>
-            <Button variant="primary" size="small" onClick={openAdd}>
+            <Button variant="primary" size="small" data-add-entry onClick={openAdd}>
               <Icon name="plus" />
               Add {props.spec.one}
             </Button>

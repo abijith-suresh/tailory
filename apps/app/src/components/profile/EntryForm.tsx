@@ -1,7 +1,8 @@
 import { createId } from "@tailory/core";
-import { For, Match, Switch as Pick } from "solid-js";
+import { For, Match, Switch as Pick, snapshot } from "solid-js";
 
 import { isPresent, PRESENT } from "../../lib/months";
+import { toast } from "../../lib/toast";
 import { Button } from "../Button";
 import { Field, TextArea } from "../Field";
 import { Icon } from "../Icon";
@@ -168,6 +169,25 @@ function Lines(props: { entry: Entry; change: EntryChange; idPrefix: string }) {
     update((list) => list.splice(at, 0, { id: key, text: "" }));
     focusSoon(lineId(key));
   };
+  const remove = (key: string) => {
+    const at = lines().findIndex((line) => line.id === key);
+    if (at < 0) return;
+    const removed = structuredClone(snapshot(lines()[at]));
+    update((list) => list.splice(at, 1));
+    const next = lines()[Math.min(at, lines().length - 1)];
+    focusSoon(next ? lineId(next.id) : `${props.idPrefix}-add-line`);
+    // An empty line holds nothing to get back.
+    if (!removed.text.trim()) return;
+    toast(`Removed line ${at + 1}`, {
+      action: {
+        label: "Undo",
+        run: () => {
+          update((list) => list.splice(Math.min(at, list.length), 0, structuredClone(removed)));
+          focusSoon(lineId(key));
+        },
+      },
+    });
+  };
 
   return (
     <fieldset class="entry-lines">
@@ -205,16 +225,7 @@ function Lines(props: { entry: Entry; change: EntryChange; idPrefix: string }) {
                 icon
                 size="small"
                 aria-label={`Remove line ${index() + 1}`}
-                onClick={() => {
-                  const key = line().id;
-                  const at = index();
-                  update((list) => {
-                    const where = list.findIndex((b) => b.id === key);
-                    if (where >= 0) list.splice(where, 1);
-                  });
-                  const next = lines()[Math.min(at, lines().length - 1)];
-                  focusSoon(next ? lineId(next.id) : `${props.idPrefix}-add-line`);
-                }}
+                onClick={() => remove(line().id)}
               >
                 <Icon name="close" />
               </Button>

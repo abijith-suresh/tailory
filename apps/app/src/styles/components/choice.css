@@ -17,7 +17,7 @@
     width: 1.125rem;
     height: 1.125rem;
     margin: 0.1875rem 0 0;
-    border: 1.5px solid var(--color-line-strong);
+    border: 1.5px solid var(--color-control-border);
     border-radius: 0.3125rem;
     background: var(--color-surface);
     cursor: pointer;
@@ -136,7 +136,7 @@
     height: var(--switch-h);
     margin: 0;
     border-radius: 999px;
-    background: var(--color-line-strong);
+    background: var(--color-control-border);
     cursor: pointer;
     transition: background-color var(--duration-hover) var(--ease-out);
   }
