@@ -30,9 +30,9 @@ const cliEntry = (): Plugin => ({
 });
 
 export default defineConfig(({ command }) => {
-  // `npm run dev` keeps its database in apps/app/.data, away from a real ~/.tailory.
+  // `npm run dev` keeps its database in apps/app/.data/tailory, away from the user's data folder.
   if (command === "serve")
-    process.env.TAILORY_DATA_DIR ??= fileURLToPath(new URL("./.data", import.meta.url));
+    process.env.XDG_DATA_HOME ??= fileURLToPath(new URL("./.data", import.meta.url));
   return {
     define: { __TAILORY_VERSION__: JSON.stringify(pkg.version) },
     plugins: [

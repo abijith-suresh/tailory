@@ -80,27 +80,6 @@
     color: var(--color-fg-subtle);
   }
 
-  .page-count {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    padding-inline: var(--space-1);
-    color: var(--color-fg-muted);
-    font-size: var(--text-xs);
-    line-height: var(--text-xs--lh);
-    white-space: nowrap;
-  }
-
-  .page-count svg {
-    width: 0.875rem;
-    height: 0.875rem;
-  }
-
-  .page-count--over {
-    color: var(--color-over);
-    font-weight: 560;
-  }
-
   .app-head__icon {
     width: 1rem;
     height: 1rem;
@@ -483,9 +462,8 @@
 
   /* ── Job details ────────────────────────────────────────────────── */
 
+  /* Scrolls with the page. Pinned, it outgrew short windows and the page seemed to scroll twice. */
   .job {
-    position: sticky;
-    top: calc(var(--header-height) + var(--space-5));
     display: grid;
     gap: var(--space-5);
   }
@@ -508,22 +486,6 @@
     font-weight: 600;
   }
 
-  .job__row {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
-    gap: var(--space-2);
-  }
-
-  /* The section title already names the field. */
-  .job__select .field__head {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
   .job__fit {
     display: flex;
     flex-wrap: wrap;
@@ -536,10 +498,6 @@
     color: var(--color-fg-muted);
     font-size: var(--text-xs);
     line-height: var(--text-xs--lh);
-  }
-
-  .job__fit-result--over {
-    color: var(--color-over);
   }
 
   .posting-link {
@@ -641,7 +599,6 @@
     }
 
     .job {
-      position: static;
       grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
       align-items: start;
     }

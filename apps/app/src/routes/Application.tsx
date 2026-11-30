@@ -416,16 +416,6 @@ function ApplicationScreen(props: {
               </>
             }
           />
-          <Show when={props.view.page}>
-            {(page) => (
-              <span class={["page-count", { "page-count--over": !page().fits }]}>
-                <Icon name="page" />
-                {page().fits || page().pageTarget === null
-                  ? plural(page().pagesNeeded, "page")
-                  : `${plural(page().linesOver, "line")} over ${plural(page().pageTarget ?? 0, "page")}`}
-              </span>
-            )}
-          </Show>
           <LinkButton href={tailorHref()} class="app-head__tailor" aria-label="Tailor">
             <Icon name="scissors" class="app-head__icon" />
             <span class="app-head__tailor-label">Tailor</span>
@@ -594,7 +584,6 @@ function ApplicationScreen(props: {
         <JobDetails
           application={app()}
           page={props.view.page}
-          onMove={(next) => void move(next)}
           onFit={(change) => void setFit(change)}
           saveNotes={async (notes) => {
             try {

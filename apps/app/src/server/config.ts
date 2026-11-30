@@ -55,15 +55,14 @@ export const USAGE = `Usage: tailory [options]
 Starts Tailory on this computer and prints its address.
 
 Options:
-  -p, --port <port>      Port to listen on (default ${DEFAULT_PORT}, env PORT)
-  -d, --data-dir <path>  Where Tailory keeps its data (default ~/.tailory, env TAILORY_DATA_DIR)
-  -h, --help             Show this help
-  -v, --version          Show the version
+  -p, --port <port>  Port to listen on (default ${DEFAULT_PORT}, env PORT)
+  -h, --help         Show this help
+  -v, --version      Show the version
 
 Environment:
   TAILORY_MODE           local (default) or server
   TAILORY_HOST           Address to bind (local: loopback only; server default 0.0.0.0)
-  DATABASE_URL           Postgres connection string; without it, data lives in --data-dir
+  DATABASE_URL           Postgres connection string; without it, PGlite in the data folder
   TAILORY_TRUST_PROXY    true when running behind a reverse proxy (default false)
 
 Server mode sign-in (needs a secret, a public URL, and at least one method):
@@ -103,7 +102,6 @@ const schema = z
         .max(65535, { message: "must be between 0 and 65535" })
         .default(DEFAULT_PORT)
     ),
-    dataDir: optionalString,
     databaseUrl: z.preprocess(
       blankToUndefined,
       z
@@ -159,26 +157,23 @@ const schema = z
       );
     }
   })
-  .transform(
-    (raw): Config => ({
-      mode: raw.mode,
-      host: raw.host ?? (raw.mode === "local" ? "127.0.0.1" : "0.0.0.0"),
-      port: raw.port,
-      dataDir: path.resolve(raw.dataDir ?? path.join(homedir(), ".tailory")),
-      databaseUrl: raw.databaseUrl,
-      trustProxy: raw.trustProxy,
-      auth:
-        raw.mode === "server"
-          ? {
-              secret: raw.authSecret as string,
-              publicUrl: new URL(raw.publicUrl as string).origin,
-              github: oauthApp(raw.githubClientId, raw.githubClientSecret),
-              google: oauthApp(raw.googleClientId, raw.googleClientSecret),
-              emailPassword: raw.emailPassword,
-            }
-          : undefined,
-    })
-  );
+  .transform((raw) => ({
+    mode: raw.mode,
+    host: raw.host ?? (raw.mode === "local" ? "127.0.0.1" : "0.0.0.0"),
+    port: raw.port,
+    databaseUrl: raw.databaseUrl,
+    trustProxy: raw.trustProxy,
+    auth:
+      raw.mode === "server"
+        ? {
+            secret: raw.authSecret as string,
+            publicUrl: new URL(raw.publicUrl as string).origin,
+            github: oauthApp(raw.githubClientId, raw.githubClientSecret),
+            google: oauthApp(raw.googleClientId, raw.googleClientSecret),
+            emailPassword: raw.emailPassword,
+          }
+        : undefined,
+  }));
 
 const oauthApp = (clientId?: string, clientSecret?: string): OAuthApp | undefined =>
   clientId && clientSecret ? { clientId, clientSecret } : undefined;
@@ -210,7 +205,6 @@ const settingNames: Record<string, string> = {
   mode: "TAILORY_MODE",
   host: "TAILORY_HOST",
   port: "--port / PORT",
-  dataDir: "--data-dir / TAILORY_DATA_DIR",
   databaseUrl: "DATABASE_URL",
   trustProxy: "TAILORY_TRUST_PROXY",
   authSecret: "TAILORY_AUTH_SECRET",
@@ -223,16 +217,35 @@ const settingNames: Record<string, string> = {
 
 type Env = Record<string, string | undefined>;
 
+/**
+ * Standard per-user data folder for Tailory:
+ * - Linux and other Unix: `$XDG_DATA_HOME/tailory` if absolute, otherwise `~/.local/share/tailory`
+ * - macOS: `~/Library/Application Support/Tailory`
+ * - Windows: `%LOCALAPPDATA%\Tailory`, falling back to `~/AppData/Local/Tailory`
+ */
+export const standardDataDir = (platform: NodeJS.Platform, env: Env, home: string): string => {
+  if (platform === "darwin") {
+    return path.posix.join(home, "Library", "Application Support", "Tailory");
+  }
+  if (platform === "win32") {
+    const localAppData = env.LOCALAPPDATA?.trim();
+    const base = localAppData || path.win32.join(home, "AppData", "Local");
+    return path.win32.join(base, "Tailory");
+  }
+  const xdgDataHome = env.XDG_DATA_HOME;
+  const base =
+    xdgDataHome && path.posix.isAbsolute(xdgDataHome)
+      ? xdgDataHome
+      : path.posix.join(home, ".local", "share");
+  return path.posix.join(base, "tailory");
+};
+
 /** Validates settings from the environment, with CLI flag values layered on top. */
-export const resolveConfig = (
-  env: Env,
-  flags: { port?: string; dataDir?: string } = {}
-): Config => {
+export const resolveConfig = (env: Env, flags: { port?: string } = {}): Config => {
   const result = schema.safeParse({
     mode: env.TAILORY_MODE,
     host: env.TAILORY_HOST,
     port: flags.port ?? env.PORT,
-    dataDir: flags.dataDir ?? env.TAILORY_DATA_DIR,
     databaseUrl: env.DATABASE_URL,
     trustProxy: env.TAILORY_TRUST_PROXY,
     authSecret: env.TAILORY_AUTH_SECRET,
@@ -243,7 +256,12 @@ export const resolveConfig = (
     googleClientId: env.TAILORY_GOOGLE_CLIENT_ID,
     googleClientSecret: env.TAILORY_GOOGLE_CLIENT_SECRET,
   });
-  if (result.success) return result.data;
+  if (result.success) {
+    return {
+      ...result.data,
+      dataDir: standardDataDir(process.platform, env, homedir()),
+    };
+  }
   const problems = result.error.issues.map((issue) => {
     const key = String(issue.path[0] ?? "");
     return `${settingNames[key] ?? key}: ${issue.message}`;
@@ -253,7 +271,7 @@ export const resolveConfig = (
 
 /** Parses `tailory` arguments into what to do. Throws ConfigError on bad flags or settings. */
 export const parseCommand = (argv: string[], env: Env): CliCommand => {
-  let values: { port?: string; "data-dir"?: string; help?: boolean; version?: boolean };
+  let values: { port?: string; help?: boolean; version?: boolean };
   try {
     ({ values } = parseArgs({
       args: argv,
@@ -261,7 +279,6 @@ export const parseCommand = (argv: string[], env: Env): CliCommand => {
       allowPositionals: false,
       options: {
         port: { type: "string", short: "p" },
-        "data-dir": { type: "string", short: "d" },
         help: { type: "boolean", short: "h" },
         version: { type: "boolean", short: "v" },
       },
@@ -273,6 +290,6 @@ export const parseCommand = (argv: string[], env: Env): CliCommand => {
   if (values.version) return { kind: "version" };
   return {
     kind: "run",
-    config: resolveConfig(env, { port: values.port, dataDir: values["data-dir"] }),
+    config: resolveConfig(env, { port: values.port }),
   };
 };

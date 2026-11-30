@@ -44,14 +44,13 @@ node apps/app/bin/tailory.mjs
 
 `tailory` starts in **local mode** and prints its address (default `http://127.0.0.1:4413`). Local
 mode has no sign-in, so it listens on loopback only and refuses requests whose `Host` or `Origin`
-isn't a loopback address. Data lives in PGlite under `~/.tailory`; only one Tailory can use a data
+isn't a loopback address. Data lives in PGlite in your system's standard data folder (`~/.local/share/tailory` or `$XDG_DATA_HOME/tailory` on Linux, `~/Library/Application Support/Tailory` on macOS, `%LOCALAPPDATA%\Tailory` on Windows); only one Tailory can use a data
 folder at a time.
 
 ```text
--p, --port <port>      Port to listen on (default 4413, env PORT)
--d, --data-dir <path>  Where Tailory keeps its data (default ~/.tailory, env TAILORY_DATA_DIR)
--h, --help             Show the help
--v, --version          Show the version
+-p, --port <port>  Port to listen on (default 4413, env PORT)
+-h, --help         Show the help
+-v, --version      Show the version
 ```
 
 | Variable              | Meaning                                                                      |
@@ -59,7 +58,6 @@ folder at a time.
 | `TAILORY_MODE`        | `local` (default) or `server`                                                |
 | `TAILORY_HOST`        | Address to bind. Local mode accepts loopback only; server: `0.0.0.0`         |
 | `PORT`                | Port (default 4413)                                                          |
-| `TAILORY_DATA_DIR`    | Data folder (default `~/.tailory`)                                           |
 | `DATABASE_URL`        | Postgres connection string. Without it, PGlite in the data folder            |
 | `TAILORY_TRUST_PROXY` | `true` behind a reverse proxy: take the client IP from its `X-Forwarded-For` |
 
