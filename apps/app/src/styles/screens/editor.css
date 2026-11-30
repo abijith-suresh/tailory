@@ -583,6 +583,24 @@
     padding-bottom: var(--space-6);
   }
 
+  /* Close up: the page is wider than the pane, its side margins cut off at the edges. */
+  .preview__scroll--close {
+    overflow-x: hidden;
+  }
+
+  .preview__scroll--close .preview__pages {
+    align-items: flex-start;
+    margin-left: calc(var(--page-shift, 0px) * -1);
+  }
+
+  /* Close up: the rest of the page fades back behind the section being edited. */
+  .preview__veil {
+    position: absolute;
+    inset-inline: 0;
+    background: rgb(255 255 255 / 0.72);
+    pointer-events: none;
+  }
+
   /* Paper stays white in dark mode: it is how the page prints. */
   .preview__page {
     position: relative;
