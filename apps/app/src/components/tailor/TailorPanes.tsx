@@ -439,6 +439,7 @@ export function TailorListPane(props: ListProps) {
                         type="button"
                         class="entry-row__button"
                         aria-expanded={isOpen() ? "true" : "false"}
+                        aria-controls={isOpen() ? `row-${entry().id}-panel` : undefined}
                         onClick={() => {
                           setEditing(null);
                           props.onOpen(isOpen() ? null : entry().id);
@@ -452,9 +453,13 @@ export function TailorListPane(props: ListProps) {
                   <Show when={isOpen()}>
                     <Show
                       when={lines().length > 0}
-                      fallback={<p class="tailor-lines__none">No lines.</p>}
+                      fallback={
+                        <p id={`row-${entry().id}-panel`} class="tailor-lines__none">
+                          No lines.
+                        </p>
+                      }
                     >
-                      <ul class="tailor-lines">
+                      <ul id={`row-${entry().id}-panel`} class="tailor-lines">
                         <For each={lines()} keyed={(line) => line.id}>
                           {(line) => {
                             const lineOut = () => out() || isOut(props.tailoring, line().id);

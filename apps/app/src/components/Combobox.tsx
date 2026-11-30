@@ -66,6 +66,13 @@ export function Combobox(props: ComboboxProps) {
   const shown = () => query() ?? selected()?.label ?? "";
   const optionId = (option: ComboboxOption) => `${ids.id}-option-${option.value}`;
   const activeOption = () => (open() ? matches()[active()] : undefined);
+  // Said while typing; the node is always there, so the first count is heard too.
+  const matchCount = () => {
+    if (!open() || query() === null) return "";
+    const count = matches().length;
+    if (count === 0) return "No matches";
+    return count === 1 ? "1 match" : `${count} matches`;
+  };
 
   const place = () => {
     if (!input || !list) return;
@@ -215,6 +222,9 @@ export function Combobox(props: ComboboxProps) {
           </span>
         </Show>
         <Icon name="chevron-down" class="combobox__arrow" />
+        <span class="visually-hidden" aria-live="polite">
+          {matchCount()}
+        </span>
         <div
           ref={(element) => {
             list = element;

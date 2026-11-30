@@ -511,6 +511,7 @@ export function ListPane(props: ListPaneProps) {
                     type="button"
                     class="entry-row__button"
                     aria-expanded={isOpen() ? "true" : "false"}
+                    aria-controls={isOpen() ? `${rowId(entry().id)}-panel` : undefined}
                     onClick={() => {
                       if (isOpen()) done(entry());
                       else {
@@ -534,6 +535,7 @@ export function ListPane(props: ListPaneProps) {
                   </button>
                   <Show when={isOpen()}>
                     <div
+                      id={`${rowId(entry().id)}-panel`}
                       class="entry-row__body"
                       onKeyDown={(event) => {
                         if (event.key !== "Escape" || event.defaultPrevented) return;

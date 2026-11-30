@@ -179,11 +179,18 @@ describe("Board", () => {
     const search = document.querySelector<HTMLInputElement>('input[type="search"]');
     press("/", {}, document.body);
     expect(document.activeElement).toBe(search);
+    const live = document.querySelector('.board-head ~ [aria-live="polite"]');
+    expect(live?.textContent).toBe("");
     type(search as HTMLInputElement, "lumen");
     await settle();
     expect(document.querySelectorAll(".board-card")).toHaveLength(1);
+    expect(live?.textContent).toBe("1 application matches");
+    type(search as HTMLInputElement, "nothing like it");
+    await settle();
+    expect(live?.textContent).toBe("No application's company or role contains “nothing like it”.");
     type(search as HTMLInputElement, "");
     await settle();
+    expect(live?.textContent).toBe("");
     expect(columnOf("Quarry Commerce")).toBeUndefined();
 
     const view = [...document.querySelectorAll<HTMLButtonElement>(".menu-trigger")].find(
