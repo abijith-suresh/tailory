@@ -160,15 +160,17 @@ test("closes with an outcome, flags an offer, and saves notes silently", async (
   await page.goto(`/applications/${id}`);
   await drawn(page);
 
-  const status = page.getByRole("combobox", { name: "Status", exact: true });
-  await status.selectOption("interviewing");
+  // Status changes in one place: the menu in the header.
+  const choose = async (label: string) => {
+    await page.locator(".status-pill").click();
+    await page.getByRole("menuitemcheckbox", { name: label, exact: true }).click();
+  };
+  await choose("Interviewing");
   await expect(toast(page)).toContainText("Moved to Interviewing");
-  await page.getByRole("switch", { name: "Offer" }).check();
+  await choose("Offer");
   await expect(page.locator(".status-pill")).toContainText("Offer");
 
-  await status.selectOption("closed");
-  const outcome = page.getByRole("combobox", { name: "Outcome" });
-  await outcome.selectOption("declined");
+  await choose("Declined");
   await expect(toast(page)).toContainText("Moved to Closed, declined");
   await expect(page.locator(".status-pill")).toContainText("Declined");
   await expect(page.locator(".status-pill")).not.toContainText("Offer");
@@ -196,13 +198,16 @@ test("draws the cut line past the page target, and tightens to fit", async ({ pa
   await expect(page.getByRole("button", { name: "Tighten to fit" })).toHaveCount(1);
   await expect(page.locator(".cut-line button")).toHaveCount(0);
   await expect(page.locator(".sheet--over .sheet__hatch")).toHaveCount(1);
-  await expect(page.locator(".page-count")).toContainText("over 1 page");
+  await expect(page.locator(".stage-bar--over")).toContainText("over 1 page");
+  // Said once: the bar, not the header or the sidebar too.
+  await expect(page.locator(".job__fit-result")).toHaveCount(0);
 
   await page.locator(".stage-bar--over").getByRole("button", { name: "Tighten to fit" }).click();
   await expect(toast(page)).toContainText("Fits on 1 page");
   await expect(page.locator(".cut-line")).toHaveCount(0);
   await expect(page.locator(".seam")).toContainText("Fits on 1 page");
-  await expect(page.locator(".page-count")).toHaveText("1 page");
+  await expect(page.locator(".stage-bar--over")).toHaveCount(0);
+  await expect(page.locator(".job__fit-result")).toContainText("1 page");
 });
 
 test("leaves nothing behind when you go away and come back", async ({ page }) => {
