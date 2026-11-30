@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { children, createEffect, createUniqueId, onCleanup, Show } from "solid-js";
 
+import { focusables, trapTab } from "../lib/focus";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 
@@ -18,15 +19,9 @@ type DialogProps = {
   /** Close on a click outside. Leave off for dialogs that hold typing. */
   dismissable?: boolean;
   class?: string;
+  /** Something is under way: Escape, the close button and a click outside leave it open. */
+  busy?: boolean;
 };
-
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-const focusables = (root: HTMLElement) =>
-  [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-    (element) => !element.closest("[hidden], [inert]")
-  );
 
 /**
  * A modal dialog on the native `<dialog>`: the rest of the page is inert while it's open, Tab
@@ -70,19 +65,17 @@ export function Dialog(props: DialogProps) {
     if (dialog?.open) dialog.close();
   });
 
+  /** Closes it from the close button or a click outside, unless something is under way. */
+  const dismiss = () => {
+    if (!props.busy) dialog?.close();
+  };
+
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== "Tab" || !dialog) return;
-    const items = focusables(dialog);
-    if (items.length === 0) return;
-    const first = items[0];
-    const last = items[items.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
+    if (!dialog) return;
+    // The browser closes a modal dialog on Escape by itself; while busy, it stays open, or it
+    // would shut with the open state still true.
+    if (event.key === "Escape" && props.busy) event.preventDefault();
+    trapTab(event, dialog);
   };
 
   const onClick = (event: MouseEvent) => {
@@ -94,7 +87,7 @@ export function Dialog(props: DialogProps) {
       event.clientX <= box.right &&
       event.clientY >= box.top &&
       event.clientY <= box.bottom;
-    if (!inside) dialog.close();
+    if (!inside) dismiss();
   };
 
   // Resolved once: reading a JSX prop in `when` and again in the body would build it twice, and
@@ -119,6 +112,9 @@ export function Dialog(props: DialogProps) {
       aria-labelledby={titleId}
       onKeyDown={onKeyDown}
       onClick={onClick}
+      onCancel={(event) => {
+        if (props.busy) event.preventDefault();
+      }}
       onClose={() => {
         restoreFocus();
         if (props.open) props.onClose();
@@ -134,7 +130,7 @@ export function Dialog(props: DialogProps) {
           size="small"
           class="dialog__close"
           aria-label="Close"
-          onClick={() => dialog?.close()}
+          onClick={dismiss}
         >
           <Icon name="close" />
         </Button>

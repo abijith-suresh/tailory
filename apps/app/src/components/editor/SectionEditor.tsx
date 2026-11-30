@@ -1,6 +1,16 @@
 import type { JSX } from "@solidjs/web";
-import { createContext, createSignal, For, onCleanup, onSettled, Show, useContext } from "solid-js";
+import {
+  createContext,
+  createEffect,
+  createSignal,
+  For,
+  onCleanup,
+  onSettled,
+  Show,
+  useContext,
+} from "solid-js";
 
+import { trapTab } from "../../lib/focus";
 import { flip } from "../../lib/motion";
 import { Button } from "../Button";
 import { Icon } from "../Icon";
@@ -71,7 +81,12 @@ export function flipSections(change: () => unknown) {
   return list ? flip(list, change) : Promise.resolve(change()).then(() => []);
 }
 
-/** Three panes: sections, the current section, and the preview. */
+/**
+ * Three panes: sections, the current section, and the preview. On wide screens the preview is a
+ * region beside the editor. Under 64rem it is a drawer (full screen on phones), and while open it
+ * is a modal dialog: the panes behind it and the app header are inert, Tab stays inside it, and
+ * Escape or a click on the scrim closes it and puts focus back on the floating button.
+ */
 export function SectionEditor(props: SectionEditorProps) {
   const [open, setOpen] = createSignal(false);
   let fab: HTMLButtonElement | undefined;
@@ -101,7 +116,8 @@ export function SectionEditor(props: SectionEditorProps) {
 
   if (typeof window !== "undefined") {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || !open() || document.querySelector("dialog[open]")) return;
+      if (event.key !== "Escape" || !open() || event.defaultPrevented) return;
+      if (document.querySelector("dialog[open]")) return;
       event.preventDefault();
       closePreview();
     };
@@ -116,12 +132,19 @@ export function SectionEditor(props: SectionEditorProps) {
       window.removeEventListener("keydown", onKey);
       wide.removeEventListener("change", onWide);
     });
+
+    // The app header is outside the shell; it goes inert with the panes behind the drawer.
+    createEffect(open, (modal) => {
+      const header = document.querySelector(".app-header");
+      header?.toggleAttribute("inert", modal);
+      return () => header?.removeAttribute("inert");
+    });
   }
 
   return (
     <ShellContext value={{ previewOpen: open, closePreview }}>
       <div class={["section-editor", props.class]} data-preview-open={open() ? "" : undefined}>
-        <aside class="section-editor__side">
+        <aside class="section-editor__side" inert={open()}>
           <div class="section-editor__head">{props.head}</div>
           <nav class="sidenav section-editor__nav" aria-label={props.label}>
             <ul class={`sidenav__list ${SECTION_LIST}`}>
@@ -154,7 +177,7 @@ export function SectionEditor(props: SectionEditorProps) {
           {/* Read once: reading a JSX prop twice builds it twice and upsets hydration. */}
           <div class="section-editor__foot">{props.foot}</div>
         </aside>
-        <section class="section-editor__main" aria-label="Section">
+        <section class="section-editor__main" aria-label="Section" inert={open()}>
           {props.children}
         </section>
         <div class="section-editor__scrim" aria-hidden="true" onClick={closePreview} />
@@ -164,6 +187,11 @@ export function SectionEditor(props: SectionEditorProps) {
           }}
           class="section-editor__preview"
           aria-label="Preview"
+          role={open() ? "dialog" : undefined}
+          aria-modal={open() ? "true" : undefined}
+          onKeyDown={(event) => {
+            if (open() && pane) trapTab(event, pane);
+          }}
         >
           {props.preview}
         </section>

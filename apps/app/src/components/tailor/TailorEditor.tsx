@@ -658,7 +658,14 @@ export function TailorEditor(props: { initial: TailorState }) {
                   size="small"
                   variant="primary"
                   class="fit-bar__fit"
-                  onClick={() => setTighten(true)}
+                  onClick={(event) => {
+                    // The button goes once it fits; focus moves to the switch it turned on.
+                    const bar = event.currentTarget.closest(".fit-bar");
+                    setTighten(true);
+                    queueMicrotask(() =>
+                      bar?.querySelector<HTMLElement>(".fit-bar__tighten input")?.focus()
+                    );
+                  }}
                 >
                   Fit to {tailoring.pageTarget} {tailoring.pageTarget === 1 ? "page" : "pages"}
                 </Button>

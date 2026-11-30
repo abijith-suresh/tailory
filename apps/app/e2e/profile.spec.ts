@@ -160,6 +160,8 @@ test("a row opens in place to edit, and Delete has Undo", async ({ page }) => {
 
   await page.locator(".entry-row--open").getByRole("button", { name: "Delete" }).click();
   await expect(rows(page)).toHaveCount(3);
+  // Focus moves to the next row, the one under the deleted entry.
+  await expect(page.locator(".entry-row__button").nth(2)).toBeFocused();
   const toast = page.locator(".toast");
   await expect(toast).toContainText("Deleted Web engineer");
   await toast.getByRole("button", { name: "Undo" }).click();
@@ -243,7 +245,7 @@ test("on a phone the preview opens full screen from a button with the page count
   test.skip(!isPhone(page), "Phones only");
   const button = page.locator(".section-editor__fab");
   await expect(button).toHaveText(/Preview · \d pages?/);
-  const preview = page.getByRole("region", { name: "Preview" });
+  const preview = page.locator(".section-editor__preview");
   await expect(preview).not.toBeInViewport();
   await button.click();
   await expect(preview).toBeInViewport({ ratio: 0.95 });
@@ -251,6 +253,39 @@ test("on a phone the preview opens full screen from a button with the page count
   await page.getByRole("button", { name: "Close preview" }).click();
   await expect(preview).not.toBeInViewport();
   await expect(button).toBeFocused();
+});
+
+/** Opens the preview drawer and checks it is a modal dialog that keeps the keyboard inside. */
+async function checkDrawer(page: Page) {
+  const button = page.locator(".section-editor__fab");
+  await expect(page.getByRole("region", { name: "Preview" })).toBeAttached();
+  await button.click();
+  const drawer = page.getByRole("dialog", { name: "Preview" });
+  await expect(drawer).toHaveAttribute("aria-modal", "true");
+  for (const behind of [".app-header", ".section-editor__side", ".section-editor__main"]) {
+    await expect(page.locator(behind)).toHaveAttribute("inert", "");
+  }
+  // Tab and Shift+Tab go round inside it.
+  for (const key of ["Tab", "Tab", "Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab"]) {
+    await page.keyboard.press(key);
+    expect(await drawer.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  }
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("region", { name: "Preview" })).toBeAttached();
+  await expect(page.locator("[inert]")).toHaveCount(0);
+  await expect(button).toBeFocused();
+}
+
+test("on a phone the open preview is a modal dialog, and Escape closes it", async ({ page }) => {
+  test.skip(!isPhone(page), "Phones only");
+  await checkDrawer(page);
+});
+
+test("on a tablet the preview is a drawer, a modal dialog while open", async ({ page }) => {
+  test.skip(isPhone(page), "The tablet width is set from a desktop project");
+  await expect(page.getByRole("region", { name: "Preview" })).toBeVisible();
+  await page.setViewportSize({ width: 800, height: 900 });
+  await checkDrawer(page);
 });
 
 test("leaving and coming back leaves nothing behind", async ({ page }) => {

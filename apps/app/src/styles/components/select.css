@@ -153,7 +153,12 @@
     .select option:hover,
     .select option:focus-visible {
       background: var(--color-tint-hover);
-      outline: none;
+    }
+
+    /* Inset, so the list's edge doesn't clip it. */
+    .select option:focus-visible {
+      outline: 2px solid var(--color-focus);
+      outline-offset: -2px;
     }
 
     .select option::checkmark {

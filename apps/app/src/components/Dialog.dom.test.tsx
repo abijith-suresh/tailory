@@ -6,7 +6,7 @@ import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { Field } from "./Field";
 
-function Harness(props: { onClose?: () => void }) {
+function Harness(props: { onClose?: () => void; busy?: boolean }) {
   const [open, setOpen] = createSignal(false);
   return (
     <>
@@ -20,6 +20,7 @@ function Harness(props: { onClose?: () => void }) {
           props.onClose?.();
         }}
         title="Add role"
+        busy={props.busy}
         footer={
           <>
             <Button id="cancel" onClick={() => setOpen(false)}>
@@ -93,5 +94,18 @@ describe("Dialog", () => {
     // The page closed it, so it isn't told again.
     expect(onClose).not.toHaveBeenCalled();
     expect(document.activeElement?.id).toBe("opener");
+  });
+
+  it("stays open while busy: Escape, the close button and cancel leave it be", () => {
+    const onClose = vi.fn();
+    mount(() => <Harness onClose={onClose} busy />);
+    const dialog = open();
+    expect(press("Escape").defaultPrevented).toBe(true);
+    const cancel = new Event("cancel", { cancelable: true });
+    dialog.dispatchEvent(cancel);
+    expect(cancel.defaultPrevented).toBe(true);
+    click(dialog.querySelector(".dialog__close"));
+    expect(dialog.open).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

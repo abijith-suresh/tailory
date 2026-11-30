@@ -109,6 +109,39 @@ test("marks the agent's changes on the printed lines and reviews them one by one
   await expect(bar(page)).toContainText("Claude left out 1");
 });
 
+test("the popover gives focus back to its mark, or the next one once it's gone", async ({
+  page,
+}) => {
+  await seed(page);
+  const focusedMark = () =>
+    page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.mark ?? null);
+
+  // Escape: back on the mark it opened from.
+  await mark(page, REWORDS.lead).focus();
+  await page.keyboard.press("Enter");
+  await expect(popover(page).getByRole("button", { name: /^Keep/ })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(popover(page)).toHaveCount(0);
+  await expect(mark(page, REWORDS.lead)).toBeFocused();
+
+  // Cancelling an edit goes back to Edit.
+  await page.keyboard.press("Enter");
+  await popover(page).getByRole("button", { name: "Edit" }).click();
+  await expect(popover(page).getByRole("textbox")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(popover(page).getByRole("button", { name: "Edit" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(mark(page, REWORDS.lead)).toBeFocused();
+
+  // Put it back takes the mark away: focus lands on another mark, and stays once it reloads.
+  await mark(page, "Built an interactive route map").focus();
+  await page.keyboard.press("Enter");
+  await popover(page).getByRole("button", { name: "Put it back" }).press("Enter");
+  await expect(toast(page)).toContainText("Put back");
+  await expect(mark(page, "Built an interactive route map")).toHaveCount(0);
+  await expect.poll(focusedMark).not.toBeNull();
+});
+
 test("explains why an undo can't happen when the line changed again", async ({ page }) => {
   const id = await seed(page);
   await mark(page, REWORDS.lead).click();

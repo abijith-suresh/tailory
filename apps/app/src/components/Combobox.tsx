@@ -147,7 +147,9 @@ export function Combobox(props: ComboboxProps) {
         return;
       case "Escape":
         if (!open() && query() === null) return;
+        // Handled here: a dialog around it stays open.
         event.preventDefault();
+        event.stopPropagation();
         setQuery(null);
         hide();
         return;
