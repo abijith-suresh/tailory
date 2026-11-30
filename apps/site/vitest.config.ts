@@ -11,6 +11,10 @@ export default defineConfig({
     conditions: ["browser", "development"],
   },
   test: {
+    // Locally, at most 4 workers. Matches the app, whose test files each open a
+    // PGlite; a worker per core ran a 16-core laptop out of memory. CI runners have few
+    // cores and keep Vitest's default.
+    maxWorkers: process.env.CI ? undefined : 4,
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.{test,spec}.{js,ts,tsx}"],
