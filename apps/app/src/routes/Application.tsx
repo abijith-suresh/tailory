@@ -582,9 +582,13 @@ function ApplicationScreen(props: {
                     marks={placed().found}
                     textLeft={left()}
                     active={open()?.mark.key ?? null}
-                    onOpen={(mark, anchor) =>
-                      setOpen(open()?.mark.key === mark.key ? null : { mark, anchor })
-                    }
+                    onOpen={(mark, anchor) => {
+                      // A second press on the same mark closes it. Ask the page, not only the
+                      // state: after Escape the popover is hidden a task before its toggle event
+                      // clears the state, and an Enter in between must open it again.
+                      const shown = document.querySelector(".change-pop:popover-open") !== null;
+                      setOpen(shown && open()?.mark.key === mark.key ? null : { mark, anchor });
+                    }}
                   />
                 </Show>
               )}
