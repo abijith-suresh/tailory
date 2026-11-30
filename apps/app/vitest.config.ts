@@ -8,6 +8,10 @@ const DOM_TESTS = "src/**/*.dom.test.tsx";
 export default defineConfig({
   plugins: [solid({ ssr: true })],
   test: {
+    // Locally, at most 4 workers. Every app test file opens its own PGlite, about 0.5-1 GB each, so
+    // a worker per core (15 on a 16-core laptop) ran a machine out of memory. CI runners have few
+    // cores and keep Vitest's default.
+    maxWorkers: process.env.CI ? undefined : 4,
     // PGlite runs initdb on first open, which takes a second or two.
     testTimeout: 30_000,
     hookTimeout: 30_000,

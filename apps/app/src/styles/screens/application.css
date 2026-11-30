@@ -232,6 +232,10 @@
     text-align: center;
   }
 
+  .sheet--drawing {
+    padding: 0;
+  }
+
   .sheet__canvas,
   .sheet__canvas > canvas {
     display: block;

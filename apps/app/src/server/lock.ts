@@ -62,7 +62,7 @@ export const acquireLock = (lockPath: string, folder: string): Lock => {
       const holder = readOwner(lockPath);
       if (holder && !isStale(holder)) {
         throw new LockError(
-          `Another Tailory (${describe(holder)}) is using ${folder}. Stop it first, or pick another folder with --data-dir. If no Tailory is running, delete ${lockPath}.`
+          `Another Tailory (${describe(holder)}) is using ${folder}. Stop it first. If no Tailory is running, delete ${lockPath}.`
         );
       }
       try {

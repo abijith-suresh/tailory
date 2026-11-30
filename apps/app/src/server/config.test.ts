@@ -1,8 +1,14 @@
 import { homedir } from "node:os";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { ConfigError, DEFAULT_PORT, parseCommand, resolveConfig } from "./config";
+import {
+  ConfigError,
+  DEFAULT_PORT,
+  parseCommand,
+  resolveConfig,
+  standardDataDir,
+  USAGE,
+} from "./config";
 
 const secret = "s".repeat(32);
 /** The least server mode starts with. */
@@ -13,13 +19,56 @@ const server = {
   TAILORY_AUTH_EMAIL_PASSWORD: "true",
 };
 
+describe("standardDataDir", () => {
+  it("uses XDG_DATA_HOME/tailory on Linux and other Unix when set to an absolute path", () => {
+    expect(standardDataDir("linux", { XDG_DATA_HOME: "/var/lib/xdg" }, "/home/ada")).toBe(
+      "/var/lib/xdg/tailory"
+    );
+    expect(standardDataDir("freebsd", { XDG_DATA_HOME: "/opt/xdg/" }, "/home/ada")).toBe(
+      "/opt/xdg/tailory"
+    );
+  });
+
+  it("falls back to ~/.local/share/tailory on Linux and other Unix when XDG_DATA_HOME is unset or relative", () => {
+    expect(standardDataDir("linux", {}, "/home/ada")).toBe("/home/ada/.local/share/tailory");
+    expect(standardDataDir("linux", { XDG_DATA_HOME: "" }, "/home/ada")).toBe(
+      "/home/ada/.local/share/tailory"
+    );
+    expect(standardDataDir("linux", { XDG_DATA_HOME: "relative/dir" }, "/home/ada")).toBe(
+      "/home/ada/.local/share/tailory"
+    );
+    expect(standardDataDir("freebsd", {}, "/home/ada")).toBe("/home/ada/.local/share/tailory");
+  });
+
+  it("uses ~/Library/Application Support/Tailory on macOS", () => {
+    expect(standardDataDir("darwin", {}, "/Users/ada")).toBe(
+      "/Users/ada/Library/Application Support/Tailory"
+    );
+    expect(standardDataDir("darwin", { XDG_DATA_HOME: "/ignored" }, "/Users/ada")).toBe(
+      "/Users/ada/Library/Application Support/Tailory"
+    );
+  });
+
+  it("uses %LOCALAPPDATA%\\Tailory on Windows, falling back to ~/AppData/Local/Tailory", () => {
+    expect(
+      standardDataDir("win32", { LOCALAPPDATA: "C:\\Users\\ada\\AppData\\Local" }, "C:\\Users\\ada")
+    ).toBe("C:\\Users\\ada\\AppData\\Local\\Tailory");
+    expect(standardDataDir("win32", {}, "C:\\Users\\ada")).toBe(
+      "C:\\Users\\ada\\AppData\\Local\\Tailory"
+    );
+    expect(standardDataDir("win32", { LOCALAPPDATA: "   " }, "C:\\Users\\ada")).toBe(
+      "C:\\Users\\ada\\AppData\\Local\\Tailory"
+    );
+  });
+});
+
 describe("resolveConfig", () => {
-  it("defaults to local mode on loopback with the data dir in the home folder", () => {
+  it("defaults to local mode on loopback with the standard data dir", () => {
     expect(resolveConfig({})).toEqual({
       mode: "local",
       host: "127.0.0.1",
       port: DEFAULT_PORT,
-      dataDir: path.join(homedir(), ".tailory"),
+      dataDir: standardDataDir(process.platform, {}, homedir()),
       databaseUrl: undefined,
       trustProxy: false,
       auth: undefined,
@@ -27,24 +76,22 @@ describe("resolveConfig", () => {
   });
 
   it("reads every setting from the environment", () => {
-    expect(
-      resolveConfig({
-        ...server,
-        TAILORY_HOST: "::",
-        PORT: "8080",
-        TAILORY_DATA_DIR: "/srv/tailory",
-        DATABASE_URL: "postgres://u:p@db:5432/tailory",
-        TAILORY_TRUST_PROXY: "true",
-        TAILORY_GITHUB_CLIENT_ID: "gh-id",
-        TAILORY_GITHUB_CLIENT_SECRET: "gh-secret",
-        TAILORY_GOOGLE_CLIENT_ID: "g-id",
-        TAILORY_GOOGLE_CLIENT_SECRET: "g-secret",
-      })
-    ).toEqual({
+    const env = {
+      ...server,
+      TAILORY_HOST: "::",
+      PORT: "8080",
+      DATABASE_URL: "postgres://u:p@db:5432/tailory",
+      TAILORY_TRUST_PROXY: "true",
+      TAILORY_GITHUB_CLIENT_ID: "gh-id",
+      TAILORY_GITHUB_CLIENT_SECRET: "gh-secret",
+      TAILORY_GOOGLE_CLIENT_ID: "g-id",
+      TAILORY_GOOGLE_CLIENT_SECRET: "g-secret",
+    };
+    expect(resolveConfig(env)).toEqual({
       mode: "server",
       host: "::",
       port: 8080,
-      dataDir: "/srv/tailory",
+      dataDir: standardDataDir(process.platform, env, homedir()),
       databaseUrl: "postgres://u:p@db:5432/tailory",
       trustProxy: true,
       auth: {
@@ -61,13 +108,16 @@ describe("resolveConfig", () => {
     expect(resolveConfig(server).host).toBe("0.0.0.0");
   });
 
-  it("lets flags override the environment and resolves relative data dirs", () => {
-    const config = resolveConfig(
-      { PORT: "1", TAILORY_DATA_DIR: "/a" },
-      { port: "4500", dataDir: "rel" }
-    );
+  it("lets flags override the environment", () => {
+    const config = resolveConfig({ PORT: "1" }, { port: "4500" });
     expect(config.port).toBe(4500);
-    expect(config.dataDir).toBe(path.resolve("rel"));
+  });
+
+  it("ignores removed TAILORY_DATA_DIR and keeps the standard data dir", () => {
+    const config = resolveConfig({ TAILORY_DATA_DIR: "/srv/tailory" });
+    expect(config.dataDir).toBe(standardDataDir(process.platform, {}, homedir()));
+    expect(USAGE).not.toContain("--data-dir");
+    expect(USAGE).not.toContain("TAILORY_DATA_DIR");
   });
 
   it("treats blank values as unset", () => {
@@ -194,15 +244,19 @@ describe("server mode sign-in settings", () => {
 
 describe("parseCommand", () => {
   it("runs with the parsed config by default", () => {
-    expect(parseCommand(["--port", "4500", "--data-dir", "/d"], {})).toMatchObject({
+    expect(parseCommand(["--port", "4500"], {})).toMatchObject({
       kind: "run",
-      config: { mode: "local", port: 4500, dataDir: "/d" },
+      config: {
+        mode: "local",
+        port: 4500,
+        dataDir: standardDataDir(process.platform, {}, homedir()),
+      },
     });
   });
 
   it("accepts short flags", () => {
-    expect(parseCommand(["-p", "4501", "-d", "/e"], {})).toMatchObject({
-      config: { port: 4501, dataDir: "/e" },
+    expect(parseCommand(["-p", "4501"], {})).toMatchObject({
+      config: { port: 4501 },
     });
   });
 
@@ -211,8 +265,10 @@ describe("parseCommand", () => {
     expect(parseCommand(["-v"], { PORT: "nope" })).toEqual({ kind: "version" });
   });
 
-  it("rejects unknown flags and positional arguments", () => {
+  it("rejects unknown flags, removed --data-dir, and positional arguments", () => {
     expect(() => parseCommand(["--open"], {})).toThrow(ConfigError);
+    expect(() => parseCommand(["--data-dir", "/d"], {})).toThrow(ConfigError);
+    expect(() => parseCommand(["-d", "/d"], {})).toThrow(ConfigError);
     expect(() => parseCommand(["serve"], {})).toThrow(ConfigError);
   });
 });
