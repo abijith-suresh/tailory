@@ -15,12 +15,15 @@ import { dataLocation, isEmptyInstall } from "./settings";
 
 describe("dataLocation", () => {
   it("names the data folder, or the database when Tailory runs on Postgres", () => {
-    expect(dataLocation({ dataDir: "/home/me/.tailory" })).toEqual({
+    expect(dataLocation({ dataDir: "/home/me/.local/share/tailory" })).toEqual({
       kind: "folder",
-      path: "/home/me/.tailory",
+      path: "/home/me/.local/share/tailory",
     });
     expect(
-      dataLocation({ dataDir: "/home/me/.tailory", databaseUrl: "postgres://db/tailory" })
+      dataLocation({
+        dataDir: "/home/me/.local/share/tailory",
+        databaseUrl: "postgres://db/tailory",
+      })
     ).toEqual({ kind: "database" });
   });
 });
