@@ -610,6 +610,10 @@
     text-align: center;
   }
 
+  .preview__page--drawing {
+    padding: 0;
+  }
+
   .preview__number {
     position: absolute;
     right: 0;
