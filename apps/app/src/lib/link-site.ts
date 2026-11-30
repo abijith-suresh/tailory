@@ -70,3 +70,17 @@ export function siteFromUrl(value: string): LinkSite | null {
   }
   return { network: null, label: "Website", known: false };
 }
+
+/** What's wrong with a link, or undefined when it reads as an address (or is empty). */
+export function linkProblem(value: string): string | undefined {
+  const trimmed = value.trim();
+  if (trimmed === "" || /^mailto:\S+@\S+$/i.test(trimmed) || hostOf(trimmed)) return undefined;
+  return "Enter a web address, like github.com/you";
+}
+
+/** What's wrong with an email address, or undefined when it looks like one (or is empty). */
+export function emailProblem(value: string): string | undefined {
+  const trimmed = value.trim();
+  if (trimmed === "" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return undefined;
+  return "Enter an email address, like you@example.com";
+}

@@ -478,8 +478,10 @@ export const applicationEditInput = z.discriminatedUnion("type", [
 
 export type ApplicationEditInput = z.infer<typeof applicationEditInput>;
 
-/** A result the page can show: done, or what went wrong in words. */
-export type WriteResult<T = undefined> = { ok: true; value: T } | { ok: false; error: string };
+/** A result the page can show: done, or what went wrong in words, and which field when one did. */
+export type WriteResult<T = undefined> =
+  | { ok: true; value: T }
+  | { ok: false; error: string; field?: string };
 
 const quote = (value: string) => {
   const flat = value.replace(/\s+/g, " ").trim();
@@ -622,7 +624,13 @@ export const createApplicationFromForm = async (
 ): Promise<WriteResult<{ id: string }>> => {
   const parsed = newApplicationInput.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Check the form." };
+    const issue = parsed.error.issues[0];
+    const field = issue?.path[0];
+    return {
+      ok: false,
+      error: issue?.message ?? "Check the form.",
+      ...(typeof field === "string" ? { field } : {}),
+    };
   }
   const { company, role, postingUrl, jobDescription } = parsed.data;
   const record = await createApplication(ctx, {

@@ -171,6 +171,61 @@ test("a row opens in place to edit, and Delete has Undo", async ({ page }) => {
   await expect(rows(page).nth(2)).toHaveText("Web engineer");
 });
 
+test("removing a link or a line has Undo, which puts it back where it was", async ({ page }) => {
+  const links = page.locator(".basics-links__field input");
+  await expect(links).toHaveCount(3);
+  await page.getByRole("button", { name: "Remove GitHub" }).click();
+  await expect(links).toHaveCount(2);
+  // The import's toast may still be on its way out.
+  const toast = page.locator(".toast:not([data-leaving])");
+  await expect(toast).toContainText("Removed the GitHub link");
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(links).toHaveCount(3);
+  await expect(links.first()).toHaveValue("https://github.com/mayafernandes");
+  await expect(page.locator(".basics-links__field .link-input__site").first()).toHaveText("GitHub");
+
+  await openSection(page, "Work");
+  await page.getByRole("button", { name: /Web developer/ }).click();
+  const lines = page.locator(".entry-row--open .entry-lines__text");
+  await expect(lines).toHaveCount(6);
+  const second = await lines.nth(1).inputValue();
+  await page.getByRole("button", { name: "Remove line 2" }).click();
+  await expect(lines).toHaveCount(5);
+  await expect(toast).toContainText("Removed line 2");
+  const save = saved(page);
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(lines).toHaveCount(6);
+  await expect(lines.nth(1)).toHaveValue(second);
+  await expect(lines.nth(1)).toBeFocused();
+
+  // Saved: a reload shows the line back in its place.
+  await save;
+  await page.reload();
+  await page.getByRole("button", { name: /Web developer/ }).click();
+  await expect(lines.nth(1)).toHaveValue(second);
+});
+
+test("Basics checks an email or web address when you leave the field", async ({ page }) => {
+  const email = page.getByLabel("Email", { exact: true });
+  const problem = page.getByText("Enter an email address, like you@example.com");
+  await email.fill("maya");
+  await expect(problem).toHaveCount(0);
+  await email.press("Tab");
+  await expect(problem).toBeVisible();
+  await expect(email).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator("label", { hasText: /^Email$/ })).toBeVisible();
+
+  // Typing takes the error away once the address is right.
+  await email.fill("maya@example.com");
+  await expect(problem).toHaveCount(0);
+  await expect(email).not.toHaveAttribute("aria-invalid", "true");
+
+  const website = page.getByLabel("Website", { exact: true });
+  await website.fill("my site");
+  await website.press("Tab");
+  await expect(page.getByText("Enter a web address, like github.com/you")).toBeVisible();
+});
+
 test("the profile's section order can change", async ({ page }) => {
   await openSection(page, "Projects");
   const save = saved(page);

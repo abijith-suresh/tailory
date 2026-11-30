@@ -135,6 +135,14 @@
     transition: text-decoration-color var(--duration-hover);
   }
 
+  /* A button that reads as a link, for a quiet switch such as "Sign in instead". */
+  button.link {
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+
   .link:hover {
     text-decoration-color: var(--color-primary);
   }
