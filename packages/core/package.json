@@ -19,7 +19,7 @@
   "devDependencies": {
     "@types/pdfmake": "^0.3.3",
     "@vitest/coverage-v8": "5.1.2",
-    "pdfmake": "^0.3.15",
+    "pdfmake": "^0.3.16",
     "typescript": "^7.0.2",
     "vitest": "^5.1.1"
   }
