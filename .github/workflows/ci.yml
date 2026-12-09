@@ -27,61 +27,17 @@ jobs:
 
   # Repository-local jobs go here; add each one to the gate's needs.
 
-  # A PR that changes a versioned package needs a patch Changeset naming it. Nothing consumes them
-  # until the first stable release, whose changelog they become. The script exempts docs, ci,
-  # chore, style, and test titles. A retitled PR keeps its last result until this job is re-run.
+  # A PR that changes a versioned package's shipped files needs a changeset; see
+  # changedFilePatterns in .changeset/config.json. Dependabot PRs and empty changesets pass.
   changeset:
     name: changeset
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:
-      - name: Check out the complete pull request history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Read the Node version from mise.toml
-        id: node
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="$(sed -n 's/^node[[:space:]]*=[[:space:]]*"\([0-9.]*\)".*/\1/p' mise.toml)"
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "mise.toml must pin node as major.minor.patch" >&2
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ steps.node.outputs.version }}
-          cache: npm
-          cache-dependency-path: package-lock.json
-
-      - name: Install exact npm from package metadata
-        shell: bash
-        run: |
-          set -euo pipefail
-          package_manager="$(node --print "require('./package.json').packageManager ?? ''")"
-          if [[ ! "$package_manager" =~ ^npm@[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "package.json must declare an exact npm packageManager as npm@major.minor.patch" >&2
-            exit 1
-          fi
-          npm install --global "$package_manager"
-
-      - name: Install the Changesets parser without lifecycle scripts
-        run: npm ci --ignore-scripts
-
-      - name: Require a Changeset for changed packages
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
-        run: npm run changeset:check
+      - name: Require a changeset for changed versioned packages
+        uses: abijith-suresh/workflows/.github/actions/changeset@17bb343baf493ec40eebfa542a83e929affd5d1d # v0.10.0
 
   # The server app against a real Postgres: migrations, and sign-in plus the MCP flow end to end.
   # The ci job's unit tests run the same files on PGlite only.

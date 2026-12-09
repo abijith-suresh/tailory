@@ -56,8 +56,10 @@ package files publishes a dev build, `0.0.0-dev.<UTC timestamp>`: to npm as `tai
 Changesets versions `tailory` (`apps/app`), `@tailory/site` (`apps/site`) and `@tailory/core`
 (`packages/core`). When a pull request changes what a package ships, run `npx changeset`, pick the
 packages, keep the bump at patch, and write one line for the changelog. Bumps stay patch until the
-first stable release. CI's `changeset` job fails without one. Tests, READMEs, and pull requests
-titled `docs`, `ci`, `chore`, `style` or `test` are exempt. Do not edit versions by hand.
+first stable release. CI's `changeset` job fails without one. Only shipped files count:
+`changedFilePatterns` in `.changeset/config.json` leaves out tests, test config, READMEs and
+changelogs. If a change ships nothing, add `npx changeset --empty`. Dependabot pull requests need
+none. Do not edit versions by hand.
 
 ## Rules that break the product
 
