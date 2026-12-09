@@ -1,88 +1,92 @@
-# Contributing to Tailory
+# Contributing
 
-Tailory is a browser-only resume editor. Keep resume data in the browser, keep the product scope small, and keep the public copy aligned with what the app actually does.
+These rules apply to people and coding agents alike. Read [AGENTS.md](AGENTS.md) first for what
+the product is and what is out of scope.
 
-## Development
+## Setup
 
-Tailory is an npm workspace on Node 24; `mise.toml` pins the Node and npm versions. The app lives
-in `apps/site` (`@tailory/site`); run commands from the repository root, which delegates to it.
-The resume logic the app shares lives in `packages/core` (`@tailory/core`): types, JSON Resume
-import and export, normalization, the text parser, the template render models, applications and
-how they resolve against the profile, and page fit. Workspaces
-import its TypeScript source directly; it has no build step. The server app lives in `apps/app`
-(npm package `tailory`, published as dev builds only); its README covers running it locally and in Docker.
+`mise.toml` pins Node and npm. The repository is an npm workspace.
 
 ```sh
+mise install
 npm ci
-npm run dev
+npm run dev:app    # the app, apps/app
+npm run dev        # the website, apps/site
 ```
 
-Browser tests need the Playwright browsers once per machine:
+Run commands from the repository root. [apps/app/README.md](apps/app/README.md) covers running the
+built app, server mode, Docker and every setting.
 
-```sh
-npx playwright install
-npm run test:e2e:build
-```
+## Checks
 
-Run `npm run verify` before handoff; add focused tests for what you touched and leave the full
-suite to CI. When you need to narrow down a failure, run the relevant script from `package.json`.
+| Command                  | What it does                                                                  |
+| ------------------------ | ----------------------------------------------------------------------------- |
+| `npm run verify`         | Type check, lint, format check, script tests, unit tests with coverage, build |
+| `npm run test:e2e:build` | Build, then run the Playwright tests for the app and the website              |
+| `npm run format`         | Fix formatting with Biome                                                     |
+| `npm run lint:fix`       | Fix lint findings with Biome                                                  |
 
-## Maintenance
+Install the Playwright browsers once per machine with `npx playwright install`.
 
-When you upgrade `pdfjs-dist`, re-sync the worker that the browser loads:
+Git hooks run on your machine. `pre-commit` runs Biome on staged files, `commit-msg` runs
+commitlint, and `pre-push` runs `npm run verify`.
 
-```sh
-npm run assets:pdf-worker
-```
+Add a focused test beside the module you change, and a regression test when you change import,
+parsing, tailoring, page fit, review or export. Leave the full suite to CI.
 
-`apps/site/public/pdf.worker.min.mjs` must match the installed `pdfjs-dist` build. If it drifts, PDF import fails with an API/worker version mismatch. The guard in `apps/site/src/lib/extraction/pdf-worker-assets.test.ts` fails `npm run test` when the worker is out of date, so run the command above and commit the updated file as part of the upgrade.
+## Making a change
 
-## Contribution workflow
+1. Branch from the latest `main`, with a type prefix such as `fix/docx-heading-import`. Do not
+   commit to `main`.
+2. Keep the change small and focused.
+3. Use Conventional Commits for commits and the pull request title, such as
+   `fix: keep dates when importing a docx`. `commitlint.config.ts` sets the rules: the usual types
+   and a header of at most 72 characters. Pull requests are squash merged, so the title becomes
+   the commit.
+4. If you changed what a package ships, add a Changeset (see below).
+5. Run `npm run verify` and open one pull request.
 
-- Branch from the latest `main`.
-- Never commit directly to `main`.
-- Use SolidJS for interactive UI. Do not introduce React or Vue.
-- Keep `pdfmake` dynamically imported in browser runtime code; a module-scope import breaks the
-  client-only build.
-- Preview and PDF export share render models under `packages/core/src/templates/`; template edits
-  affect both paths.
-- Keep `packages/core` free of I/O: no filesystem, network, DOM, IndexedDB, or storage access, and
-  no Solid or Astro imports. Its type-check runs without DOM or Node types to hold that line. File
-  extraction, drafts, and the PDF download stay in `apps/site`.
-- Keep parser, editor, preview, export, and draft behavior aligned. Keep README and public copy
-  accurate; never advertise unimplemented features.
-- Add regression coverage when changing import, autosave, parsing, or export behavior.
-- Use Conventional Commit titles; allowed types and header rules live in `commitlint.config.ts`.
-- Open one focused pull request at a time and wait for review or merge feedback.
-- Squash merge is the expected merge strategy.
+## Releases and Changesets
 
-## Releases
+There are no stable releases. Every change on `main` to `apps/app`, `packages/core` or the root
+package files publishes a dev build, `0.0.0-dev.<UTC timestamp>`: to npm as `tailory` under the
+`dev` tag, and to `ghcr.io/abijith-suresh/tailory` as `dev` and the same version. Only the
+`dev-build.yml` workflow publishes; `npm publish` from a checkout fails on purpose.
 
-There are no stable releases yet. Every push to `main` that changes `apps/app`, `packages/core`,
-or the root package files runs the Dev build workflow (`.github/workflows/dev-build.yml`; also
-runnable by hand). It packs and smoke-tests the `tailory` tarball, then publishes that exact
-tarball:
+Changesets versions `tailory` (`apps/app`), `@tailory/site` (`apps/site`) and `@tailory/core`
+(`packages/core`). When a pull request changes what a package ships, run `npx changeset`, pick the
+packages, keep the bump at patch, and write one line for the changelog. Bumps stay patch until the
+first stable release. CI's `changeset` job fails without one. Tests, READMEs, and pull requests
+titled `docs`, `ci`, `chore`, `style` or `test` are exempt. Do not edit versions by hand.
 
-- to npm as `tailory@0.0.0-dev.<UTC yyyymmddhhmmss>` under the `dev` tag, with provenance.
-  `latest` is moved to the same build until a stable release exists. Publishing uses npm trusted
-  publishing (OIDC); no npm token is stored. The trusted publisher on npmjs.com allows
-  `npm publish` and `npm dist-tag` for `dev-build.yml`. Until the repository variable
-  `NPM_TRUSTED_PUBLISHING` is `true`, the npm job skips with a notice.
-- to `ghcr.io/abijith-suresh/tailory` as `dev` and the same version, for linux/amd64 and arm64.
+## Rules that break the product
 
-`npm publish` from a checkout fails on purpose (`prepublishOnly`); only the workflow publishes.
+- Local mode has no sign-in. It listens on loopback only and refuses a `Host` or `Origin` that
+  isn't loopback. Keep it that way.
+- Local agents use the command line (`apps/app/src/server/agent-cli.ts`). Do not add an MCP
+  endpoint to local mode. MCP is for server mode only.
+- Agent writes are pending until the person keeps or undoes them. The web app and the agent tools
+  both write through the data layer in `apps/app/src/server/data`, which logs every change in the
+  same transaction.
+- Keep `packages/core` free of I/O: no filesystem, network, DOM or storage access, and no Solid or
+  Astro imports. Its type check runs without DOM or Node types to hold that line.
+- Preview and PDF export share the render models in `packages/core/src/templates/`. A template
+  change affects both.
+- `apps/app` uses Solid 2 and `apps/site` uses Solid 1. Do not add React or Vue.
+- In `apps/site`, import `pdfmake` dynamically. A module-scope import breaks the client-only build.
+- After upgrading `pdfjs-dist`, run `npm run assets:pdf-worker` and commit the result.
+  `apps/site/src/lib/extraction/pdf-worker-assets.test.ts` fails when the worker drifts.
 
-Changesets still versions the workspace packages: `tailory` (`apps/app`), `@tailory/site`
-(`apps/site`), and `@tailory/core` (`packages/core`). When a pull request changes what a package
-ships, add a Changeset:
+## Code style
 
-```sh
-npx changeset
-```
+- Follow the patterns already in the file you are editing. Prefer small, explicit modules over
+  generic abstractions.
+- Biome handles formatting and lint. `.editorconfig` sets the rest.
+- Comment only where the code doesn't explain itself.
 
-Pick each package you changed, leave the bump at patch, write one line for the changelog, and
-commit the file it creates under `.changeset/`. CI's `changeset` job fails without one; tests,
-READMEs, and pull requests titled `docs`, `ci`, `chore`, `style`, or `test` are exempt.
+## Writing copy
 
-Nothing consumes the Changesets yet. They pile up in `.changeset/` and become the changelog of the
-first stable release. Do not hand-edit versions.
+- Use sentence case, short sentences and "you".
+- Describe only what the product does today. Never advertise a feature that isn't built.
+- Say "import" or "open" for reading a file. Don't call it "upload".
+- Use one term per feature.
