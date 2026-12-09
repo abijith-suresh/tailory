@@ -1,4 +1,5 @@
 import { fireEvent, render } from "@solidjs/testing-library";
+import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 
 import HighlightList from "@/components/ui/HighlightList";
@@ -51,9 +52,11 @@ describe("HighlightList", () => {
     const textareas = getAllByRole("textbox") as HTMLTextAreaElement[];
 
     fireEvent.input(textareas[1] as HTMLTextAreaElement, { target: { value: "Updated" } });
+    flush();
     expect(props.onInput).toHaveBeenCalledWith(1, "Updated");
 
     fireEvent.click(getAllByLabelText("Remove highlight")[1] as HTMLElement);
+    flush();
     expect(props.onRemove).toHaveBeenCalledWith(1);
   });
 
@@ -61,6 +64,7 @@ describe("HighlightList", () => {
     const { getByRole, props } = renderList();
 
     fireEvent.click(getByRole("button", { name: "+ Add bullet" }));
+    flush();
 
     expect(props.onAdd).toHaveBeenCalledTimes(1);
   });

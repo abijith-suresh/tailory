@@ -5,7 +5,7 @@ import {
   createSignal,
   For,
   onCleanup,
-  onMount,
+  onSettled,
   Show,
 } from "solid-js";
 import { createSerializedTaskQueue } from "@/lib/storage/autosave-queue";
@@ -156,26 +156,29 @@ const DraftManager: Component<DraftManagerProps> = (props) => {
     setOtherTabActive({ takeOver: () => void takeOver() });
   });
 
-  onMount(async () => {
+  onSettled(() => {
     editorTabs.claim();
-    await restoreFromStorage();
+    void restoreFromStorage();
   });
 
   // Auto-save on store changes (debounced)
-  createEffect(() => {
-    if (!hasHydratedAutosave() || !storageAvailable() || !isActiveTab()) return;
+  createEffect(
+    () =>
+      // Reactive read of the resume store fields that trigger saves
+      hasHydratedAutosave() && storageAvailable() && isActiveTab()
+        ? serializeNormalizedResume(resume)
+        : null,
+    (snapshot) => {
+      if (snapshot === null) return;
+      if (autoSaveTimer) clearTimeout(autoSaveTimer);
+      autoSaveTimer = null;
+      pendingSnapshot = null;
+      if (snapshot === lastAutosaveSnapshot()) return;
 
-    // Reactive read of the resume store fields that trigger saves
-    const snapshot = serializeNormalizedResume(resume);
-
-    if (autoSaveTimer) clearTimeout(autoSaveTimer);
-    autoSaveTimer = null;
-    pendingSnapshot = null;
-    if (snapshot === lastAutosaveSnapshot()) return;
-
-    pendingSnapshot = snapshot;
-    autoSaveTimer = setTimeout(flushAutosave, AUTOSAVE_DELAY);
-  });
+      pendingSnapshot = snapshot;
+      autoSaveTimer = setTimeout(flushAutosave, AUTOSAVE_DELAY);
+    }
+  );
 
   const handleSaveDraft = async () => {
     setStatus("saving");
@@ -237,8 +240,8 @@ const DraftManager: Component<DraftManagerProps> = (props) => {
 
   // Close the drafts popup on Escape or when the user clicks elsewhere
   let containerRef: HTMLDivElement | undefined;
-  createEffect(() => {
-    if (!showList()) return;
+  createEffect(showList, (open) => {
+    if (!open) return;
     const handleMouseDown = (e: MouseEvent) => {
       if (containerRef && !containerRef.contains(e.target as Node)) {
         closeList(false);
@@ -249,10 +252,10 @@ const DraftManager: Component<DraftManagerProps> = (props) => {
     };
     document.addEventListener("mousedown", handleMouseDown);
     document.addEventListener("keydown", handleKeyDown);
-    onCleanup(() => {
+    return () => {
       document.removeEventListener("mousedown", handleMouseDown);
       document.removeEventListener("keydown", handleKeyDown);
-    });
+    };
   });
 
   onCleanup(() => {

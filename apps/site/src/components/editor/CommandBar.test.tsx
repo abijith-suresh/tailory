@@ -1,5 +1,6 @@
 import { fireEvent, render } from "@solidjs/testing-library";
 import { EMPTY_RESUME } from "@tailory/core";
+import { flush as applyUpdates } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import CommandBar from "@/components/editor/CommandBar";
 import { importError, importFeedback, setImportError, setImportFeedback } from "@/store/resume";
@@ -16,13 +17,17 @@ vi.mock("@/lib/upload/import-resume", () => ({ importResumeFile: mocks.importRes
 const feedback = { confidence: 90, work: 1, education: 0, skills: 0, projects: 0, certificates: 0 };
 
 async function flush() {
-  for (let i = 0; i < 20; i++) await Promise.resolve();
+  for (let i = 0; i < 20; i++) {
+    applyUpdates();
+    await Promise.resolve();
+  }
 }
 
 function chooseFile(input: HTMLElement) {
   const file = new File(["{}"], "resume.json", { type: "application/json" });
   Object.defineProperty(input, "files", { value: [file], configurable: true });
   fireEvent.input(input);
+  applyUpdates();
 }
 
 afterEach(() => {

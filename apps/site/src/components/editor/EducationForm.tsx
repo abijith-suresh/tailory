@@ -1,5 +1,7 @@
+import { storePath } from "@solidjs/signals";
 import type { ResumeEducation } from "@tailory/core";
 import type { Component } from "solid-js";
+
 import FormField from "@/components/ui/FormField";
 import Input from "@/components/ui/Input";
 import { ReorderableList } from "@/components/ui/ReorderableList";
@@ -18,15 +20,15 @@ function newEducation(): ResumeEducation {
 
 const EducationForm: Component = () => {
   const addEntry = () => {
-    setResume("education", (e) => [...(e ?? []), newEducation()]);
+    setResume(storePath("education", (e) => [...(e ?? []), newEducation()]));
   };
 
   const removeEntry = (id: string) => {
-    setResume("education", (e) => (e ?? []).filter((edu) => edu.id !== id));
+    setResume(storePath("education", (e) => (e ?? []).filter((edu) => edu.id !== id)));
   };
 
   const reorder = (items: ResumeEducation[]) => {
-    setResume("education", items);
+    setResume(storePath("education", items));
   };
 
   const updateField = <K extends keyof ResumeEducation>(
@@ -34,7 +36,7 @@ const EducationForm: Component = () => {
     field: K,
     value: ResumeEducation[K]
   ) => {
-    setResume("education", (e) => e?.id === id, field, value);
+    setResume(storePath("education", (e) => e?.id === id, field, value));
   };
 
   return (

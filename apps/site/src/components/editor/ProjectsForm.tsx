@@ -1,7 +1,8 @@
+import { storePath } from "@solidjs/signals";
 import type { ResumeProject } from "@tailory/core";
 import { createId } from "@tailory/core";
 import type { Component } from "solid-js";
-import { produce } from "solid-js/store";
+
 import FormField from "@/components/ui/FormField";
 import HighlightList from "@/components/ui/HighlightList";
 import Input from "@/components/ui/Input";
@@ -21,15 +22,15 @@ function newProject(): ResumeProject {
 
 const ProjectsForm: Component = () => {
   const addEntry = () => {
-    setResume("projects", (p) => [...(p ?? []), newProject()]);
+    setResume(storePath("projects", (p) => [...(p ?? []), newProject()]));
   };
 
   const removeEntry = (id: string) => {
-    setResume("projects", (p) => (p ?? []).filter((e) => e.id !== id));
+    setResume(storePath("projects", (p) => (p ?? []).filter((e) => e.id !== id)));
   };
 
   const reorder = (items: ResumeProject[]) => {
-    setResume("projects", items);
+    setResume(storePath("projects", items));
   };
 
   const updateField = <K extends keyof ResumeProject>(
@@ -37,32 +38,28 @@ const ProjectsForm: Component = () => {
     field: K,
     value: ResumeProject[K]
   ) => {
-    setResume("projects", (p) => p?.id === id, field, value);
+    setResume(storePath("projects", (p) => p?.id === id, field, value));
   };
 
   const addHighlight = (id: string) => {
-    setResume(
-      "projects",
-      (p) => p?.id === id,
-      produce((p: ResumeProject) => {
-        if (!p.highlights) p.highlights = [];
-        p.highlights.push({ id: createId(), text: "" });
-      })
-    );
+    setResume((r) => {
+      const p = r.projects?.find((entry) => entry.id === id);
+      if (!p) return;
+      if (!p.highlights) p.highlights = [];
+      p.highlights.push({ id: createId(), text: "" });
+    });
   };
 
   const updateHighlight = (id: string, idx: number, value: string) => {
-    setResume("projects", (p) => p?.id === id, "highlights", idx, "text", value);
+    setResume(storePath("projects", (p) => p?.id === id, "highlights", idx, "text", value));
   };
 
   const removeHighlight = (id: string, idx: number) => {
-    setResume(
-      "projects",
-      (p) => p?.id === id,
-      produce((p: ResumeProject) => {
-        p.highlights?.splice(idx, 1);
-      })
-    );
+    setResume((r) => {
+      const p = r.projects?.find((entry) => entry.id === id);
+      if (!p) return;
+      p.highlights?.splice(idx, 1);
+    });
   };
 
   return (

@@ -1,4 +1,6 @@
+import { storePath } from "@solidjs/signals";
 import type { Component } from "solid-js";
+
 import FormField from "@/components/ui/FormField";
 import Textarea from "@/components/ui/Textarea";
 import { resume, setResume } from "@/store/resume";
@@ -13,7 +15,7 @@ const SummaryForm: Component = () => (
       <Textarea
         id="summary"
         value={resume.basics.summary ?? ""}
-        onInput={(v) => setResume("basics", "summary", v)}
+        onInput={(v) => setResume(storePath("basics", "summary", v))}
         placeholder="Results-driven software engineer with 5+ years of experience…"
         rows={6}
       />

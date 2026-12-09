@@ -1,7 +1,8 @@
+import { storePath } from "@solidjs/signals";
 import type { ResumeWork } from "@tailory/core";
 import { createId } from "@tailory/core";
 import type { Component } from "solid-js";
-import { produce } from "solid-js/store";
+
 import FormField from "@/components/ui/FormField";
 import HighlightList from "@/components/ui/HighlightList";
 import Input from "@/components/ui/Input";
@@ -21,44 +22,40 @@ function newWork(): ResumeWork {
 
 const WorkForm: Component = () => {
   const addEntry = () => {
-    setResume("work", (w) => [...(w ?? []), newWork()]);
+    setResume(storePath("work", (w) => [...(w ?? []), newWork()]));
   };
 
   const removeEntry = (id: string) => {
-    setResume("work", (w) => (w ?? []).filter((e) => e.id !== id));
+    setResume(storePath("work", (w) => (w ?? []).filter((e) => e.id !== id)));
   };
 
   const reorder = (items: ResumeWork[]) => {
-    setResume("work", items);
+    setResume(storePath("work", items));
   };
 
   const updateField = <K extends keyof ResumeWork>(id: string, field: K, value: ResumeWork[K]) => {
-    setResume("work", (w) => w?.id === id, field, value);
+    setResume(storePath("work", (w) => w?.id === id, field, value));
   };
 
   const addHighlight = (id: string) => {
-    setResume(
-      "work",
-      (w) => w?.id === id,
-      produce((w: ResumeWork) => {
-        if (!w.highlights) w.highlights = [];
-        w.highlights.push({ id: createId(), text: "" });
-      })
-    );
+    setResume((r) => {
+      const w = r.work?.find((entry) => entry.id === id);
+      if (!w) return;
+      if (!w.highlights) w.highlights = [];
+      w.highlights.push({ id: createId(), text: "" });
+    });
   };
 
   const updateHighlight = (id: string, idx: number, value: string) => {
-    setResume("work", (w) => w?.id === id, "highlights", idx, "text", value);
+    setResume(storePath("work", (w) => w?.id === id, "highlights", idx, "text", value));
   };
 
   const removeHighlight = (id: string, idx: number) => {
-    setResume(
-      "work",
-      (w) => w?.id === id,
-      produce((w: ResumeWork) => {
-        w.highlights?.splice(idx, 1);
-      })
-    );
+    setResume((r) => {
+      const w = r.work?.find((entry) => entry.id === id);
+      if (!w) return;
+      w.highlights?.splice(idx, 1);
+    });
   };
 
   return (

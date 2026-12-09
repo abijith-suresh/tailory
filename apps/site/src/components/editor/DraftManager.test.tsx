@@ -1,5 +1,7 @@
+import { storePath } from "@solidjs/signals";
 import { fireEvent, render } from "@solidjs/testing-library";
 import { EMPTY_RESUME, type ResumeSchema } from "@tailory/core";
+import { flush as applyUpdates } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DraftManager from "@/components/editor/DraftManager";
 import type { ResumeDraft } from "@/lib/storage/db";
@@ -43,7 +45,10 @@ function seedDraft(id: string, name: string) {
 const autosaveCalls = () => db.saveDraft.mock.calls.filter(([draft]) => draft.id === "autosave");
 
 async function flush() {
-  for (let i = 0; i < 20; i++) await Promise.resolve();
+  for (let i = 0; i < 20; i++) {
+    applyUpdates();
+    await Promise.resolve();
+  }
 }
 
 async function renderManager() {
@@ -72,6 +77,7 @@ afterEach(() => {
   db.listDrafts.mockReset();
   db.deleteDraft.mockReset();
   loadResume(structuredClone(EMPTY_RESUME));
+  applyUpdates();
   setDraftStorageError("");
 });
 
@@ -79,7 +85,8 @@ describe("DraftManager autosave", () => {
   it("saves pending edits right away when the page is closed", async () => {
     await renderManager();
 
-    setResume("basics", "name", "Jane");
+    setResume(storePath("basics", "name", "Jane"));
+    applyUpdates();
     await flush();
     expect(autosaveCalls()).toHaveLength(0);
 
@@ -92,7 +99,8 @@ describe("DraftManager autosave", () => {
 
   it("saves pending edits right away when the tab is hidden", async () => {
     await renderManager();
-    setResume("basics", "name", "Jane");
+    setResume(storePath("basics", "name", "Jane"));
+    applyUpdates();
     await flush();
 
     vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
@@ -107,20 +115,25 @@ describe("DraftManager autosave", () => {
     await renderManager();
     expect(resume.basics.name).toBe("Jane");
 
-    setResume("basics", "name", "Janet");
-    setResume("basics", "name", "Jane");
+    setResume(storePath("basics", "name", "Janet"));
+    applyUpdates();
+    setResume(storePath("basics", "name", "Jane"));
+    applyUpdates();
     await vi.advanceTimersByTimeAsync(2000);
+    applyUpdates();
 
     expect(autosaveCalls()).toHaveLength(0);
   });
 
   it("does not save after it unmounts", async () => {
     const { unmount } = await renderManager();
-    setResume("basics", "name", "Jane");
+    setResume(storePath("basics", "name", "Jane"));
+    applyUpdates();
     await flush();
 
     unmount();
     await vi.advanceTimersByTimeAsync(2000);
+    applyUpdates();
     window.dispatchEvent(new Event("pagehide"));
     await flush();
 
@@ -131,8 +144,10 @@ describe("DraftManager autosave", () => {
     const { getByText, getByRole } = await renderManager();
     db.saveDraft.mockResolvedValueOnce(false);
 
-    setResume("basics", "name", "Jane");
+    setResume(storePath("basics", "name", "Jane"));
+    applyUpdates();
     await vi.advanceTimersByTimeAsync(2000);
+    applyUpdates();
 
     expect(draftStorageError()).toBe(
       "Couldn't save your changes in this browser. Export JSON to keep a copy."
@@ -140,8 +155,10 @@ describe("DraftManager autosave", () => {
     expect(getByText("Not saved")).toBeInTheDocument();
     expect(getByRole("status")).toHaveTextContent("Changes not saved");
 
-    setResume("basics", "name", "Jane Doe");
+    setResume(storePath("basics", "name", "Jane Doe"));
+    applyUpdates();
     await vi.advanceTimersByTimeAsync(2000);
+    applyUpdates();
 
     expect(autosaveCalls()).toHaveLength(2);
     expect(db.drafts.get("autosave")?.resumeData.basics.name).toBe("Jane Doe");
@@ -166,9 +183,12 @@ describe("DraftManager startup", () => {
     db.readFails = true;
     await renderManager();
     await vi.advanceTimersByTimeAsync(2000);
+    applyUpdates();
 
-    setResume("basics", "name", "Alex");
+    setResume(storePath("basics", "name", "Alex"));
+    applyUpdates();
     await vi.advanceTimersByTimeAsync(2000);
+    applyUpdates();
     window.dispatchEvent(new Event("pagehide"));
     await flush();
 
@@ -182,6 +202,7 @@ describe("DraftManager startup", () => {
   it("does not save the empty resume before anything is edited", async () => {
     await renderManager();
     await vi.advanceTimersByTimeAsync(2000);
+    applyUpdates();
     window.dispatchEvent(new Event("pagehide"));
     await flush();
 
@@ -216,7 +237,8 @@ describe("DraftManager with the editor open in two tabs", () => {
 
   it("saves pending edits and stops autosaving when the editor opens in another tab", async () => {
     await renderManager();
-    setResume("basics", "name", "Jane");
+    setResume(storePath("basics", "name", "Jane"));
+    applyUpdates();
     await flush();
 
     await openInOtherTab();
@@ -224,8 +246,10 @@ describe("DraftManager with the editor open in two tabs", () => {
     expect(autosaveCalls()).toHaveLength(1);
     expect(db.drafts.get("autosave")?.resumeData.basics.name).toBe("Jane");
 
-    setResume("basics", "name", "Jane Doe");
+    setResume(storePath("basics", "name", "Jane Doe"));
+    applyUpdates();
     await vi.advanceTimersByTimeAsync(2000);
+    applyUpdates();
     window.dispatchEvent(new Event("pagehide"));
     await flush();
 
@@ -245,8 +269,10 @@ describe("DraftManager with the editor open in two tabs", () => {
     expect(resume.basics.name).toBe("Alex");
     await vi.waitFor(() => expect(otherTabMessages).toEqual(["active"]));
 
-    setResume("basics", "label", "Engineer");
+    setResume(storePath("basics", "label", "Engineer"));
+    applyUpdates();
     await vi.advanceTimersByTimeAsync(2000);
+    applyUpdates();
 
     expect(autosaveCalls()).toHaveLength(1);
     expect(db.drafts.get("autosave")?.resumeData.basics.label).toBe("Engineer");
@@ -258,13 +284,17 @@ describe("DraftManager named drafts", () => {
     let now = 1000;
     vi.spyOn(Date, "now").mockImplementation(() => now++);
     const { getByRole } = await renderManager();
-    setResume("basics", "name", "Jane");
+    setResume(storePath("basics", "name", "Jane"));
+    applyUpdates();
 
     const save = getByRole("button", { name: "Save draft" });
     fireEvent.click(save);
+    applyUpdates();
     await flush();
-    setResume("basics", "label", "Engineer");
+    setResume(storePath("basics", "label", "Engineer"));
+    applyUpdates();
     fireEvent.click(save);
+    applyUpdates();
     await flush();
 
     const named = [...db.drafts.values()].filter((draft) => draft.id !== "autosave");
@@ -277,6 +307,7 @@ describe("DraftManager named drafts", () => {
     const { getByRole, queryByText } = await renderManager();
 
     fireEvent.click(getByRole("button", { name: "Drafts" }));
+    applyUpdates();
     await flush();
 
     expect(getByRole("alert")).toHaveTextContent("Couldn't load your drafts. Try again.");
@@ -289,10 +320,12 @@ describe("DraftManager named drafts", () => {
     trigger.focus();
 
     fireEvent.click(trigger);
+    applyUpdates();
     await flush();
     expect(queryByText("Saved Drafts")).toBeInTheDocument();
 
     fireEvent.keyDown(document, { key: "Escape" });
+    applyUpdates();
 
     expect(queryByText("Saved Drafts")).toBeNull();
     expect(document.activeElement).toBe(trigger);
@@ -304,8 +337,10 @@ describe("DraftManager named drafts", () => {
     const { getByRole, getByLabelText, queryByText } = await renderManager();
 
     fireEvent.click(getByRole("button", { name: "Drafts" }));
+    applyUpdates();
     await flush();
     fireEvent.click(getByLabelText("Delete draft"));
+    applyUpdates();
     await flush();
 
     expect(confirm).toHaveBeenCalledWith(`Delete "Alex"? This can't be undone.`);
@@ -313,6 +348,7 @@ describe("DraftManager named drafts", () => {
 
     confirm.mockReturnValue(true);
     fireEvent.click(getByLabelText("Delete draft"));
+    applyUpdates();
     await flush();
 
     expect(db.deleteDraft).toHaveBeenCalledWith("draft-1");
@@ -322,11 +358,14 @@ describe("DraftManager named drafts", () => {
   it("keeps a copy of the current resume before loading a draft over it", async () => {
     seedDraft("draft-1", "Alex");
     const { getByRole, getByText } = await renderManager();
-    setResume("basics", "name", "Jane");
+    setResume(storePath("basics", "name", "Jane"));
+    applyUpdates();
 
     fireEvent.click(getByRole("button", { name: "Drafts" }));
+    applyUpdates();
     await flush();
     fireEvent.click(getByText("Alex"));
+    applyUpdates();
     await flush();
 
     expect(resume.basics.name).toBe("Alex");

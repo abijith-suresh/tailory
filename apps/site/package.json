@@ -17,28 +17,29 @@
     "assets:pdf-worker": "node scripts/sync-pdf-worker.mjs"
   },
   "dependencies": {
+    "@solidjs/signals": "^2.0.5",
+    "@solidjs/web": "^2.0.4",
     "@tailory/core": "*",
     "astro": "^7.4.14",
     "idb": "^8.0.4",
     "mammoth": "^1.13.1",
     "pdfjs-dist": "^6.5.438",
     "pdfmake": "^0.3.16",
-    "solid-js": "^1.9.18",
-    "solid-transition-group": "^0.3.0",
+    "solid-js": "^2.0.4",
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
-    "@astrojs/solid-js": "^7.1.6",
+    "@astrojs/solid-js": "^8.0.0",
     "@playwright/test": "^1.65.2",
-    "@solidjs/testing-library": "^0.8.10",
+    "@solidjs/testing-library": "1.0.0-rc.2",
+    "@solidjs/vite-plugin": "^3.0.1",
     "@tailwindcss/vite": "^4.3.5",
-    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/jest-dom": "^7.0.1",
     "@types/pdfmake": "^0.3.3",
     "@vitest/coverage-v8": "5.1.2",
     "@vitest/ui": "^5.1.1",
     "jsdom": "^31.0.1",
     "typescript": "^7.0.2",
-    "vite-plugin-solid": "^2.11.17",
     "vitest": "^5.1.1"
   }
 }

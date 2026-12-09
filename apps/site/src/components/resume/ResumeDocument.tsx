@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import {
   buildResumeRenderModel,
   type ResumeDesignSettings,
@@ -5,7 +6,7 @@ import {
   type ResumeSchema,
   type ResumeSectionModel,
 } from "@tailory/core";
-import { type Component, For, type JSX, Show, splitProps } from "solid-js";
+import { type Component, For, omit, Show } from "solid-js";
 
 export interface ResumeDocumentProps extends JSX.HTMLAttributes<HTMLDivElement> {
   design: ResumeDesignSettings;
@@ -107,7 +108,8 @@ function renderEntry(
 }
 
 const ResumeDocument: Component<ResumeDocumentProps> = (props) => {
-  const [local, rest] = splitProps(props, ["class", "design", "resume"]);
+  const local = props;
+  const rest = omit(props, "class", "design", "resume");
 
   const model = () => buildResumeRenderModel(local.resume, local.design);
   const headerClass = () =>

@@ -1,14 +1,17 @@
-import { type Component, type JSX, ErrorBoundary as SolidErrorBoundary } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { type Component, Errored } from "solid-js";
 
 interface ErrorBoundaryProps {
   children: JSX.Element;
 }
 
 const ErrorBoundary: Component<ErrorBoundaryProps> = (props) => {
-  const defaultFallback = (err: Error, reset: () => void) => (
+  const defaultFallback = (err: () => unknown, reset: () => void) => (
     <div role="alert" class="rounded-lg border border-red-200 bg-red-50 p-6 text-center">
       <p class="mb-2 font-semibold text-red-700">Something went wrong</p>
-      <p class="mb-4 text-sm text-red-600">{err.message}</p>
+      <p class="mb-4 text-sm text-red-600">
+        {err() instanceof Error ? (err() as Error).message : String(err())}
+      </p>
       <button
         type="button"
         onClick={reset}
@@ -19,7 +22,7 @@ const ErrorBoundary: Component<ErrorBoundaryProps> = (props) => {
     </div>
   );
 
-  return <SolidErrorBoundary fallback={defaultFallback}>{props.children}</SolidErrorBoundary>;
+  return <Errored fallback={defaultFallback}>{props.children}</Errored>;
 };
 
 export default ErrorBoundary;

@@ -1,5 +1,7 @@
+import { storePath } from "@solidjs/signals";
 import type { ResumePublication } from "@tailory/core";
 import type { Component } from "solid-js";
+
 import FormField from "@/components/ui/FormField";
 import Input from "@/components/ui/Input";
 import { ReorderableList } from "@/components/ui/ReorderableList";
@@ -19,15 +21,15 @@ function newPublication(): ResumePublication {
 
 const PublicationsForm: Component = () => {
   const addEntry = () => {
-    setResume("publications", (p) => [...(p ?? []), newPublication()]);
+    setResume(storePath("publications", (p) => [...(p ?? []), newPublication()]));
   };
 
   const removeEntry = (id: string) => {
-    setResume("publications", (p) => (p ?? []).filter((e) => e.id !== id));
+    setResume(storePath("publications", (p) => (p ?? []).filter((e) => e.id !== id)));
   };
 
   const reorder = (items: ResumePublication[]) => {
-    setResume("publications", items);
+    setResume(storePath("publications", items));
   };
 
   const updateField = <K extends keyof ResumePublication>(
@@ -35,7 +37,7 @@ const PublicationsForm: Component = () => {
     field: K,
     value: ResumePublication[K]
   ) => {
-    setResume("publications", (p) => p?.id === id, field, value);
+    setResume(storePath("publications", (p) => p?.id === id, field, value));
   };
 
   return (

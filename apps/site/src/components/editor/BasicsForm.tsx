@@ -1,3 +1,4 @@
+import { storePath } from "@solidjs/signals";
 import { type Component, createSignal } from "solid-js";
 
 import FormField from "@/components/ui/FormField";
@@ -33,7 +34,7 @@ const BasicsForm: Component = () => {
         <Input
           id="basics-name"
           value={resume.basics.name}
-          onInput={(v) => setResume("basics", "name", v)}
+          onInput={(v) => setResume(storePath("basics", "name", v))}
           placeholder="Jane Doe"
         />
       </FormField>
@@ -42,7 +43,7 @@ const BasicsForm: Component = () => {
         <Input
           id="basics-label"
           value={resume.basics.label ?? ""}
-          onInput={(v) => setResume("basics", "label", v)}
+          onInput={(v) => setResume(storePath("basics", "label", v))}
           placeholder="Software Engineer"
         />
       </FormField>
@@ -54,7 +55,7 @@ const BasicsForm: Component = () => {
             type="email"
             value={resume.basics.email ?? ""}
             onInput={(v) => {
-              setResume("basics", "email", v);
+              setResume(storePath("basics", "email", v));
               if (emailError()) setEmailError(validateEmail(v));
             }}
             onBlur={() => setEmailError(validateEmail(resume.basics.email ?? ""))}
@@ -69,7 +70,7 @@ const BasicsForm: Component = () => {
             id="basics-phone"
             type="tel"
             value={resume.basics.phone ?? ""}
-            onInput={(v) => setResume("basics", "phone", v)}
+            onInput={(v) => setResume(storePath("basics", "phone", v))}
             placeholder="+1 555-123-4567"
           />
         </FormField>
@@ -81,7 +82,7 @@ const BasicsForm: Component = () => {
           type="url"
           value={resume.basics.url ?? ""}
           onInput={(v) => {
-            setResume("basics", "url", v);
+            setResume(storePath("basics", "url", v));
             if (urlError()) setUrlError(validateUrl(v));
           }}
           onBlur={() => setUrlError(validateUrl(resume.basics.url ?? ""))}
@@ -96,7 +97,7 @@ const BasicsForm: Component = () => {
           <Input
             id="basics-city"
             value={resume.basics.location?.city ?? ""}
-            onInput={(v) => setResume("basics", "location", "city", v)}
+            onInput={(v) => setResume(storePath("basics", "location", "city", v))}
             placeholder="San Francisco"
           />
         </FormField>
@@ -105,7 +106,7 @@ const BasicsForm: Component = () => {
           <Input
             id="basics-region"
             value={resume.basics.location?.region ?? ""}
-            onInput={(v) => setResume("basics", "location", "region", v)}
+            onInput={(v) => setResume(storePath("basics", "location", "region", v))}
             placeholder="CA"
           />
         </FormField>
@@ -115,7 +116,7 @@ const BasicsForm: Component = () => {
         <Input
           id="basics-country"
           value={resume.basics.location?.countryCode ?? ""}
-          onInput={(v) => setResume("basics", "location", "countryCode", v)}
+          onInput={(v) => setResume(storePath("basics", "location", "countryCode", v))}
           placeholder="US"
         />
       </FormField>

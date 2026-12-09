@@ -75,7 +75,7 @@ const ResumePreview: Component = () => {
               <button
                 type="button"
                 onClick={() => setSelectedTemplate(tpl.id)}
-                aria-pressed={selectedTemplate() === tpl.id}
+                aria-pressed={selectedTemplate() === tpl.id ? "true" : "false"}
                 title={tpl.description}
                 class={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors active:scale-95 ${selectedTemplate() === tpl.id ? "" : "hover:bg-[#e6f0ea]"}`}
                 style={

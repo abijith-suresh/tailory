@@ -271,24 +271,22 @@
 
 /* ── Editor section transitions ─────────────────────────────────────── */
 
-.section-enter,
-.section-exit-to {
-  opacity: 0;
-  transform: translateY(6px);
+@keyframes section-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 
-.section-enter-active,
-.section-exit-active {
-  transition:
-    opacity 150ms ease,
-    transform 150ms ease;
-  will-change: opacity, transform;
+/* A new section fades up as it replaces the last one. */
+.section-in {
+  animation: section-in 150ms ease;
 }
 
-.section-enter-to,
-.section-exit {
-  opacity: 1;
-  transform: translateY(0);
+@media (prefers-reduced-motion: reduce) {
+  .section-in {
+    animation: none;
+  }
 }
 
 /* ── Draft popup entry ───────────────────────────────────────────────── */
