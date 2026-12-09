@@ -49,6 +49,7 @@ export function CopyButton(props: CopyButtonProps) {
 export function CodeBlock(props: { code: string; label: string }) {
   return (
     <div class="code-block">
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a long line scrolls, and a scrollable region must be reachable by keyboard */}
       <pre class="code-block__pre" tabindex="0" aria-label={props.label}>
         <code>{props.code}</code>
       </pre>
