@@ -1,4 +1,3 @@
-import type { McpServer } from "@modelcontextprotocol/server";
 import {
   APPLICATION_OUTCOMES,
   APPLICATION_STATUSES,
@@ -41,7 +40,8 @@ import { countItems, editProfile, ProfileEditError } from "./profile-edit";
 import { fitApplicationResult, fitProfileResult } from "./render";
 import { getDatabase } from "./runtime";
 
-// The resume tools an agent gets over MCP (#186). Every write acts as the agent, is logged with
+// The resume tools an agent gets: over MCP when Tailory runs on a server, and through the
+// `tailory` command line on your own computer (src/server/agent-cli.ts) (#186). Every write acts as the agent, is logged with
 // its client name, waits in the change log for the user to keep or undo it, and answers with the
 // page result and the link to open in the web app. Every call is recorded as the user's agent's
 // last, for the connection check in Settings › Agents.
@@ -62,8 +62,29 @@ const reply = (text: string, structured: Record<string, unknown>) => ({
   structuredContent: structured,
 });
 
-/** An error the agent can act on. The SDK turns a thrown error into an `isError` result. */
-class ToolError extends Error {}
+/** A tool's answer. */
+export type ToolResult = ReturnType<typeof reply>;
+
+/** What a tool is: the agent reads the description, and the input is checked against the schema. */
+export type ToolSpec = {
+  description: string;
+  inputSchema: z.ZodObject;
+  annotations?: Record<string, boolean>;
+};
+
+/** Takes each tool as it is defined: the MCP server, or the command line's list. */
+export type RegisterTool = (
+  name: string,
+  spec: ToolSpec,
+  // biome-ignore lint/suspicious/noExplicitAny: each tool's handler takes its own schema's shape
+  handler: (input: any) => Promise<ToolResult>
+) => void;
+
+/**
+ * An error the agent can act on. MCP turns a thrown error into an `isError` result; the command
+ * line prints it and exits with 1.
+ */
+export class ToolError extends Error {}
 
 const run = async <T>(work: () => Promise<T>): Promise<T> => {
   try {
@@ -98,7 +119,7 @@ const FIELDS = z.record(z.string(), z.unknown());
 const describeItemFields = (kind: ItemKind) =>
   (REWORDABLE_FIELDS[kind] as readonly string[]).join(", ");
 
-export const registerResumeTools = (mcp: McpServer, tool: ToolContext) => {
+export const registerResumeTools = (register: RegisterTool, tool: ToolContext) => {
   const data = async (): Promise<DataContext> => {
     const { db } = await getDatabase();
     const actor: Actor = { kind: "agent", client: tool.clientName() };
@@ -111,21 +132,17 @@ export const registerResumeTools = (mcp: McpServer, tool: ToolContext) => {
       await recordToolCall(await data(), { client: tool.clientName(), tool: name });
     } catch (error) {
       // biome-ignore lint/suspicious/noConsole: the call goes ahead, but the reason shouldn't vanish
-      console.error(`[mcp] could not record the call to ${name}: ${(error as Error).message}`);
+      console.error(`[tools] could not record the call to ${name}: ${(error as Error).message}`);
     }
   };
 
   // Every tool goes through here, so every call is recorded before it runs.
   const server = {
-    registerTool: ((name: string, config: unknown, handler: (...args: unknown[]) => unknown) =>
-      mcp.registerTool(
-        name,
-        config as never,
-        (async (...args: unknown[]) => {
-          await noteCall(name);
-          return handler(...args);
-        }) as never
-      )) as McpServer["registerTool"],
+    registerTool: ((name, spec, handler) =>
+      register(name, spec, async (input) => {
+        await noteCall(name);
+        return handler(input);
+      })) as RegisterTool,
   };
   const applicationUrl = (id: string) => `${tool.origin}/applications/${id}`;
   const profileUrl = `${tool.origin}/profile`;

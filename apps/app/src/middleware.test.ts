@@ -45,7 +45,7 @@ describe("loopback middleware", () => {
 });
 
 describe("moved pages", () => {
-  const moved = middleware[5];
+  const moved = middleware[6];
   const call = (url: string) => {
     const next = vi.fn(async () => new Response("page"));
     const event = { request: new Request(url) } as Parameters<typeof moved>[0];

@@ -1,7 +1,7 @@
 {
   "name": "tailory",
   "version": "0.0.0",
-  "description": "Resume editor that runs on your computer or your server, with an MCP endpoint for agents.",
+  "description": "Resume editor for you and your agent: a command line on your computer, MCP on your server.",
   "type": "module",
   "license": "MIT",
   "repository": {

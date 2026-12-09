@@ -2,7 +2,6 @@ import { useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 
-import type { Mode } from "../server/config";
 import { CodeBlock } from "./CopyButton";
 import { type Tab, Tabs } from "./Tabs";
 
@@ -27,26 +26,23 @@ export type AgentClient = {
 };
 
 /**
- * The setup for each agent client, one instruction and one thing to copy. Every command and file
- * follows the client's own documentation as of November 2026. Claude.ai and ChatGPT connect from
- * their makers' servers, so they only work when Tailory runs on a server.
+ * The MCP setup for each agent client, one instruction and one thing to copy, for Tailory on a
+ * server. Every command and file follows the client's own documentation as of November 2026. On
+ * your own computer agents use the command line instead.
  */
-export function agentClients(url: string, mode: Mode): AgentClient[] {
-  const server = mode === "server";
-  const clients: AgentClient[] = [
+export function agentClients(url: string): AgentClient[] {
+  return [
     {
       id: "claude-code",
       name: "Claude Code",
       how: () => "Run in a terminal:",
       code: `claude mcp add --transport http tailory ${url}`,
       label: "Claude Code command",
-      next: server
-        ? () => (
-            <>
-              Then run <code>/mcp</code> in Claude Code and sign in.
-            </>
-          )
-        : undefined,
+      next: () => (
+        <>
+          Then run <code>/mcp</code> in Claude Code and sign in.
+        </>
+      ),
     },
     {
       id: "codex",
@@ -58,13 +54,11 @@ export function agentClients(url: string, mode: Mode): AgentClient[] {
       ),
       code: `[mcp_servers.tailory]\nurl = "${url}"`,
       label: "Codex config.toml",
-      next: server
-        ? () => (
-            <>
-              Then sign in with <code>codex mcp login tailory</code>.
-            </>
-          )
-        : undefined,
+      next: () => (
+        <>
+          Then sign in with <code>codex mcp login tailory</code>.
+        </>
+      ),
     },
     {
       id: "cursor",
@@ -88,10 +82,6 @@ export function agentClients(url: string, mode: Mode): AgentClient[] {
       code: json({ mcpServers: { tailory: { type: "http", url } } }),
       label: "VS Code mcp-config.json",
     },
-  ];
-  if (!server) return clients;
-  return [
-    ...clients,
     {
       id: "claude-ai",
       name: "Claude.ai",
@@ -126,11 +116,11 @@ export function agentClients(url: string, mode: Mode): AgentClient[] {
 }
 
 /** One tab per agent client, each with its line of setup to copy. */
-export function AgentSetup(props: { url: string; mode: Mode }) {
+export function AgentSetup(props: { url: string }) {
   // The chosen client lives in the address (?client=), so a reload keeps it.
   const [params, setParams] = useSearchParams<{ client?: string }>();
   const tabs = (): Tab[] =>
-    agentClients(props.url, props.mode).map((client) => ({
+    agentClients(props.url).map((client) => ({
       id: client.id,
       label: client.name,
       content: () => (

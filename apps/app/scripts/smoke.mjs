@@ -19,8 +19,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-
 import { pack } from "./pack.mjs";
 
 const npm = (args, cwd) =>
@@ -207,24 +205,25 @@ try {
     check(status === 403, `GET ${target} with ${JSON.stringify(headers)} answered ${status}`);
   }
 
-  // An MCP client speaking 2026-07-28 connects with no sign-in and calls a tool.
-  const client = new Client(
-    { name: "tailory-smoke", version: "1.0.0" },
-    { versionNegotiation: { mode: "auto" } }
-  );
-  await client.connect(new StreamableHTTPClientTransport(new URL(`${first.url}/mcp`)));
-  const version = client.getNegotiatedProtocolVersion();
-  check(version === "2026-07-28", `MCP negotiated ${version}`);
-  const { tools } = await client.listTools();
-  check(
-    tools.some((tool) => tool.name === "export_resume"),
-    "MCP lists no resume tools"
-  );
+  // An agent on this computer uses the command line, which goes to the running server.
+  const tailory = (cliArgs) =>
+    execFileSync(process.execPath, [bin, ...cliArgs], {
+      env,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  check(tailory(["help"]).includes("export-resume"), "tailory help lists no resume commands");
   const call = async (name, args) => {
-    const result = await client.callTool({ name, arguments: args });
-    check(!result.isError, `${name} failed: ${result.content[0]?.text}`);
-    return result.structuredContent;
+    let out;
+    try {
+      out = tailory([name.replaceAll("_", "-"), "--input", JSON.stringify(args)]);
+    } catch (error) {
+      check(false, `${name} failed: ${error.stderr}`);
+    }
+    return JSON.parse(out.slice(out.indexOf("\n") + 1));
   };
+  const mcp = await fetch(`${first.url}/mcp`, { method: "POST", body: "{}" });
+  check(mcp.status === 404, `local mode answered ${mcp.status} at /mcp`);
   // The installed package fits and prints: set up a profile, start an application, download it.
   await call("update_profile", {
     replace: {
@@ -242,7 +241,6 @@ try {
   const bytes = Buffer.from(await download.arrayBuffer());
   check(download.status === 200, `the download answered ${download.status}`);
   check(bytes.subarray(0, 5).toString() === "%PDF-", "the download isn't a PDF");
-  await client.close();
 
   // The built app shows the new application: in the list on the home screen, and on its own page
   // with the page result and the resume to preview.
@@ -275,6 +273,17 @@ try {
   check(
     !existsSync(path.join(dataHome, "tailory", "tailory.lock")),
     "stopping left the lock file behind"
+  );
+  check(
+    !existsSync(path.join(dataHome, "tailory", "server.json")),
+    "stopping left server.json behind"
+  );
+
+  // With Tailory stopped, a command opens the data folder itself.
+  const offline = await call("get_profile", {});
+  check(
+    offline.profile.basics.name === "Smoke Test",
+    "a command without the server lost the profile"
   );
 
   const warm = await start(bin, args, env);

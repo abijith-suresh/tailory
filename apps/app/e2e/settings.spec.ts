@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { expect, type Page, test } from "@playwright/test";
 
+import { runCommand } from "./agent";
 import { FIRST_RUN, fillProfile } from "./helpers";
 
 /**
@@ -22,20 +22,9 @@ async function eraseAll(page: Page) {
   await expect(page.getByRole("heading", { level: 1, name: FIRST_RUN })).toBeVisible();
 }
 
-/** A real MCP call, as an agent that calls itself Claude Code. */
-async function callAsAgent(page: Page) {
-  const base = new URL(page.url()).origin;
-  // SDK 2.x clients speak 2025 unless told otherwise; `auto` finds 2026-07-28.
-  const client = new Client(
-    { name: "Claude Code", version: "1.0.0" },
-    { versionNegotiation: { mode: "auto" } }
-  );
-  await client.connect(new StreamableHTTPClientTransport(new URL("/mcp", base)));
-  try {
-    await client.callTool({ name: "get_profile", arguments: {} });
-  } finally {
-    await client.close();
-  }
+/** A real command, as Claude Code runs it. */
+async function callAsAgent() {
+  await runCommand("Claude Code", "get_profile");
 }
 
 test("/connect moved to Settings › Agents", async ({ page }) => {
@@ -84,31 +73,15 @@ test("the theme switches at once and stays after a reload", async ({ page }) => 
   await expect(html).not.toHaveAttribute("data-theme");
 });
 
-test("copies the MCP address and each client's setup", async ({ page, context }) => {
+test("tells you what to say to your agent", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/settings/agents");
-  const url = `${new URL(page.url()).origin}/mcp`;
-  await expect(page.locator(".address__url")).toHaveText(url);
-
-  await page.getByRole("button", { name: "Copy the MCP address" }).click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
-
-  const tabs = page.getByRole("tablist", { name: "Agent client" }).getByRole("tab");
-  await expect(tabs).toHaveText(["Claude Code", "Codex", "Cursor", "VS Code"]);
-  await page.getByRole("button", { name: "Copy: Claude Code command" }).click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-    `claude mcp add --transport http tailory ${url}`
-  );
-  await tabs.filter({ hasText: "Codex" }).click();
-  await page.getByRole("button", { name: "Copy: Codex config.toml" }).click();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-    `[mcp_servers.tailory]\nurl = "${url}"`
-  );
-  // The chosen client is in the address, so a reload keeps it.
-  await expect(page).toHaveURL(/[?&]client=codex\b/);
-  await page.reload();
-  await expect(tabs.filter({ hasText: "Codex" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByText("Tailory speaks MCP 2026-07-28 only.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Command line" })).toBeVisible();
+  await page.getByRole("button", { name: "Copy: Message for your agent" }).click();
+  const message = await page.evaluate(() => navigator.clipboard.readText());
+  expect(message).toContain("run `tailory help`");
+  // On this computer there is no MCP to set up.
+  await expect(page.getByText("MCP")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Full setup guide" })).toHaveAttribute(
     "target",
     "_blank"
@@ -124,7 +97,7 @@ test("Check connection finds the agent once it calls", async ({ page }) => {
   await expect(state).toHaveText("No agent has connected yet");
 
   // The check keeps listening, so the call shows up without another click.
-  await callAsAgent(page);
+  await callAsAgent();
   await expect(state).toHaveText("Connected: Claude Code, just now", { timeout: 10_000 });
   await expect(page.getByRole("button", { name: "Check again" })).toBeVisible();
 });
@@ -161,7 +134,7 @@ test("erasing needs the word typed, and Cancel keeps everything", async ({ page 
   await expect(page.getByRole("heading", { level: 1, name: "Start your profile" })).toBeVisible();
 });
 
-test("first run shows only on an empty install, and leads to Agents and import", async ({
+test("first run shows only on an empty install, with the agent message and import", async ({
   page,
 }) => {
   await eraseAll(page);
@@ -170,10 +143,9 @@ test("first run shows only on an empty install, and leads to Agents and import",
   await expect(page.getByRole("heading", { name: "Import a resume" })).toBeVisible();
   await expect(page.getByRole("button", { name: "New application" })).toHaveCount(0);
 
-  await page.getByRole("link", { name: "Codex, Cursor or another client" }).click();
-  await expect(page).toHaveURL(/\/settings\/agents$/);
-  await page.goBack();
-  await expect(welcome).toBeVisible();
+  // Any agent on this computer takes the same message, so there is no client to pick.
+  await expect(page.getByRole("button", { name: "Copy: Message for your agent" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Codex, Cursor or another client" })).toHaveCount(0);
 
   await page.getByRole("link", { name: /Choose a file/ }).click();
   await expect(page).toHaveURL(/\/profile\?import$/);
@@ -192,7 +164,7 @@ test("first run shows the agent connecting", async ({ page }) => {
   await eraseAll(page);
   const state = page.locator(".first-run__state");
   await expect(state).toHaveText("Waiting for your agent");
-  await callAsAgent(page);
+  await callAsAgent();
   await expect(state).toHaveText("Claude Code connected. Ask it to set up your profile.", {
     timeout: 10_000,
   });

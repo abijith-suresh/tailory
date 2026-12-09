@@ -1,27 +1,36 @@
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
-// An agent for the browser tests: it talks to the app's MCP endpoint the way Claude does in local
-// mode, so its writes wait for review on the Application page.
+// An agent for the browser tests: it runs `tailory <command>` the way Claude Code does on this
+// computer, against the server Playwright started, so its writes wait for review on the
+// Application page.
+
+const run = promisify(execFile);
+const bin = fileURLToPath(new URL("../bin/tailory.mjs", import.meta.url));
 
 export type Agent = {
   call: (name: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>>;
   close: () => Promise<void>;
 };
 
-export async function connectAgent(baseURL: string, name = "Claude"): Promise<Agent> {
-  const client = new Client({ name, version: "1.0.0" }, { versionNegotiation: { mode: "auto" } });
-  await client.connect(new StreamableHTTPClientTransport(new URL("/mcp", baseURL)));
-  return {
-    async call(tool, args = {}) {
-      const result = await client.callTool({ name: tool, arguments: args });
-      if (result.isError) {
-        const [first] = result.content as { text: string }[];
-        throw new Error(`${tool}: ${first?.text}`);
-      }
-      return (result.structuredContent ?? {}) as Record<string, unknown>;
-    },
-    close: () => client.close(),
-  };
+/** Runs one command as the named agent and returns its result. */
+export async function runCommand(name: string, tool: string, args: Record<string, unknown> = {}) {
+  try {
+    const { stdout } = await run(
+      process.execPath,
+      [bin, tool.replaceAll("_", "-"), "--input", JSON.stringify(args)],
+      // The data folder Playwright gave the server; see playwright.config.ts.
+      { env: { ...process.env, TAILORY_AGENT: name } }
+    );
+    return JSON.parse(stdout.slice(stdout.indexOf("\n") + 1)) as Record<string, unknown>;
+  } catch (error) {
+    throw new Error(`${tool}: ${(error as { stderr?: string }).stderr ?? error}`);
+  }
+}
+
+export async function connectAgent(_baseURL: string, name = "Claude"): Promise<Agent> {
+  return { call: (tool, args) => runCommand(name, tool, args), close: async () => {} };
 }
 
 const bullets = (...lines: string[]) => lines;
