@@ -1,7 +1,8 @@
+import { storePath } from "@solidjs/signals";
 import type { ResumeVolunteer } from "@tailory/core";
 import { createId } from "@tailory/core";
 import type { Component } from "solid-js";
-import { produce } from "solid-js/store";
+
 import FormField from "@/components/ui/FormField";
 import HighlightList from "@/components/ui/HighlightList";
 import Input from "@/components/ui/Input";
@@ -23,15 +24,15 @@ function newVolunteer(): ResumeVolunteer {
 
 const VolunteerForm: Component = () => {
   const addEntry = () => {
-    setResume("volunteer", (v) => [...(v ?? []), newVolunteer()]);
+    setResume(storePath("volunteer", (v) => [...(v ?? []), newVolunteer()]));
   };
 
   const removeEntry = (id: string) => {
-    setResume("volunteer", (v) => (v ?? []).filter((e) => e.id !== id));
+    setResume(storePath("volunteer", (v) => (v ?? []).filter((e) => e.id !== id)));
   };
 
   const reorder = (items: ResumeVolunteer[]) => {
-    setResume("volunteer", items);
+    setResume(storePath("volunteer", items));
   };
 
   const updateField = <K extends keyof ResumeVolunteer>(
@@ -39,32 +40,28 @@ const VolunteerForm: Component = () => {
     field: K,
     value: ResumeVolunteer[K]
   ) => {
-    setResume("volunteer", (v) => v?.id === id, field, value);
+    setResume(storePath("volunteer", (v) => v?.id === id, field, value));
   };
 
   const addHighlight = (id: string) => {
-    setResume(
-      "volunteer",
-      (v) => v?.id === id,
-      produce((v: ResumeVolunteer) => {
-        if (!v.highlights) v.highlights = [];
-        v.highlights.push({ id: createId(), text: "" });
-      })
-    );
+    setResume((r) => {
+      const v = r.volunteer?.find((entry) => entry.id === id);
+      if (!v) return;
+      if (!v.highlights) v.highlights = [];
+      v.highlights.push({ id: createId(), text: "" });
+    });
   };
 
   const updateHighlight = (id: string, idx: number, value: string) => {
-    setResume("volunteer", (v) => v?.id === id, "highlights", idx, "text", value);
+    setResume(storePath("volunteer", (v) => v?.id === id, "highlights", idx, "text", value));
   };
 
   const removeHighlight = (id: string, idx: number) => {
-    setResume(
-      "volunteer",
-      (v) => v?.id === id,
-      produce((v: ResumeVolunteer) => {
-        v.highlights?.splice(idx, 1);
-      })
-    );
+    setResume((r) => {
+      const v = r.volunteer?.find((entry) => entry.id === id);
+      if (!v) return;
+      v.highlights?.splice(idx, 1);
+    });
   };
 
   return (

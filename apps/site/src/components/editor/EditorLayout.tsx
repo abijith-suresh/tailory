@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createSignal, onSettled, Show } from "solid-js";
 
 import EditorShell from "@/components/editor/EditorShell";
 import ResumePreview from "@/components/preview/ResumePreview";
@@ -45,10 +45,10 @@ function confidenceBorder(score: number): string {
 const TOAST_DISMISS_DELAY = 5000;
 
 function useAutoDismiss(isActive: () => boolean, dismiss: () => void) {
-  createEffect(() => {
-    if (!isActive()) return;
+  createEffect(isActive, (active) => {
+    if (!active) return;
     const timer = setTimeout(dismiss, TOAST_DISMISS_DELAY);
-    onCleanup(() => clearTimeout(timer));
+    return () => clearTimeout(timer);
   });
 }
 
@@ -282,10 +282,10 @@ export default function EditorLayout() {
     typeof window !== "undefined" && window.innerWidth < MOBILE_BREAKPOINT
   );
 
-  onMount(() => {
+  onSettled(() => {
     const handler = () => setIsMobile(window.innerWidth < MOBILE_BREAKPOINT);
     window.addEventListener("resize", handler);
-    onCleanup(() => window.removeEventListener("resize", handler));
+    return () => window.removeEventListener("resize", handler);
   });
 
   const showEditor = () => !isMobile() || activePane() === "editor";
@@ -346,7 +346,7 @@ export default function EditorLayout() {
           }}
           role="region"
           aria-label="Resume editor"
-          aria-hidden={!showEditor()}
+          aria-hidden={!showEditor() ? "true" : "false"}
           inert={!showEditor()}
         >
           <ErrorBoundary>
@@ -371,7 +371,7 @@ export default function EditorLayout() {
           }}
           role="region"
           aria-label="Resume preview"
-          aria-hidden={!showPreview()}
+          aria-hidden={!showPreview() ? "true" : "false"}
           inert={!showPreview()}
         >
           <ErrorBoundary>
@@ -390,9 +390,9 @@ export default function EditorLayout() {
             <button
               id="editor-pane-tab"
               role="tab"
-              aria-selected={activePane() === "editor"}
+              aria-selected={activePane() === "editor" ? "true" : "false"}
               aria-controls="editor-pane"
-              tabIndex={activePane() === "editor" ? 0 : -1}
+              tabindex={activePane() === "editor" ? 0 : -1}
               class="flex flex-1 flex-col items-center gap-1 rounded-md py-3 text-xs font-medium transition-colors active:scale-[0.97] hover:bg-[#dceae2]"
               style={{
                 color: activePane() === "editor" ? "#1d6648" : "#5a7a68",
@@ -421,9 +421,9 @@ export default function EditorLayout() {
             <button
               id="preview-pane-tab"
               role="tab"
-              aria-selected={activePane() === "preview"}
+              aria-selected={activePane() === "preview" ? "true" : "false"}
               aria-controls="preview-pane"
-              tabIndex={activePane() === "preview" ? 0 : -1}
+              tabindex={activePane() === "preview" ? 0 : -1}
               class="flex flex-1 flex-col items-center gap-1 rounded-md py-3 text-xs font-medium transition-colors active:scale-[0.97] hover:bg-[#dceae2]"
               style={{
                 color: activePane() === "preview" ? "#1d6648" : "#5a7a68",

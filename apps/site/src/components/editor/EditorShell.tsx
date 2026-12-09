@@ -1,6 +1,5 @@
 import type { SectionId } from "@tailory/core";
 import { type Component, Show } from "solid-js";
-import { Transition } from "solid-transition-group";
 import { getSectionDefinition, SECTION_DEFINITIONS, TOTAL_SECTIONS } from "@/lib/sections/registry";
 import { activeSection, setActiveSection } from "@/store/resume";
 import AwardsForm from "./AwardsForm";
@@ -133,18 +132,16 @@ const EditorShell: Component = () => {
         aria-label={currentSection()?.label}
         class="relative flex-1 overflow-y-auto"
       >
-        <Transition name="section" mode="outin">
-          <Show when={currentSection()} keyed>
-            {(section) => {
-              const FormComponent = SECTION_COMPONENTS[section.id];
-              return (
-                <div class="p-6">
-                  <FormComponent />
-                </div>
-              );
-            }}
-          </Show>
-        </Transition>
+        <Show when={currentSection()} keyed>
+          {(section) => {
+            const FormComponent = SECTION_COMPONENTS[section.id];
+            return (
+              <div class="section-in p-6">
+                <FormComponent />
+              </div>
+            );
+          }}
+        </Show>
       </div>
     </div>
   );

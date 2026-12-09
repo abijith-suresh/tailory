@@ -1,5 +1,7 @@
+import { storePath } from "@solidjs/signals";
 import type { ResumeSkill } from "@tailory/core";
 import { type Component, createSignal, For } from "solid-js";
+
 import { inputClass } from "@/components/ui/Input";
 import { resume, setResume } from "@/store/resume";
 
@@ -18,12 +20,12 @@ const SkillsForm: Component = () => {
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
-    setResume("skills", (s) => [...(s ?? []), ...names.map(newSkill)]);
+    setResume(storePath("skills", (s) => [...(s ?? []), ...names.map(newSkill)]));
     setInputValue("");
   };
 
   const removeSkill = (id: string) => {
-    setResume("skills", (s) => (s ?? []).filter((skill) => skill.id !== id));
+    setResume(storePath("skills", (s) => (s ?? []).filter((skill) => skill.id !== id)));
   };
 
   const handleKeyDown = (e: KeyboardEvent) => {

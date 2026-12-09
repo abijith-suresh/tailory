@@ -1,5 +1,7 @@
+import { storePath } from "@solidjs/signals";
 import type { ResumeInterest } from "@tailory/core";
 import type { Component } from "solid-js";
+
 import FormField from "@/components/ui/FormField";
 import Input from "@/components/ui/Input";
 import { ReorderableList } from "@/components/ui/ReorderableList";
@@ -22,15 +24,17 @@ function parseKeywords(value: string): string[] {
 
 const InterestsForm: Component = () => {
   const addEntry = () => {
-    setResume("interests", (entries) => [...(entries ?? []), newInterest()]);
+    setResume(storePath("interests", (entries) => [...(entries ?? []), newInterest()]));
   };
 
   const removeEntry = (id: string) => {
-    setResume("interests", (entries) => (entries ?? []).filter((entry) => entry.id !== id));
+    setResume(
+      storePath("interests", (entries) => (entries ?? []).filter((entry) => entry.id !== id))
+    );
   };
 
   const reorder = (items: ResumeInterest[]) => {
-    setResume("interests", items);
+    setResume(storePath("interests", items));
   };
 
   const updateField = <K extends keyof ResumeInterest>(
@@ -38,7 +42,7 @@ const InterestsForm: Component = () => {
     field: K,
     value: ResumeInterest[K]
   ) => {
-    setResume("interests", (entry) => entry?.id === id, field, value);
+    setResume(storePath("interests", (entry) => entry?.id === id, field, value));
   };
 
   return (

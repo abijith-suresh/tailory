@@ -184,7 +184,7 @@ const CommandBar: Component = () => {
               <button
                 type="button"
                 onClick={() => setActiveSection(section.id)}
-                aria-pressed={activeSection() === section.id}
+                aria-pressed={activeSection() === section.id ? "true" : "false"}
                 class="flex shrink-0 items-center gap-1 rounded-md px-3 py-1 text-xs font-medium transition-[background-color,transform] active:scale-95 hover:bg-white/15"
                 style={{
                   background: activeSection() === section.id ? "#1d6648" : "rgba(255,255,255,0.08)",

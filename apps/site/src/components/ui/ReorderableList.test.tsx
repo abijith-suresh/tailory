@@ -1,4 +1,5 @@
 import { fireEvent, render } from "@solidjs/testing-library";
+import { flush } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 
 import { ReorderableList } from "@/components/ui/ReorderableList";
@@ -33,6 +34,7 @@ describe("ReorderableList", () => {
     const { getAllByLabelText, onReorder } = renderList();
 
     fireEvent.click(getAllByLabelText("Move down")[0] as HTMLElement);
+    flush();
 
     expect(onReorder).toHaveBeenCalledWith([items[1], items[0], items[2]]);
   });
@@ -41,6 +43,7 @@ describe("ReorderableList", () => {
     const { getAllByLabelText, onReorder } = renderList();
 
     fireEvent.click(getAllByLabelText("Move up")[2] as HTMLElement);
+    flush();
 
     expect(onReorder).toHaveBeenCalledWith([items[0], items[2], items[1]]);
   });
@@ -56,9 +59,11 @@ describe("ReorderableList", () => {
     const { getAllByLabelText, getByRole, onRemove, onAdd } = renderList();
 
     fireEvent.click(getAllByLabelText("Remove")[1] as HTMLElement);
+    flush();
     expect(onRemove).toHaveBeenCalledWith("b");
 
     fireEvent.click(getByRole("button", { name: "+ Add entry" }));
+    flush();
     expect(onAdd).toHaveBeenCalledTimes(1);
   });
 });

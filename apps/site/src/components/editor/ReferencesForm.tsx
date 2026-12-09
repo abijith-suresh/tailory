@@ -1,5 +1,7 @@
+import { storePath } from "@solidjs/signals";
 import type { ResumeReference } from "@tailory/core";
 import type { Component } from "solid-js";
+
 import FormField from "@/components/ui/FormField";
 import Input from "@/components/ui/Input";
 import { ReorderableList } from "@/components/ui/ReorderableList";
@@ -16,15 +18,17 @@ function newReference(): ResumeReference {
 
 const ReferencesForm: Component = () => {
   const addEntry = () => {
-    setResume("references", (entries) => [...(entries ?? []), newReference()]);
+    setResume(storePath("references", (entries) => [...(entries ?? []), newReference()]));
   };
 
   const removeEntry = (id: string) => {
-    setResume("references", (entries) => (entries ?? []).filter((entry) => entry.id !== id));
+    setResume(
+      storePath("references", (entries) => (entries ?? []).filter((entry) => entry.id !== id))
+    );
   };
 
   const reorder = (items: ResumeReference[]) => {
-    setResume("references", items);
+    setResume(storePath("references", items));
   };
 
   const updateField = <K extends keyof ResumeReference>(
@@ -32,7 +36,7 @@ const ReferencesForm: Component = () => {
     field: K,
     value: ResumeReference[K]
   ) => {
-    setResume("references", (entry) => entry?.id === id, field, value);
+    setResume(storePath("references", (entry) => entry?.id === id, field, value));
   };
 
   return (

@@ -93,7 +93,11 @@ export function MonthPicker(props: MonthPickerProps) {
       window.removeEventListener("scroll", onReposition, true);
     });
   }
-  onCleanup(() => hide(false));
+  // Leaving the page closes the panel. Its state goes with the component, and Solid 2.0.5 refuses
+  // signal writes during cleanup.
+  onCleanup(() => {
+    if (panel?.matches(":popover-open")) panel.hidePopover();
+  });
 
   const onGridKey = (event: KeyboardEvent) => {
     const target = event.target as HTMLElement;

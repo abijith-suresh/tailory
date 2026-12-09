@@ -1,5 +1,7 @@
+import { storePath } from "@solidjs/signals";
 import type { ResumeAward } from "@tailory/core";
 import type { Component } from "solid-js";
+
 import FormField from "@/components/ui/FormField";
 import Input from "@/components/ui/Input";
 import { ReorderableList } from "@/components/ui/ReorderableList";
@@ -18,15 +20,15 @@ function newAward(): ResumeAward {
 
 const AwardsForm: Component = () => {
   const addEntry = () => {
-    setResume("awards", (a) => [...(a ?? []), newAward()]);
+    setResume(storePath("awards", (a) => [...(a ?? []), newAward()]));
   };
 
   const removeEntry = (id: string) => {
-    setResume("awards", (a) => (a ?? []).filter((e) => e.id !== id));
+    setResume(storePath("awards", (a) => (a ?? []).filter((e) => e.id !== id)));
   };
 
   const reorder = (items: ResumeAward[]) => {
-    setResume("awards", items);
+    setResume(storePath("awards", items));
   };
 
   const updateField = <K extends keyof ResumeAward>(
@@ -34,7 +36,7 @@ const AwardsForm: Component = () => {
     field: K,
     value: ResumeAward[K]
   ) => {
-    setResume("awards", (a) => a?.id === id, field, value);
+    setResume(storePath("awards", (a) => a?.id === id, field, value));
   };
 
   return (

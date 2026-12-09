@@ -1,5 +1,7 @@
+import { storePath } from "@solidjs/signals";
 import type { ResumeCertificate } from "@tailory/core";
 import type { Component } from "solid-js";
+
 import FormField from "@/components/ui/FormField";
 import Input from "@/components/ui/Input";
 import { ReorderableList } from "@/components/ui/ReorderableList";
@@ -17,15 +19,15 @@ function newCertificate(): ResumeCertificate {
 
 const CertificatesForm: Component = () => {
   const addEntry = () => {
-    setResume("certificates", (c) => [...(c ?? []), newCertificate()]);
+    setResume(storePath("certificates", (c) => [...(c ?? []), newCertificate()]));
   };
 
   const removeEntry = (id: string) => {
-    setResume("certificates", (c) => (c ?? []).filter((e) => e.id !== id));
+    setResume(storePath("certificates", (c) => (c ?? []).filter((e) => e.id !== id)));
   };
 
   const reorder = (items: ResumeCertificate[]) => {
-    setResume("certificates", items);
+    setResume(storePath("certificates", items));
   };
 
   const updateField = <K extends keyof ResumeCertificate>(
@@ -33,7 +35,7 @@ const CertificatesForm: Component = () => {
     field: K,
     value: ResumeCertificate[K]
   ) => {
-    setResume("certificates", (c) => c?.id === id, field, value);
+    setResume(storePath("certificates", (c) => c?.id === id, field, value));
   };
 
   return (
