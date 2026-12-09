@@ -1,0 +1,343 @@
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { hostname } from "node:os";
+import path from "node:path";
+import { z } from "zod";
+
+import { type Config, ConfigError, resolveConfig } from "./config";
+import { LOCAL_USER, openDatabase } from "./db";
+import { LockError } from "./lock";
+import { getAgentKey, getConfig, setRuntime } from "./runtime";
+import { registerResumeTools, type ToolContext, ToolError, type ToolSpec } from "./tools";
+
+// On your own computer, agents use Tailory through its command line: `tailory get-profile`,
+// `tailory tailor-application --input '{...}'`. Each command is one of the resume tools that
+// hosted Tailory serves over MCP, with the same input and the same answer.
+//
+// While `tailory` is running, a command goes to it over loopback, with the key the server wrote
+// to server.json in the data folder (readable by this user only). When Tailory isn't running, the
+// command opens the data folder itself, runs, and closes it.
+
+/** Where a running local server tells commands how to reach it. */
+export const serverFile = (dataDir: string) => path.join(dataDir, "server.json");
+
+/** Commands are POSTed here, one path per tool. Local mode only. */
+export const AGENT_PATH = "/cli/";
+export const AGENT_KEY_HEADER = "x-tailory-key";
+export const AGENT_NAME_HEADER = "x-tailory-agent";
+
+type ServerInfo = { pid: number; hostname: string; url: string; key: string };
+
+type Tool = {
+  spec: ToolSpec;
+  handler: (input: unknown) => Promise<{ content: { text: string }[] }>;
+};
+
+const tools = (context: ToolContext): Map<string, Tool> => {
+  const found = new Map<string, Tool>();
+  registerResumeTools((name, spec, handler) => found.set(name, { spec, handler }), context);
+  return found;
+};
+
+/** The tools, in order, for help and for telling a command from a typo. */
+const toolSpecs = () => tools({ userId: LOCAL_USER.id, origin: "", clientName: () => null });
+
+/** get_profile is typed as get-profile on the command line; either spelling works. */
+const toolName = (command: string) => command.replaceAll("-", "_");
+const commandName = (tool: string) => tool.replaceAll("_", "-");
+
+/** Runs one tool as the local user. Throws ToolError for anything the agent can fix. */
+export const runTool = async (
+  name: string,
+  input: unknown,
+  context: { origin: string; agent: string }
+): Promise<string> => {
+  const tool = tools({
+    userId: LOCAL_USER.id,
+    origin: context.origin,
+    clientName: () => context.agent,
+  }).get(name);
+  if (!tool) throw new ToolError(`There is no command ${commandName(name)}. Run tailory help.`);
+  const parsed = tool.spec.inputSchema.safeParse(input ?? {});
+  if (!parsed.success) {
+    throw new ToolError(
+      `The input for ${commandName(name)} doesn't fit:\n${z.prettifyError(parsed.error)}\nRun tailory help ${commandName(name)} for its input.`
+    );
+  }
+  const result = await tool.handler(parsed.data);
+  return result.content.map((part) => part.text).join("\n");
+};
+
+// --- The server side: commands sent to a running Tailory ---------------------------------------
+
+const keyMatches = (sent: string | null, key: string) => {
+  if (!sent) return false;
+  const a = Buffer.from(sent);
+  const b = Buffer.from(key);
+  return a.length === b.length && timingSafeEqual(a, b);
+};
+
+/**
+ * Answers a command sent to the running server: `POST /cli/<tool>` with the input as JSON. Local
+ * mode only, and only with the key from server.json, so another account on this computer, or a
+ * web page, can't use it. The loopback Host and Origin check has already run.
+ */
+export const handleAgentCommand = async (request: Request) => {
+  const key = getAgentKey();
+  if (getConfig().mode !== "local" || !key) return new Response("Not found", { status: 404 });
+  if (request.method !== "POST") return new Response(null, { status: 405 });
+  if (!keyMatches(request.headers.get(AGENT_KEY_HEADER), key)) {
+    return Response.json({ error: "Wrong or missing key" }, { status: 403 });
+  }
+  let input: unknown;
+  try {
+    input = await request.json();
+  } catch {
+    return Response.json({ error: "The input isn't JSON." }, { status: 400 });
+  }
+  const url = new URL(request.url);
+  try {
+    const text = await runTool(url.pathname.slice(AGENT_PATH.length), input, {
+      origin: url.origin,
+      agent: request.headers.get(AGENT_NAME_HEADER)?.trim() || "Tailory CLI",
+    });
+    return Response.json({ text });
+  } catch (error) {
+    if (error instanceof ToolError) return Response.json({ error: error.message }, { status: 400 });
+    throw error;
+  }
+};
+
+/** A new key for a server about to start. */
+export const newAgentKey = () => randomBytes(24).toString("base64url");
+
+/** Tells commands where the running server is. Returns the function that takes it back. */
+export const announceServer = (dataDir: string, url: string, key: string) => {
+  const file = serverFile(dataDir);
+  const info: ServerInfo = { pid: process.pid, hostname: hostname(), url, key };
+  mkdirSync(dataDir, { recursive: true });
+  writeFileSync(file, `${JSON.stringify(info)}\n`, { mode: 0o600 });
+  const remove = () => {
+    try {
+      // Only if it is still ours: another Tailory may have started since.
+      if (readServer(dataDir)?.pid === process.pid) unlinkSync(file);
+    } catch {}
+  };
+  process.once("exit", remove);
+  return remove;
+};
+
+const readServer = (dataDir: string): ServerInfo | null => {
+  try {
+    const info = JSON.parse(readFileSync(serverFile(dataDir), "utf8")) as Partial<ServerInfo>;
+    return typeof info.pid === "number" && info.url && info.key ? (info as ServerInfo) : null;
+  } catch {
+    return null;
+  }
+};
+
+const isRunning = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+};
+
+/** The running server on this computer, or null when there is none. */
+const runningServer = (dataDir: string) => {
+  const info = readServer(dataDir);
+  if (!info || info.hostname !== hostname() || !isRunning(info.pid)) return null;
+  return info;
+};
+
+// --- The command line --------------------------------------------------------------------------
+
+type Env = Record<string, string | undefined>;
+
+/**
+ * The agent's name for the change log, from the environment its shell runs in. TAILORY_AGENT
+ * names it outright.
+ */
+export const agentName = (env: Env): string => {
+  const named = env.TAILORY_AGENT?.trim();
+  if (named) return named;
+  if (env.CLAUDECODE) return "Claude Code";
+  if (env.CODEX_SANDBOX || env.CODEX_THREAD_ID) return "Codex";
+  if (env.GEMINI_CLI) return "Gemini CLI";
+  if (env.CURSOR_AGENT) return "Cursor";
+  return "Tailory CLI";
+};
+
+export type Io = {
+  out: (text: string) => void;
+  err: (text: string) => void;
+  stdin: () => Promise<string>;
+};
+
+const firstSentence = (text: string) => text.match(/^.*?\.(\s|$)/)?.[0].trim() ?? text;
+
+export const agentHelp = () => {
+  const lines = [...toolSpecs()].map(
+    ([name, { spec }]) => `  ${commandName(name).padEnd(20)} ${firstSentence(spec.description)}`
+  );
+  return `Commands for agents, run against the Tailory on this computer:
+
+${lines.join("\n")}
+
+  tailory <command> [--input <json> | --input @<file> | --input -]
+
+Input is a JSON object: inline, from a file (@path), or from stdin (-). Each command prints a line
+saying what happened, then its result as JSON. Run tailory help <command> for its input.
+
+Every change waits in Tailory for the person to keep or undo it.
+`;
+};
+
+const commandHelp = (name: string, spec: ToolSpec) =>
+  `tailory ${commandName(name)}${Object.keys(spec.inputSchema.shape).length ? " --input <json>" : ""}
+
+${spec.description}
+
+Input (JSON Schema):
+${JSON.stringify(z.toJSONSchema(spec.inputSchema, { unrepresentable: "any" }), null, 2)}
+`;
+
+/** `tailory help [command]`. */
+export const runHelp = (argv: string[], io: Io, usage: string): number => {
+  const [topic] = argv;
+  if (!topic) {
+    io.out(`${usage}\n${agentHelp()}`);
+    return 0;
+  }
+  const tool = toolSpecs().get(toolName(topic));
+  if (!tool) {
+    io.err(`There is no command ${topic}. Run tailory help for the list.`);
+    return 2;
+  }
+  io.out(commandHelp(toolName(topic), tool.spec));
+  return 0;
+};
+
+const readInput = async (value: string | undefined, io: Io): Promise<unknown> => {
+  if (value === undefined) return {};
+  const text =
+    value === "-"
+      ? await io.stdin()
+      : value.startsWith("@")
+        ? await readFile(value.slice(1), "utf8")
+        : value;
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new ToolError(`The input isn't valid JSON: ${(error as Error).message}`);
+  }
+};
+
+const parseArgs = (argv: string[]) => {
+  const [command, ...rest] = argv;
+  let input: string | undefined;
+  for (let index = 0; index < rest.length; index++) {
+    const arg = rest[index] as string;
+    if (arg === "--input" || arg === "-i") {
+      input = rest[++index];
+      if (input === undefined) throw new ToolError(`${arg} needs a value.`);
+    } else if (arg.startsWith("--input=")) {
+      input = arg.slice("--input=".length);
+    } else {
+      throw new ToolError(`Unknown option ${arg}. Run tailory help ${command}.`);
+    }
+  }
+  return { command: command as string, input };
+};
+
+const sendToServer = async (server: ServerInfo, name: string, input: unknown, agent: string) => {
+  let response: Response;
+  try {
+    response = await fetch(new URL(`${AGENT_PATH}${name}`, server.url), {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        [AGENT_KEY_HEADER]: server.key,
+        [AGENT_NAME_HEADER]: agent,
+      },
+      body: JSON.stringify(input),
+    });
+  } catch (error) {
+    throw new ToolError(
+      `Tailory (process ${server.pid}) didn't answer at ${server.url}: ${(error as Error).message}`
+    );
+  }
+  const body = (await response.json().catch(() => null)) as {
+    text?: string;
+    error?: string;
+  } | null;
+  if (response.ok && typeof body?.text === "string") return body.text;
+  throw new ToolError(body?.error ?? `Tailory answered ${response.status}.`);
+};
+
+const runHere = async (config: Config, name: string, input: unknown, agent: string) => {
+  // A download link is signed with a key the running app makes at start-up, so a link made here
+  // would never open.
+  if (name === "export_resume") {
+    throw new ToolError(
+      "Tailory isn't running, and download links come from it. Start it with tailory, then run this again."
+    );
+  }
+  let database: Awaited<ReturnType<typeof openDatabase>>;
+  try {
+    database = await openDatabase(config);
+  } catch (error) {
+    if (error instanceof LockError) throw new ToolError(error.message);
+    throw error;
+  }
+  try {
+    setRuntime(config, database);
+    // The address the web app will be at once it starts, for the links in the answer.
+    return await runTool(name, input, { origin: `http://127.0.0.1:${config.port}`, agent });
+  } finally {
+    await database.close();
+  }
+};
+
+/** Runs `tailory <command>`. Resolves with the exit code. */
+export const runAgentCommand = async (argv: string[], env: Env, io: Io): Promise<number> => {
+  if (env.TAILORY_MODE === "server") {
+    io.err(
+      "These commands are for Tailory on your own computer. On a server, agents connect over MCP at /mcp."
+    );
+    return 2;
+  }
+  let config: Config;
+  let parsed: ReturnType<typeof parseArgs>;
+  try {
+    config = resolveConfig(env);
+    parsed = parseArgs(argv);
+  } catch (error) {
+    if (!(error instanceof ToolError || error instanceof ConfigError)) throw error;
+    io.err(error.message);
+    return 2;
+  }
+  const name = toolName(parsed.command);
+  if (!toolSpecs().has(name)) {
+    io.err(`There is no command ${parsed.command}. Run tailory help for the list.`);
+    return 2;
+  }
+  try {
+    const input = await readInput(parsed.input, io);
+    const agent = agentName(env);
+    const server = runningServer(config.dataDir);
+    io.out(
+      server
+        ? await sendToServer(server, name, input, agent)
+        : await runHere(config, name, input, agent)
+    );
+    return 0;
+  } catch (error) {
+    if (!(error instanceof ToolError)) throw error;
+    io.err(error.message);
+    return 1;
+  }
+};

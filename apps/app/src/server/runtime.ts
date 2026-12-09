@@ -12,6 +12,8 @@ type Runtime = {
   database?: Promise<Database>;
   auth?: Promise<Auth>;
   authOverrides?: AuthOverrides;
+  /** Local mode: the key `tailory` commands send to this server; see src/server/agent-cli.ts. */
+  agentKey?: string;
 };
 
 const key = Symbol.for("tailory.runtime");
@@ -24,6 +26,13 @@ export const setRuntime = (config: Config, database: Database, authOverrides?: A
   state.auth = undefined;
   state.authOverrides = authOverrides;
 };
+
+/** Local mode: the key commands must send. Unset means commands can't reach this server. */
+export const setAgentKey = (key: string) => {
+  runtime().agentKey = key;
+};
+
+export const getAgentKey = (): string | undefined => runtime().agentKey;
 
 /** Forgets the running server's state. For tests. */
 export const resetRuntime = () => {

@@ -1,14 +1,34 @@
-import type { Config, Mode } from "./config";
-
-/** What the Connect an agent page shows: how Tailory runs and the address agents use. */
-export type ConnectInfo = { mode: Mode; mcpUrl: string };
+import type { Config } from "./config";
 
 /**
- * The MCP endpoint agents should use. Server mode: the public URL people reach Tailory at. Local
- * mode has no public URL, so it is the loopback address this request came in on (local mode
- * refuses any other Host), which also carries the port Tailory is running on.
+ * How agents reach this Tailory. On your own computer they run its command line; on a server
+ * they connect over MCP with OAuth.
  */
-export const mcpUrlFor = (config: Pick<Config, "mode" | "auth">, requestUrl: string) =>
-  config.mode === "server" && config.auth
-    ? `${config.auth.publicUrl}/mcp`
-    : new URL("/mcp", requestUrl).href;
+export type ConnectInfo =
+  | { mode: "local"; command: string; prompt: string }
+  | { mode: "server"; mcpUrl: string };
+
+type Env = Record<string, string | undefined>;
+
+/**
+ * How to run `tailory` the way the person started it: `npx tailory@<version>` when npx started
+ * it, so the agent runs the same version, and `tailory` for an installed copy.
+ */
+export const localCommand = (env: Env, version: string) =>
+  env.npm_command === "exec" && version !== "0.0.0" ? `npx tailory@${version}` : "tailory";
+
+/** What the person tells their agent. */
+export const agentPrompt = (command: string) =>
+  `Use Tailory for my resume and job applications. It runs on this computer: run \`${command} help\` to see its commands.`;
+
+export const connectInfo = (
+  config: Pick<Config, "mode" | "auth">,
+  env: Env,
+  version: string
+): ConnectInfo => {
+  if (config.mode === "server" && config.auth) {
+    return { mode: "server", mcpUrl: `${config.auth.publicUrl}/mcp` };
+  }
+  const command = localCommand(env, version);
+  return { mode: "local", command, prompt: agentPrompt(command) };
+};

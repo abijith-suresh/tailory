@@ -2,6 +2,7 @@ import { Title } from "@solidjs/meta";
 import { createMemo, createSignal, For, Loading, onSettled, Show } from "solid-js";
 
 import { clientName, watchAgent } from "../lib/agent-watch";
+import { agentPrompt } from "../server/connect";
 import { getAgentConnection, getConnectInfo } from "../server/connect-functions";
 import { CodeBlock } from "./CopyButton";
 
@@ -17,6 +18,16 @@ const LISTEN_MS = 10 * 60_000;
  */
 export function FirstRun() {
   const info = createMemo(() => getConnectInfo());
+  // On this computer, a message to paste into any agent; on a server, Claude Code's MCP setup.
+  const setup = () => {
+    const current = info();
+    return current.mode === "local"
+      ? { code: current.prompt, label: "Message for your agent" }
+      : {
+          code: `claude mcp add --transport http tailory ${current.mcpUrl}`,
+          label: "Claude Code command",
+        };
+  };
   const [agent, setAgent] = createSignal<string | null | undefined>(undefined);
 
   onSettled(() => {
@@ -48,20 +59,17 @@ export function FirstRun() {
           </p>
           <Loading
             fallback={
-              // The same box with a typical command in it, unseen, so nothing shifts when the
-              // real address lands.
+              // The same box with typical text in it, unseen, so nothing shifts when the real
+              // text lands.
               <div class="code-block code-block--wait" aria-hidden="true">
                 <pre class="code-block__pre">
-                  <code>claude mcp add --transport http tailory http://127.0.0.1:4413/mcp</code>
+                  <code>{agentPrompt("tailory")}</code>
                 </pre>
                 <span class="button button--quiet copy-button">Copy</span>
               </div>
             }
           >
-            <CodeBlock
-              code={`claude mcp add --transport http tailory ${info().mcpUrl}`}
-              label="Claude Code command"
-            />
+            <CodeBlock code={setup().code} label={setup().label} />
           </Loading>
           <p class="first-run__state" role="status">
             <span
@@ -72,9 +80,13 @@ export function FirstRun() {
               {(name) => `${name()} connected. Ask it to set up your profile.`}
             </Show>
           </p>
-          <a class="link first-run__more" href="/settings/agents">
-            Codex, Cursor or another client
-          </a>
+          <Loading fallback={null}>
+            <Show when={info().mode === "server"}>
+              <a class="link first-run__more" href="/settings/agents">
+                Codex, Cursor or another client
+              </a>
+            </Show>
+          </Loading>
         </section>
         <section class="first-run__card" aria-labelledby="first-run-import">
           <span class="first-run__mark" aria-hidden="true">

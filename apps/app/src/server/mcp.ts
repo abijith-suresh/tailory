@@ -3,19 +3,15 @@ import {
   type AuthInfo,
   classifyInboundRequest,
   createMcpHandler,
-  hostHeaderValidationResponse,
   isJsonContentType,
-  localhostAllowedHostnames,
-  localhostAllowedOrigins,
   McpServer,
-  originValidationResponse,
   readRequestBody,
   UnsupportedProtocolVersionError,
 } from "@modelcontextprotocol/server";
 import { eq } from "drizzle-orm";
 
 import { authIssuer, MCP_SCOPE, mcpResource } from "./auth";
-import { LOCAL_USER, schema } from "./db";
+import { schema } from "./db";
 import { getAuth, getConfig, getDatabase } from "./runtime";
 import { registerResumeTools } from "./tools";
 
@@ -33,7 +29,6 @@ const version = typeof __TAILORY_VERSION__ === "string" ? __TAILORY_VERSION__ : 
 
 /** The agent's name: the OAuth client's registered name, or failing that the name it sends. */
 const oauthClientName = async (clientId: string) => {
-  if (clientId === "local") return null;
   const { db } = await getDatabase();
   const [client] = await db
     .select({ name: schema.oauthClient.name })
@@ -53,7 +48,7 @@ const buildServer = async (authInfo: AuthInfo) => {
     { supportedProtocolVersions: [...MCP_PROTOCOL_VERSIONS] }
   );
   const registered = await oauthClientName(authInfo.clientId);
-  registerResumeTools(server, {
+  registerResumeTools((name, spec, handler) => server.registerTool(name, spec, handler), {
     userId,
     origin,
     clientName: () => registered ?? server.server.getClientVersion()?.name ?? null,
@@ -159,25 +154,13 @@ let protectedHandler: ((request: Request) => Promise<Response>) | undefined;
 let protectedFor: unknown;
 
 /**
- * Serves /mcp. Server mode needs an OAuth access token from Tailory's authorization server, for
- * this resource and with the `tailory` scope. Local mode needs none, but still refuses a Host or
- * Origin that isn't loopback, so a web page can't reach it.
+ * Serves /mcp, in server mode only: on your own computer agents use the `tailory` command line
+ * (src/server/agent-cli.ts). It needs an OAuth access token from Tailory's authorization server,
+ * for this resource and with the `tailory` scope.
  */
 export const handleMcp = async (request: Request): Promise<Response> => {
   const config = getConfig();
-  if (!config.auth) {
-    const rejected =
-      hostHeaderValidationResponse(request, localhostAllowedHostnames()) ??
-      originValidationResponse(request, localhostAllowedOrigins());
-    if (rejected) return rejected;
-    return serve(request, {
-      token: "local",
-      clientId: "local",
-      scopes: [MCP_SCOPE],
-      // Links point back at the loopback address the agent reached; Host was checked above.
-      extra: { userId: LOCAL_USER.id, origin: new URL(request.url).origin },
-    });
-  }
+  if (!config.auth) return new Response("Not found", { status: 404 });
   const auth = await getAuth();
   if (!protectedHandler || protectedFor !== auth) {
     const resource = mcpResource(config.auth);
