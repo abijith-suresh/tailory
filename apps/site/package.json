@@ -18,18 +18,18 @@
   },
   "dependencies": {
     "@tailory/core": "*",
-    "astro": "^7.4.13",
+    "astro": "^7.4.14",
     "idb": "^8.0.4",
-    "mammoth": "^1.13.0",
+    "mammoth": "^1.13.1",
     "pdfjs-dist": "^6.5.438",
-    "pdfmake": "^0.3.15",
+    "pdfmake": "^0.3.16",
     "solid-js": "^1.9.18",
     "solid-transition-group": "^0.3.0",
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
     "@astrojs/solid-js": "^7.1.6",
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "@solidjs/testing-library": "^0.8.10",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",

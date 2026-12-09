@@ -71,6 +71,7 @@ export function Tabs(props: TabsProps) {
             role="tabpanel"
             id={panelId(tab.id)}
             aria-labelledby={tabId(tab.id)}
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: the ARIA tabs pattern makes a panel focusable so Tab reaches its content
             tabindex="0"
             hidden={selected() !== tab.id}
           >
