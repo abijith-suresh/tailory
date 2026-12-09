@@ -47,7 +47,9 @@ describe("release automation source of truth", () => {
 
   it("requires a Changeset in CI and keeps it in the gate", () => {
     const ci = read(".github", "workflows", "ci.yml");
-    expect(ci).toContain("run: npm run changeset:check");
+    expect(ci).toMatch(
+      /uses: abijith-suresh\/workflows\/\.github\/actions\/changeset@[0-9a-f]{40} # v\d+\.\d+\.\d+/
+    );
     expect(ci).toMatch(/needs: \[[^\]]*\bchangeset\b[^\]]*\]/);
   });
 

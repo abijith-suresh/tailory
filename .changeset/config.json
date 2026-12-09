@@ -11,5 +11,14 @@
     "version": true,
     "tag": true
   },
-  "ignore": []
+  "ignore": [],
+  "changedFilePatterns": [
+    "**",
+    "!**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
+    "!**/{test,tests,testing,e2e,coverage,dist,__snapshots__}/**",
+    "!**/{testing,*.testing}.ts",
+    "!src/templates/template-fixtures.ts",
+    "!**/{README,CHANGELOG}.md",
+    "!{vitest,playwright}.config.ts"
+  ]
 }
