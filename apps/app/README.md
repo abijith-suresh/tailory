@@ -1,7 +1,8 @@
 # tailory (server app)
 
-The Tailory server app: a Solid 2 start-mode app with its own database. It runs in two modes,
-handles sign-in, and serves an MCP endpoint with the resume tools agents use. The main
+The Tailory server app: a Solid 2 start-mode app with its own database. It runs in two modes and
+handles sign-in. Agents get the resume tools through the `tailory` command line on your own
+computer, and over MCP when Tailory runs on a server. The main
 navigation has Applications, Profile and Settings; connecting an agent lives in Settings › Agents.
 Dev builds only; no stable release yet.
 
@@ -80,8 +81,8 @@ Tailory keeps for it.
 ## Screens
 
 **First run** (`/` on a fresh install). With an empty profile and no applications, the home screen
-shows two ways in over a faint empty board: **Connect your agent**, with the Claude Code command to
-copy and a live "Waiting for your agent" line that turns into "Claude Code connected" once the
+shows two ways in over a faint empty board: **Connect your agent**, with a message to copy into your
+agent (in server mode, the Claude Code command) and a live "Waiting for your agent" line that turns into "Claude Code connected" once the
 agent makes its first call, and **Import a resume**, which opens the file picker on Profile
 (`/profile?import`). The board comes back as soon as the profile has anything in it.
 
@@ -208,11 +209,11 @@ its foot. `?sec=` opens a section, as on Profile.
 
 - **General:** the theme, System, Light or Dark. It is kept in this browser (localStorage) and set
   before the first paint.
-- **Agents:** the MCP address with Copy, which is the loopback address the page was opened on in
-  local mode, and `TAILORY_PUBLIC_URL` + `/mcp` in server mode. One tab per client with one line
-  of setup to copy: Claude Code, Codex, Cursor and VS Code, plus Claude.ai and ChatGPT in server
-  mode (they connect from their makers' servers, so they can't reach local mode). **Check
-  connection** reads the agent's last MCP call ("Connected: Claude Code, 2 minutes ago", or "No
+- **Agents:** in local mode, the message to give your agent, which names the command line
+  (`npx tailory@<version> help` when npx started Tailory, so the agent runs the same version, or
+  `tailory help`). In server mode, the MCP address (`TAILORY_PUBLIC_URL` + `/mcp`) with Copy and
+  one tab per client with one line of setup to copy: Claude Code, Codex, Cursor, VS Code,
+  Claude.ai and ChatGPT. **Check connection** reads the agent's last tool call ("Connected: Claude Code, 2 minutes ago", or "No
   agent has connected yet") and keeps listening for a minute. A link goes to the full setup guide
   (`SETUP_GUIDE_URL` in `src/components/AgentSetup.tsx`, a placeholder until the docs site
   exists).
@@ -334,16 +335,35 @@ The web app calls these server functions:
 | `previewTailored(id, draft, trail)`            | Tailor: the tailoring as the page has it, printed, with its page result; `trail` adds the fit steps     |
 | `saveRewordToProfile(id, line)`                | Tailor's "Save to profile too": new words in the profile, and the application's own wording dropped     |
 
-## MCP
+## The command line (local mode)
 
-Agents connect to `<address>/mcp` over Streamable HTTP. It is stateless: no `Mcp-Session-Id`, so
+On your own computer, agents run the tools as commands: `tailory help` lists them, `tailory help
+<command>` prints one's input as JSON Schema, and `tailory <command> --input <json>` runs one
+(`--input @file` reads a file, `--input -` reads stdin). Commands are the tool names with dashes
+(`tailor-application`); underscores work too. A command prints the tool's answer, a line and then
+JSON, and exits 0, or prints what to fix and exits 1 (2 for a usage mistake).
+
+While `tailory` is running, it writes `server.json` (its pid, address and a random key, readable by
+this user only) to the data folder and removes it when it stops. A command finds it and POSTs to
+`/cli/<tool>` with the key, so the web app sees the change at once; without the key the server
+answers 403, and the loopback Host and Origin check still applies. With no server running, the
+command opens the data folder itself (taking the same lock) and lets it go when done.
+
+The change log names the agent from its environment: `TAILORY_AGENT` if set, otherwise Claude
+Code, Codex, Gemini CLI or Cursor when their shells say so, otherwise "Tailory CLI". There is no
+MCP endpoint in local mode. The code is `src/server/agent-cli.ts`; `src/server/agent-cli.test.ts`
+drives the whole resume flow through it.
+
+## MCP (server mode)
+
+Agents connect to `<address>/mcp` over Streamable HTTP. Local mode has no MCP endpoint; agents
+there use the command line. It is stateless: no `Mcp-Session-Id`, so
 any instance can answer any request.
 
 - **Protocol revisions:** 2026-07-28 only. The list is `MCP_PROTOCOL_VERSIONS` in
   `src/server/mcp.ts`. A request for any other revision, including a 2025 `initialize`
   handshake, gets error -32022 naming the supported ones.
-- **Local mode:** no OAuth; Host and Origin must be loopback.
-- **Server mode:** OAuth through Tailory's own authorization server (`/api/auth`), with the
+- **Sign-in:** OAuth through Tailory's own authorization server (`/api/auth`), with the
   `tailory` scope. Clients identify themselves with a Client ID Metadata Document (CIMD), or
   register with Dynamic Client Registration, which 2026-07-28 deprecates but still allows.
   Discovery: `/.well-known/oauth-protected-resource/mcp` and
@@ -352,14 +372,14 @@ any instance can answer any request.
 
 ### Tools
 
-Agents work through eight tools (`src/server/tools.ts`). Every write acts as the agent: the change
-log records it with the OAuth client's registered name, or in local mode the name the client
-sends, and waits as pending for the user to keep or undo. Every call is recorded as the agent's
+Agents work through eight tools (`src/server/tools.ts`), over MCP or as commands. Every write
+acts as the agent: the change log records it with the OAuth client's registered name, or in local
+mode the agent's name from its environment, and waits as pending for the user to keep or undo. Every call is recorded as the agent's
 last, for the connection check. Every write answers with the page result from
 `src/server/render.ts` (a short message such as "1 page, fits" or "about 3 lines over 1 page",
 with `pagesNeeded`, `linesOver`, `lastPageFill` and `density`) and the application's link in the
 web app (`<address>/applications/<id>`). Each tool answers with a short line of text plus structured
-content; a bad id or input answers with `isError` and what to do instead.
+content; a bad id or input answers with an error (`isError` over MCP) and what to do instead.
 
 | Tool                 | Does                                                                                                               |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -380,8 +400,8 @@ reads the resume with the token's user id, so it can't open anyone else's.
 
 `src/server/mcp-flow.test.ts` drives the endpoint with the official SDK client
 (`@modelcontextprotocol/client`, protocol 2026-07-28): discovery, CIMD and DCR sign-in, token,
-`tools/list` in server mode, no OAuth in local mode, and -32022 for 2025-11-25. It drives the
-whole flow over MCP in both modes (`src/server/testing/resume-flow.ts`): set up a profile with
+`tools/list`, -32022 for 2025-11-25, and no `/mcp` in local mode. It drives the whole flow over
+MCP (`src/server/testing/resume-flow.ts`): set up a profile with
 every section and links, set its section order, create an application, tailor it to one page,
 leave contact details out, flag an offer, close it with an outcome, list it, and download the PDF;
 it checks that the writes wait for review, that the last call is recorded, and that a second user

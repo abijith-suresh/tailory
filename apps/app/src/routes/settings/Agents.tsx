@@ -2,34 +2,60 @@ import { createMemo, Loading, Show } from "solid-js";
 
 import { AgentSetup, MCP_REVISION, SETUP_GUIDE_URL } from "../../components/AgentSetup";
 import { ConnectionCheck } from "../../components/ConnectionCheck";
-import { CopyButton } from "../../components/CopyButton";
+import { CodeBlock, CopyButton } from "../../components/CopyButton";
 import { RowsSkeleton } from "../../components/Skeleton";
 import { getAgentConnection, getConnectInfo } from "../../server/connect-functions";
 
 export default function Agents() {
   const info = createMemo(() => getConnectInfo());
+  const local = () => {
+    const current = info();
+    return current.mode === "local" ? current : null;
+  };
+  const hosted = () => {
+    const current = info();
+    return current.mode === "server" ? current : null;
+  };
   return (
     <>
       <h2 class="settings__title">Agents</h2>
       <Loading fallback={<RowsSkeleton />}>
-        <section class="settings-block" aria-labelledby="mcp-address">
-          <h3 class="settings-block__label" id="mcp-address">
-            MCP server
-          </h3>
-          <div class="address">
-            <code class="address__url" translate="no">
-              {info().mcpUrl}
-            </code>
-            <CopyButton text={info().mcpUrl} label="Copy the MCP address" />
-          </div>
-          <Show when={info().mode === "local"}>
-            <p class="settings-block__note">Only agents on this computer can reach it.</p>
-          </Show>
-        </section>
+        <Show when={local()}>
+          {(cli) => (
+            <section class="settings-block" aria-labelledby="agent-cli">
+              <h3 class="settings-block__label" id="agent-cli">
+                Command line
+              </h3>
+              <p class="settings-block__note">
+                Agents on this computer, like Claude Code, Codex or Cursor, use Tailory through its
+                command line. Tell yours:
+              </p>
+              <CodeBlock code={cli().prompt} label="Message for your agent" />
+            </section>
+          )}
+        </Show>
 
-        <section class="settings-block" aria-label="Set up your agent">
-          <AgentSetup url={info().mcpUrl} mode={info().mode} />
-        </section>
+        <Show when={hosted()}>
+          {(mcp) => (
+            <>
+              <section class="settings-block" aria-labelledby="mcp-address">
+                <h3 class="settings-block__label" id="mcp-address">
+                  MCP server
+                </h3>
+                <div class="address">
+                  <code class="address__url" translate="no">
+                    {mcp().mcpUrl}
+                  </code>
+                  <CopyButton text={mcp().mcpUrl} label="Copy the MCP address" />
+                </div>
+              </section>
+
+              <section class="settings-block" aria-label="Set up your agent">
+                <AgentSetup url={mcp().mcpUrl} />
+              </section>
+            </>
+          )}
+        </Show>
 
         <section class="settings-block" aria-label="Connection">
           <ConnectionCheck read={getAgentConnection} />
@@ -43,7 +69,9 @@ export default function Agents() {
             </svg>
             <span class="visually-hidden"> (opens in a new tab)</span>
           </a>
-          <span>Tailory speaks MCP {MCP_REVISION} only.</span>
+          <Show when={hosted()}>
+            <span>Tailory speaks MCP {MCP_REVISION} only.</span>
+          </Show>
         </p>
       </Loading>
     </>

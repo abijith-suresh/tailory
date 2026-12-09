@@ -51,8 +51,10 @@ export class ConfigError extends Error {
 }
 
 export const USAGE = `Usage: tailory [options]
+       tailory <command> [--input <json>]
 
-Starts Tailory on this computer and prints its address.
+Starts Tailory on this computer and prints its address. Agents on this computer use the
+commands below; run tailory help for the list.
 
 Options:
   -p, --port <port>  Port to listen on (default ${DEFAULT_PORT}, env PORT)

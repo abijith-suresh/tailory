@@ -1,12 +1,14 @@
+import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
+import { announceServer, newAgentKey, runAgentCommand, runHelp } from "./server/agent-cli";
 import { CLIENT_IP_HEADER, clientIp } from "./server/client-ip";
 import { type Config, ConfigError, parseCommand, USAGE } from "./server/config";
 import { type Database, openDatabase, pgliteFolder } from "./server/db";
 import { isNotReadyError } from "./server/db/retry";
 import { LockError } from "./server/lock";
 import { localRequestRejection } from "./server/loopback";
-import { setRuntime } from "./server/runtime";
+import { setAgentKey, setRuntime } from "./server/runtime";
 
 declare const __TAILORY_VERSION__: string;
 
@@ -75,6 +77,17 @@ const describeStartupError = (error: unknown, config: Config): string => {
 
 /** Runs the `tailory` command. Resolves with the exit code when it exits early. */
 export const main = async (argv: string[], env = process.env): Promise<number | undefined> => {
+  // `tailory help` and `tailory <command>`: the command line agents use on this computer.
+  const [first] = argv;
+  if (first && !first.startsWith("-")) {
+    const io = {
+      out: (text: string) => process.stdout.write(text.endsWith("\n") ? text : `${text}\n`),
+      err: fail,
+      stdin: async () => readFileSync(0, "utf8"),
+    };
+    return first === "help" ? runHelp(argv.slice(1), io, USAGE) : runAgentCommand(argv, env, io);
+  }
+
   let config: Config;
   try {
     const command = parseCommand(argv, env);
@@ -104,6 +117,12 @@ export const main = async (argv: string[], env = process.env): Promise<number | 
     const server = await listen(config, createListener());
     const address = server.address();
     const port = typeof address === "object" && address ? address.port : config.port;
+    let forget = () => {};
+    if (config.mode === "local") {
+      const key = newAgentKey();
+      setAgentKey(key);
+      forget = announceServer(config.dataDir, displayUrl(config, port), key);
+    }
 
     say(`Tailory ${__TAILORY_VERSION__} is running at ${displayUrl(config, port)}`);
     say(
@@ -118,6 +137,7 @@ export const main = async (argv: string[], env = process.env): Promise<number | 
     const stop = () => {
       if (stopping) return;
       stopping = true;
+      forget();
       server.close();
       server.closeAllConnections();
       open.close().finally(() => process.exit(0));

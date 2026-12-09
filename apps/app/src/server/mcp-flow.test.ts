@@ -113,9 +113,13 @@ describe.each(databases)("server mode on $name", ({ url }) => {
       registration: "dcr",
     });
     try {
-      const { applicationId, downloadUrl } = await driveResumeFlow(owner.client, server, {
-        actorClient: "Tailory test agent (CIMD)",
-      });
+      const { applicationId, downloadUrl } = await driveResumeFlow(
+        (name, args) => callTool(owner.client, name, args),
+        server,
+        {
+          actorClient: "Tailory test agent (CIMD)",
+        }
+      );
 
       // The second user can't read, change or export the first user's application by id.
       for (const [name, args] of [
@@ -217,6 +221,9 @@ describe.each(databases)("server mode on $name", ({ url }) => {
   });
 });
 
+/** The access token the protocol tests send; MCP is served in server mode only. */
+let bearer = "";
+
 /** A raw JSON-RPC POST to /mcp, as a client that doesn't use the SDK would send it. */
 const post = (url: string, body: unknown, headers: Record<string, string> = {}) =>
   fetch(`${url}/mcp`, {
@@ -224,6 +231,7 @@ const post = (url: string, body: unknown, headers: Record<string, string> = {}) 
     headers: {
       "content-type": "application/json",
       accept: "application/json, text/event-stream",
+      authorization: `Bearer ${bearer}`,
       ...headers,
     },
     body: JSON.stringify(body),
@@ -239,7 +247,11 @@ describe("protocol revisions", () => {
   let server: TestServer;
 
   beforeAll(async () => {
-    server = await startTestServer({ mode: "local" });
+    server = await startTestServer({ mode: "server" });
+    const cookie = await signUp(server.url, "Protocol Tester");
+    const flow = await runMcpFlow(`${server.url}/mcp`, { cookie, registration: "dcr" });
+    bearer = flow.log.accessToken ?? "";
+    await flow.client.close();
   });
   afterAll(() => server.close());
 
@@ -306,7 +318,7 @@ describe("protocol revisions", () => {
     for (const method of ["GET", "DELETE"]) {
       const response = await fetch(`${server.url}/mcp`, {
         method,
-        headers: { accept: "text/event-stream" },
+        headers: { accept: "text/event-stream", authorization: `Bearer ${bearer}` },
       });
       expect(response.status).toBe(405);
     }
@@ -321,16 +333,14 @@ describe("local mode", () => {
   });
   afterAll(() => server.close());
 
-  it("serves the SDK client with no OAuth, as the local user", async () => {
-    const result = await runMcpFlow(`${server.url}/mcp`);
-    try {
-      expect(result.protocolVersion).toBe("2026-07-28");
-      expect(result.tools).toEqual(RESUME_TOOLS);
-      // No OAuth client here, so the change log names the agent by the name it sends.
-      await driveResumeFlow(result.client, server, { actorClient: "tailory-test-agent" });
-    } finally {
-      await result.client.close();
-    }
+  it("has no MCP endpoint: agents on this computer use the command line", async () => {
+    const response = await post(server.url, {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/list",
+      params: { _meta: envelope("2026-07-28") },
+    });
+    expect(response.status).toBe(404);
   });
 
   it("has no sign-in or OAuth discovery", async () => {
@@ -341,18 +351,5 @@ describe("local mode", () => {
     ]) {
       expect((await fetch(`${server.url}${path}`)).status).toBe(404);
     }
-  });
-
-  it("refuses a foreign Origin", async () => {
-    const response = await fetch(`${server.url}/mcp`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-        origin: "http://evil.example",
-      },
-      body: "{}",
-    });
-    expect(response.status).toBe(403);
   });
 });

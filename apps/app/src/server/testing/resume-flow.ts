@@ -1,12 +1,11 @@
-import type { Client } from "@modelcontextprotocol/client";
 import { desc, eq } from "drizzle-orm";
 import { expect } from "vitest";
 
 import { schema } from "../db";
-import { callTool } from "./mcp-client";
+import type { ToolAnswer } from "./mcp-client";
 import type { TestServer } from "./server";
 
-// The user flow from #186, driven over MCP the way an agent would: set up the profile, start an
+// The user flow from #186, driven the way an agent would, over MCP or the command line: set up the profile, start an
 // application, tailor it to one page (overflow first, then fitted), move it along, list it, and
 // download the PDF. Shared by the server-mode and local-mode tests. Along the way it checks the
 // redesign's model: every section of the profile, link networks, contact keys, the four statuses
@@ -61,10 +60,13 @@ const longResume = () => ({
 
 type Options = { actorClient: string };
 
+/** Calls one tool the way the agent under test does. */
+export type CallTool = (name: string, args?: Record<string, unknown>) => Promise<ToolAnswer>;
+
 /** Runs the flow and returns the application it made and a download link for it. */
-export const driveResumeFlow = async (client: Client, server: TestServer, options: Options) => {
+export const driveResumeFlow = async (callTool: CallTool, server: TestServer, options: Options) => {
   const call = async (name: string, args: Record<string, unknown> = {}) => {
-    const answer = await callTool(client, name, args);
+    const answer = await callTool(name, args);
     expect(answer.isError, `${name}: ${answer.text}`).toBe(false);
     return answer;
   };
@@ -99,7 +101,7 @@ export const driveResumeFlow = async (client: Client, server: TestServer, option
     change: [{ id: first.id, fields: { position: "Staff Engineer" } }],
   });
   expect(added.data.added).toHaveLength(1);
-  const refused = await callTool(client, "update_profile", { remove: ["no-such-id"] });
+  const refused = await callTool("update_profile", { remove: ["no-such-id"] });
   expect(refused.isError).toBe(true);
   expect(refused.text).toContain("get_profile");
 
@@ -159,7 +161,7 @@ export const driveResumeFlow = async (client: Client, server: TestServer, option
     id,
     exclude: ["contact:phone", `contact:profile:${github.id}`],
   });
-  const unknownKey = await callTool(client, "tailor_application", {
+  const unknownKey = await callTool("tailor_application", {
     id,
     exclude: ["contact:fax"],
   });
@@ -167,7 +169,7 @@ export const driveResumeFlow = async (client: Client, server: TestServer, option
   expect(unknownKey.text).toContain("contact:fax");
   expect(fitted.text).toContain("fits");
 
-  const badField = await callTool(client, "tailor_application", {
+  const badField = await callTool("tailor_application", {
     id,
     reword: [{ itemId: bullet.id, field: "title", text: "x" }],
   });
@@ -226,7 +228,7 @@ export const driveResumeFlow = async (client: Client, server: TestServer, option
   expect(offer.data.application).toMatchObject({ status: "interviewing", offer: true });
   expect(offer.text).toContain("interviewing, with an offer");
 
-  const noOutcome = await callTool(client, "update_application", { id, status: "closed" });
+  const noOutcome = await callTool("update_application", { id, status: "closed" });
   expect(noOutcome.isError).toBe(true);
   expect(noOutcome.text).toContain("outcome");
 
@@ -269,7 +271,7 @@ export const driveResumeFlow = async (client: Client, server: TestServer, option
   expect(json.basics.name).toBe("Ada Example");
   expect(json.work).toHaveLength(7);
 
-  const missing = await callTool(client, "get_application", { id: "no-such-application" });
+  const missing = await callTool("get_application", { id: "no-such-application" });
   expect(missing).toMatchObject({ isError: true });
   expect(missing.text).toContain("list_applications");
 

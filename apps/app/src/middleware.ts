@@ -1,6 +1,7 @@
 import type { StartMiddleware } from "@solidjs/vite-plugin";
 import { sql } from "drizzle-orm";
 
+import { AGENT_PATH, handleAgentCommand } from "./server/agent-cli";
 import { AUTH_BASE_PATH, SIGN_IN_PATH } from "./server/auth";
 import { DOWNLOAD_PATH, handleDownload } from "./server/downloads";
 import { localRejectionResponse, localRequestRejection } from "./server/loopback";
@@ -43,9 +44,13 @@ const authRoutes: StartMiddleware = async (event, next) => {
   return (await getAuth()).handler(event.request);
 };
 
-/** The MCP endpoint. It checks the agent's access itself; see src/server/mcp.ts. */
+/** The MCP endpoint, server mode only. It checks the agent's access itself; see src/server/mcp.ts. */
 const mcp: StartMiddleware = (event, next) =>
   pathOf(event.request) === "/mcp" ? handleMcp(event.request) : next();
+
+/** `tailory <command>` on this computer, local mode only; see src/server/agent-cli.ts. */
+const agentCommands: StartMiddleware = (event, next) =>
+  pathOf(event.request).startsWith(AGENT_PATH) ? handleAgentCommand(event.request) : next();
 
 /**
  * Resume downloads from export_resume. The link's signed token is the authority, so it works in
@@ -92,4 +97,4 @@ const signInGate: StartMiddleware = async (event, next) => {
   });
 };
 
-export default [loopbackOnly, health, authRoutes, mcp, downloads, moved, signInGate];
+export default [loopbackOnly, health, authRoutes, mcp, agentCommands, downloads, moved, signInGate];

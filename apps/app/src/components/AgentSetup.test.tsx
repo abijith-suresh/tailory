@@ -8,37 +8,26 @@ import { AgentSetup, agentClients, MCP_REVISION } from "./AgentSetup";
 import { connectedText } from "./ConnectionCheck";
 import { renderHtml } from "./render.testing";
 
-const LOCAL = "http://127.0.0.1:4413/mcp";
 const HOSTED = "https://tailory.example.com/mcp";
 
-const code = (url: string, mode: "local" | "server", id: string) =>
-  agentClients(url, mode).find((client) => client.id === id)?.code;
+const code = (id: string) => agentClients(HOSTED).find((client) => client.id === id)?.code;
 
 describe("agentClients", () => {
   it("keeps each client's verified snippet, with this server's address", () => {
-    for (const [url, mode] of [
-      [LOCAL, "local"],
-      [HOSTED, "server"],
-    ] as const) {
-      expect(code(url, mode, "claude-code")).toBe(`claude mcp add --transport http tailory ${url}`);
-      expect(code(url, mode, "codex")).toBe(`[mcp_servers.tailory]\nurl = "${url}"`);
-      expect(JSON.parse(code(url, mode, "cursor") ?? "")).toEqual({
-        mcpServers: { tailory: { url } },
-      });
-      expect(JSON.parse(code(url, mode, "vscode") ?? "")).toEqual({
-        mcpServers: { tailory: { type: "http", url } },
-      });
-    }
+    expect(code("claude-code")).toBe(`claude mcp add --transport http tailory ${HOSTED}`);
+    expect(code("codex")).toBe(`[mcp_servers.tailory]\nurl = "${HOSTED}"`);
+    expect(JSON.parse(code("cursor") ?? "")).toEqual({
+      mcpServers: { tailory: { url: HOSTED } },
+    });
+    expect(JSON.parse(code("vscode") ?? "")).toEqual({
+      mcpServers: { tailory: { type: "http", url: HOSTED } },
+    });
+    expect(code("claude-ai")).toBe(HOSTED);
+    expect(code("chatgpt")).toBe(HOSTED);
   });
 
-  it("offers Claude.ai and ChatGPT only in server mode", () => {
-    expect(agentClients(LOCAL, "local").map((client) => client.name)).toEqual([
-      "Claude Code",
-      "Codex",
-      "Cursor",
-      "VS Code",
-    ]);
-    expect(agentClients(HOSTED, "server").map((client) => client.name)).toEqual([
+  it("lists every client, Claude.ai and ChatGPT included", () => {
+    expect(agentClients(HOSTED).map((client) => client.name)).toEqual([
       "Claude Code",
       "Codex",
       "Cursor",
@@ -46,20 +35,15 @@ describe("agentClients", () => {
       "Claude.ai",
       "ChatGPT",
     ]);
-    expect(code(HOSTED, "server", "claude-ai")).toBe(HOSTED);
-    expect(code(HOSTED, "server", "chatgpt")).toBe(HOSTED);
   });
 
-  it("adds the sign-in step in server mode only", () => {
-    const doc = renderHtml(() => <AgentSetup url={HOSTED} mode="server" />);
+  it("includes the sign-in step", () => {
+    const doc = renderHtml(() => <AgentSetup url={HOSTED} />);
     expect(doc.body.textContent).toContain("codex mcp login tailory");
-    const local = renderHtml(() => <AgentSetup url={LOCAL} mode="local" />);
-    expect(local.body.textContent).not.toContain("codex mcp login");
-    expect(local.querySelectorAll('[role="tab"]')).toHaveLength(4);
   });
 
   it("opens on the client the address names", () => {
-    const doc = renderHtml(() => <AgentSetup url={LOCAL} mode="local" />);
+    const doc = renderHtml(() => <AgentSetup url={HOSTED} />);
     expect(doc.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Codex");
   });
 
