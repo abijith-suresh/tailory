@@ -28,7 +28,7 @@
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
-    "@astrojs/solid-js": "^7.1.6",
+    "@astrojs/solid-js": "^8.0.0",
     "@playwright/test": "^1.65.1",
     "@solidjs/testing-library": "^0.8.10",
     "@tailwindcss/vite": "^4.3.5",
