@@ -1,7 +1,7 @@
 {
   "name": "Tailory",
   "short_name": "Tailory",
-  "description": "A resume editor that runs in your browser.",
+  "description": "Tailor a resume for each job with your coding agent, on your computer.",
   "start_url": "/",
   "scope": "/",
   "icons": [

@@ -1,0 +1,86 @@
+---
+import Command from "@/components/site/Command.astro";
+import PageIntro from "@/components/site/PageIntro.astro";
+import ProseSection from "@/components/site/ProseSection.astro";
+import MarketingLayout from "@/layouts/MarketingLayout.astro";
+---
+
+<MarketingLayout
+  title="Set up"
+  description="Run Tailory on your computer with npx tailory@dev, connect your coding agent, and review its changes."
+>
+  <PageIntro
+    title="Set up Tailory"
+    lead="Tailory runs on your computer. There is no account and no hosted version."
+  />
+  <div class="site-x pb-12 md:pb-16">
+    <ProseSection title="Run it" id="run">
+      <p>You need Node.js 24 or later. In a terminal, run:</p>
+      <Command command="npx tailory@dev" />
+      <p>
+        Tailory prints its address, <code>http://127.0.0.1:4413</code>. Open it in your browser. It
+        answers only on this computer.
+      </p>
+      <p>
+        Only dev builds exist so far, and a new one can change how Tailory keeps your data.
+      </p>
+    </ProseSection>
+
+    <ProseSection title="Where your data lives" id="data">
+      <p>Your profile and applications stay in your system’s data folder:</p>
+      <ul>
+        <li>Linux: <code>~/.local/share/tailory</code>, or <code>$XDG_DATA_HOME/tailory</code></li>
+        <li>macOS: <code>~/Library/Application Support/Tailory</code></li>
+        <li>Windows: <code>%LOCALAPPDATA%\Tailory</code></li>
+      </ul>
+      <p>
+        Stop Tailory with Ctrl+C. Your data is still there the next time you start it. Settings ›
+        Data exports everything as one JSON file, or erases it.
+      </p>
+    </ProseSection>
+
+    <ProseSection title="Connect your agent" id="agent">
+      <p>
+        Your coding agent, such as Claude Code, Codex, Cursor or Gemini CLI, uses Tailory through
+        its command line on the same computer. Settings › Agents in Tailory has a message to paste
+        into it. The message names the command to run, and its <code>help</code> explains the
+        rest.
+      </p>
+      <p>
+        Then give it a job posting and ask it to tailor your resume. It can set up your profile
+        too.
+      </p>
+    </ProseSection>
+
+    <ProseSection title="Review the changes" id="review">
+      <p>
+        Every change the agent makes waits on the printed page. Open the application, and keep or
+        undo each reworded line or left-out entry, or all of them at once. Nothing in an application
+        changes your profile unless you ask.
+      </p>
+    </ProseSection>
+
+    <ProseSection title="Without an agent" id="by-hand">
+      <p>
+        Import a PDF, DOCX or JSON Resume file into your profile, or fill it in by hand. Start an
+        application from the board, then choose what its resume keeps and fit it to 1, 2 or 3
+        pages.
+      </p>
+      <p>Download each resume as a PDF or a JSON Resume file.</p>
+    </ProseSection>
+  </div>
+</MarketingLayout>
+
+<style>
+  ul {
+    max-width: var(--container-measure);
+    list-style: disc;
+    padding-left: 1.25rem;
+  }
+
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.875em;
+    color: var(--color-fg);
+  }
+</style>

@@ -11,47 +11,51 @@ const faqs = [
     a: "Yes. The source is on GitHub under the MIT license.",
   },
   {
-    q: "Does my resume leave my browser?",
-    a: "No. Import, editing, preview, and export all run in the tab. Tailory has no server that receives resume content.",
+    q: "Is there a hosted version?",
+    a: "No. Tailory runs on your own computer with npx tailory@dev. There is no account to make.",
+  },
+  {
+    q: "Is it stable?",
+    a: "Not yet. Only dev builds exist, and a new one can change how Tailory keeps your data. Export from Settings › Data to keep a copy.",
+  },
+  {
+    q: "Where is my resume kept?",
+    a: "In Tailory’s data folder on your computer. Tailory doesn’t send your resume anywhere.",
+  },
+  {
+    q: "Does my agent see my resume?",
+    a: "Yes, when it runs Tailory’s commands. Your agent sends what it reads to its own model provider, under that agent’s terms. Tailory can’t change that.",
+  },
+  {
+    q: "Which agents work?",
+    a: "Any coding agent that can run commands on your computer, such as Claude Code, Codex, Cursor or Gemini CLI. Settings › Agents has the message to give it.",
+  },
+  {
+    q: "Can the agent change my resume without asking?",
+    a: "It can make changes, but each one waits on the page until you keep or undo it. Changes in an application don’t touch your profile unless you ask.",
+  },
+  {
+    q: "Can I use it without an agent?",
+    a: "Yes. Import a resume or fill in your profile by hand, then choose what each application’s resume keeps.",
   },
   {
     q: "Which files can I import?",
-    a: "PDF, DOCX, and JSON, up to 10\u00a0MB. Scanned PDFs hold pictures of text, so Tailory can’t read them.",
-  },
-  {
-    q: "Can I start without a file?",
-    a: "Yes. Open the editor and fill in the sections.",
+    a: "PDF, DOCX and JSON Resume. PDF and DOCX are read best effort, so check the sections after. Scanned PDFs hold pictures of text, so Tailory can’t read them.",
   },
   {
     q: "Does it work with JSON Resume?",
     a: "Tailory imports and exports JSON Resume-style data for the sections it supports. It doesn’t check files against the official schema.",
   },
   {
-    q: "Where are my drafts saved?",
-    a: "In this browser’s storage for the site. Clearing site data deletes them, so export JSON to keep a copy.",
-  },
-  {
-    q: "Can I change the template?",
-    a: "Yes. Pick one above the preview in the editor. Your content carries over.",
-  },
-  {
     q: "Will hiring software read my PDF?",
-    a: "Tailory can’t promise how an employer’s software reads a resume. The exported PDF holds selectable text, not an image of it.",
-  },
-  {
-    q: "Does Tailory work offline?",
-    a: "Not reliably. The editor doesn’t need a server once it has loaded, but Tailory isn’t built as an offline app.",
-  },
-  {
-    q: "Which browsers work?",
-    a: "Current Chrome, Edge, Firefox, and Safari. Phones work too, but editing is easier on a wider screen.",
+    a: "Tailory can’t promise how an employer’s software reads a resume. The PDF holds selectable text, not an image of it.",
   },
 ];
 ---
 
 <MarketingLayout
   title="FAQ"
-  description="Answers about Tailory: where your resume is stored, which files it imports, JSON Resume support, templates, and browsers."
+  description="Answers about Tailory: where your resume is kept, what your agent sees, which agents and files work, and JSON Resume."
 >
   <PageIntro title="FAQ" />
   <div class="site-x pb-12 md:pb-16">

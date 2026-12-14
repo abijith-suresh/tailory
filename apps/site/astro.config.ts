@@ -5,6 +5,7 @@ import { defineConfig } from "astro/config";
 // https://astro.build/config
 export default defineConfig({
   site: "https://tailory-nine.vercel.app",
+  // Solid renders the sample resume on the home page at build time; the site ships no Solid code.
   integrations: [solidJs()],
   vite: {
     plugins: [tailwindcss()],
@@ -12,12 +13,6 @@ export default defineConfig({
       alias: {
         "@": "/src",
       },
-    },
-    optimizeDeps: {
-      include: ["pdfmake/build/pdfmake", "pdfmake/build/vfs_fonts"],
-    },
-    build: {
-      chunkSizeWarningLimit: 1200,
     },
   },
 });
