@@ -51,6 +51,13 @@ export async function readResumeFile(file: File): Promise<ImportOutcome> {
         : await (await import("./docx")).extractTextFromDOCX(file);
     const { parseResume } = await import("@tailory/core/parser");
     const { data, confidence } = await parseResume(text);
+    if (!hasResumeDetails(data)) {
+      return {
+        ok: false,
+        error:
+          "No resume details were found in this file, so your profile is unchanged. If it's a scan, try a text-based PDF, DOCX or JSON file.",
+      };
+    }
     return {
       ok: true,
       preview: { fileName: file.name, kind, resume: data, confidence, ignoredFields: [] },
@@ -60,27 +67,52 @@ export async function readResumeFile(file: File): Promise<ImportOutcome> {
   }
 }
 
+const sectionCounts = (resume: ResumeSchema): [number, string, string][] => [
+  [resume.work?.length ?? 0, "job", "jobs"],
+  [resume.education?.length ?? 0, "school", "schools"],
+  [resume.projects?.length ?? 0, "project", "projects"],
+  [resume.skills?.length ?? 0, "skill group", "skill groups"],
+  [resume.volunteer?.length ?? 0, "volunteer role", "volunteer roles"],
+  [resume.certificates?.length ?? 0, "certificate", "certificates"],
+  [resume.awards?.length ?? 0, "award", "awards"],
+  [resume.publications?.length ?? 0, "publication", "publications"],
+  [resume.languages?.length ?? 0, "language", "languages"],
+  [resume.interests?.length ?? 0, "interest", "interests"],
+  [resume.references?.length ?? 0, "reference", "references"],
+];
+
+const hasContact = ({ basics }: ResumeSchema) =>
+  Boolean(basics.email?.trim() || basics.phone?.trim() || basics.url?.trim()) ||
+  (basics.profiles?.length ?? 0) > 0;
+
+/**
+ * Whether text read from a PDF or DOCX holds anything beyond a stray line. A scan with a
+ * watermark or page number parses into a "name" and nothing else; a real resume, however short,
+ * has a way to reach the person or at least one entry.
+ */
+function hasResumeDetails(resume: ResumeSchema): boolean {
+  return hasContact(resume) || sectionCounts(resume).some(([count]) => count > 0);
+}
+
+/** What people expect on a resume that reading the file didn't find. Shown, never blocking. */
+export type ImportGap = "name" | "contact" | "sections";
+
+export function findGaps(resume: ResumeSchema): ImportGap[] {
+  const gaps: ImportGap[] = [];
+  if (!resume.basics.name?.trim()) gaps.push("name");
+  if (!hasContact(resume)) gaps.push("contact");
+  if (!sectionCounts(resume).some(([count]) => count > 0)) gaps.push("sections");
+  return gaps;
+}
+
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 /** One line per thing found, such as "3 jobs", in the order a resume reads. Empty sections left out. */
 export function describeFound(resume: ResumeSchema): string[] {
-  const counts: [number, string, string][] = [
-    [resume.work?.length ?? 0, "job", "jobs"],
-    [resume.education?.length ?? 0, "school", "schools"],
-    [resume.projects?.length ?? 0, "project", "projects"],
-    [resume.skills?.length ?? 0, "skill group", "skill groups"],
-    [resume.volunteer?.length ?? 0, "volunteer role", "volunteer roles"],
-    [resume.certificates?.length ?? 0, "certificate", "certificates"],
-    [resume.awards?.length ?? 0, "award", "awards"],
-    [resume.publications?.length ?? 0, "publication", "publications"],
-    [resume.languages?.length ?? 0, "language", "languages"],
-    [resume.interests?.length ?? 0, "interest", "interests"],
-    [resume.references?.length ?? 0, "reference", "references"],
-  ];
   const bullets = [...(resume.work ?? []), ...(resume.volunteer ?? []), ...(resume.projects ?? [])]
     .map((entry) => entry.highlights?.length ?? 0)
     .reduce((sum, count) => sum + count, 0);
-  const lines = counts
+  const lines = sectionCounts(resume)
     .filter(([count]) => count > 0)
     .map(([count, one, many]) => plural(count, one, many));
   if (bullets > 0) lines.push(plural(bullets, "bullet", "bullets"));

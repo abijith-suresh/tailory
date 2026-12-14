@@ -126,6 +126,26 @@ describe("extractTextFromPDF", () => {
     expect(loadingTaskDestroy).toHaveBeenCalledOnce();
   });
 
+  it("explains locked and damaged PDFs instead of passing pdf.js errors on", async () => {
+    const { extractTextFromPDF } = await import("./pdf");
+    const file = new File(["pdf"], "resume.pdf", { type: "application/pdf" });
+    const failWith = (name: string, message: string) => Object.assign(new Error(message), { name });
+    const messages: string[] = [];
+
+    for (const raw of [
+      failWith("PasswordException", "No password given"),
+      failWith("InvalidPDFException", "Invalid PDF structure."),
+    ]) {
+      getDocument.mockReturnValue({ promise: Promise.reject(raw), destroy: vi.fn() });
+      const error = await extractTextFromPDF(file).catch((caught: Error) => caught);
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).cause).toBe(raw);
+      expect((error as Error).message).not.toBe(raw.message);
+      messages.push((error as Error).message);
+    }
+    expect(new Set(messages).size).toBe(2);
+  });
+
   it("rejects PDFs that exceed the page limit", async () => {
     const loadingTaskDestroy = vi.fn().mockResolvedValue(undefined);
     getDocument.mockReturnValue({
