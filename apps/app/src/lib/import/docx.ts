@@ -32,7 +32,12 @@ async function getMammoth(): Promise<MammothModule> {
 export async function extractTextFromDOCX(file: File): Promise<string> {
   const mammoth = await getMammoth();
   const arrayBuffer = await file.arrayBuffer();
-  const result = await mammoth.extractRawText({ arrayBuffer });
+  const result = await mammoth.extractRawText({ arrayBuffer }).catch((error: unknown) => {
+    throw new Error(
+      "This Word file looks damaged and couldn't be opened. Save it again as .docx, or try a PDF or JSON file.",
+      { cause: error }
+    );
+  });
   const extractedText = normalizeExtractedText(result.value);
 
   if (!extractedText) {
