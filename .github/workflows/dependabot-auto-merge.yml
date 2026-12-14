@@ -11,3 +11,5 @@ jobs:
       contents: write
       pull-requests: write
     uses: abijith-suresh/workflows/.github/workflows/dependabot-auto-merge.yml@c299f85c6c0c73fff9b2a1e420484f5bdb482ff1 # v0.9.0
+    with:
+      major-update-policy: patch-minor
