@@ -1,6 +1,6 @@
 /*
  * Motion primitives that live in CSS. Timing comes from the tokens in tokens.css; the scripted
- * ones (FLIP, toast exit) are in src/lib/motion.ts. Usage notes: "Motion" in apps/app/README.md.
+ * ones (FLIP, toast exit) are in src/lib/motion.ts. See apps/app/guide.md.
  */
 @layer base {
   /*

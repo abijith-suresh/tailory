@@ -180,16 +180,18 @@ Input is a JSON object: inline, from a file (@path), or from stdin (-). Each com
 saying what happened, then its result as JSON. Run tailory help <command> for its input.
 
 How to work with Tailory:
-  1. Run get-profile. If it is empty, ask the person for their resume and fill the profile in
-     with update-profile.
-  2. For each job, run create-application with the company, role, posting link and the job
-     description, or find an existing one with list-applications.
-  3. Tailor it with tailor-application: leave out what doesn't help this job, reword lines, set
-     the page target. Each answer says how the resume fits the page.
+  1. Run get-profile. If it is empty, ask the person to import a resume in the app, or to
+     approve filling in the profile with update-profile.
+  2. Run list-applications with the company as query and archived set to "include".
+     Match the role and posting link. Ask if the match is unclear or archived.
+     Use get-application for a match and create-application only for a new job.
+  3. Use tailor-application to select and reword entries for the job. Set the requested
+     page target and check the reported fit.
   4. Reword only what the profile supports. Never add experience the person doesn't have.
-  5. Give the person the application's link. Every change you make waits there, on the printed
-     page, for them to keep or undo.
-  6. Record progress with update-application, and get a PDF or JSON Resume with export-resume.
+  5. Tell the person what changed and whether it fits. Give them the application's link
+     so they can keep or undo each edit on the page.
+  6. Record progress with update-application when asked. Run export-resume while Tailory
+     is running. Download links expire after an hour or when Tailory stops.
 
 Tailoring an application never changes the profile. Change the profile only when the person asks.
 `;
