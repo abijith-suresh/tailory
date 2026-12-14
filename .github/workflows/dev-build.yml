@@ -1,8 +1,8 @@
 name: Dev build
 
 # Every push to main that changes the app or core publishes an untested dev build: the npm package
-# `tailory` under the `dev` dist-tag, and ghcr.io/abijith-suresh/tailory:dev. There are no stable
-# releases yet.
+# `tailory` under the `dev` dist-tag, and `latest` until the first stable release. There are no
+# stable releases yet.
 
 on:
   push:
@@ -22,8 +22,8 @@ concurrency:
 permissions: {}
 
 jobs:
-  # Builds, packs, and smoke-tests the tarball, the same way CI's app-package job does. The npm and
-  # Docker jobs publish this exact tarball.
+  # Builds, packs, and smoke-tests the tarball, the same way CI's app-package job does. The npm job
+  # publishes this exact tarball.
   build:
     name: build
     if: github.ref == 'refs/heads/main'
@@ -200,66 +200,4 @@ jobs:
             echo '```sh'
             echo 'npx tailory@dev'
             echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  docker:
-    name: docker
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      packages: write
-    env:
-      VERSION: ${{ needs.build.outputs.version }}
-      IMAGE: ghcr.io/${{ github.repository_owner }}/tailory
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Download the tarball
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: tailory-tarball
-          path: apps/app/.pack
-
-      # The image only installs the tarball, and its one dependency (PGlite) is WebAssembly, so
-      # emulating arm64 costs an npm install, not a build.
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-        with:
-          platforms: arm64
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Sign in to GHCR
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and push the image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: apps/app
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: |
-            ${{ env.IMAGE }}:dev
-            ${{ env.IMAGE }}:${{ env.VERSION }}
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ env.VERSION }}
-            org.opencontainers.image.licenses=MIT
-            org.opencontainers.image.description=Tailory dev build. Untested; not a stable release.
-
-      - name: Summarize
-        run: |
-          {
-            echo "Pushed \`$IMAGE:dev\` and \`$IMAGE:$VERSION\` (linux/amd64, linux/arm64)."
           } >> "$GITHUB_STEP_SUMMARY"
