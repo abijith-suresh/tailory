@@ -3,22 +3,18 @@ import "./styles/index.css";
 import { Link, Meta, Title } from "@solidjs/meta";
 import { createRouter, useLocation } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, Loading, lazy, onSettled } from "solid-js";
+import { createEffect, lazy, onSettled } from "solid-js";
 
 import { AppHeader } from "./components/AppHeader";
 import { Toaster } from "./components/Toaster";
 import { syncThemeColor, themeColor } from "./lib/theme";
 import { clearToasts } from "./lib/toast";
 import Application from "./routes/Application";
-import ConnectRedirect from "./routes/ConnectRedirect";
-import Consent from "./routes/Consent";
 import Home from "./routes/Home";
 import NotFound from "./routes/NotFound";
 import Profile from "./routes/Profile";
 import Settings from "./routes/Settings";
-import SignIn from "./routes/SignIn";
 import Tailor from "./routes/Tailor";
-import { getViewer } from "./server/functions";
 
 const Router = createRouter({
   routes: [
@@ -26,14 +22,11 @@ const Router = createRouter({
     { path: "/applications/:id", component: Application },
     { path: "/applications/:id/tailor", component: Tailor },
     { path: "/profile", component: Profile },
-    { path: "/connect", component: ConnectRedirect },
     {
       path: "/settings/:page?",
       component: Settings,
-      matchFilters: { page: ["general", "agents", "data", "account"] },
+      matchFilters: { page: ["general", "agents", "data"] },
     },
-    { path: "/sign-in", component: SignIn },
-    { path: "/oauth/consent", component: Consent },
     // Design review page for the shared components; left out of production builds.
     ...(import.meta.env.DEV
       ? [{ path: "/dev/components", component: lazy(() => import("./routes/Components")) }]
@@ -42,18 +35,12 @@ const Router = createRouter({
   ],
 });
 
-/** Pages without the navigation: signed-out sign-in, and the OAuth consent step. */
-const BARE_PATHS = new Set(["/sign-in", "/oauth/consent"]);
-
 /**
  * The frame around every page. Pages swap at once, with no transition between them: a toast or
  * an open menu belongs to the page it came from and goes with it.
  */
 function Shell(props: { children?: JSX.Element }) {
   const location = useLocation();
-  const bare = () => BARE_PATHS.has(location.pathname);
-  // Signed-out people reach only the bare pages, so those never ask who is signed in.
-  const viewer = createMemo(() => (bare() ? undefined : getViewer()));
 
   // Runs in the browser only: the server can't know the pinned theme.
   onSettled(() => {
@@ -91,9 +78,7 @@ function Shell(props: { children?: JSX.Element }) {
       >
         Skip to content
       </a>
-      <Loading fallback={<AppHeader pathname={location.pathname} bare={bare()} />}>
-        <AppHeader pathname={location.pathname} bare={bare()} viewer={viewer()} />
-      </Loading>
+      <AppHeader pathname={location.pathname} />
       <main id="main" class="app-main page-x" tabindex="-1">
         {props.children}
       </main>

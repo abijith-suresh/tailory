@@ -75,7 +75,7 @@ export default function Application() {
                 </LinkButton>
               }
             >
-              <p>It may have been deleted, or it belongs to another account.</p>
+              <p>It may have been deleted.</p>
             </EmptyState>
           </>
         }

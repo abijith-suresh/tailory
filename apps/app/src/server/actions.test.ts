@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { EMPTY_RESUME, type ResumeSchema } from "@tailory/core";
-import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -17,12 +16,13 @@ import {
 import {
   createApplication,
   type DataContext,
+  eraseEverything,
   getApplication,
   listChanges,
   replaceProfile,
   updateApplication,
 } from "./data";
-import { type Database, ensureLocalUser, LOCAL_USER, openDatabase, schema } from "./db";
+import { type Database, openDatabase, schema } from "./db";
 import { createApplicationFromForm } from "./pages";
 
 const profile = (): ResumeSchema => ({
@@ -51,7 +51,7 @@ describe("the web app's review, export and erase actions", () => {
 
   beforeAll(async () => {
     dataDir = mkdtempSync(path.join(tmpdir(), "tailory-actions-"));
-    database = await openDatabase({ dataDir, mode: "local" });
+    database = await openDatabase(dataDir);
   });
 
   afterAll(async () => {
@@ -61,9 +61,8 @@ describe("the web app's review, export and erase actions", () => {
 
   beforeEach(async () => {
     const { db } = database;
-    await db.delete(schema.user).where(sql`${schema.user.id} = 'ada'`);
-    await db.insert(schema.user).values({ id: "ada", name: "Ada", email: "ada@example.com" });
-    ada = { db, userId: "ada", actor: { kind: "user" } };
+    await eraseEverything(db);
+    ada = { db, actor: { kind: "user" } };
     agent = { ...ada, actor: { kind: "agent", client: "claude-code" } };
     const saved = await replaceProfile(ada, profile());
     bullets = (saved.resume.work?.[0]?.highlights ?? []).map((bullet) => bullet.id);
@@ -130,29 +129,11 @@ describe("the web app's review, export and erase actions", () => {
     expect(file.data.applications).toHaveLength(1);
   });
 
-  it("erases the local user's data and keeps the user", async () => {
-    await ensureLocalUser(database.db);
-    const local: DataContext = { db: database.db, userId: LOCAL_USER.id, actor: { kind: "user" } };
-    await replaceProfile(local, profile());
-    await createApplication(local, { company: "Stripe", role: "Engineer" });
-
-    expect(await eraseData(local, "local")).toEqual({
-      erased: true,
-      applications: 1,
-      accountDeleted: false,
-    });
-    expect(await listChanges(local)).toEqual([]);
-    const [user] = await database.db
-      .select()
-      .from(schema.user)
-      .where(eq(schema.user.id, LOCAL_USER.id));
-    expect(user?.id).toBe(LOCAL_USER.id);
-  });
-
-  it("deletes the account in server mode", async () => {
+  it("erases the profile, every application and the change log", async () => {
     await createApplication(ada, { company: "Stripe", role: "Engineer" });
-    expect(await eraseData(ada, "server")).toMatchObject({ erased: true, accountDeleted: true });
-    const users = await database.db.select().from(schema.user).where(eq(schema.user.id, "ada"));
-    expect(users).toEqual([]);
+
+    expect(await eraseData(ada)).toEqual({ erased: true, applications: 1 });
+    expect(await listChanges(ada)).toEqual([]);
+    expect(await database.db.select().from(schema.profile)).toEqual([]);
   });
 });

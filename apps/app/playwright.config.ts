@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { defineConfig, devices } from "@playwright/test";
 
-// Runs the built app (npm run build first) in local mode, on a private port and a fresh data
+// Runs the built app (npm run build first) on a private port and a fresh data
 // folder, so a run never touches the user's data folder. Set PLAYWRIGHT_PORT to move it. The
 // folder goes in XDG_DATA_HOME for the test workers too, so the agent's `tailory` commands reach
 // the same server.

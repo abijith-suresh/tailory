@@ -67,8 +67,7 @@
 }
 
 /*
- * Design tokens, named for the role a value plays rather than the page that uses it. The marketing
- * site uses them now and the editor adopts them next.
+ * Design tokens, named for the role a value plays rather than the page that uses it.
  * Sizes follow the Cards kit (github.com/oliur/cards): its type scale, a 4px spacing grid, its
  * control heights and its radius scale. Fonts and colours are Tailory's own.
  */
@@ -254,61 +253,6 @@
 
 .btn-quiet:hover {
   background: var(--color-selected);
-}
-
-.link-underline {
-  color: var(--color-fg);
-  text-decoration: underline;
-  text-decoration-color: var(--color-line-strong);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.3em;
-  transition: text-decoration-color 150ms;
-}
-
-.link-underline:hover {
-  text-decoration-color: var(--color-primary);
-}
-
-/* ── Editor section transitions ─────────────────────────────────────── */
-
-@keyframes section-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-
-/* A new section fades up as it replaces the last one. */
-.section-in {
-  animation: section-in 150ms ease;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .section-in {
-    animation: none;
-  }
-}
-
-/* ── Draft popup entry ───────────────────────────────────────────────── */
-
-@keyframes popup-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-.draft-popup-enter {
-  animation: popup-in 150ms ease forwards;
-}
-
-/* ── Textarea resize constraint ──────────────────────────────────────── */
-
-textarea {
-  resize: vertical;
 }
 
 .resume-document {

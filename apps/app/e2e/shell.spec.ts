@@ -92,7 +92,6 @@ test("the header has a skip link, landmarks and the current section", async ({ p
   const nav = page.getByRole("navigation", { name: "Main" });
   await expect(nav.locator('a[aria-current="page"]')).toHaveAttribute("href", "/profile");
   await expect(nav.getByRole("link")).toHaveCount(3);
-  await expect(page.getByText("Local mode")).toHaveCount(0);
 
   await page.keyboard.press("Tab");
   const skip = page.getByRole("link", { name: "Skip to content" });

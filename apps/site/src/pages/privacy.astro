@@ -8,34 +8,44 @@ const repoUrl = "https://github.com/abijith-suresh/tailory";
 
 <MarketingLayout
   title="Privacy"
-  description="Tailory’s privacy policy. Your resume and drafts stay in your browser; Tailory doesn’t collect them."
+  description="Tailory’s privacy policy. Tailory runs on your computer and keeps your resume there. It collects nothing."
 >
   <PageIntro
     title="Privacy"
-    lead="Tailory doesn’t collect your resume. It stays in this browser."
-    meta="Last updated November 19, 2026"
+    lead="Tailory runs on your computer and keeps your resume there. It collects nothing."
+    meta="Last updated December 14, 2026"
   />
   <div class="site-x pb-12 md:pb-16">
-    <ProseSection title="What stays in your browser">
+    <ProseSection title="Where your data lives">
       <p>
-        Your resume, its autosave, and your saved drafts are kept in this browser’s storage for
-        the site (IndexedDB). Other sites can’t read them. Clearing site data deletes them, and
-        Tailory has no copy to restore.
+        Your profile, applications and their change history stay in Tailory’s data folder on your
+        computer. Tailory doesn’t send them anywhere, and it answers only on this computer. Files
+        you import are read on your computer too.
+      </p>
+      <p>
+        Deleting the folder, or Erase in Settings › Data, deletes your data. Tailory has no copy to
+        restore.
+      </p>
+    </ProseSection>
+
+    <ProseSection title="Your agent">
+      <p>
+        When your coding agent runs Tailory’s commands, it reads your resume and sends what it reads
+        to its model provider. That is between you and your agent’s provider, under their terms.
       </p>
     </ProseSection>
 
     <ProseSection title="What Tailory collects">
       <p>
-        Nothing. There are no accounts, analytics, or cookies, and no Tailory server that receives
-        resume content.
+        Nothing. There are no accounts, analytics or cookies, in the app or on this site.
       </p>
     </ProseSection>
 
-    <ProseSection title="Hosting">
+    <ProseSection title="Downloads and hosting">
       <p>
-        Vercel hosts the site and its fonts, so pages load nothing from other servers. Like any web
-        host, Vercel may log request details such as IP address, browser, and time. Your resume is
-        not part of those requests.
+        You download Tailory from the npm registry, which logs downloads like any package
+        registry. Vercel hosts this site and its fonts, and may log request details such as IP
+        address, browser and time. Your resume is never part of those requests.
       </p>
     </ProseSection>
 

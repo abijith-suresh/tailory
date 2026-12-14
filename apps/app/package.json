@@ -1,7 +1,7 @@
 {
   "name": "tailory",
   "version": "0.0.0",
-  "description": "Resume editor for you and your agent: a command line on your computer, MCP on your server.",
+  "description": "Keeps your career in one profile and tailors a resume for each job, with your coding agent, on your own computer.",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -36,24 +36,15 @@
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
     "test:smoke": "node scripts/smoke.mjs",
-    "pack:tarball": "node scripts/pack.mjs",
     "prepack": "npm run build",
     "prepublishOnly": "node -e \"console.error('tailory is published by the Dev build workflow, not from a checkout.'); process.exit(1)\"",
     "db:generate": "drizzle-kit generate",
-    "auth:generate": "npx --yes auth@1.7.28 generate --config auth-cli.config.ts --output src/server/db/auth-schema.ts --yes && biome format --write src/server/db/auth-schema.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1"
   },
   "devDependencies": {
-    "@better-auth/cimd": "^1.7.29",
-    "@better-auth/drizzle-adapter": "^1.7.28",
-    "@better-auth/mcp": "^1.7.29",
-    "@better-auth/oauth-provider": "^1.7.28",
-    "@modelcontextprotocol/client": "^2.4.0",
-    "@modelcontextprotocol/sdk": "^1.32.2",
-    "@modelcontextprotocol/server": "^2.4.0",
     "@playwright/test": "^1.65.2",
     "@solidjs/meta": "^2.0.0",
     "@solidjs/router": "^2.0.1",
@@ -64,14 +55,12 @@
     "@types/node": "^26.6.11",
     "@types/pdfmake": "^0.3.3",
     "@vitest/coverage-v8": "5.1.2",
-    "better-auth": "^1.7.28",
     "drizzle-kit": "^0.31.11",
     "drizzle-orm": "^0.45.4",
     "jsdom": "^31.0.1",
     "mammoth": "^1.13.1",
     "pdfjs-dist": "^6.5.438",
     "pdfmake": "^0.3.16",
-    "postgres": "^4.2.0",
     "solid-js": "^2.0.4",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",

@@ -42,7 +42,7 @@ import {
 } from "./data";
 import { fitApplicationResult, type PageResult, printApplication } from "./render";
 
-type ReadContext = Pick<DataContext, "db" | "userId">;
+type ReadContext = Pick<DataContext, "db">;
 
 // ── The list ─────────────────────────────────────────────────────────────────────────────────
 

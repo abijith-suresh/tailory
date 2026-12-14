@@ -14,12 +14,14 @@ const { title = "Tailory", description, noindex } = Astro.props;
 const repoUrl = "https://github.com/abijith-suresh/tailory";
 const path = Astro.url.pathname.replace(/\/$/, "") || "/";
 
+// The header's Set up button already leads to /setup, so only the footer lists it as a link.
 const navLinks = [
   { label: "FAQ", href: "/faq" },
   { label: "Privacy", href: "/privacy" },
 ];
 
 const footerLinks = [
+  { label: "Setup", href: "/setup" },
   ...navLinks,
   { label: "GitHub", href: repoUrl, external: true },
   { label: "Report an issue", href: `${repoUrl}/issues`, external: true },
@@ -40,7 +42,7 @@ const footerLinks = [
         <a href="/" class="mr-auto flex min-h-11 items-center rounded-sm" aria-label="Tailory home">
           <Logo />
         </a>
-        <!-- Phones show only the logo and the editor; FAQ and Privacy are in the footer. -->
+        <!-- Phones show only the logo and Set up; the other links are in the footer. -->
         <ul class="flex items-center gap-1 max-sm:hidden">
           {
             navLinks.map((link) => (
@@ -56,8 +58,12 @@ const footerLinks = [
             ))
           }
         </ul>
-        <a href="/editor" class="btn-primary h-11 px-4 text-ui-sm sm:ml-2 md:h-9">
-          Open editor
+        <a
+          href="/setup"
+          aria-current={path === "/setup" ? "page" : undefined}
+          class="btn-primary h-11 px-4 text-ui-sm sm:ml-2 md:h-9"
+        >
+          Set up
         </a>
       </nav>
     </header>

@@ -8,7 +8,7 @@ import {
 
 // Reads a resume file in the browser: the file never leaves it. JSON Resume files go through
 // core's JSON import; PDF and DOCX files are turned into text here and read by core's text parser,
-// which is best effort. Ported from the site's editor (apps/site/src/lib/upload).
+// which is best effort.
 
 /** What reading a file found, for the review step before it replaces the profile. */
 export type ImportPreview = {

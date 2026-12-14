@@ -4,7 +4,7 @@ import { Button } from "./Button";
 
 type CopyButtonProps = {
   text: string;
-  /** What is copied, for screen readers: "Copy the MCP address". Defaults to "Copy". */
+  /** What is copied, for screen readers: "Copy the message". Defaults to "Copy". */
   label?: string;
 };
 

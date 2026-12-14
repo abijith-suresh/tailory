@@ -157,7 +157,7 @@ export const saveProfile = async (
   try {
     const resume = normalizeResume(toResumeInput(next));
     const saved = await ctx.db.transaction(async (tx) => {
-      const row = await readProfile(tx, ctx.userId, true);
+      const row = await readProfile(tx, true);
       const current = row?.resume ?? emptyProfile();
       if (!sameJson(current, base)) {
         throw new DataError("conflict", "The profile changed somewhere else since you opened it");

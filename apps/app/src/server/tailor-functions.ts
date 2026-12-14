@@ -1,12 +1,10 @@
 "use server";
 
-// Server functions for the Tailor page. Each acts as the signed-in user (or the local user), and
-// every write is logged with the user as its author. Edits to the application go through
+// Server functions for the Tailor page. Every write is logged as the
+// person's own. Edits to the application go through
 // changeApplication in functions.ts.
 
-import type { DataContext } from "./data";
-import { getDatabase } from "./runtime";
-import { requireViewer } from "./session";
+import { asUser } from "./runtime";
 import {
   loadTailor,
   previewTailor,
@@ -14,12 +12,6 @@ import {
   type TailorPreview,
   type TailorState,
 } from "./tailor-page";
-
-const asUser = async (): Promise<DataContext> => {
-  const viewer = await requireViewer();
-  const { db } = await getDatabase();
-  return { db, userId: viewer.id, actor: { kind: "user" } };
-};
 
 /** The application and the profile it takes from; null for an id the caller doesn't have. */
 export async function getTailorState(id: string): Promise<TailorState | null> {

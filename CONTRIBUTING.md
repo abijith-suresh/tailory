@@ -15,16 +15,17 @@ npm run dev        # the website, apps/site
 ```
 
 Run commands from the repository root. [apps/app/README.md](apps/app/README.md) covers running the
-built app, server mode, Docker and every setting.
+built app and how it works.
 
 ## Checks
 
-| Command                  | What it does                                                                  |
-| ------------------------ | ----------------------------------------------------------------------------- |
-| `npm run verify`         | Type check, lint, format check, script tests, unit tests with coverage, build |
-| `npm run test:e2e:build` | Build, then run the Playwright tests for the app and the website              |
-| `npm run format`         | Fix formatting with Biome                                                     |
-| `npm run lint:fix`       | Fix lint findings with Biome                                                  |
+| Command                                  | What it does                                                     |
+| ---------------------------------------- | ---------------------------------------------------------------- |
+| `npm run verify`                         | Type check, lint, format check, unit tests with coverage, build  |
+| `npm run test:e2e:build`                 | Build, then run the Playwright tests for the app and the website |
+| `npm run test:smoke --workspace tailory` | Pack the app, install it in an empty folder, and drive it        |
+| `npm run format`                         | Fix formatting with Biome                                        |
+| `npm run lint:fix`                       | Fix lint findings with Biome                                     |
 
 Install the Playwright browsers once per machine with `npx playwright install`.
 
@@ -49,9 +50,9 @@ parsing, tailoring, page fit, review or export. Leave the full suite to CI.
 ## Releases and Changesets
 
 There are no stable releases. Every change on `main` to `apps/app`, `packages/core` or the root
-package files publishes a dev build, `0.0.0-dev.<UTC timestamp>`: to npm as `tailory` under the
-`dev` tag, and to `ghcr.io/abijith-suresh/tailory` as `dev` and the same version. Only the
-`dev-build.yml` workflow publishes; `npm publish` from a checkout fails on purpose.
+package files publishes a dev build, `0.0.0-dev.<UTC timestamp>`, to npm as `tailory` under the
+`dev` tag. Until the first stable release, `latest` follows it. Only the `dev-build.yml` workflow
+publishes; `npm publish` from a checkout fails on purpose.
 
 Changesets versions `tailory` (`apps/app`), `@tailory/site` (`apps/site`) and `@tailory/core`
 (`packages/core`). When a pull request changes what a package ships, run `npx changeset`, pick the
@@ -63,21 +64,22 @@ none. Do not edit versions by hand.
 
 ## Rules that break the product
 
-- Local mode has no sign-in. It listens on loopback only and refuses a `Host` or `Origin` that
-  isn't loopback. Keep it that way.
-- Local agents use the command line (`apps/app/src/server/agent-cli.ts`). Do not add an MCP
-  endpoint to local mode. MCP is for server mode only.
-- Agent writes are pending until the person keeps or undoes them. The web app and the agent tools
-  both write through the data layer in `apps/app/src/server/data`, which logs every change in the
-  same transaction.
+- Tailory has no sign-in. It listens on loopback only and refuses a `Host` or `Origin` that isn't
+  loopback. Keep it that way.
+- Agents use the command line (`apps/app/src/server/agent-cli.ts`). Do not add an MCP endpoint or
+  any other way in from outside the computer.
+- One data folder serves one process at a time (`apps/app/src/server/lock.ts`).
+- Agent writes are pending until the person keeps or undoes them. The web app and the agent's
+  commands both write through the data layer in `apps/app/src/server/data`, which logs every
+  change in the same transaction.
 - Keep `packages/core` free of I/O: no filesystem, network, DOM or storage access, and no Solid or
   Astro imports. Its type check runs without DOM or Node types to hold that line.
 - Preview and PDF export share the render models in `packages/core/src/templates/`. A template
   change affects both.
-- `apps/app` uses Solid 2 and `apps/site` uses Solid 1. Do not add React or Vue.
-- In `apps/site`, import `pdfmake` dynamically. A module-scope import breaks the client-only build.
-- After upgrading `pdfjs-dist`, run `npm run assets:pdf-worker` and commit the result.
-  `apps/site/src/lib/extraction/pdf-worker-assets.test.ts` fails when the worker drifts.
+- `apps/app` uses Solid 2. `apps/site` is static Astro and uses Solid only to draw the sample
+  resume at build time. Do not add React or Vue.
+- The schema starts from one migration in `apps/app/drizzle`. After editing
+  `apps/app/src/server/db/schema.ts`, run `npm run db:generate --workspace tailory`.
 
 ## Code style
 

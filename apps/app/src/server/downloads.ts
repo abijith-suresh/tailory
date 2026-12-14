@@ -1,21 +1,14 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { ResumeExportValidationError } from "@tailory/core";
-import { eq } from "drizzle-orm";
 
 import { DataError, getApplication, getProfile } from "./data";
-import { schema } from "./db";
 import { renderJsonResume, renderPdf } from "./render";
-import { getConfig, getDatabase } from "./runtime";
+import { getDb } from "./runtime";
 
-// Download links for `export_resume`. An agent hands the link to a person, who opens it in
-// whatever browser they have, signed in or not, so the link carries its own authority: a token
-// naming the user, the resume and the format, signed with a server key and good for an hour.
-// The download checks the resume still belongs to that user and renders it as it is then.
-//
-// Why not the session cookie: the agent's link would only work in a browser already signed in to
-// this server, and local mode has no sign-in at all. Why it can't leak another user's data: the
-// user id is inside the signature, and the application is read with that user's id, so a token
-// opens only what its own user could open through MCP.
+// Download links, for `export_resume` and the web app's Download buttons. An agent hands the link
+// to the person, so the link carries its own authority: a token naming the resume and the format,
+// signed with a key this process made at start-up and good for an hour. Links stop working when
+// Tailory stops; the agent can ask for a new one. The download renders the resume as it is then.
 
 export const DOWNLOAD_PATH = "/download/";
 
@@ -25,7 +18,6 @@ export const DOWNLOAD_TTL_SECONDS = 60 * 60;
 export type DownloadFormat = "pdf" | "json";
 
 export type DownloadClaims = {
-  userId: string;
   /** The application, or null for the bare profile. */
   applicationId: string | null;
   format: DownloadFormat;
@@ -33,21 +25,13 @@ export type DownloadClaims = {
   expiresAt: number;
 };
 
-// Local mode has no configured secret. A key made at start-up is enough there: its links stop
-// working when Tailory restarts, and the agent can ask for a new one.
-const localKey = randomBytes(32);
+const signingKey = randomBytes(32);
 
-const signingKey = () => {
-  const secret = getConfig().auth?.secret;
-  return secret ? createHmac("sha256", secret).update("tailory download links").digest() : localKey;
-};
-
-const sign = (body: string) => createHmac("sha256", signingKey()).update(body).digest();
+const sign = (body: string) => createHmac("sha256", signingKey).update(body).digest();
 
 export const createDownloadToken = (claims: DownloadClaims): string => {
   const body = Buffer.from(
     JSON.stringify({
-      u: claims.userId,
       a: claims.applicationId,
       f: claims.format,
       e: claims.expiresAt,
@@ -63,14 +47,13 @@ export const readDownloadToken = (token: string, now = Date.now()): DownloadClai
   const expected = sign(body);
   const given = Buffer.from(signature, "base64url");
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
-  let raw: { u?: unknown; a?: unknown; f?: unknown; e?: unknown };
+  let raw: { a?: unknown; f?: unknown; e?: unknown };
   try {
     raw = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
   } catch {
     return null;
   }
   if (
-    typeof raw.u !== "string" ||
     !(raw.a === null || typeof raw.a === "string") ||
     (raw.f !== "pdf" && raw.f !== "json") ||
     typeof raw.e !== "number" ||
@@ -78,7 +61,7 @@ export const readDownloadToken = (token: string, now = Date.now()): DownloadClai
   ) {
     return null;
   }
-  return { userId: raw.u, applicationId: raw.a, format: raw.f, expiresAt: raw.e };
+  return { applicationId: raw.a, format: raw.f, expiresAt: raw.e };
 };
 
 /** A download link for `origin`, good for DOWNLOAD_TTL_SECONDS. */
@@ -123,13 +106,7 @@ export const handleDownload = async (request: Request): Promise<Response> => {
       "This download link is invalid or has expired. Ask your agent for a new one."
     );
   }
-  const { db } = await getDatabase();
-  const [user] = await db
-    .select({ id: schema.user.id })
-    .from(schema.user)
-    .where(eq(schema.user.id, claims.userId));
-  if (!user) return plain(404, "This download link is invalid or has expired.");
-  const ctx = { db, userId: claims.userId };
+  const ctx = { db: await getDb() };
 
   let application = null;
   try {

@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { EMPTY_RESUME, type ResumeSchema } from "@tailory/core";
-import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -16,12 +15,13 @@ import {
 import {
   createApplication,
   type DataContext,
+  eraseEverything,
   getApplication,
   listPendingChanges,
   replaceProfile,
   updateApplication,
 } from "./data";
-import { type Database, openDatabase, schema } from "./db";
+import { type Database, openDatabase } from "./db";
 
 const LINE = "Led a cross-team migration of the billing pipeline to an event-driven design";
 
@@ -66,7 +66,7 @@ describe("the Application page's server side", () => {
 
   beforeAll(async () => {
     dataDir = mkdtempSync(path.join(tmpdir(), "tailory-app-page-"));
-    database = await openDatabase({ dataDir, mode: "local" });
+    database = await openDatabase(dataDir);
   });
 
   afterAll(async () => {
@@ -76,10 +76,9 @@ describe("the Application page's server side", () => {
 
   beforeEach(async () => {
     const { db } = database;
-    await db.delete(schema.user).where(sql`${schema.user.id} = 'ada'`);
-    await db.insert(schema.user).values({ id: "ada", name: "Ada", email: "ada@example.com" });
-    ada = { db, userId: "ada", actor: { kind: "user" } };
-    agent = { db, userId: "ada", actor: { kind: "agent", client: "Claude" } };
+    await eraseEverything(db);
+    ada = { db, actor: { kind: "user" } };
+    agent = { db, actor: { kind: "agent", client: "Claude" } };
     const saved = await replaceProfile(ada, profile());
     const work = saved.resume.work?.[0];
     const [b1, b2, b3] = (work?.highlights ?? []).map((bullet) => bullet.id);

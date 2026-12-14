@@ -1,11 +1,10 @@
 "use server";
 
-// Server functions for the Profile page. Each acts as the signed-in user (or the local user), and
-// every write is logged with the user as its author.
+// Server functions for the Profile page. Every write is logged as the
+// person's own.
 
 import { normalizeResume } from "@tailory/core";
 
-import type { DataContext } from "./data";
 import {
   importProfile,
   loadProfile,
@@ -16,14 +15,7 @@ import {
   undoProfileChange,
 } from "./profile-page";
 import { type PrintedPreview, printProfilePreview } from "./render";
-import { getDatabase } from "./runtime";
-import { requireViewer } from "./session";
-
-const asUser = async (): Promise<DataContext> => {
-  const viewer = await requireViewer();
-  const { db } = await getDatabase();
-  return { db, userId: viewer.id, actor: { kind: "user" } };
-};
+import { asUser } from "./runtime";
 
 /** The profile and its recent changes. */
 export async function getProfileState(): Promise<ProfileState> {
@@ -50,6 +42,5 @@ export async function undoProfileEdit(changeId: string): Promise<SaveResult> {
  * and entry lands. Nothing is written. Null when there is nothing to print yet.
  */
 export async function previewProfile(resume: unknown): Promise<PrintedPreview | null> {
-  await requireViewer();
   return printProfilePreview(normalizeResume(toResumeInput(resume)));
 }

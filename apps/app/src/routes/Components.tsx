@@ -16,7 +16,6 @@ import { SideNav } from "../components/SideNav";
 import { STATUS_LABELS, STATUSES, StatusBadge } from "../components/StatusBadge";
 import { BOARD_STATUSES, OfferTag, OUTCOMES, OutcomeTag, StatusTag } from "../components/StatusTag";
 import { Switch } from "../components/Switch";
-import { Tabs } from "../components/Tabs";
 import { flip, land } from "../lib/motion";
 import { toast } from "../lib/toast";
 
@@ -353,7 +352,7 @@ export default function Components() {
           <FlipDemo />
         </Section>
 
-        <Section id="c-nav" title="Side navigation and tabs">
+        <Section id="c-nav" title="Side navigation">
           <div class="dev-split">
             <SideNav
               label="Sections"
@@ -365,14 +364,6 @@ export default function Components() {
                 { href: "#projects", label: "Projects", count: 3 },
                 { href: "#education", label: "Education", count: 2 },
               ]}
-            />
-            <Tabs
-              label="Client"
-              tabs={["Claude Code", "Codex", "Cursor", "Other"].map((name) => ({
-                id: name.toLowerCase().replace(" ", "-"),
-                label: name,
-                content: () => <p class="muted">How to connect {name}.</p>,
-              }))}
             />
           </div>
         </Section>

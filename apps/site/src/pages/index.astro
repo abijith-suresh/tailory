@@ -1,24 +1,25 @@
 ---
+import Command from "@/components/site/Command.astro";
 import VersionBoard from "@/components/site/VersionBoard.astro";
 import MarketingLayout from "@/layouts/MarketingLayout.astro";
 
 const points = [
   {
-    title: "Start from what you have",
-    text: "Open a PDF, DOCX or JSON resume. Tailory reads it in this tab and fills in the sections.",
+    title: "One profile, a resume per job",
+    text: "Keep your whole career in one profile. Each application gets its own resume, and nothing you change there touches the profile unless you ask.",
   },
   {
-    title: "One master, many versions",
-    text: "Each job gets its own version. Edit a role once and every version that uses it updates.",
+    title: "Your agent tailors, you decide",
+    text: "Your coding agent rewords lines, leaves entries out and fits the page count. Each change waits on the printed page for you to keep or undo.",
   },
   {
-    title: "Export a real PDF",
-    text: "Selectable text, set to the page count you choose. Or export JSON and pick it up again later.",
+    title: "On your computer",
+    text: "No account. Tailory answers only on this computer and keeps your data in its folder there. Download a PDF or JSON Resume when you’re ready.",
   },
 ];
 
 const imports = [
-  { format: "JSON", how: "Read field by field. The most reliable." },
+  { format: "JSON", how: "JSON Resume, read field by field. The most reliable." },
   { format: "DOCX", how: "Text sorted into sections. Check them after." },
   { format: "PDF", how: "Text PDFs only, best effort. Scanned pages can’t be read." },
 ];
@@ -26,7 +27,7 @@ const imports = [
 
 <MarketingLayout
   title="Tailory · Cut your resume to fit the job"
-  description="Keep your whole career in one place and choose what goes into each application. Import a PDF, DOCX or JSON resume and export a text PDF. Nothing leaves your browser."
+  description="Keep your career in one profile and let your coding agent tailor a resume for each job. You keep or undo every change. Runs on your computer with npx tailory@dev."
 >
   <section
     class="site-x grid gap-10 pt-10 pb-16 md:gap-12 md:pt-16 md:pb-20 xl:grid-cols-[minmax(0,--spacing(128))_minmax(0,1fr)] xl:items-center xl:gap-12"
@@ -39,14 +40,12 @@ const imports = [
       </h1>
       <div>
         <p class="mt-4 max-w-[30em] text-body-lg text-pretty text-fg-muted md:mt-6 lg:mt-0 xl:mt-6">
-          Keep your whole career in one place, then choose what goes into each application. No
-          account, and nothing leaves your browser.
+          Keep your whole career in one profile. Your coding agent tailors a resume for each job,
+          and you keep or undo every change on the page. It runs on your computer.
         </p>
-        <div class="mt-8 flex flex-wrap items-center gap-3 lg:mt-6 xl:mt-8">
-          <a href="/editor" class="btn-primary h-11 px-4 text-ui-sm md:h-9">Open editor</a>
-          <a href="/editor" class="btn-quiet h-11 px-4 text-ui-sm md:h-9">
-            Import a resume <span aria-hidden="true">→</span>
-          </a>
+        <Command command="npx tailory@dev" class="mt-8 lg:mt-6 xl:mt-8" />
+        <div class="mt-4 flex flex-wrap items-center gap-3">
+          <a href="/setup" class="btn-primary h-11 px-4 text-ui-sm md:h-9">Set up Tailory</a>
         </div>
       </div>
     </div>
@@ -70,7 +69,12 @@ const imports = [
   <section class="border-t border-line">
     <div class="site-x py-12 md:py-16">
       <div class="split gap-y-4 md:items-baseline">
-        <h2 class="text-heading-5 text-balance">What imports well</h2>
+        <div>
+          <h2 class="text-heading-5 text-balance">Start from your resume</h2>
+          <p class="mt-2 max-w-measure text-body-md text-pretty text-fg-muted">
+            Import a file into your profile, or fill it in by hand.
+          </p>
+        </div>
         <dl class="grid grid-cols-[--spacing(20)_minmax(0,1fr)] text-body-md md:grid-cols-[--spacing(24)_minmax(0,1fr)]">
           {
             imports.map((item) => (

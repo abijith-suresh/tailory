@@ -186,13 +186,26 @@ try {
   const first = await start(bin, args, env);
   const home = await get(first.url);
   check(home.status === 200, `GET / answered ${home.status}`);
-  check(home.body.includes("Connect your agent"), "GET / is missing the first-run screen");
-  const health = await get(`${first.url}/healthz`);
-  check(health.status === 200, `GET /healthz answered ${health.status}`);
-  const missing = await get(`${first.url}/no-such-page`);
-  check(missing.status === 404, `GET /no-such-page answered ${missing.status}`);
+  check(home.body.includes("Ask your agent"), "GET / is missing the first-run screen");
+  // Nothing but the app: no sign-in, OAuth, MCP or health endpoints.
+  for (const target of [
+    "/no-such-page",
+    "/sign-in",
+    "/settings/account",
+    "/healthz",
+    "/api/auth/get-session",
+    "/.well-known/oauth-protected-resource/mcp",
+    "/.well-known/oauth-authorization-server/api/auth",
+  ]) {
+    const { status } = await get(`${first.url}${target}`);
+    check(status === 404, `GET ${target} answered ${status}`);
+  }
+  for (const target of ["/mcp", "/api/auth/sign-in/email"]) {
+    const { status } = await fetch(`${first.url}${target}`, { method: "POST", body: "{}" });
+    check(status === 404, `POST ${target} answered ${status}`);
+  }
 
-  // Local mode refuses foreign Host and Origin headers, static files included.
+  // Tailory refuses foreign Host and Origin headers, static files included.
   const asset = home.body.match(/src="(\/assets\/[^"]+\.js)"/)?.[1];
   check(asset, "the page references no client script");
   check((await get(`${first.url}${asset}`)).status === 200, "the client script isn't served");
@@ -222,8 +235,6 @@ try {
     }
     return JSON.parse(out.slice(out.indexOf("\n") + 1));
   };
-  const mcp = await fetch(`${first.url}/mcp`, { method: "POST", body: "{}" });
-  check(mcp.status === 404, `local mode answered ${mcp.status} at /mcp`);
   // The installed package fits and prints: set up a profile, start an application, download it.
   await call("update_profile", {
     replace: {

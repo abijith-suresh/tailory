@@ -36,7 +36,7 @@ import {
 import { entryTitle, type WriteResult } from "./pages";
 import { fitApplicationResult, type PageResult, printApplication } from "./render";
 
-type ReadContext = Pick<DataContext, "db" | "userId">;
+type ReadContext = Pick<DataContext, "db">;
 
 /**
  * Where a left-out item's margin mark goes: just after the line `text` ends on, or just before

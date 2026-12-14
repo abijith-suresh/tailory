@@ -1,4 +1,4 @@
-// Fits, prints and exports resumes on the server, for the MCP tools and the web app. pdfmake's
+// Fits, prints and exports resumes on the server, for the agent's commands and the web app. pdfmake's
 // browser build runs in Node as is: it carries its own copy of pdfkit and reads fonts from a
 // virtual file system, so the server build bundles it with Roboto and needs no files on disk.
 

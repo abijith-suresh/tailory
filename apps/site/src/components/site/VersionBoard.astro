@@ -1,5 +1,5 @@
 ---
-// Static picture of one resume version: the master list with the highlights this version keeps
+// Static picture of one application: the profile's highlights with the ones this resume keeps
 // ticked, beside the real render of the resume with only those highlights.
 import ResumeSheet from "@/components/site/ResumeSheet.astro";
 import Tickbox from "@/components/site/Tickbox.astro";
@@ -47,7 +47,7 @@ const kept = highlights.filter((item) => item.keep).length;
   class="version-board grid gap-4 overflow-hidden rounded-2xl bg-surface p-4 ring-1 ring-line md:grid-cols-[minmax(0,1fr)_var(--sheet-column)] md:gap-6"
 >
   <figcaption class="sr-only">
-    An example version of a resume for a product designer job at Linear: {kept} of
+    A resume tailored for a product designer job at Linear: {kept} of
     {highlights.length} highlights are ticked, and the resume beside the list shows only those.
   </figcaption>
 

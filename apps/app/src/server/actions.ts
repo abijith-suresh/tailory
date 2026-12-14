@@ -1,13 +1,12 @@
-// The web app's review, export and erase actions, for one user. The server functions in
+// The web app's review, export and erase actions. The server functions in
 // ./functions.ts check who is calling and hand the work here, so this runs in tests without a
 // request.
 
-import { deleteUser } from "./account";
 import {
   type DataContext,
   DataError,
   type DataExport,
-  eraseUserData,
+  eraseEverything,
   exportEverything,
   keepAllChanges,
   keepChange,
@@ -18,7 +17,7 @@ import {
 } from "./data";
 import type { WriteResult } from "./pages";
 
-type ReadContext = Pick<DataContext, "db" | "userId">;
+type ReadContext = Pick<DataContext, "db">;
 
 const reviewFailure = (error: unknown): { ok: false; error: string } => {
   if (error instanceof DataError) {
@@ -94,7 +93,7 @@ export const undoAll = async (
   }
 };
 
-/** Everything the user keeps as one JSON file: its name and its value. */
+/** Everything Tailory keeps as one JSON file: its name and its value. */
 export const exportFile = async (
   ctx: ReadContext,
   now = new Date()
@@ -103,19 +102,10 @@ export const exportFile = async (
   data: await exportEverything(ctx, now),
 });
 
-/**
- * Erases the user's data. Local mode keeps its one user and empties it; server mode deletes the
- * account and everything it owns, as Delete account does.
- */
+/** Erases the profile, every application and the change log. */
 export const eraseData = async (
-  ctx: ReadContext,
-  mode: "local" | "server"
-): Promise<{ erased: true; applications: number; accountDeleted: boolean }> => {
-  if (mode === "local") {
-    const { applications } = await eraseUserData(ctx.db, ctx.userId);
-    return { erased: true, applications, accountDeleted: false };
-  }
-  const { applications } = await eraseUserData(ctx.db, ctx.userId);
-  await deleteUser(ctx.db, ctx.userId);
-  return { erased: true, applications, accountDeleted: true };
+  ctx: ReadContext
+): Promise<{ erased: true; applications: number }> => {
+  const { applications } = await eraseEverything(ctx.db);
+  return { erased: true, applications };
 };

@@ -6,27 +6,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   createApplication,
   type DataContext,
-  eraseUserData,
+  eraseEverything,
   replaceProfile,
   updateProfile,
 } from "./data";
-import { type Database, LOCAL_USER, openDatabase } from "./db";
-import { dataLocation, isEmptyInstall } from "./settings";
-
-describe("dataLocation", () => {
-  it("names the data folder, or the database when Tailory runs on Postgres", () => {
-    expect(dataLocation({ dataDir: "/home/me/.local/share/tailory" })).toEqual({
-      kind: "folder",
-      path: "/home/me/.local/share/tailory",
-    });
-    expect(
-      dataLocation({
-        dataDir: "/home/me/.local/share/tailory",
-        databaseUrl: "postgres://db/tailory",
-      })
-    ).toEqual({ kind: "database" });
-  });
-});
+import { type Database, openDatabase } from "./db";
+import { isEmptyInstall } from "./settings";
 
 describe("isEmptyInstall", () => {
   let database: Database;
@@ -35,8 +20,8 @@ describe("isEmptyInstall", () => {
 
   beforeAll(async () => {
     dataDir = mkdtempSync(path.join(tmpdir(), "tailory-settings-"));
-    database = await openDatabase({ dataDir, mode: "local" });
-    ctx = { db: database.db, userId: LOCAL_USER.id, actor: { kind: "user" } };
+    database = await openDatabase(dataDir);
+    ctx = { db: database.db, actor: { kind: "user" } };
   });
 
   afterAll(async () => {
@@ -45,7 +30,7 @@ describe("isEmptyInstall", () => {
   });
 
   beforeEach(async () => {
-    await eraseUserData(database.db, LOCAL_USER.id);
+    await eraseEverything(database.db);
   });
 
   const named = (name: string) => {
@@ -77,7 +62,7 @@ describe("isEmptyInstall", () => {
   it("is true after erasing everything", async () => {
     await replaceProfile(ctx, named("Maya Fernandes"));
     await createApplication(ctx, { company: "Northwind", role: "Engineer" });
-    await eraseUserData(database.db, LOCAL_USER.id);
+    await eraseEverything(database.db);
     expect(await isEmptyInstall(ctx)).toBe(true);
   });
 });

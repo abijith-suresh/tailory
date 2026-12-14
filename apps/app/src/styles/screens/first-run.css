@@ -84,23 +84,6 @@
     color: var(--color-fg-muted);
   }
 
-  .first-run__state {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    color: var(--color-fg-muted);
-    font-size: var(--text-sm);
-    line-height: var(--text-sm--lh);
-  }
-
-  .first-run__more {
-    justify-self: start;
-    color: var(--color-primary);
-    font-size: var(--text-sm);
-    font-weight: 580;
-    text-decoration-color: transparent;
-  }
-
   .first-run__drop {
     display: grid;
     place-items: center;

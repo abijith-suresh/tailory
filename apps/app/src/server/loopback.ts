@@ -1,4 +1,4 @@
-// Local mode has no sign-in: anything that can reach the port acts as the owner. It binds to
+// Tailory has no sign-in: anything that can reach the port acts as the owner. It binds to
 // loopback only, and it answers only requests whose Host and Origin name a loopback address, so a
 // web page on another site can't reach it through DNS rebinding or a cross-site request.
 
@@ -24,7 +24,7 @@ const hostnameOfHostHeader = (host: string): string | null => {
 };
 
 /**
- * Why a local-mode request must be refused, or null when it may proceed. A request needs a
+ * Why a request must be refused, or null when it may proceed. A request needs a
  * loopback Host header; an Origin header, when present, must be a loopback http(s) origin too.
  */
 export const localRequestRejection = (headers: {
@@ -47,8 +47,11 @@ export const localRequestRejection = (headers: {
   return null;
 };
 
+export const rejectionText = (reason: string) =>
+  `Forbidden: ${reason}. Tailory only answers on this computer.`;
+
 export const localRejectionResponse = (reason: string): Response =>
-  new Response(`Forbidden: ${reason}. Tailory local mode only answers on this computer.\n`, {
+  new Response(`${rejectionText(reason)}\n`, {
     status: 403,
     headers: { "content-type": "text/plain; charset=utf-8" },
   });

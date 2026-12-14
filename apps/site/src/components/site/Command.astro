@@ -1,0 +1,15 @@
+---
+// A terminal command, set on its own line so it is easy to select and copy.
+interface Props {
+  command: string;
+  class?: string;
+}
+
+const { command, class: className } = Astro.props;
+---
+
+<pre
+  class:list={[
+    "w-fit max-w-full overflow-x-auto rounded-lg bg-surface px-4 py-3 font-mono text-ui-sm text-fg ring-1 ring-line",
+    className,
+  ]}><code><span class="text-fg-subtle select-none" aria-hidden="true">$ </span>{command}</code></pre>

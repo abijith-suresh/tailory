@@ -4,9 +4,8 @@ import path from "node:path";
 import { EMPTY_RESUME, type ResumeSchema } from "@tailory/core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { deleteUser } from "./account";
-import { type DataContext, getProfile, listChanges, replaceProfile } from "./data";
-import { type Database, openDatabase, schema } from "./db";
+import { type DataContext, eraseEverything, getProfile, listChanges, replaceProfile } from "./data";
+import { type Database, openDatabase } from "./db";
 import {
   describeProfileEdit,
   importProfile,
@@ -47,7 +46,7 @@ describe("the Profile page's server side", () => {
 
   beforeAll(async () => {
     dataDir = mkdtempSync(path.join(tmpdir(), "tailory-profile-"));
-    database = await openDatabase({ dataDir, mode: "local" });
+    database = await openDatabase(dataDir);
   });
 
   afterAll(async () => {
@@ -57,10 +56,9 @@ describe("the Profile page's server side", () => {
 
   beforeEach(async () => {
     const { db } = database;
-    await deleteUser(db, "ada");
-    await db.insert(schema.user).values({ id: "ada", name: "Ada", email: "ada@example.com" });
-    you = { db, userId: "ada", actor: { kind: "user" } };
-    agent = { db, userId: "ada", actor: { kind: "agent", client: "Claude Code" } };
+    await eraseEverything(db);
+    you = { db, actor: { kind: "user" } };
+    agent = { db, actor: { kind: "agent", client: "Claude Code" } };
   });
 
   describe("saving edits", () => {
