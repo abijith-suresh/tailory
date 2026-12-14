@@ -172,6 +172,15 @@ function normalizeExtractedText(text: string): string {
     .trim();
 }
 
+/** Why pdf.js couldn't open a file, in words, by the exception it names. */
+function openFailure(error: unknown): string {
+  const name = error instanceof Error ? error.name : "";
+  if (name === "PasswordException") {
+    return "This PDF is locked with a password. Remove the password, or export an unlocked copy, and try again.";
+  }
+  return "This PDF looks damaged and couldn't be opened. Export it again, or try a DOCX or JSON file.";
+}
+
 /**
  * Extract all text from a PDF file using pdfjs-dist.
  * Returns a single string with pages separated by newlines.
@@ -183,7 +192,9 @@ export async function extractTextFromPDF(file: File): Promise<string> {
   let pdf: Awaited<typeof loadingTask.promise> | undefined;
 
   try {
-    pdf = await loadingTask.promise;
+    pdf = await loadingTask.promise.catch((error: unknown) => {
+      throw new Error(openFailure(error), { cause: error });
+    });
 
     if (pdf.numPages > MAX_PDF_PAGES) {
       throw new Error(

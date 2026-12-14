@@ -1,6 +1,11 @@
 import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
 
-import { describeFound, type ImportPreview } from "../../lib/import/import-file";
+import {
+  describeFound,
+  findGaps,
+  type ImportGap,
+  type ImportPreview,
+} from "../../lib/import/import-file";
 import { Button } from "../Button";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
@@ -13,6 +18,12 @@ type ImportDialogProps = {
   onClose: () => void;
   /** Replaces the profile with what the file held. Resolves true once it has. */
   onConfirm: (preview: ImportPreview) => Promise<boolean>;
+};
+
+const GAP_LABELS: Record<ImportGap, string> = {
+  name: "your name",
+  contact: "an email, phone or link",
+  sections: "any experience, education or skills",
 };
 
 type Step =
@@ -28,12 +39,17 @@ export function ImportDialog(props: ImportDialogProps) {
   const [step, setStep] = createSignal<Step>({ kind: "pick" });
   const [over, setOver] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
+  // Counts reads, so a read that finishes after the dialog closed or another file was picked
+  // drops its result instead of showing an old file's preview.
+  let latest = 0;
 
   const read = async (file: File | undefined) => {
     if (!file) return;
+    const attempt = ++latest;
     setStep({ kind: "reading", name: file.name });
     const { readResumeFile } = await import("../../lib/import/import-file");
     const outcome = await readResumeFile(file);
+    if (attempt !== latest) return;
     setStep(
       outcome.ok
         ? { kind: "found", preview: outcome.preview }
@@ -42,6 +58,7 @@ export function ImportDialog(props: ImportDialogProps) {
   };
 
   const close = () => {
+    latest++;
     setStep({ kind: "pick" });
     props.onClose();
   };
@@ -73,6 +90,13 @@ export function ImportDialog(props: ImportDialogProps) {
   const found = () => {
     const current = step();
     return current.kind === "found" ? current.preview : null;
+  };
+  const gapNote = () => {
+    const preview = found();
+    const gaps = preview ? findGaps(preview.resume) : [];
+    if (gaps.length === 0) return "";
+    const missing = gaps.map((gap) => GAP_LABELS[gap]).join(", ");
+    return `Not found: ${missing}. Add ${gaps.length === 1 ? "it" : "them"} after importing.`;
   };
 
   return (
@@ -164,6 +188,14 @@ export function ImportDialog(props: ImportDialogProps) {
                 </Show>
                 <For each={describeFound(preview().resume)}>{(line) => <li>{line}</li>}</For>
               </ul>
+              <Show when={gapNote()}>
+                <p class="import-found__note">{gapNote()}</p>
+              </Show>
+              <Show when={preview().ignoredFields.length > 0}>
+                <p class="import-found__note">
+                  Left out, as Tailory doesn't keep them: {preview().ignoredFields.join(", ")}.
+                </p>
+              </Show>
               <Show when={preview().kind !== "json"}>
                 <p class="import-found__note">
                   Reading a {preview().kind === "pdf" ? "PDF" : "Word file"} is best effort. Check
