@@ -42,28 +42,28 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@electric-sql/pglite": "^0.6.1"
+    "@electric-sql/pglite": "^0.6.3"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.0",
     "@solidjs/meta": "^2.0.0",
     "@solidjs/router": "^2.0.1",
     "@solidjs/vite-plugin": "^3.0.1",
-    "@solidjs/web": "^2.0.4",
+    "@solidjs/web": "^2.0.5",
     "@tailory/core": "*",
     "@types/jsdom": "^30.0.0",
-    "@types/node": "^26.6.11",
-    "@types/pdfmake": "^0.3.3",
+    "@types/node": "^26.6.12",
+    "@types/pdfmake": "^0.3.6",
     "@vitest/coverage-v8": "5.1.2",
     "drizzle-kit": "^0.31.11",
     "drizzle-orm": "^0.45.4",
-    "jsdom": "^31.0.1",
+    "jsdom": "^31.2.0",
     "mammoth": "^1.13.1",
     "pdfjs-dist": "^6.5.438",
     "pdfmake": "^0.3.16",
     "solid-js": "^2.0.4",
     "typescript": "^7.0.2",
-    "vite": "^8.4.1",
+    "vite": "^8.4.2",
     "vitest": "^5.1.1",
     "zod": "^4.6.7"
   }
