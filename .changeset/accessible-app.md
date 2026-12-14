@@ -2,4 +2,4 @@
 "tailory": patch
 ---
 
-Tailory works with a keyboard, a screen reader and a phone. Focus stays where you expect in menus and dialogs, text and controls meet WCAG AA contrast in light and dark themes, touch targets are large enough to tap, and screens show placeholders while they load. Motion is reduced when your system asks for it.
+Accessibility improvements: focus returns to where you were when menus and dialogs close, text and control borders have stronger contrast, screen readers announce more headings and counts, touch targets are larger on phones, and motion is reduced when your system asks for it.

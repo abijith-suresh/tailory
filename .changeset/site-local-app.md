@@ -2,4 +2,4 @@
 "@tailory/site": patch
 ---
 
-The website now describes the Tailory app you run on your own computer with `npx tailory@dev`, with a new setup page and a privacy page that says where your data lives. The old in-browser editor is gone.
+The website now describes the app you run with `npx tailory@dev`. It adds setup and privacy pages, and the old in-browser editor is gone.
