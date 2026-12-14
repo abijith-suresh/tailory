@@ -18,7 +18,7 @@ import { Icon } from "../Icon";
 // The section editor's shell, shared by Profile and Tailor: sections on the left, the chosen
 // section in the middle, the live preview on the right. What goes in each pane is the caller's;
 // the shell owns the layout, the section list and how the preview opens on smaller screens.
-// See "The section editor" in apps/app/README.md.
+// See the editor overview in apps/app/guide.md.
 
 export type EditorSection = {
   /** `basics`, `summary`, a section key, or anything the mode adds, such as `job`. */

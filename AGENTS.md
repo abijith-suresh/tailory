@@ -26,16 +26,17 @@ Status: dev builds only (`0.0.0-dev.<timestamp>` on npm `dev`). No stable releas
 
 ## Sources of Truth
 
-| Fact                                 | Where                     |
-| ------------------------------------ | ------------------------- |
-| Product intent                       | § The Project (this file) |
-| Runtime behavior                     | code + tests              |
-| Commands & deps                      | `package.json`            |
-| Tool versions                        | `mise.toml`               |
-| Commit rules                         | `commitlint.config.ts`    |
-| How to work here                     | `CONTRIBUTING.md`         |
-| App behavior, commands, data         | `apps/app/README.md`      |
-| Overview for users                   | `README.md`               |
-| Resume model, JSON Resume, templates | `packages/core` + tests   |
+| Fact                                 | Where                                           |
+| ------------------------------------ | ----------------------------------------------- |
+| Product intent                       | § The Project (this file)                       |
+| Runtime behavior                     | code + tests                                    |
+| Commands & deps                      | `package.json`                                  |
+| Tool versions                        | `mise.toml`                                     |
+| Commit rules                         | `commitlint.config.ts`                          |
+| How to work here                     | `CONTRIBUTING.md`                               |
+| App behavior, data, development      | `apps/app/guide.md`                             |
+| Agent commands and inputs            | `apps/app/src/server/tools.ts` (`tailory help`) |
+| Overview for users                   | `README.md`                                     |
+| Resume model, JSON Resume, templates | `packages/core` + tests                         |
 
 Code and tests are the authority; this file never overrides executable truth.

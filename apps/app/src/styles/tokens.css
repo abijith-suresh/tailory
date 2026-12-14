@@ -131,7 +131,7 @@
 
     /*
      * Motion. One duration scale by job and one set of curves; every transition and animation in
-     * the app takes its timing from here. See "Motion" in apps/app/README.md.
+     * the app takes its timing from here. See apps/app/guide.md.
      */
     --duration-press: 90ms; /* a control going down under the pointer */
     --duration-hover: 150ms; /* colour and tint changes */
