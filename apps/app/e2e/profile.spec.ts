@@ -31,6 +31,28 @@ async function openSection(page: Page, name: string) {
   await expect(page.locator(".pane-head__title")).toHaveText(name);
 }
 
+/**
+ * Whether the start of the section being edited shows in the preview. Close up fades everything
+ * but that section, so its start is the top of the first stretch on the pages that isn't faded.
+ */
+const sectionStartInView = (page: Page) =>
+  page.locator(".preview__scroll").evaluate((scroller) => {
+    const view = scroller.getBoundingClientRect();
+    for (const frame of scroller.querySelectorAll(".preview__page")) {
+      const veils = [...frame.querySelectorAll(".preview__veil")]
+        .map((veil) => veil.getBoundingClientRect())
+        .sort((a, b) => a.top - b.top);
+      const box = frame.getBoundingClientRect();
+      let top = box.top;
+      for (const veil of veils) {
+        if (veil.top - top > 1) break;
+        top = Math.max(top, veil.bottom);
+      }
+      if (box.bottom - top > 1) return top >= view.top && top < view.bottom;
+    }
+    return false;
+  });
+
 /** Waits for the autosave to reach the server. */
 const saved = (page: Page) =>
   page.waitForResponse((response) => response.url().includes("saveProfileEdit"));
@@ -71,16 +93,16 @@ test("sections list every part with counts, and the preview follows the selectio
     "Skills3",
     "Languages3",
   ]);
-  const scroller = page.locator(".preview__scroll");
   await expect(page.locator(".preview__page canvas")).not.toHaveCount(0);
 
+  // Education and Work are far apart on the page, so each one's start is out of view until the
+  // preview moves to it.
   await openSection(page, "Education");
   await expect(page).toHaveURL(/sec=education/);
-  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(200);
-  const education = await scroller.evaluate((el) => el.scrollTop);
+  await expect.poll(() => sectionStartInView(page)).toBe(true);
 
   await openSection(page, "Work");
-  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeLessThan(education);
+  await expect.poll(() => sectionStartInView(page)).toBe(true);
 
   // Opening an entry tints it on the page; closing it takes the tint away.
   await expect(page.locator(".preview__mark")).toHaveCount(0);
