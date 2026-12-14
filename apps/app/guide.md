@@ -60,7 +60,8 @@ the versioned command from Settings › Agents wherever this guide says `tailory
 While Tailory runs, a command reads `server.json` and POSTs to `/cli/<command>` with the key, so
 the web app shows the change at once. Without the key the server answers 403. With no Tailory
 running, the command opens the data folder itself, taking the lock, and lets it go when done.
-Every write answers with the page result and the application's link, and waits for review.
+Each write returns the page fit and a link to the profile or application you changed.
+Agent edits wait for the person to review them.
 
 The change log names the agent from its environment: `TAILORY_AGENT` if set, otherwise Claude
 Code, Codex, Gemini CLI or Cursor when their shells say so, otherwise "Tailory CLI". Settings ›
