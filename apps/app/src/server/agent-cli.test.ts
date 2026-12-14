@@ -163,15 +163,6 @@ describe("the command line", () => {
     expect(runHelp(["make-coffee"], unknown.io, "")).toBe(2);
   });
 
-  it("tells agents to look for the job before creating an application", () => {
-    const list = capture();
-    runHelp([], list.io, "");
-    const steps = list.out.join("").split("How to work with Tailory:")[1] ?? "";
-    expect(steps.indexOf("list-applications")).toBeGreaterThan(-1);
-    expect(steps.indexOf("list-applications")).toBeLessThan(steps.indexOf("create-application"));
-    expect(steps).toContain("never changes the profile");
-  });
-
   it("refuses unknown commands and options before touching any data", async () => {
     const unknown = capture();
     expect(await runAgentCommand(["make-coffee"], {}, unknown.io)).toBe(2);

@@ -94,6 +94,7 @@ The [project](README.md) and [npm](apps/app/README.md) READMEs are for people tr
 one example, how to hand it to an agent, and where data lives. Keep the two in step. Commands and
 their inputs live in `apps/app/src/server/tools.ts`, which `tailory help` prints, and the steps
 for agents in `agentHelp` in `apps/app/src/server/agent-cli.ts`. Don't copy either into a doc.
+Test command behavior and schemas. Keep the wording and order of guidance out of tests.
 
 - Use sentence case, short sentences and "you".
 - Describe only what the product does today. Never advertise a feature that isn't built.
