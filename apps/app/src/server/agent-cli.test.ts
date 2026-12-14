@@ -15,8 +15,7 @@ import {
 } from "./agent-cli";
 import { standardDataDir } from "./config";
 import { resetRuntime, setAgentKey } from "./runtime";
-import type { ToolAnswer } from "./testing/mcp-client";
-import { driveResumeFlow, RESUME_TOOLS } from "./testing/resume-flow";
+import { driveResumeFlow, RESUME_TOOLS, type ToolAnswer } from "./testing/resume-flow";
 import { startTestServer, type TestServer } from "./testing/server";
 
 // `tailory <command>`: the command line agents use on this computer, sent to a running server or
@@ -45,7 +44,7 @@ describe("a running server", () => {
   let server: TestServer;
 
   beforeAll(async () => {
-    server = await startTestServer({ mode: "local" });
+    server = await startTestServer();
     setAgentKey(KEY);
   });
   afterAll(() => server.close());
@@ -172,12 +171,6 @@ describe("the command line", () => {
     const option = capture();
     expect(await runAgentCommand(["get-profile", "--force"], {}, option.io)).toBe(2);
     expect(option.err.join("")).toContain("Unknown option --force");
-  });
-
-  it("is for this computer only", async () => {
-    const { io, err } = capture();
-    expect(await runAgentCommand(["get-profile"], { TAILORY_MODE: "server" }, io)).toBe(2);
-    expect(err.join("")).toContain("MCP");
   });
 
   it("names the agent from its environment", () => {

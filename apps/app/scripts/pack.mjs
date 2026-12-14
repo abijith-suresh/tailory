@@ -1,13 +1,13 @@
-// Builds the app and packs it into apps/app/.pack/tailory-<version>.tgz: the one artifact that
-// both `npm install -g` / `npx` and the Docker image install.
+// Builds the app and packs it into apps/app/.pack/tailory-<version>.tgz, the tarball the dev build
+// publishes to npm. The smoke test installs it.
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const appRoot = fileURLToPath(new URL("..", import.meta.url));
-export const packDir = path.join(appRoot, ".pack");
+const appRoot = fileURLToPath(new URL("..", import.meta.url));
+const packDir = path.join(appRoot, ".pack");
 
 const npm = (args, stdout) =>
   execFileSync("npm", args, {
@@ -34,10 +34,3 @@ export const pack = () => {
     entryCount: info.entryCount,
   };
 };
-
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { file, size, unpackedSize } = pack();
-  console.log(
-    `${path.relative(process.cwd(), file)}: ${(size / 1e6).toFixed(2)} MB packed, ${(unpackedSize / 1e6).toFixed(2)} MB unpacked`
-  );
-}

@@ -12,8 +12,9 @@ import {
 } from "./agent";
 
 /**
- * The Application page with an agent's changes on it: Claude tailors a resume over MCP, and the
- * page marks what it reworded and left out on the printed lines, for the user to keep or undo.
+ * The Application page with an agent's changes on it: Claude tailors a resume through the command
+ * line, and the page marks what it reworded and left out on the printed lines, for the user to
+ * keep or undo.
  */
 
 let agent: Agent;

@@ -1,6 +1,6 @@
 "use server";
 
-// Server functions for the Application page. Each acts as the signed-in user (or the local user).
+// Server functions for the Application page.
 
 import {
   getApplicationPage,
@@ -10,15 +10,7 @@ import {
   reviseChangeLines,
   undoEveryLine,
 } from "./application-page";
-import type { DataContext } from "./data";
-import { getDatabase } from "./runtime";
-import { requireViewer } from "./session";
-
-const asUser = async (): Promise<DataContext> => {
-  const viewer = await requireViewer();
-  const { db } = await getDatabase();
-  return { db, userId: viewer.id, actor: { kind: "user" } };
-};
+import { asUser } from "./runtime";
 
 /** The page: the printed resume, its fit, the job, and the agent's changes as marks. */
 export async function getApplicationPageView(id: string) {

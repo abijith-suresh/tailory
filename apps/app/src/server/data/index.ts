@@ -1,7 +1,6 @@
-// The server's data layer: the profile, applications, the change log and its review, and the
-// agent's last call, for one user at a time. The MCP tools and the web app's server functions
-// both go through it. Every write normalizes with core and logs a change in the same transaction.
-export * from "./activity";
+// The server's data layer: the profile, applications, and the change log and its review. The
+// agent's commands and the web app's server functions both go through it. Every write normalizes
+// with core and logs a change in the same transaction.
 export * from "./applications";
 export * from "./changes";
 export * from "./context";

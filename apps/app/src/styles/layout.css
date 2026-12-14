@@ -110,12 +110,6 @@
     display: none;
   }
 
-  /* Sign-in and consent: one narrow column in the middle of the page. */
-  .narrow {
-    max-width: 26rem;
-    margin-inline: auto;
-  }
-
   .divider {
     display: flex;
     align-items: center;

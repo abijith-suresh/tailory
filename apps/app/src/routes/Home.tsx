@@ -40,7 +40,7 @@ function Applications() {
                 title="No applications yet"
                 actions={
                   <LinkButton variant="primary" href="/settings/agents">
-                    Connect an agent
+                    Set up your agent
                   </LinkButton>
                 }
               >

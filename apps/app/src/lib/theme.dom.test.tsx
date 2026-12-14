@@ -1,8 +1,6 @@
 import { flush } from "solid-js";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
-import type { AgentActivity } from "../server/data";
-import { watchAgent } from "./agent-watch";
 import { readTheme, setTheme, THEME_KEY, THEME_SCRIPT, themeColor } from "./theme";
 
 describe("theme", () => {
@@ -52,41 +50,5 @@ describe("theme", () => {
     flush();
     expect(themeColor("dark")).toBe("#141518");
     expect(themeColor("light")).toBe("#f4f3ef");
-  });
-});
-
-describe("watchAgent", () => {
-  afterEach(() => vi.useRealTimers());
-
-  const call: AgentActivity = { client: "Claude Code", tool: "get_profile", calledAt: "" };
-
-  it("asks until the agent calls, then stops", async () => {
-    vi.useFakeTimers();
-    const answers: (AgentActivity | null)[] = [null, null, call];
-    const read = vi.fn(async () => ({
-      lastCall: answers.length > 0 ? (answers.shift() ?? null) : call,
-    }));
-    const seen: (AgentActivity | null)[] = [];
-    watchAgent(read, (result) => seen.push(result), { every: 1000, untilConnected: true });
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(seen).toEqual([null, null, call]);
-    expect(read).toHaveBeenCalledTimes(3);
-  });
-
-  it("stops when told, and when its time is up", async () => {
-    vi.useFakeTimers();
-    const read = vi.fn(async () => ({ lastCall: null }));
-    const watch = watchAgent(read, () => {}, { every: 1000, for: 3000 });
-    await vi.advanceTimersByTimeAsync(10_000);
-    // At 0, 1, 2 and 3 seconds.
-    expect(read).toHaveBeenCalledTimes(4);
-
-    read.mockClear();
-    const stopped = watchAgent(read, () => {}, { every: 1000 });
-    await vi.advanceTimersByTimeAsync(0);
-    stopped.stop();
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(read).toHaveBeenCalledTimes(1);
-    watch.stop();
   });
 });

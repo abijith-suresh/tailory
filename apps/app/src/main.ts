@@ -2,12 +2,10 @@ import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 import { announceServer, newAgentKey, runAgentCommand, runHelp } from "./server/agent-cli";
-import { CLIENT_IP_HEADER, clientIp } from "./server/client-ip";
-import { type Config, ConfigError, parseCommand, USAGE } from "./server/config";
-import { type Database, openDatabase, pgliteFolder } from "./server/db";
-import { isNotReadyError } from "./server/db/retry";
+import { type Config, ConfigError, HOST, parseCommand, USAGE } from "./server/config";
+import { type Database, openDatabase } from "./server/db";
 import { LockError } from "./server/lock";
-import { localRequestRejection } from "./server/loopback";
+import { localRequestRejection, rejectionText } from "./server/loopback";
 import { setAgentKey, setRuntime } from "./server/runtime";
 
 declare const __TAILORY_VERSION__: string;
@@ -18,42 +16,24 @@ type NodeEntry = { createListener: () => NodeListener };
 const say = (line: string) => process.stdout.write(`${line}\n`);
 const fail = (line: string) => process.stderr.write(`${line}\n`);
 
-const displayUrl = (config: Config, port: number) => {
-  if (config.mode === "local") {
-    const host = config.host.includes(":") ? `[${config.host}]` : config.host;
-    return `http://${host}:${port}`;
-  }
-  return config.auth?.publicUrl ?? `http://localhost:${port}`;
-};
-
 const listen = (config: Config, listener: NodeListener) =>
   new Promise<ReturnType<typeof createServer>>((resolve, reject) => {
     const server = createServer((req, res) => {
       // The plugin's listener serves static files before middleware runs, so the loopback check
-      // for local mode happens here too, ahead of everything.
-      if (config.mode === "local") {
-        const reason = localRequestRejection({
-          host: req.headers.host,
-          origin: req.headers.origin,
-        });
-        if (reason) {
-          res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
-          res.end(`Forbidden: ${reason}. Tailory local mode only answers on this computer.\n`);
-          return;
-        }
-      }
-      // Better Auth reads the client IP from this header. Whatever the client sent is replaced.
-      const ip = clientIp({
-        socketAddress: req.socket.remoteAddress,
-        forwardedFor: req.headers["x-forwarded-for"],
-        trustProxy: config.trustProxy,
+      // happens here too, ahead of everything.
+      const reason = localRequestRejection({
+        host: req.headers.host,
+        origin: req.headers.origin,
       });
-      if (ip) req.headers[CLIENT_IP_HEADER] = ip;
-      else delete req.headers[CLIENT_IP_HEADER];
+      if (reason) {
+        res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
+        res.end(`${rejectionText(reason)}\n`);
+        return;
+      }
       void listener(req, res);
     });
     server.once("error", reject);
-    server.listen(config.port, config.host, () => {
+    server.listen(config.port, HOST, () => {
       server.off("error", reject);
       resolve(server);
     });
@@ -65,13 +45,9 @@ const describeStartupError = (error: unknown, config: Config): string => {
     return `Port ${config.port} is already in use. Pick another with --port.`;
   }
   if (code === "EACCES" || code === "EPERM") {
-    return `Not allowed to listen on ${config.host}:${config.port}. Pick another port with --port.`;
+    return `Not allowed to listen on ${HOST}:${config.port}. Pick another port with --port.`;
   }
   if (error instanceof LockError) return error.message;
-  if (isNotReadyError(error)) {
-    const cause = (error as { cause?: Error }).cause ?? (error as Error);
-    return `Could not reach Postgres (DATABASE_URL) within 30 s: ${cause.message}`;
-  }
   return `Tailory could not start: ${(error as Error).stack ?? String(error)}`;
 };
 
@@ -110,26 +86,20 @@ export const main = async (argv: string[], env = process.env): Promise<number | 
   const started = performance.now();
   let database: Database | undefined;
   try {
-    database = await openDatabase(config, { log: say });
+    database = await openDatabase(config.dataDir);
     setRuntime(config, database);
     const nodeEntry = new URL("./node.js", import.meta.url).href;
     const { createListener } = (await import(/* @vite-ignore */ nodeEntry)) as NodeEntry;
     const server = await listen(config, createListener());
     const address = server.address();
     const port = typeof address === "object" && address ? address.port : config.port;
-    let forget = () => {};
-    if (config.mode === "local") {
-      const key = newAgentKey();
-      setAgentKey(key);
-      forget = announceServer(config.dataDir, displayUrl(config, port), key);
-    }
+    const url = `http://${HOST}:${port}`;
+    const key = newAgentKey();
+    setAgentKey(key);
+    const forget = announceServer(config.dataDir, url, key);
 
-    say(`Tailory ${__TAILORY_VERSION__} is running at ${displayUrl(config, port)}`);
-    say(
-      database.driver === "pglite"
-        ? `Data: ${pgliteFolder(config.dataDir)}`
-        : "Data: Postgres (DATABASE_URL)"
-    );
+    say(`Tailory ${__TAILORY_VERSION__} is running at ${url}`);
+    say(`Data: ${config.dataDir}`);
     say(`Ready in ${Math.round(performance.now() - started)} ms. Press Ctrl+C to stop.`);
 
     const open = database;

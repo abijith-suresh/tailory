@@ -1,33 +1,28 @@
-import { type Auth, type AuthOverrides, createAuth } from "./auth";
 import { type Config, resolveConfig } from "./config";
+import type { DataContext } from "./data/context";
 import { type Database, openDatabase } from "./db";
 
-// The running server's config, database and Better Auth instance. `tailory` (src/main.ts) sets
-// the first two before it takes requests. Under `vite dev` nothing sets them, so they come from
-// the environment on first use. State lives on globalThis so dev reloads of this module don't
-// open the database twice.
+// The running server's config and database. `tailory` (src/main.ts) sets them before it takes
+// requests. Under `vite dev` nothing sets them, so they come from the environment on first use.
+// State lives on globalThis so dev reloads of this module don't open the database twice.
 
 type Runtime = {
   config?: Config;
   database?: Promise<Database>;
-  auth?: Promise<Auth>;
-  authOverrides?: AuthOverrides;
-  /** Local mode: the key `tailory` commands send to this server; see src/server/agent-cli.ts. */
+  /** The key `tailory` commands send to this server; see src/server/agent-cli.ts. */
   agentKey?: string;
 };
 
 const key = Symbol.for("tailory.runtime");
 const runtime = (): Runtime => ((globalThis as { [key]?: Runtime })[key] ??= {});
 
-export const setRuntime = (config: Config, database: Database, authOverrides?: AuthOverrides) => {
+export const setRuntime = (config: Config, database: Database) => {
   const state = runtime();
   state.config = config;
   state.database = Promise.resolve(database);
-  state.auth = undefined;
-  state.authOverrides = authOverrides;
 };
 
-/** Local mode: the key commands must send. Unset means commands can't reach this server. */
+/** The key commands must send. Unset means commands can't reach this server. */
 export const setAgentKey = (key: string) => {
   runtime().agentKey = key;
 };
@@ -42,16 +37,13 @@ export const resetRuntime = () => {
 export const getConfig = (): Config => (runtime().config ??= resolveConfig(process.env));
 
 export const getDatabase = (): Promise<Database> =>
-  (runtime().database ??= openDatabase(getConfig()));
+  (runtime().database ??= openDatabase(getConfig().dataDir));
 
-/** Better Auth. Server mode only: local mode has no sign-in. */
-export const getAuth = (): Promise<Auth> => {
-  const state = runtime();
-  state.auth ??= (async () => {
-    const { auth } = getConfig();
-    if (!auth) throw new Error("Sign-in is off in local mode");
-    const { db } = await getDatabase();
-    return createAuth(auth, db, state.authOverrides);
-  })();
-  return state.auth;
-};
+/** The database handle, for server functions and the agent's commands. */
+export const getDb = async () => (await getDatabase()).db;
+
+/** The data context for the person using the web app: every write is logged as theirs. */
+export const asUser = async (): Promise<DataContext> => ({
+  db: await getDb(),
+  actor: { kind: "user" },
+});

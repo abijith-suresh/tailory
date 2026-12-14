@@ -35,8 +35,8 @@ const isRunning = (pid: number): boolean => {
 
 /**
  * A lock file left by a process that is gone is stale. So is one naming this process's own pid,
- * which happens when a container restarts and the app is pid 1 again: this process can't have
- * written it, because it hasn't taken the lock yet. A lock from another machine (a shared
+ * left by an earlier process that had the same pid: this process can't have written it, because
+ * it hasn't taken the lock yet. A lock from another machine (a shared
  * folder) can't be checked, so it counts as held.
  */
 const isStale = (owner: LockOwner | null): boolean =>

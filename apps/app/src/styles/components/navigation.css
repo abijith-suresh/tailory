@@ -1,5 +1,5 @@
 /*
- * Side navigation (the section editor and Settings) and tabs. The current item has the neutral
+ * Side navigation (the section editor and Settings). The current item has the neutral
  * tint and a 2px cobalt bar on its left edge; the header nav marks it with a bar underneath.
  */
 @layer components {
@@ -107,70 +107,5 @@
     .sidenav__link[aria-current="true"]::before {
       display: none;
     }
-  }
-
-  /* ── Tabs ───────────────────────────────────────────────────────── */
-
-  .tabs__list {
-    display: flex;
-    gap: var(--space-1);
-    overflow-x: auto;
-    border-bottom: 1px solid var(--color-line);
-    scrollbar-width: none;
-  }
-
-  .tabs__tab {
-    position: relative;
-    flex: none;
-    height: 2.5rem;
-    padding-inline: var(--space-3);
-    border: 0;
-    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-    background: transparent;
-    color: var(--color-fg-muted);
-    font-size: var(--text-sm);
-    font-weight: 540;
-    cursor: pointer;
-    transition:
-      background-color var(--duration-hover) var(--ease-out),
-      color var(--duration-hover) var(--ease-out);
-  }
-
-  .tabs__tab:hover {
-    background: var(--color-tint-hover);
-    color: var(--color-fg);
-  }
-
-  .tabs__tab:active {
-    background: var(--color-tint-press);
-  }
-
-  .tabs__tab[aria-selected="true"] {
-    color: var(--color-fg);
-    font-weight: 620;
-  }
-
-  .tabs__tab[aria-selected="true"]::after {
-    content: "";
-    position: absolute;
-    left: var(--space-3);
-    right: var(--space-3);
-    bottom: -1px;
-    height: 2px;
-    border-radius: 2px;
-    background: var(--color-primary);
-  }
-
-  .tabs__tab:focus-visible {
-    outline-offset: -2px;
-  }
-
-  .tabs__panel {
-    padding-top: var(--space-4);
-  }
-
-  .tabs__panel:focus-visible {
-    outline-offset: 4px;
-    border-radius: var(--radius-sm);
   }
 }

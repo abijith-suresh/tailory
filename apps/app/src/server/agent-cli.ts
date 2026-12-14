@@ -5,15 +5,14 @@ import { hostname } from "node:os";
 import path from "node:path";
 import { z } from "zod";
 
-import { type Config, ConfigError, resolveConfig } from "./config";
-import { LOCAL_USER, openDatabase } from "./db";
+import { type Config, ConfigError, HOST, resolveConfig } from "./config";
+import { openDatabase } from "./db";
 import { LockError } from "./lock";
-import { getAgentKey, getConfig, setRuntime } from "./runtime";
+import { getAgentKey, setRuntime } from "./runtime";
 import { registerResumeTools, type ToolContext, ToolError, type ToolSpec } from "./tools";
 
-// On your own computer, agents use Tailory through its command line: `tailory get-profile`,
-// `tailory tailor-application --input '{...}'`. Each command is one of the resume tools that
-// hosted Tailory serves over MCP, with the same input and the same answer.
+// Agents use Tailory through its command line: `tailory get-profile`,
+// `tailory tailor-application --input '{...}'`. Each command is one of the resume tools.
 //
 // While `tailory` is running, a command goes to it over loopback, with the key the server wrote
 // to server.json in the data folder (readable by this user only). When Tailory isn't running, the
@@ -22,17 +21,14 @@ import { registerResumeTools, type ToolContext, ToolError, type ToolSpec } from 
 /** Where a running local server tells commands how to reach it. */
 export const serverFile = (dataDir: string) => path.join(dataDir, "server.json");
 
-/** Commands are POSTed here, one path per tool. Local mode only. */
+/** Commands are POSTed here, one path per tool. */
 export const AGENT_PATH = "/cli/";
 export const AGENT_KEY_HEADER = "x-tailory-key";
 export const AGENT_NAME_HEADER = "x-tailory-agent";
 
 type ServerInfo = { pid: number; hostname: string; url: string; key: string };
 
-type Tool = {
-  spec: ToolSpec;
-  handler: (input: unknown) => Promise<{ content: { text: string }[] }>;
-};
+type Tool = { spec: ToolSpec; handler: (input: unknown) => Promise<string> };
 
 const tools = (context: ToolContext): Map<string, Tool> => {
   const found = new Map<string, Tool>();
@@ -41,23 +37,15 @@ const tools = (context: ToolContext): Map<string, Tool> => {
 };
 
 /** The tools, in order, for help and for telling a command from a typo. */
-const toolSpecs = () => tools({ userId: LOCAL_USER.id, origin: "", clientName: () => null });
+const toolSpecs = () => tools({ origin: "", agent: "" });
 
 /** get_profile is typed as get-profile on the command line; either spelling works. */
 const toolName = (command: string) => command.replaceAll("-", "_");
 const commandName = (tool: string) => tool.replaceAll("_", "-");
 
-/** Runs one tool as the local user. Throws ToolError for anything the agent can fix. */
-export const runTool = async (
-  name: string,
-  input: unknown,
-  context: { origin: string; agent: string }
-): Promise<string> => {
-  const tool = tools({
-    userId: LOCAL_USER.id,
-    origin: context.origin,
-    clientName: () => context.agent,
-  }).get(name);
+/** Runs one tool as the agent. Throws ToolError for anything the agent can fix. */
+export const runTool = async (name: string, input: unknown, context: ToolContext) => {
+  const tool = tools(context).get(name);
   if (!tool) throw new ToolError(`There is no command ${commandName(name)}. Run tailory help.`);
   const parsed = tool.spec.inputSchema.safeParse(input ?? {});
   if (!parsed.success) {
@@ -65,8 +53,7 @@ export const runTool = async (
       `The input for ${commandName(name)} doesn't fit:\n${z.prettifyError(parsed.error)}\nRun tailory help ${commandName(name)} for its input.`
     );
   }
-  const result = await tool.handler(parsed.data);
-  return result.content.map((part) => part.text).join("\n");
+  return tool.handler(parsed.data);
 };
 
 // --- The server side: commands sent to a running Tailory ---------------------------------------
@@ -79,13 +66,13 @@ const keyMatches = (sent: string | null, key: string) => {
 };
 
 /**
- * Answers a command sent to the running server: `POST /cli/<tool>` with the input as JSON. Local
- * mode only, and only with the key from server.json, so another account on this computer, or a
- * web page, can't use it. The loopback Host and Origin check has already run.
+ * Answers a command sent to the running server: `POST /cli/<tool>` with the input as JSON. Only
+ * with the key from server.json, so another account on this computer, or a web page, can't use
+ * it. The loopback Host and Origin check has already run.
  */
 export const handleAgentCommand = async (request: Request) => {
   const key = getAgentKey();
-  if (getConfig().mode !== "local" || !key) return new Response("Not found", { status: 404 });
+  if (!key) return new Response("Not found", { status: 404 });
   if (request.method !== "POST") return new Response(null, { status: 405 });
   if (!keyMatches(request.headers.get(AGENT_KEY_HEADER), key)) {
     return Response.json({ error: "Wrong or missing key" }, { status: 403 });
@@ -192,7 +179,19 @@ ${lines.join("\n")}
 Input is a JSON object: inline, from a file (@path), or from stdin (-). Each command prints a line
 saying what happened, then its result as JSON. Run tailory help <command> for its input.
 
-Every change waits in Tailory for the person to keep or undo it.
+How to work with Tailory:
+  1. Run get-profile. If it is empty, ask the person for their resume and fill the profile in
+     with update-profile.
+  2. For each job, run create-application with the company, role, posting link and the job
+     description, or find an existing one with list-applications.
+  3. Tailor it with tailor-application: leave out what doesn't help this job, reword lines, set
+     the page target. Each answer says how the resume fits the page.
+  4. Reword only what the profile supports. Never add experience the person doesn't have.
+  5. Give the person the application's link. Every change you make waits there, on the printed
+     page, for them to keep or undo.
+  6. Record progress with update-application, and get a PDF or JSON Resume with export-resume.
+
+Tailoring an application never changes the profile. Change the profile only when the person asks.
 `;
 };
 
@@ -288,7 +287,7 @@ const runHere = async (config: Config, name: string, input: unknown, agent: stri
   }
   let database: Awaited<ReturnType<typeof openDatabase>>;
   try {
-    database = await openDatabase(config);
+    database = await openDatabase(config.dataDir);
   } catch (error) {
     if (error instanceof LockError) throw new ToolError(error.message);
     throw error;
@@ -296,7 +295,7 @@ const runHere = async (config: Config, name: string, input: unknown, agent: stri
   try {
     setRuntime(config, database);
     // The address the web app will be at once it starts, for the links in the answer.
-    return await runTool(name, input, { origin: `http://127.0.0.1:${config.port}`, agent });
+    return await runTool(name, input, { origin: `http://${HOST}:${config.port}`, agent });
   } finally {
     await database.close();
   }
@@ -304,12 +303,6 @@ const runHere = async (config: Config, name: string, input: unknown, agent: stri
 
 /** Runs `tailory <command>`. Resolves with the exit code. */
 export const runAgentCommand = async (argv: string[], env: Env, io: Io): Promise<number> => {
-  if (env.TAILORY_MODE === "server") {
-    io.err(
-      "These commands are for Tailory on your own computer. On a server, agents connect over MCP at /mcp."
-    );
-    return 2;
-  }
   let config: Config;
   let parsed: ReturnType<typeof parseArgs>;
   try {

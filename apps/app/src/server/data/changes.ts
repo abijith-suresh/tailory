@@ -64,8 +64,7 @@ const toRecord = (row: Row): ChangeRecord => ({
 const targetId = (target: ChangeTarget) =>
   target.kind === "profile" ? PROFILE_TARGET_ID : target.id;
 
-const ofTarget = (userId: string, target: ChangeTarget) => [
-  eq(schema.change.userId, userId),
+const ofTarget = (target: ChangeTarget) => [
   eq(schema.change.targetKind, target.kind),
   eq(schema.change.targetId, targetId(target)),
 ];
@@ -75,11 +74,11 @@ const ofTarget = (userId: string, target: ChangeTarget) => [
  * review state. `limit` caps how many come back (default 100).
  */
 export const listChanges = async (
-  ctx: Pick<DataContext, "db" | "userId">,
+  ctx: Pick<DataContext, "db">,
   target?: ChangeTarget,
   { limit = 100, review }: { limit?: number; review?: ReviewState } = {}
 ): Promise<ChangeRecord[]> => {
-  const conditions = target ? ofTarget(ctx.userId, target) : [eq(schema.change.userId, ctx.userId)];
+  const conditions = target ? ofTarget(target) : [];
   if (review) conditions.push(eq(schema.change.review, review));
   const rows = await ctx.db
     .select()
@@ -90,11 +89,11 @@ export const listChanges = async (
   return rows.map(toRecord);
 };
 
-const readChange = async (tx: Tx, userId: string, changeId: string) => {
+const readChange = async (tx: Tx, changeId: string) => {
   const [row] = await tx
     .select()
     .from(schema.change)
-    .where(and(eq(schema.change.userId, userId), eq(schema.change.id, changeId)))
+    .where(eq(schema.change.id, changeId))
     .for("update");
   if (!row) throw notFound("Change");
   return row;
@@ -110,7 +109,7 @@ const markReviewed = async (tx: Tx, ctx: DataContext, id: string, review: Review
       reviewerKind: ctx.actor.kind,
       reviewerClient: ctx.actor.kind === "agent" ? ctx.actor.client : null,
     })
-    .where(and(eq(schema.change.userId, ctx.userId), eq(schema.change.id, id)))
+    .where(eq(schema.change.id, id))
     .returning();
   return row as Row;
 };
@@ -127,15 +126,15 @@ const conflict = () =>
 const undoRow = async (tx: Tx, ctx: DataContext, row: Row): Promise<Row> => {
   let change: Row;
   if (row.targetKind === "profile") {
-    const current = (await readProfile(tx, ctx.userId, true))?.resume ?? null;
+    const current = (await readProfile(tx, true))?.resume ?? null;
     if (!sameJson(current, row.after)) throw conflict();
     const restored = row.before ? normalizeResume(row.before as ResumeSchema) : null;
     ({ change } = await writeProfile(tx, ctx, current, restored, undoSummary(row), row.id));
   } else {
-    const existing = await readApplication(tx, ctx.userId, row.targetId, true);
+    const existing = await readApplication(tx, row.targetId, true);
     const current = existing ? toApplication(existing) : null;
     if (!sameJson(current, row.after)) throw conflict();
-    const profile = await currentResume(tx, ctx.userId);
+    const profile = await currentResume(tx);
     const restored = row.before ? normalizeApplication(row.before, profile) : null;
     ({ change } = await writeApplication(
       tx,
@@ -159,7 +158,7 @@ const undoRow = async (tx: Tx, ctx: DataContext, row: Row): Promise<Row> => {
  */
 export const undoChange = async (ctx: DataContext, changeId: string): Promise<ChangeRecord> =>
   ctx.db.transaction(async (tx) => {
-    const row = await readChange(tx, ctx.userId, changeId);
+    const row = await readChange(tx, changeId);
     return toRecord(await undoRow(tx, ctx, row));
   });
 
@@ -169,24 +168,24 @@ export const undoChange = async (ctx: DataContext, changeId: string): Promise<Ch
  */
 export const keepChange = async (ctx: DataContext, changeId: string): Promise<ChangeRecord> =>
   ctx.db.transaction(async (tx) => {
-    const row = await readChange(tx, ctx.userId, changeId);
+    const row = await readChange(tx, changeId);
     if (row.review === "undone") throw new DataError("conflict", "This change was undone");
     if (row.review === "kept") return toRecord(row);
     return toRecord(await markReviewed(tx, ctx, row.id, "kept"));
   });
 
-const pendingRows = (tx: Tx, userId: string, target: ChangeTarget) =>
+const pendingRows = (tx: Tx, target: ChangeTarget) =>
   tx
     .select()
     .from(schema.change)
-    .where(and(...ofTarget(userId, target), eq(schema.change.review, "pending")))
+    .where(and(...ofTarget(target), eq(schema.change.review, "pending")))
     .orderBy(desc(schema.change.seq))
     .for("update");
 
 /** Keeps every pending change to `target`. Returns how many it kept. */
 export const keepAllChanges = async (ctx: DataContext, target: ChangeTarget): Promise<number> =>
   ctx.db.transaction(async (tx) => {
-    const rows = await pendingRows(tx, ctx.userId, target);
+    const rows = await pendingRows(tx, target);
     for (const row of rows) await markReviewed(tx, ctx, row.id, "kept");
     return rows.length;
   });
@@ -201,7 +200,7 @@ export const undoAllChanges = async (
   target: ChangeTarget
 ): Promise<ChangeRecord[]> =>
   ctx.db.transaction(async (tx) => {
-    const rows = await pendingRows(tx, ctx.userId, target);
+    const rows = await pendingRows(tx, target);
     const undone: ChangeRecord[] = [];
     for (const row of rows) undone.push(toRecord(await undoRow(tx, ctx, row)));
     return undone;
@@ -226,19 +225,19 @@ export type PendingChange = LineEffects & {
  * doesn't have.
  */
 export const listPendingChanges = async (
-  ctx: Pick<DataContext, "db" | "userId">,
+  ctx: Pick<DataContext, "db">,
   applicationId: string
 ): Promise<PendingChange[]> => {
-  const existing = await readApplication(ctx.db, ctx.userId, applicationId);
+  const existing = await readApplication(ctx.db, applicationId);
   if (!existing) throw notFound("Application");
   const current = toApplication(existing);
-  const profile = await currentResume(ctx.db, ctx.userId);
+  const profile = await currentResume(ctx.db);
   const rows = await ctx.db
     .select()
     .from(schema.change)
     .where(
       and(
-        ...ofTarget(ctx.userId, { kind: "application", id: applicationId }),
+        ...ofTarget({ kind: "application", id: applicationId }),
         eq(schema.change.review, "pending")
       )
     )
@@ -263,18 +262,12 @@ export const listPendingChanges = async (
 
 /** How many pending agent changes each application has, by id. Ids with none are left out. */
 export const countPendingChanges = async (
-  ctx: Pick<DataContext, "db" | "userId">
+  ctx: Pick<DataContext, "db">
 ): Promise<Record<string, number>> => {
   const rows = await ctx.db
     .select({ targetId: schema.change.targetId })
     .from(schema.change)
-    .where(
-      and(
-        eq(schema.change.userId, ctx.userId),
-        eq(schema.change.targetKind, "application"),
-        eq(schema.change.review, "pending")
-      )
-    );
+    .where(and(eq(schema.change.targetKind, "application"), eq(schema.change.review, "pending")));
   const counts: Record<string, number> = {};
   for (const { targetId: id } of rows) counts[id] = (counts[id] ?? 0) + 1;
   return counts;
@@ -291,7 +284,7 @@ export type PendingSummary = {
 
 /** Each application's pending agent changes in brief, by id. Ids with none are left out. */
 export const summarizePendingChanges = async (
-  ctx: Pick<DataContext, "db" | "userId">
+  ctx: Pick<DataContext, "db">
 ): Promise<Record<string, PendingSummary>> => {
   const rows = await ctx.db
     .select({
@@ -300,13 +293,7 @@ export const summarizePendingChanges = async (
       createdAt: schema.change.createdAt,
     })
     .from(schema.change)
-    .where(
-      and(
-        eq(schema.change.userId, ctx.userId),
-        eq(schema.change.targetKind, "application"),
-        eq(schema.change.review, "pending")
-      )
-    )
+    .where(and(eq(schema.change.targetKind, "application"), eq(schema.change.review, "pending")))
     .orderBy(desc(schema.change.seq));
   const summaries: Record<string, PendingSummary> = {};
   for (const { targetId: id, client, createdAt } of rows) {

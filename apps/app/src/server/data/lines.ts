@@ -29,7 +29,7 @@ const quote = (value: string) => {
 
 type ChangeRow = typeof schema.change.$inferSelect;
 
-const readChanges = async (tx: Tx, ctx: DataContext, applicationId: string, ids: string[]) => {
+const readChanges = async (tx: Tx, applicationId: string, ids: string[]) => {
   const rows = new Map<string, ChangeRow>();
   for (const id of new Set(ids)) {
     const [row] = await tx
@@ -37,7 +37,6 @@ const readChanges = async (tx: Tx, ctx: DataContext, applicationId: string, ids:
       .from(schema.change)
       .where(
         and(
-          eq(schema.change.userId, ctx.userId),
           eq(schema.change.id, id),
           eq(schema.change.targetKind, "application"),
           eq(schema.change.targetId, applicationId)
@@ -63,7 +62,7 @@ const setReview = (tx: Tx, ctx: DataContext, id: string, review: "pending" | "un
             reviewerClient: ctx.actor.kind === "agent" ? ctx.actor.client : null,
           }
     )
-    .where(and(eq(schema.change.userId, ctx.userId), eq(schema.change.id, id)));
+    .where(eq(schema.change.id, id));
 
 /**
  * Undoes (`undo`) or does again (`redo`) single lines of an application's changes, all or none,
@@ -79,13 +78,12 @@ export const reviseLines = async (
   direction: "undo" | "redo"
 ): Promise<{ count: number }> =>
   ctx.db.transaction(async (tx) => {
-    const row = await readApplication(tx, ctx.userId, applicationId, true);
+    const row = await readApplication(tx, applicationId, true);
     if (!row) throw notFound("Application");
     const before = toApplication(row);
-    const profile = await currentResume(tx, ctx.userId);
+    const profile = await currentResume(tx);
     const changes = await readChanges(
       tx,
-      ctx,
       applicationId,
       lines.map((line) => line.changeId)
     );
@@ -183,19 +181,17 @@ export const reviseLines = async (
  */
 export const pendingLines = async (
   tx: Tx,
-  userId: string,
   applicationId: string
 ): Promise<{ lines: ChangeLine[]; created: string | null }> => {
-  const row = await readApplication(tx, userId, applicationId);
+  const row = await readApplication(tx, applicationId);
   if (!row) throw notFound("Application");
   let state = toApplication(row);
-  const profile = await currentResume(tx, userId);
+  const profile = await currentResume(tx);
   const rows = await tx
     .select()
     .from(schema.change)
     .where(
       and(
-        eq(schema.change.userId, userId),
         eq(schema.change.targetKind, "application"),
         eq(schema.change.targetId, applicationId),
         eq(schema.change.review, "pending")
@@ -244,7 +240,7 @@ export const undoAllLines = async (
   ctx: DataContext,
   applicationId: string
 ): Promise<ChangeLine[]> => {
-  const { lines, created } = await pendingLines(ctx.db, ctx.userId, applicationId);
+  const { lines, created } = await pendingLines(ctx.db, applicationId);
   if (lines.length > 0) await reviseLines(ctx, applicationId, lines, "undo");
   if (created) {
     await ctx.db
@@ -275,7 +271,6 @@ export const reopenChanges = async (
     .set({ review: "pending", reviewedAt: null, reviewerKind: null, reviewerClient: null })
     .where(
       and(
-        eq(schema.change.userId, ctx.userId),
         eq(schema.change.targetKind, "application"),
         eq(schema.change.targetId, applicationId),
         eq(schema.change.actorKind, "agent"),

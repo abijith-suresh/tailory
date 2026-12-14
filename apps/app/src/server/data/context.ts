@@ -7,11 +7,8 @@ import type { ActorKind, ChangeTargetKind } from "../db/schema";
 /** Who makes a write: the user in the web app, or an agent, by its client name when known. */
 export type Actor = { kind: "user" } | { kind: "agent"; client: string | null };
 
-/**
- * Who a data call acts for and as. Every query is limited to `userId`'s rows; `actor` is recorded
- * on each change a write makes.
- */
-export type DataContext = { db: Db; userId: string; actor: Actor };
+/** The database, and who a write acts as: `actor` is recorded on each change it makes. */
+export type DataContext = { db: Db; actor: Actor };
 
 /** A transaction, or the database itself; both run the same queries. */
 export type Tx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -56,7 +53,6 @@ export const recordChange = async (tx: Tx, ctx: DataContext, input: ChangeInput,
     .insert(schema.change)
     .values({
       id: randomUUID(),
-      userId: ctx.userId,
       targetKind: input.targetKind,
       targetId: input.targetId,
       actorKind,

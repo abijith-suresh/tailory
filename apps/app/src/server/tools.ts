@@ -21,7 +21,6 @@ import {
 import { z } from "zod";
 
 import {
-  type Actor,
   type ApplicationChanges,
   type ApplicationRecord,
   createApplication,
@@ -31,59 +30,45 @@ import {
   getProfile,
   listApplications,
   listPendingChanges,
-  recordToolCall,
   updateApplication,
   updateProfile,
 } from "./data";
 import { createDownloadLink } from "./downloads";
 import { countItems, editProfile, ProfileEditError } from "./profile-edit";
 import { fitApplicationResult, fitProfileResult } from "./render";
-import { getDatabase } from "./runtime";
+import { getDb } from "./runtime";
 
-// The resume tools an agent gets: over MCP when Tailory runs on a server, and through the
-// `tailory` command line on your own computer (src/server/agent-cli.ts) (#186). Every write acts as the agent, is logged with
-// its client name, waits in the change log for the user to keep or undo it, and answers with the
-// page result and the link to open in the web app. Every call is recorded as the user's agent's
-// last, for the connection check in Settings › Agents.
+// The resume tools an agent gets, as `tailory` commands on this computer
+// (src/server/agent-cli.ts). Every write acts as the agent, is logged with its name, waits in the
+// change log for the person to keep or undo it, and answers with the page result and the link to
+// open in the web app.
 
 export type ToolContext = {
-  userId: string;
-  /** Where the web app is, without a trailing slash: the public URL, or the loopback address. */
+  /** Where the web app is, without a trailing slash. */
   origin: string;
-  /** The agent's name, read when a write happens. */
-  clientName: () => string | null;
+  /** The agent's name, for the change log. */
+  agent: string;
 };
 
-const READ = { readOnlyHint: true, openWorldHint: false } as const;
-
-/** A tool's answer: a short line for the agent to read, and the same facts as structured data. */
-const reply = (text: string, structured: Record<string, unknown>) => ({
-  content: [{ type: "text" as const, text: `${text}\n${JSON.stringify(structured)}` }],
-  structuredContent: structured,
-});
-
-/** A tool's answer. */
-export type ToolResult = ReturnType<typeof reply>;
+/** A tool's answer: a short line for the agent to read, then the same facts as JSON. */
+const reply = (text: string, structured: Record<string, unknown>) =>
+  `${text}\n${JSON.stringify(structured)}`;
 
 /** What a tool is: the agent reads the description, and the input is checked against the schema. */
 export type ToolSpec = {
   description: string;
   inputSchema: z.ZodObject;
-  annotations?: Record<string, boolean>;
 };
 
-/** Takes each tool as it is defined: the MCP server, or the command line's list. */
+/** Takes each tool as it is defined. */
 export type RegisterTool = (
   name: string,
   spec: ToolSpec,
   // biome-ignore lint/suspicious/noExplicitAny: each tool's handler takes its own schema's shape
-  handler: (input: any) => Promise<ToolResult>
+  handler: (input: any) => Promise<string>
 ) => void;
 
-/**
- * An error the agent can act on. MCP turns a thrown error into an `isError` result; the command
- * line prints it and exits with 1.
- */
+/** An error the agent can act on. The command line prints it and exits with 1. */
 export class ToolError extends Error {}
 
 const run = async <T>(work: () => Promise<T>): Promise<T> => {
@@ -120,30 +105,11 @@ const describeItemFields = (kind: ItemKind) =>
   (REWORDABLE_FIELDS[kind] as readonly string[]).join(", ");
 
 export const registerResumeTools = (register: RegisterTool, tool: ToolContext) => {
-  const data = async (): Promise<DataContext> => {
-    const { db } = await getDatabase();
-    const actor: Actor = { kind: "agent", client: tool.clientName() };
-    return { db, userId: tool.userId, actor };
-  };
+  const data = async (): Promise<DataContext> => ({
+    db: await getDb(),
+    actor: { kind: "agent", client: tool.agent },
+  });
 
-  /** Notes the call as the agent's latest. A failure to note it never fails the tool. */
-  const noteCall = async (name: string) => {
-    try {
-      await recordToolCall(await data(), { client: tool.clientName(), tool: name });
-    } catch (error) {
-      // biome-ignore lint/suspicious/noConsole: the call goes ahead, but the reason shouldn't vanish
-      console.error(`[tools] could not record the call to ${name}: ${(error as Error).message}`);
-    }
-  };
-
-  // Every tool goes through here, so every call is recorded before it runs.
-  const server = {
-    registerTool: ((name, spec, handler) =>
-      register(name, spec, async (input) => {
-        await noteCall(name);
-        return handler(input);
-      })) as RegisterTool,
-  };
   const applicationUrl = (id: string) => `${tool.origin}/applications/${id}`;
   const profileUrl = `${tool.origin}/profile`;
 
@@ -177,13 +143,12 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
     });
   };
 
-  server.registerTool(
+  register(
     "get_profile",
     {
       description:
         "The user's profile: their whole career history in JSON Resume shape. Every entry and bullet has an id; use the ids with update_profile and tailor_application.",
       inputSchema: z.object({}),
-      annotations: READ,
     },
     () =>
       run(async () => {
@@ -196,7 +161,7 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
       })
   );
 
-  server.registerTool(
+  register(
     "update_profile",
     {
       description: [
@@ -224,12 +189,6 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
         remove: z.array(z.string()).optional(),
         sectionOrder: z.array(z.enum(RESUME_SECTION_KEYS)).optional(),
       }),
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: true,
-        idempotentHint: false,
-        openWorldHint: false,
-      },
     },
     (input) =>
       run(async () => {
@@ -260,7 +219,7 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
       })
   );
 
-  server.registerTool(
+  register(
     "list_applications",
     {
       description:
@@ -270,7 +229,6 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
         archived: z.enum(["exclude", "include", "only"]).default("exclude"),
         query: z.string().optional().describe("Text the company or role contains"),
       }),
-      annotations: READ,
     },
     ({ status, archived, query }) =>
       run(async () => {
@@ -286,7 +244,7 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
       })
   );
 
-  server.registerTool(
+  register(
     "create_application",
     {
       description:
@@ -302,12 +260,6 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
         pageTarget: PAGE_TARGET.optional().describe("Pages the resume should fit on"),
         template: TEMPLATE.optional(),
       }),
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: false,
-        openWorldHint: false,
-      },
     },
     ({ template, ...details }) =>
       run(async () => {
@@ -316,13 +268,12 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
       })
   );
 
-  server.registerTool(
+  register(
     "get_application",
     {
       description:
         "One application: the job details, the tailoring, the resume as it will print, rewordings whose profile text changed since, and the page result.",
       inputSchema: z.object({ id: z.string() }),
-      annotations: READ,
     },
     ({ id }) =>
       run(async () => {
@@ -367,7 +318,7 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
       })
   );
 
-  server.registerTool(
+  register(
     "tailor_application",
     {
       description: [
@@ -391,12 +342,6 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
         pageTarget: PAGE_TARGET.optional(),
         autoFit: z.boolean().optional(),
       }),
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
     },
     (input) =>
       run(async () => {
@@ -409,7 +354,7 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
       })
   );
 
-  server.registerTool(
+  register(
     "update_application",
     {
       description: [
@@ -432,12 +377,6 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
         postingUrl: z.string().url().nullable().optional(),
         jobDescription: z.string().nullable().optional(),
       }),
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
     },
     ({ id, ...changes }) =>
       run(async () => {
@@ -453,16 +392,15 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
       })
   );
 
-  server.registerTool(
+  register(
     "export_resume",
     {
       description:
-        "A download link for an application's resume, or the profile's when applicationId is left out, as a PDF or a JSON Resume file. The link works in any browser for an hour; give it to the user.",
+        "A download link for an application's resume, or the profile's when applicationId is left out, as a PDF or a JSON Resume file. The link opens in a browser on this computer for an hour while Tailory runs; give it to the user.",
       inputSchema: z.object({
         applicationId: z.string().optional(),
         format: z.enum(["pdf", "json"]).default("pdf"),
       }),
-      annotations: READ,
     },
     ({ applicationId, format }) =>
       run(async () => {
@@ -476,7 +414,6 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
         const validation = validateResumeForExport(printed.resume);
         if (!validation.ok) throw new ToolError(validation.message ?? "Nothing to export yet.");
         const link = createDownloadLink(tool.origin, {
-          userId: tool.userId,
           applicationId: application?.id ?? null,
           format,
         });

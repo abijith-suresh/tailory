@@ -15,8 +15,6 @@ export default defineConfig({
     // PGlite runs initdb on first open, which takes a second or two.
     testTimeout: 30_000,
     hookTimeout: 30_000,
-    // The Postgres tests share one database and reset its schema, so they can't overlap.
-    fileParallelism: !process.env.TAILORY_TEST_DATABASE_URL,
     projects: [
       {
         extends: true,
@@ -42,8 +40,8 @@ export default defineConfig({
       reporter: ["text", "json-summary"],
       reportsDirectory: "./coverage",
       include: ["src/server/**/*.ts", "src/middleware.ts"],
-      // Generated tables and test helpers.
-      exclude: ["**/*.test.ts", "src/server/db/auth-schema.ts", "src/server/testing/**"],
+      // Test helpers.
+      exclude: ["**/*.test.ts", "src/server/testing/**"],
       thresholds: {
         branches: 70,
         functions: 80,

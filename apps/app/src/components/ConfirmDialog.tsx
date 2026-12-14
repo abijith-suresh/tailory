@@ -19,7 +19,7 @@ type ConfirmDialogProps = {
 };
 
 /**
- * A confirmation for what can't be undone, such as erasing data or deleting an account: the
+ * A confirmation for what can't be undone, such as erasing data: the
  * person types a word before the danger button works. Everything else in the app offers Undo.
  */
 export function ConfirmDialog(props: ConfirmDialogProps) {

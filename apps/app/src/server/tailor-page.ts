@@ -27,7 +27,7 @@ import {
 import { editApplication, type WriteResult } from "./pages";
 import { applicationFitTrail, printApplicationPreview, type TailoredPreview } from "./render";
 
-type ReadContext = Pick<DataContext, "db" | "userId">;
+type ReadContext = Pick<DataContext, "db">;
 
 /** Everything the Tailor page starts from. */
 export type TailorState = {

@@ -1,6 +1,6 @@
 import { APPLICATION_STATUSES, type ApplicationStatus } from "@tailory/core";
 
-/** Where an application stands. The same four names the MCP tools and the database use. */
+/** Where an application stands. The same four names the agent commands and the database use. */
 export const STATUSES = APPLICATION_STATUSES;
 
 export type Status = ApplicationStatus;

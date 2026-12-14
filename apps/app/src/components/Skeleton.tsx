@@ -200,21 +200,3 @@ export function RowsSkeleton() {
     </Screen>
   );
 }
-
-/** Settings: its pages down the side, and rows. */
-export function SettingsSkeleton() {
-  return (
-    <Screen>
-      <div class="settings">
-        <div class="settings__nav skeleton-settings__nav">
-          <Bone width="55%" height="1.75rem" />
-          <For each={range(3)}>{() => <Bone width="70%" class="bone--text" />}</For>
-        </div>
-        <div class="settings__pane skeleton--rows">
-          <Bone width="25%" height="1.5rem" />
-          <Rows />
-        </div>
-      </div>
-    </Screen>
-  );
-}

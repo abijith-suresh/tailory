@@ -1,15 +1,18 @@
-import { desc, eq } from "drizzle-orm";
+import { desc } from "drizzle-orm";
 import { expect } from "vitest";
 
 import { schema } from "../db";
-import type { ToolAnswer } from "./mcp-client";
 import type { TestServer } from "./server";
 
-// The user flow from #186, driven the way an agent would, over MCP or the command line: set up the profile, start an
-// application, tailor it to one page (overflow first, then fitted), move it along, list it, and
-// download the PDF. Shared by the server-mode and local-mode tests. Along the way it checks the
-// redesign's model: every section of the profile, link networks, contact keys, the four statuses
-// with outcome and offer, the profile's section order, review state and the last call.
+// The whole flow, driven the way an agent would through the command line: set up the profile,
+// start an application, tailor it to one page (overflow first, then fitted), move it along, list
+// it, and download the PDF. Along the way it checks the model: every section of the profile, link
+// networks, contact keys, the four statuses with outcome and offer, the profile's section order,
+// and review state.
+
+/** A command's answer: its text, and the JSON after the first line when it succeeded. */
+// biome-ignore lint/suspicious/noExplicitAny: the tests read whatever each command answers
+export type ToolAnswer = { isError: boolean; text: string; data: any };
 
 export const RESUME_TOOLS = [
   "get_profile",
@@ -252,7 +255,7 @@ export const driveResumeFlow = async (callTool: CallTool, server: TestServer, op
     (await call("list_applications", { status: ["closed"], archived: "include" })).data.applications
   ).toHaveLength(1);
 
-  // 6. Export: the links open in a browser with no session.
+  // 6. Export: the links open on their own, with no page state.
   const pdfLink = await call("export_resume", { applicationId: id });
   const pdf = await fetch(pdfLink.data.url);
   expect(pdf.status).toBe(200);
@@ -275,7 +278,7 @@ export const driveResumeFlow = async (callTool: CallTool, server: TestServer, op
   expect(missing).toMatchObject({ isError: true });
   expect(missing.text).toContain("list_applications");
 
-  // Every write was logged as the agent, by its client name, waiting for the user's review.
+  // Every write was logged as the agent, by its name, waiting for the person's review.
   const changes = await server.database.db
     .select({
       kind: schema.change.actorKind,
@@ -286,13 +289,6 @@ export const driveResumeFlow = async (callTool: CallTool, server: TestServer, op
     .orderBy(desc(schema.change.seq))
     .limit(1);
   expect(changes[0]).toEqual({ kind: "agent", client: options.actorClient, review: "pending" });
-
-  // The last call is recorded for the connection check, failed calls too.
-  const [last] = await server.database.db
-    .select()
-    .from(schema.mcpActivity)
-    .where(eq(schema.mcpActivity.client, options.actorClient));
-  expect(last).toMatchObject({ client: options.actorClient, tool: "get_application" });
 
   return { applicationId: id, downloadUrl: pdfLink.data.url as string };
 };

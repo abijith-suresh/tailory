@@ -1,4 +1,4 @@
-import { createMemo, createSignal, Loading, Match, Switch } from "solid-js";
+import { createMemo, createSignal, Loading } from "solid-js";
 
 import { Button } from "../../components/Button";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -53,11 +53,6 @@ export default function Data() {
     window.location.assign("/");
   };
 
-  const server = () => info().mode === "server";
-  const folder = () => {
-    const location = info().location;
-    return location.kind === "folder" ? location.path : undefined;
-  };
   const what = () => {
     const count = info().applications;
     return count === 0 ? "your profile" : `your profile and ${plural(count, "application")}`;
@@ -70,29 +65,11 @@ export default function Data() {
         <div class="settings-rows">
           <div class="settings-row">
             <div class="settings-row__text">
-              <Switch>
-                <Match when={server()}>
-                  <span class="settings-row__name">Stored on the server</span>
-                  <span class="settings-row__desc">In this Tailory’s hosted database.</span>
-                </Match>
-                <Match when={!folder()}>
-                  <span class="settings-row__name">Stored in your database</span>
-                  <span class="settings-row__desc">
-                    The Postgres database Tailory was started with.
-                  </span>
-                </Match>
-                <Match when={folder()}>
-                  {(path) => (
-                    <>
-                      <span class="settings-row__name">Stored on this computer</span>
-                      <span class="settings-path">
-                        <code translate="no">{path()}</code>
-                        <CopyButton text={path()} label="Copy the folder path" />
-                      </span>
-                    </>
-                  )}
-                </Match>
-              </Switch>
+              <span class="settings-row__name">Stored on this computer</span>
+              <span class="settings-path">
+                <code translate="no">{info().folder}</code>
+                <CopyButton text={info().folder} label="Copy the folder path" />
+              </span>
             </div>
           </div>
           <div class="settings-row">
@@ -110,9 +87,7 @@ export default function Data() {
             <div class="settings-row__text">
               <span class="settings-row__name">Erase all data</span>
               <span class="settings-row__desc">
-                {server()
-                  ? "Deletes your profile, applications and account from the server."
-                  : "Deletes your profile and applications from this computer."}
+                Deletes your profile and applications from this computer.
               </span>
             </div>
             <Button variant="danger" onClick={() => setErasing(true)}>
@@ -129,11 +104,7 @@ export default function Data() {
           action="Erase everything"
           onConfirm={erase}
         >
-          <p>
-            This deletes {what()}
-            {server() ? ", and your account," : ""} for good. Export first if you might want them
-            back.
-          </p>
+          <p>This deletes {what()} for good. Export first if you might want them back.</p>
         </ConfirmDialog>
       </Loading>
     </>
