@@ -109,6 +109,11 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    # True only once publishing below ran and succeeded. The marker step is skipped when trusted
+    # publishing is off, so the fallback makes a no-op success report `built: false`, which neither
+    # opens nor closes the issue; a failed publish fails this job, and the failure-issue job reports it.
+    outputs:
+      built: ${{ steps.published.outputs.built || 'false' }}
     env:
       VERSION: ${{ needs.build.outputs.version }}
       READY: ${{ vars.NPM_TRUSTED_PUBLISHING == 'true' }}
@@ -201,3 +206,28 @@ jobs:
             echo 'npx tailory@dev'
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # Reached only when both publish steps above succeeded, so this is what makes `built` true.
+      - name: Mark the build as published
+        if: steps.auth.outputs.ready == 'true'
+        id: published
+        shell: bash
+        run: echo "built=true" >> "$GITHUB_OUTPUT"
+
+  # Opens or updates one "Dev build is failing on main" issue on failure, and closes it on the next
+  # run that published. A build failure skips npm, but the action reports any failed needed job, so
+  # that still counts as a failure. This is the only job with issues: write.
+  failure-issue:
+    name: failure-issue
+    if: ${{ !cancelled() }}
+    needs: [build, npm]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - uses: abijith-suresh/workflows/.github/actions/failure-issue@c172dc84050bbaab08869894b03f2f81809359a6 # v0.11.0
+        with:
+          needs: ${{ toJSON(needs) }}
+          built: ${{ needs.npm.outputs.built }}
