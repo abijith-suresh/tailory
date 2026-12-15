@@ -285,6 +285,38 @@ const setup = (overrides: Partial<UpdateDeps> = {}) => {
   return { deps, out, err, calls };
 };
 
+describe("stamped dev-build versions", () => {
+  // The dev-build workflow stamps package.json to 0.0.0-dev.<UTC timestamp> before packing. The
+  // current version is injected into runUpdate (never read from package.json here), so these
+  // outcomes hold stamped or not — stamped builds infer `dev` and compare by timestamp number.
+  const stamped = "0.0.0-dev.20261215130111";
+  const nextStamp = "0.0.0-dev.20261215130112";
+
+  it("infers dev from a stamped version and updates to the next stamp without naming a channel", async () => {
+    const { deps, out } = setup({
+      installedVersion: stamped,
+      npmViewVersion: async () => nextStamp,
+    });
+    expect(await runUpdate([], deps)).toBe(0);
+    expect(out.join("\n")).toContain(`${stamped} → ${nextStamp} (dev)`);
+  });
+
+  it("refuses an older stamp as a downgrade, whatever the working tree version is", async () => {
+    const { deps, out } = setup({
+      installedVersion: nextStamp,
+      npmViewVersion: async () => stamped,
+    });
+    expect(await runUpdate(["--json"], deps)).toBe(1);
+    expect(JSON.parse(out.join("\n"))).toMatchObject({ code: "downgrade", channel: "dev" });
+  });
+
+  it("the bare unstamped 0.0.0 infers stable (and only stable refuses its placeholder target)", () => {
+    expect(inferChannel("0.0.0")).toBe("stable");
+    expect(inferChannel(stamped)).toBe("dev");
+    expect(compareVersions(nextStamp, stamped)).toBeGreaterThan(0);
+  });
+});
+
 describe("runUpdate --check (read-only, any install method)", () => {
   it("reports from, to, channel, updateAvailable, and installMethod, exiting 0", async () => {
     const { deps, out, calls } = setup();

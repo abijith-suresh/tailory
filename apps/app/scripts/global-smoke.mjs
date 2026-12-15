@@ -191,11 +191,15 @@ try {
       "",
     ].join("\n")
   );
+  // The stubbed target derives from the packed version, so this passes unstamped (0.0.0) and
+  // stamped (0.0.0-dev.<timestamp>) alike: one tick newer than whatever was packed.
+  const devStamp = versionText.match(/^0\.0\.0-dev\.(\d+)$/);
+  const stubTarget = devStamp ? `0.0.0-dev.${BigInt(devStamp[1]) + 1n}` : "0.0.0-dev.999999";
   const stubEnv = {
     ...env,
     FAKE_NPM_LOG: npmLog,
     FAKE_GLOBAL_ROOT: path.dirname(pkgDir),
-    FAKE_VIEW_VERSION: "0.0.0-dev.999999",
+    FAKE_VIEW_VERSION: stubTarget,
   };
   const updated = await new Promise((resolve) => {
     execFile(
@@ -229,7 +233,7 @@ try {
     "update never looked the dev target up"
   );
   check(
-    npmCalls.some((call) => call[0] === "install" && call.includes("tailory@0.0.0-dev.999999")),
+    npmCalls.some((call) => call[0] === "install" && call.includes(`tailory@${stubTarget}`)),
     "update never installed the exact stubbed target"
   );
   check(updated.stderr.includes("tailory ui"), "a failed update left no recovery command");
