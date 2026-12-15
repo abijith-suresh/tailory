@@ -16,20 +16,33 @@ export type Config = {
   dataDir: string;
 };
 
-export type CliCommand = { kind: "help" } | { kind: "version" } | { kind: "run"; config: Config };
+export type CliCommand =
+  | { kind: "help" }
+  | { kind: "version" }
+  | { kind: "run"; config: Config }
+  | { kind: "ui"; config: Config; open: boolean }
+  | { kind: "stop"; config: Config };
+
+/** The words that manage Tailory itself rather than run an agent command. */
+export const SERVER_COMMANDS = ["ui", "stop"];
 
 export class ConfigError extends Error {
   override name = "ConfigError";
 }
 
 export const USAGE = `Usage: tailory [options]
+       tailory ui [--open] [options]
+       tailory stop
        tailory <command> [--input <json>]
 
-Starts Tailory on this computer and prints its address. Agents on this computer use the
-commands below.
+tailory starts Tailory on this computer, in this terminal, and prints its address.
+tailory ui starts it in the background, or finds the one already running, prints its address and
+returns. --open also opens it in your browser. tailory stop stops a Tailory started by tailory ui.
+Agents on this computer use the commands below.
 
 Options:
   -p, --port <port>  Port to listen on (default ${DEFAULT_PORT}, env PORT)
+      --open         With ui: open the address in your browser
   -h, --help         Show this help
   -v, --version      Show the version
 `;
@@ -77,14 +90,16 @@ export const resolveConfig = (env: Env, flags: { port?: string } = {}): Config =
 
 /** Parses `tailory` arguments into what to do. Throws ConfigError on bad flags or settings. */
 export const parseCommand = (argv: string[], env: Env): CliCommand => {
-  let values: { port?: string; help?: boolean; version?: boolean };
+  let values: { port?: string; open?: boolean; help?: boolean; version?: boolean };
+  let positionals: string[];
   try {
-    ({ values } = parseArgs({
+    ({ values, positionals } = parseArgs({
       args: argv,
       strict: true,
-      allowPositionals: false,
+      allowPositionals: true,
       options: {
         port: { type: "string", short: "p" },
+        open: { type: "boolean" },
         help: { type: "boolean", short: "h" },
         version: { type: "boolean", short: "v" },
       },
@@ -92,7 +107,18 @@ export const parseCommand = (argv: string[], env: Env): CliCommand => {
   } catch (error) {
     throw new ConfigError((error as Error).message);
   }
+  const [command, ...extra] = positionals;
+  if (extra.length > 0 || (command !== undefined && !SERVER_COMMANDS.includes(command))) {
+    throw new ConfigError(`Unexpected argument ${extra[0] ?? command}`);
+  }
   if (values.help) return { kind: "help" };
   if (values.version) return { kind: "version" };
-  return { kind: "run", config: resolveConfig(env, { port: values.port }) };
+  if (values.open && command !== "ui") throw new ConfigError("--open works with tailory ui only");
+  if (command === "stop" && values.port !== undefined) {
+    throw new ConfigError("tailory stop finds the running Tailory itself; it takes no --port");
+  }
+  const config = resolveConfig(env, { port: values.port });
+  if (command === "ui") return { kind: "ui", config, open: values.open ?? false };
+  if (command === "stop") return { kind: "stop", config };
+  return { kind: "run", config };
 };

@@ -7,6 +7,7 @@ import { createEffect, lazy, onSettled } from "solid-js";
 
 import { AppHeader } from "./components/AppHeader";
 import { Toaster } from "./components/Toaster";
+import { keepPresence } from "./lib/presence";
 import { syncThemeColor, themeColor } from "./lib/theme";
 import { clearToasts } from "./lib/toast";
 import Application from "./routes/Application";
@@ -45,6 +46,7 @@ function Shell(props: { children?: JSX.Element }) {
   // Runs in the browser only: the server can't know the pinned theme.
   onSettled(() => {
     syncThemeColor();
+    return keepPresence();
   });
 
   createEffect(

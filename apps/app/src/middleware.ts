@@ -1,6 +1,13 @@
 import type { StartMiddleware } from "@solidjs/vite-plugin";
 
-import { AGENT_PATH, handleAgentCommand } from "./server/agent-cli";
+import { PRESENCE_PATH } from "./lib/presence";
+import {
+  AGENT_KEY_HEADER,
+  AGENT_PATH,
+  handleAgentCommand,
+  SERVER_PID_HEADER,
+  sentAgentKey,
+} from "./server/agent-cli";
 import { DOWNLOAD_PATH, handleDownload } from "./server/downloads";
 import { localRejectionResponse, localRequestRejection } from "./server/loopback";
 
@@ -26,4 +33,17 @@ const agentCommands: StartMiddleware = (event, next) =>
 const downloads: StartMiddleware = (event, next) =>
   pathOf(event.request).startsWith(DOWNLOAD_PATH) ? handleDownload(event.request) : next();
 
-export default [loopbackOnly, agentCommands, downloads];
+/**
+ * An open tab checking in; see src/lib/presence.ts. With the key from server.json, the answer
+ * names this process, which is how `tailory ui` and `tailory stop` know they found this Tailory.
+ */
+const presence: StartMiddleware = (event, next) => {
+  if (pathOf(event.request) !== PRESENCE_PATH) return next();
+  const known = sentAgentKey(event.request.headers.get(AGENT_KEY_HEADER));
+  return new Response(null, {
+    status: 204,
+    headers: known ? { [SERVER_PID_HEADER]: String(process.pid) } : {},
+  });
+};
+
+export default [loopbackOnly, presence, agentCommands, downloads];

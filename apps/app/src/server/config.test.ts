@@ -92,5 +92,25 @@ describe("parseCommand", () => {
   it("rejects unknown flags and positional arguments", () => {
     expect(() => parseCommand(["--open"], {})).toThrow(ConfigError);
     expect(() => parseCommand(["serve"], {})).toThrow(ConfigError);
+    expect(() => parseCommand(["ui", "now"], {})).toThrow(ConfigError);
+  });
+
+  it("parses ui with --open and --port", () => {
+    expect(parseCommand(["ui"], {})).toMatchObject({ kind: "ui", open: false });
+    expect(parseCommand(["ui", "--open", "-p", "4502"], {})).toMatchObject({
+      kind: "ui",
+      open: true,
+      config: { port: 4502 },
+    });
+    expect(parseCommand(["--port", "4503", "ui"], {})).toMatchObject({
+      kind: "ui",
+      config: { port: 4503 },
+    });
+  });
+
+  it("parses stop, which takes no port or --open", () => {
+    expect(parseCommand(["stop"], {})).toMatchObject({ kind: "stop" });
+    expect(() => parseCommand(["stop", "--port", "4504"], {})).toThrow(ConfigError);
+    expect(() => parseCommand(["stop", "--open"], {})).toThrow(ConfigError);
   });
 });

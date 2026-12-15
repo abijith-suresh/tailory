@@ -9,9 +9,9 @@ printed page and keeps or undoes it.
 The name comes from the tailor. People adjust one resume for each job, the way a tailor cuts a
 suit for one person.
 
-How it runs: `npx tailory@dev` on the person's own computer. There is no account and no hosted
-version. It listens on loopback only, keeps its data in the OS data folder, and one process owns
-that folder at a time. Agents on the same computer use the `tailory` command line.
+How it runs: `npx tailory@dev ui` (in the background) or `npx tailory@dev` (in a terminal) on the
+person's own computer. There is no account and no hosted version. It listens on loopback only,
+keeps its data in the OS data folder, and one process owns that folder at a time. Agents on the same computer use the `tailory` command line.
 
 Core promise: the agent proposes and the person decides. Every agent write is pending until the
 person keeps or undoes it, and nothing in an application changes the profile unless the person

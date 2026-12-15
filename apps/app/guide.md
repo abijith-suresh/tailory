@@ -3,10 +3,12 @@
 ## Run it
 
 ```sh
-npx tailory@dev
+npx tailory@dev ui --open   # start in the background and open it in your browser
+npx tailory@dev stop        # stop it
+npx tailory@dev             # or run it in this terminal; Ctrl+C stops it
 # or install it:
 npm i -g tailory@dev
-tailory
+tailory ui
 ```
 
 Every change to this app or `packages/core` on `main` publishes a dev build to npm under `dev`,
@@ -15,9 +17,30 @@ Pin one with `tailory@0.0.0-dev.<timestamp>`.
 
 ```text
 -p, --port <port>  Port to listen on (default 4413, env PORT)
+    --open         With ui: open the address in your browser
 -h, --help         Show the help
 -v, --version      Show the version
 ```
+
+`tailory ui` returns once Tailory answers and prints its address and data folder. If a Tailory
+already serves the data folder, in the background or in a terminal, it prints that one's address
+instead of starting another. `--open` asks the system to open the address (`open`, `xdg-open` or
+`rundll32`); if that fails, `tailory ui` says so and Tailory keeps running.
+
+A background Tailory is the same server, with its output in `tailory.log`. It stops on
+`tailory stop`, which asks it over loopback with the key from `server.json`, or by itself after 30
+minutes with no requests. An open Tailory tab checks in every minute (`POST /presence`) and agent
+commands are requests, so either keeps it running. `tailory stop` leaves a Tailory started in a
+terminal alone, and `tailory` refuses to start beside a background one. Nothing starts Tailory
+when you log in.
+
+However it stops, Tailory first finishes the requests under way, such as a save or an export, and
+answers new ones 503 meanwhile. In a terminal, a second Ctrl+C stops it at once.
+
+`tailory ui`, `tailory stop` and the agent's commands trust `server.json` only when it names
+`http://127.0.0.1:<port>` and the process holding `tailory.lock`. `tailory ui` and `tailory stop`
+also check that the process answers to its key with its own pid, and no request follows a
+redirect.
 
 Tailory binds `127.0.0.1` and has no sign-in. It refuses any request whose `Host` or `Origin` isn't
 a loopback address, static files included, so a web page on another site can't reach it through
@@ -28,11 +51,12 @@ DNS rebinding or a cross-site request.
 Everything lives in the data folder: `$XDG_DATA_HOME/tailory` or `~/.local/share/tailory` on
 Linux, `~/Library/Application Support/Tailory` on macOS, `%LOCALAPPDATA%\Tailory` on Windows.
 
-| Path           | What it is                                                                    |
-| -------------- | ----------------------------------------------------------------------------- |
-| `database/`    | PGlite. `drizzle/` migrations run at start-up                                 |
-| `tailory.lock` | Held by the one process using the folder; a second `tailory` refuses to start |
-| `server.json`  | While Tailory runs: its pid, address and a random key, readable by you only   |
+| Path           | What it is                                                                                   |
+| -------------- | -------------------------------------------------------------------------------------------- |
+| `database/`    | PGlite. `drizzle/` migrations run at start-up                                                |
+| `tailory.lock` | Held by the one process using the folder; a second `tailory` refuses to start                |
+| `server.json`  | While Tailory runs: pid, address, a random key, and if it runs in the background. Yours only |
+| `tailory.log`  | What the last background Tailory printed, such as why it couldn't start                      |
 
 The schema (`src/server/db/schema.ts`) is one profile row, the applications, and the change log.
 Earlier dev builds kept a different schema in `pglite/`; this build doesn't read it.
@@ -78,17 +102,20 @@ npm run dev --workspace tailory          # vite dev on :4413, data in apps/app/.
 npm run test --workspace tailory
 npm run test:e2e --workspace tailory     # the built app in Chromium; npm run build first
 npm run test:smoke --workspace tailory   # pack, install in an empty folder, start, drive it
+npm run test:smoke:launch --workspace tailory  # pack, then check tailory ui and tailory stop
 npm run db:generate --workspace tailory  # after editing src/server/db/schema.ts
 ```
 
 The code:
 
 - `src/main.ts` starts the server or runs a command. `src/middleware.ts` holds the loopback
-  check, `/cli/` and `/download/`.
+  check, `/presence`, `/cli/` and `/download/`.
 - `src/server/*-functions.ts` are the server functions the pages call; each hands its work to a
   plain module (`pages.ts`, `profile-page.ts`, `tailor-page.ts`, `application-page.ts`) that tests
   drive directly.
 - `src/server/tools.ts` defines the commands; `src/server/agent-cli.ts` runs them.
+- `src/server/ui.ts` runs `tailory ui` and `tailory stop`; `src/server/idle.ts` stops a
+  background Tailory nothing uses.
 - `src/server/render.ts` fits, prints and exports resumes with pdfmake, bundled into the build.
   The installed package depends on PGlite alone.
 - Profile and Tailor share one section editor (`src/components/editor/SectionEditor.tsx`). The

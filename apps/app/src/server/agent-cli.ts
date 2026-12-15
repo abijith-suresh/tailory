@@ -6,8 +6,8 @@ import path from "node:path";
 import { z } from "zod";
 
 import { type Config, ConfigError, HOST, resolveConfig } from "./config";
-import { openDatabase } from "./db";
-import { LockError } from "./lock";
+import { lockFile, openDatabase } from "./db";
+import { LockError, readLockOwner } from "./lock";
 import { getAgentKey, setRuntime } from "./runtime";
 import { registerResumeTools, type ToolContext, ToolError, type ToolSpec } from "./tools";
 
@@ -25,8 +25,17 @@ export const serverFile = (dataDir: string) => path.join(dataDir, "server.json")
 export const AGENT_PATH = "/cli/";
 export const AGENT_KEY_HEADER = "x-tailory-key";
 export const AGENT_NAME_HEADER = "x-tailory-agent";
+/** A Tailory answers a check-in carrying its key with its pid, so `tailory ui` knows it's the one. */
+export const SERVER_PID_HEADER = "x-tailory-pid";
 
-type ServerInfo = { pid: number; hostname: string; url: string; key: string };
+export type ServerInfo = {
+  pid: number;
+  hostname: string;
+  url: string;
+  key: string;
+  /** Started by `tailory ui`, so `tailory stop` may stop it. */
+  background?: boolean;
+};
 
 type Tool = { spec: ToolSpec; handler: (input: unknown) => Promise<string> };
 
@@ -58,11 +67,17 @@ export const runTool = async (name: string, input: unknown, context: ToolContext
 
 // --- The server side: commands sent to a running Tailory ---------------------------------------
 
-const keyMatches = (sent: string | null, key: string) => {
+const keyMatches = (sent: string | null | undefined, key: string) => {
   if (!sent) return false;
   const a = Buffer.from(sent);
   const b = Buffer.from(key);
   return a.length === b.length && timingSafeEqual(a, b);
+};
+
+/** True when a request carries this server's key from server.json. */
+export const sentAgentKey = (sent: string | null | undefined) => {
+  const key = getAgentKey();
+  return key !== undefined && keyMatches(sent, key);
 };
 
 /**
@@ -100,9 +115,9 @@ export const handleAgentCommand = async (request: Request) => {
 export const newAgentKey = () => randomBytes(24).toString("base64url");
 
 /** Tells commands where the running server is. Returns the function that takes it back. */
-export const announceServer = (dataDir: string, url: string, key: string) => {
+export const announceServer = (dataDir: string, url: string, key: string, background = false) => {
   const file = serverFile(dataDir);
-  const info: ServerInfo = { pid: process.pid, hostname: hostname(), url, key };
+  const info: ServerInfo = { pid: process.pid, hostname: hostname(), url, key, background };
   mkdirSync(dataDir, { recursive: true });
   writeFileSync(file, `${JSON.stringify(info)}\n`, { mode: 0o600 });
   const remove = () => {
@@ -115,13 +130,32 @@ export const announceServer = (dataDir: string, url: string, key: string) => {
   return remove;
 };
 
-const readServer = (dataDir: string): ServerInfo | null => {
+/** The only address a Tailory announces: loopback, a port, nothing else. */
+const SERVER_URL = /^http:\/\/127\.0\.0\.1:([1-9]\d{0,4})$/;
+/** newAgentKey's alphabet, so the key is safe to send as a header. */
+const SERVER_KEY = /^[A-Za-z0-9_-]{16,128}$/;
+
+/** What server.json says, or null unless every field has the shape Tailory writes. */
+export const readServer = (dataDir: string): ServerInfo | null => {
+  let raw: unknown;
   try {
-    const info = JSON.parse(readFileSync(serverFile(dataDir), "utf8")) as Partial<ServerInfo>;
-    return typeof info.pid === "number" && info.url && info.key ? (info as ServerInfo) : null;
+    raw = JSON.parse(readFileSync(serverFile(dataDir), "utf8"));
   } catch {
     return null;
   }
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const info = raw as Partial<Record<keyof ServerInfo, unknown>>;
+  const port = typeof info.url === "string" ? Number(info.url.match(SERVER_URL)?.[1]) : Number.NaN;
+  const valid =
+    typeof info.pid === "number" &&
+    Number.isSafeInteger(info.pid) &&
+    info.pid > 0 &&
+    typeof info.hostname === "string" &&
+    port <= 65535 &&
+    typeof info.key === "string" &&
+    SERVER_KEY.test(info.key) &&
+    (info.background === undefined || typeof info.background === "boolean");
+  return valid ? (info as ServerInfo) : null;
 };
 
 const isRunning = (pid: number) => {
@@ -133,10 +167,15 @@ const isRunning = (pid: number) => {
   }
 };
 
-/** The running server on this computer, or null when there is none. */
-const runningServer = (dataDir: string) => {
+/**
+ * The running server on this computer, or null when there is none: server.json is well formed,
+ * and the process it names is running here and holds the data folder's lock.
+ */
+export const runningServer = (dataDir: string) => {
   const info = readServer(dataDir);
   if (!info || info.hostname !== hostname() || !isRunning(info.pid)) return null;
+  const owner = readLockOwner(lockFile(dataDir));
+  if (owner?.pid !== info.pid || owner.hostname !== info.hostname) return null;
   return info;
 };
 
@@ -191,7 +230,8 @@ How to work with Tailory:
   5. Tell the person what changed and whether it fits. Give them the application's link
      so they can keep or undo each edit on the page.
   6. Record progress with update-application when asked. Run export-resume while Tailory
-     is running. Download links expire after an hour or when Tailory stops.
+     is running; start it with tailory ui if it isn't. Download links expire after an hour
+     or when Tailory stops.
 
 Tailoring an application never changes the profile. Change the profile only when the person asks.
 `;
@@ -259,6 +299,8 @@ const sendToServer = async (server: ServerInfo, name: string, input: unknown, ag
   try {
     response = await fetch(new URL(`${AGENT_PATH}${name}`, server.url), {
       method: "POST",
+      // The key goes to the address in server.json and nowhere else.
+      redirect: "error",
       headers: {
         "content-type": "application/json",
         [AGENT_KEY_HEADER]: server.key,
@@ -284,7 +326,7 @@ const runHere = async (config: Config, name: string, input: unknown, agent: stri
   // would never open.
   if (name === "export_resume") {
     throw new ToolError(
-      "Tailory isn't running, and download links come from it. Start it with tailory, then run this again."
+      "Tailory isn't running, and download links come from it. Start it with tailory ui, then run this again."
     );
   }
   let database: Awaited<ReturnType<typeof openDatabase>>;
