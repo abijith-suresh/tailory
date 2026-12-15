@@ -25,6 +25,7 @@ import {
   npmRootGlobal,
   npmViewVersion,
   parseUpdateArgs,
+  portOfServerUrl,
   runUpdate,
   type UpdateDeps,
   updateRefusal,
@@ -512,6 +513,35 @@ describe("runUpdate", () => {
     expect(relaunchBackground).toHaveBeenCalledTimes(1);
     expect(err.join("\n")).toContain("Restarted the previous Tailory");
     expect(err.join("\n")).toContain("tailory ui");
+  });
+
+  it("a spawn rejection from installGlobal routes to install-failed with recovery", async () => {
+    const relaunchBackground = vi.fn(async () => true);
+    const { deps, err } = setup({
+      stopRunning: async () => "stopped",
+      installGlobal: async () => {
+        throw new Error("spawn npm ENOENT");
+      },
+      relaunchBackground,
+    });
+    expect(await runUpdate([], deps)).toBe(1);
+    expect(relaunchBackground).toHaveBeenCalledTimes(1);
+    expect(err.join("\n")).toContain("Restarted the previous Tailory");
+  });
+
+  it("the relaunch port comes from the stopped server's URL", () => {
+    expect(portOfServerUrl("http://127.0.0.1:45123")).toBe(45123);
+    expect(portOfServerUrl("http://127.0.0.1:4413")).toBe(4413);
+    expect(portOfServerUrl("not a url")).toBe(4413);
+  });
+
+  it("--check human output omits 'Update available' when a refusal note is present", async () => {
+    const { deps, out } = setup({
+      packageRootPath: "/home/ada/checkout/apps/app",
+    });
+    expect(await runUpdate(["--check"], deps)).toBe(0);
+    expect(out.join("\n")).not.toContain("Update available");
+    expect(out.join("\n")).toContain("would be refused (unsupported-install)");
   });
 
   it("a failed stop changes nothing", async () => {

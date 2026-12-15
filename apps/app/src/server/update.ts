@@ -409,9 +409,11 @@ export const runUpdate = async (argv: string[], deps: UpdateDeps): Promise<numbe
         `Installed: ${PACKAGE_NAME} ${deps.installedVersion} (${channel} channel)`,
         `Latest ${channel}: ${checkedTarget}`,
         `Install: ${installMethod === "global-npm" ? "global npm" : "not a global npm install"}`,
-        available
+        available && !note
           ? `Update available. Run ${PACKAGE_NAME} update${parsed.explicitChannel ? ` --channel ${channel}` : ""}.`
-          : "You're up to date.",
+          : available
+            ? `Latest ${channel} is ${checkedTarget}.`
+            : "You're up to date.",
         ...(note ? [note] : []),
       ],
       0
@@ -500,7 +502,13 @@ export const runUpdate = async (argv: string[], deps: UpdateDeps): Promise<numbe
     return [firstLine];
   };
 
-  if ((await deps.installGlobal(target)) !== 0) {
+  let installCode: number;
+  try {
+    installCode = await deps.installGlobal(target);
+  } catch {
+    installCode = -1;
+  }
+  if (installCode !== 0) {
     return fail(
       "install-failed",
       target,
@@ -612,6 +620,16 @@ const runNodeBin = async (bin: string, args: string[], env: Env): Promise<number
   return code;
 };
 
+/** The port a server.json URL names, or the default when it names none. */
+export const portOfServerUrl = (url: string): number => {
+  try {
+    const port = Number(new URL(url).port);
+    return port > 0 && port <= 65535 ? port : DEFAULT_PORT;
+  } catch {
+    return DEFAULT_PORT;
+  }
+};
+
 /** Runs the installed shim's --version: the executable users actually invoke. */
 const captureShimVersion = async (shim: string, env: Env): Promise<string> => {
   const { code, stdout } = await spawnTimed({
@@ -653,6 +671,7 @@ export const runUpdateCommand = (
     dataDir: standardDataDir(process.platform, env, homedir()),
   };
   let rootGlobal: string | undefined;
+  let stoppedPort: number | undefined;
   const newBin = () =>
     path.join(rootGlobal ?? path.join(root, "node_modules"), PACKAGE_NAME, "bin", "tailory.mjs");
   const oldBin = path.join(root, "bin", "tailory.mjs");
@@ -664,13 +683,24 @@ export const runUpdateCommand = (
       return rootGlobal;
     },
     npmViewVersion: (channel) => npmViewVersion(channel, env),
-    stopRunning: stopRunningForUpdate(config),
+    stopRunning: async (io) => {
+      // Remember the stopped server's actual port (from server.json) for a possible relaunch.
+      const info = runningServer(config.dataDir);
+      if (info?.background) stoppedPort = portOfServerUrl(info.url);
+      return stopRunningForUpdate(config)(io);
+    },
     installGlobal: (exactVersion) =>
       inherit("npm", ["install", "-g", `${PACKAGE_NAME}@${exactVersion}`], env, json),
-    verifyInstalled: () =>
-      rootGlobal
-        ? captureShimVersion(globalShimPath(rootGlobal), env)
-        : captureNodeBin(newBin(), ["--version"], env),
+    verifyInstalled: async () => {
+      if (!rootGlobal) return captureNodeBin(newBin(), ["--version"], env);
+      try {
+        return await captureShimVersion(globalShimPath(rootGlobal), env);
+      } catch {
+        // A spaced global prefix can break the shell-spawned .cmd shim; the JS bin through
+        // node (no shell) is the fallback proof the new install runs.
+        return captureNodeBin(newBin(), ["--version"], env);
+      }
+    },
     oldBinaryAnswers: async () => {
       try {
         await captureNodeBin(oldBin, ["--version"], env);
@@ -681,7 +711,11 @@ export const runUpdateCommand = (
     },
     relaunchBackground: async () => {
       try {
-        const child = launchBackground(oldBin, config, env);
+        const child = launchBackground(
+          oldBin,
+          { ...config, port: stoppedPort ?? config.port },
+          env
+        );
         child.unref();
         const deadline = Date.now() + 15_000;
         while (Date.now() < deadline) {

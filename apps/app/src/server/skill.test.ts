@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   bundledSkillDir,
+  hostAgentFromEnv,
   installSkill,
   installedSkillDir,
   isInsideAgent,
@@ -20,7 +21,9 @@ import {
   SKILL_PROMPT,
   SKILL_PROMPT_TIMEOUT_MS,
   SKILLS_CLI_VERSION,
+  sanitizeAgents,
   skillAddArgs,
+  type SkillLockSnapshot,
   skillLockPath,
   skillMatchesBundled,
   skillRemoveArgs,
@@ -204,22 +207,41 @@ describe("skillStatus", () => {
 describe("install and remove", () => {
   const base = (dir: string) => ["add", dir, "-g", "--skill", "*", "--copy", "--no-telemetry"];
 
-  it("the pinned base args are one set: interactive adds nothing, non-interactive adds -y", () => {
+  it("the pinned base args are one set: interactive adds nothing, non-interactive is bounded", () => {
     expect(SKILLS_CLI_VERSION).toBe("1.11.0");
     expect(skillAddArgs("/abs/skill", { interactive: true })).toEqual(base("/abs/skill"));
+    // No known agents: the universal target only — never a bare -y, never '*'.
     expect(skillAddArgs("/abs/skill", { interactive: false })).toEqual([
       ...base("/abs/skill"),
+      "--agent",
+      "universal",
       "-y",
     ]);
     expect(
       skillAddArgs("/abs/skill", { interactive: false, agents: ["claude-code", "codex"] })
-    ).toEqual([...base("/abs/skill"), "--agent", "claude-code", "codex", "-y"]);
-    // Never the all-agents wildcard after --agent (the --skill '*' is the skill selector).
+    ).toEqual([...base("/abs/skill"), "--agent", "claude-code", "codex", "universal", "-y"]);
     const withAgents = skillAddArgs("/abs/skill", { interactive: false, agents: ["codex"] });
-    expect(withAgents.slice(withAgents.indexOf("--agent"))).toEqual(["--agent", "codex", "-y"]);
+    expect(withAgents.slice(withAgents.indexOf("--agent"))).toEqual([
+      "--agent",
+      "codex",
+      "universal",
+      "-y",
+    ]);
+    for (const args of [
+      skillAddArgs("/abs/skill", { interactive: false }),
+      skillAddArgs("/abs/skill", { interactive: false, agents: ["codex"] }),
+    ]) {
+      expect(args.indexOf("-y")).toBeGreaterThan(args.indexOf("--agent"));
+      expect(args.slice(args.indexOf("--agent"))).not.toContain("*");
+    }
+    expect(sanitizeAgents(["Codex", "codex", "bad id", "codex", ""])).toEqual(["codex"]);
+    expect(hostAgentFromEnv({ CODEX_THREAD_ID: "t" })).toBe("codex");
+    expect(hostAgentFromEnv({ AI_AGENT: "opencode" })).toBe("opencode");
+    expect(hostAgentFromEnv({ COPILOT_MODEL: "gpt" })).toBe("github-copilot");
+    expect(hostAgentFromEnv({ CLAUDEX: "1" })).toBeUndefined();
   });
 
-  it("non-interactive install with no stored pick just confirms, and records no agents", async () => {
+  it("clean-HOME non-interactive install is bounded (universal, never bare -y)", async () => {
     const dataDir = tempDir("tailory-install-");
     const run = vi.fn(async () => 0);
     expect(
@@ -228,15 +250,42 @@ describe("install and remove", () => {
         cliVersion: "0.0.0-dev.42",
         skillDir: "/opt/tailory/skills/tailory",
         run,
+        env: {},
         now: () => new Date("2026-02-02T00:00:00.000Z"),
       })
     ).toBe(true);
-    expect(run).toHaveBeenCalledWith([...base("/opt/tailory/skills/tailory"), "-y"]);
+    expect(run).toHaveBeenCalledWith([
+      ...base("/opt/tailory/skills/tailory"),
+      "--agent",
+      "universal",
+      "-y",
+    ]);
     expect(readSkillPreference(dataDir)).toEqual({
       choice: "installed",
       version: "0.0.0-dev.42",
       at: "2026-02-02T00:00:00.000Z",
+      agents: ["universal"],
     });
+
+    // Inside a host agent, the fallback is universal plus that host.
+    const hosted = tempDir("tailory-install-");
+    const hostedRun = vi.fn(async () => 0);
+    expect(
+      await installSkill({
+        dataDir: hosted,
+        cliVersion: "1.0.0",
+        skillDir: "/s",
+        run: hostedRun,
+        env: { OPENCODE_CONFIG: "/x" },
+      })
+    ).toBe(true);
+    expect(hostedRun).toHaveBeenCalledWith([
+      ...base("/s"),
+      "--agent",
+      "opencode",
+      "universal",
+      "-y",
+    ]);
   });
 
   it("non-interactive install reuses the stored agents, never '*'", async () => {
@@ -251,9 +300,21 @@ describe("install and remove", () => {
     expect(await installSkill({ dataDir, cliVersion: "0.0.0-dev.42", skillDir: "/s", run })).toBe(
       true
     );
-    expect(run).toHaveBeenCalledWith([...base("/s"), "--agent", "claude-code", "opencode", "-y"]);
-    expect(readSkillPreference(dataDir)?.agents).toEqual(["claude-code", "opencode"]);
+    expect(run).toHaveBeenCalledWith([
+      ...base("/s"),
+      "--agent",
+      "claude-code",
+      "opencode",
+      "universal",
+      "-y",
+    ]);
+    expect(readSkillPreference(dataDir)?.agents).toEqual(["claude-code", "opencode", "universal"]);
   });
+
+  const snapshots = (before: SkillLockSnapshot, after: SkillLockSnapshot) => {
+    let calls = 0;
+    return () => (calls++ === 0 ? before : after);
+  };
 
   it("interactive install shows the picker (base args only) and stores the picked agents", async () => {
     const dataDir = tempDir("tailory-install-");
@@ -265,11 +326,57 @@ describe("install and remove", () => {
         skillDir: "/s",
         run,
         interactive: true,
-        readLastSelectedAgents: () => ["codex", "claude-code"],
+        snapshotSkillLock: snapshots(
+          { lastSelectedAgents: ["opencode"], entry: null, canonicalExists: false },
+          {
+            lastSelectedAgents: ["codex", "claude-code", "bad id"],
+            entry: '{"updatedAt":"t2"}',
+            canonicalExists: true,
+          }
+        ),
       })
     ).toBe(true);
     expect(run).toHaveBeenCalledWith(base("/s"));
-    expect(readSkillPreference(dataDir)?.agents).toEqual(["codex", "claude-code"]);
+    expect(readSkillPreference(dataDir)?.agents).toEqual(["codex", "claude-code", "universal"]);
+  });
+
+  it("a cancelled picker (exit 0, lock entry unchanged) stores nothing and fails", async () => {
+    const dataDir = tempDir("tailory-install-");
+    const run = vi.fn(async () => 0);
+    const same: SkillLockSnapshot = {
+      lastSelectedAgents: ["codex"],
+      entry: '{"updatedAt":"t1"}',
+      canonicalExists: true,
+    };
+    expect(
+      await installSkill({
+        dataDir,
+        cliVersion: "1.0.0",
+        skillDir: "/s",
+        run,
+        interactive: true,
+        snapshotSkillLock: () => same,
+      })
+    ).toBe(false);
+    expect(readSkillPreference(dataDir)).toBeNull();
+  });
+
+  it("an unchanged lastSelectedAgents is not recorded as this install's pick", async () => {
+    const dataDir = tempDir("tailory-install-");
+    expect(
+      await installSkill({
+        dataDir,
+        cliVersion: "1.0.0",
+        skillDir: "/s",
+        run: async () => 0,
+        interactive: true,
+        snapshotSkillLock: snapshots(
+          { lastSelectedAgents: ["codex"], entry: '{"updatedAt":"t1"}', canonicalExists: true },
+          { lastSelectedAgents: ["codex"], entry: '{"updatedAt":"t2"}', canonicalExists: true }
+        ),
+      })
+    ).toBe(true);
+    expect(readSkillPreference(dataDir)?.agents).toEqual([]);
   });
 
   it("stores nothing when the install fails or npx is missing", async () => {
@@ -333,6 +440,15 @@ describe("spawning tools without a shell", () => {
 
     const missing = toolInvocation("npm", ["--version"], "win32", "/no/such/node.exe");
     expect(missing).toEqual({ command: "npm.cmd", args: ["--version"], shell: true });
+    // The shell fallback refuses whitespace instead of letting cmd.exe split the argument.
+    expect(() =>
+      toolInvocation(
+        "npx",
+        ["add", "C:\\Users\\John Doe\\skills\\tailory"],
+        "win32",
+        "/no/such/node.exe"
+      )
+    ).toThrow(/whitespace/);
     expect(toolInvocation("npm", ["--version"], "linux", "/no/such/node")).toEqual({
       command: "npm",
       args: ["--version"],
@@ -341,7 +457,19 @@ describe("spawning tools without a shell", () => {
   });
 
   it("a skill path with spaces reaches a stubbed npx as one intact argument", async () => {
-    const { node, env, npxCalls } = fakeNodeTree();
+    const { node, env: processEnv, npxCalls } = fakeNodeTree();
+    // No host agent in this environment, so the bounded fallback is universal alone.
+    const env: Record<string, string | undefined> = {};
+    for (const [key, value] of Object.entries(processEnv)) {
+      if (
+        !key.startsWith("CLAUDE") &&
+        !key.startsWith("CODEX_") &&
+        !key.startsWith("OPENCODE") &&
+        !key.startsWith("COPILOT_") &&
+        key !== "AI_AGENT"
+      )
+        env[key] = value;
+    }
     const dataDir = tempDir("tailory-spaces-");
     const skillDir = path.join(tempDir("tailory-spaces-"), "skill dir with spaces", "tailory");
     mkdirSync(skillDir, { recursive: true });
@@ -352,6 +480,7 @@ describe("spawning tools without a shell", () => {
         dataDir,
         cliVersion: "0.0.0-dev.7",
         skillDir,
+        env,
         run: runSkillsCli(env, node),
       })
     ).toBe(true);
@@ -366,6 +495,8 @@ describe("spawning tools without a shell", () => {
         "*",
         "--copy",
         "--no-telemetry",
+        "--agent",
+        "universal",
         "-y",
       ],
     ]);
@@ -411,7 +542,13 @@ describe("tailory skill", () => {
       bundledDir: bundled,
       run,
       now: () => new Date("2026-01-01T00:00:00.000Z"),
-      readLastSelectedAgents: () => ["codex"],
+      snapshotSkillLock: (() => {
+        let calls = 0;
+        return (): SkillLockSnapshot =>
+          calls++ === 0
+            ? { lastSelectedAgents: [], entry: null, canonicalExists: false }
+            : { lastSelectedAgents: ["codex"], entry: '{"updatedAt":"t2"}', canonicalExists: true };
+      })(),
     };
     const terminalRun = capture();
     expect(
@@ -455,8 +592,37 @@ describe("tailory skill", () => {
       "--no-telemetry",
       "--agent",
       "codex",
+      "universal",
       "-y",
     ]);
+  });
+
+  it("a cancelled picker exits 1, stores nothing, and never claims installed", async () => {
+    const { bundled, home } = fakeSkill();
+    const dataDir = tempDir("tailory-skillcmd-");
+    const { io, out, err } = capture();
+    const same: SkillLockSnapshot = {
+      lastSelectedAgents: ["codex"],
+      entry: '{"updatedAt":"t1"}',
+      canonicalExists: true,
+    };
+    expect(
+      await runSkillCommand(["install"], {
+        cliVersion: "1.0.0",
+        dataDir,
+        home,
+        bundledDir: bundled,
+        run: async () => 0,
+        snapshotSkillLock: () => same,
+        env: {},
+        stdinIsTTY: true,
+        stdoutIsTTY: true,
+        io,
+      })
+    ).toBe(1);
+    expect(out.join("\n")).not.toContain("installed for");
+    expect(err.join("\n")).toContain("tailory skill install failed");
+    expect(readSkillPreference(dataDir)).toBeNull();
   });
 
   it("a failed explicit install exits 1 and stores nothing", async () => {
@@ -526,6 +692,13 @@ describe("the first-run prompt gate", () => {
       { GEMINI_CLI: "1" },
       { CURSOR_AGENT: "1" },
       { AIDER_MODEL: "gpt" },
+      { AI_AGENT: "opencode" },
+      { COPILOT_MODEL: "gpt-5" },
+      { COPILOT_ALLOW_ALL: "true" },
+      { CURSOR_TRACE_ID: "t" },
+      { ANTIGRAVITY_AGENT: "1" },
+      { AUGMENT_AGENT: "1" },
+      { REPL_ID: "r" },
     ]) {
       expect(shouldPromptForSkill({ ...base, env }), Object.keys(env)[0]).toBe(false);
       expect(isInsideAgent(env)).toBe(true);

@@ -274,8 +274,8 @@ export const nodeCliScript = (tool: "npm" | "npx", execPath: string): string | u
 
 /**
  * How to run npm/npx: through node's own CLI script with no shell whenever it exists. The
- * `.cmd` shim through a shell is only a fallback for an unexpected node layout; every argument
- * this program passes it is built internally (pinned versions are validated before use).
+ * `.cmd` shim through a shell is only a fallback for an unexpected node layout, and it refuses
+ * any argument containing whitespace — a shell would split it — with a clear error instead.
  */
 export const toolInvocation = (
   tool: "npm" | "npx",
@@ -285,9 +285,82 @@ export const toolInvocation = (
 ): { command: string; args: string[]; shell: boolean } => {
   const script = nodeCliScript(tool, execPath);
   if (script) return { command: execPath, args: [script, ...args], shell: false };
-  return platform === "win32"
-    ? { command: `${tool}.cmd`, args, shell: true }
-    : { command: tool, args, shell: false };
+  if (platform === "win32") {
+    const spaced = args.find((arg) => /\s/.test(arg));
+    if (spaced !== undefined) {
+      throw new Error(
+        `Refusing to run ${tool}.cmd through a shell with whitespace in its argument ${JSON.stringify(spaced)}; no node npm-cli.js was found next to ${execPath}.`
+      );
+    }
+    return { command: `${tool}.cmd`, args, shell: true };
+  }
+  return { command: tool, args, shell: false };
+};
+
+/**
+ * A snapshot of the Skills CLI global lock around an interactive install: the picked agents and
+ * this product's lock entry (its JSON, including `updatedAt`). A cancelled picker exits 0 having
+ * installed nothing, so the entry changing is the proof an install landed.
+ */
+export type SkillLockSnapshot = {
+  lastSelectedAgents: string[];
+  entry: string | null;
+  canonicalExists: boolean;
+};
+
+export const snapshotSkillLock = (
+  env: Env = process.env,
+  home: string = homedir()
+): SkillLockSnapshot => {
+  let entry: string | null = null;
+  try {
+    const raw: unknown = JSON.parse(readFileSync(skillLockPath(env, home), "utf8"));
+    if (typeof raw === "object" && raw !== null && !Array.isArray(raw)) {
+      const skills = (raw as { skills?: unknown }).skills;
+      if (typeof skills === "object" && skills !== null && !Array.isArray(skills)) {
+        const found = (skills as Record<string, unknown>)[SKILL_NAME];
+        entry = found === undefined ? null : JSON.stringify(found);
+      }
+    }
+  } catch {}
+  return {
+    lastSelectedAgents: readLastSelectedAgents(env, home),
+    entry,
+    canonicalExists: existsSync(path.join(installedSkillDir(home), "SKILL.md")),
+  };
+};
+
+const AGENT_ID_RE = /^[a-z0-9][a-z0-9-]*$/;
+
+/** Agent ids worth storing or replaying: well-formed, deduplicated, order preserved. */
+export const sanitizeAgents = (agents: readonly string[]): string[] => [
+  ...new Set(agents.filter((agent) => AGENT_ID_RE.test(agent))),
+];
+
+/** The universal target id in skills@1.11.0 (`universal`, writing the canonical `.agents/skills`). */
+export const UNIVERSAL_AGENT = "universal";
+
+/**
+ * Explicit agents plus the universal target, so the canonical copy always exists (status
+ * byte-compares it) even for a pick like `["claude-code"]`.
+ */
+export const withUniversal = (agents: readonly string[]): string[] => {
+  const clean = sanitizeAgents(agents);
+  return clean.includes(UNIVERSAL_AGENT) ? clean : [...clean, UNIVERSAL_AGENT];
+};
+
+/** The host agent this process runs inside, mapped from its environment, when detectable. */
+export const hostAgentFromEnv = (env: Env): string | undefined => {
+  if (env.CLAUDECODE?.trim() || Object.keys(env).some((key) => key.startsWith("CLAUDE_CODE_")))
+    return "claude-code";
+  if (Object.keys(env).some((key) => key.startsWith("CODEX_"))) return "codex";
+  if (
+    env.AI_AGENT?.trim() === "opencode" ||
+    Object.keys(env).some((key) => key.startsWith("OPENCODE"))
+  )
+    return "opencode";
+  if (Object.keys(env).some((key) => key.startsWith("COPILOT_"))) return "github-copilot";
+  return undefined;
 };
 
 export type SkillAddMode = { interactive: true } | { interactive: false; agents?: string[] };
@@ -295,14 +368,14 @@ export type SkillAddMode = { interactive: true } | { interactive: false; agents?
 /**
  * The one base argument set for `skills add` (after `npx --yes skills@<pinned>`):
  * `add <abs bundled dir> -g --skill '*' --copy --no-telemetry`. Interactive runs add nothing, so
- * the Skills CLI shows its agent picker; non-interactive runs append the stored agents (never
- * `--agent '*'`) and `-y`, or just `-y` for the CLI's own default.
+ * the Skills CLI shows its agent picker. Non-interactive runs are always bounded — never a bare
+ * `-y` (which installs to every agent) and never `--agent '*'`: the given agents plus the
+ * universal target, or just `universal` when none are known.
  */
 export const skillAddArgs = (skillDir: string, mode: SkillAddMode): string[] => {
   const base = ["add", skillDir, "-g", "--skill", "*", "--copy", "--no-telemetry"];
   if (mode.interactive) return base;
-  const agents = mode.agents ?? [];
-  return agents.length > 0 ? [...base, "--agent", ...agents, "-y"] : [...base, "-y"];
+  return [...base, "--agent", ...withUniversal(mode.agents ?? []), "-y"];
 };
 
 export const skillRemoveArgs = () => ["remove", SKILL_NAME, "-g", "-y", "--no-telemetry"];
@@ -336,8 +409,12 @@ export const runSkillsCli =
 
 /**
  * Installs the bundled skill for the picked agents and records the choice. Interactive installs
- * (a terminal, picker shown) read the picked agents back from the Skills CLI lock; non-interactive
- * installs reuse the stored agents. Resolves false when the install or the preference write fails.
+ * snapshot the Skills CLI lock first: a cancelled picker exits 0 having installed nothing, so
+ * success requires this product's lock entry to be new or changed, and only a `lastSelectedAgents`
+ * that changed during the run is stored (otherwise `[]` — a stale field is not this install's
+ * pick). Non-interactive installs reuse the stored agents, or a bounded fallback (universal plus
+ * the host agent mapped from the environment) — never a bare `-y`. Resolves false, storing
+ * nothing, when the install did not land or the preference write fails.
  */
 export const installSkill = async (options: {
   dataDir: string;
@@ -346,16 +423,22 @@ export const installSkill = async (options: {
   run?: Runner;
   now?: () => Date;
   interactive?: boolean;
-  readLastSelectedAgents?: () => string[];
+  snapshotSkillLock?: () => SkillLockSnapshot;
   env?: Env;
   home?: string;
 }): Promise<boolean> => {
+  const env = options.env ?? process.env;
+  const home = options.home ?? homedir();
+  const snapshot = options.snapshotSkillLock ?? (() => snapshotSkillLock(env, home));
   const stored = readSkillPreference(options.dataDir);
-  const storedAgents = stored?.choice === "installed" ? (stored.agents ?? []) : [];
+  const storedAgents = stored?.choice === "installed" ? sanitizeAgents(stored.agents ?? []) : [];
+  const host = hostAgentFromEnv(env);
+  const fallbackAgents = host ? [host] : [];
   const mode: SkillAddMode = options.interactive
     ? { interactive: true }
-    : { interactive: false, agents: storedAgents };
-  const run = options.run ?? runSkillsCli(options.env ?? process.env);
+    : { interactive: false, agents: storedAgents.length > 0 ? storedAgents : fallbackAgents };
+  const run = options.run ?? runSkillsCli(env);
+  const before = options.interactive ? snapshot() : undefined;
   let code: number;
   try {
     code = await run(skillAddArgs(options.skillDir ?? bundledSkillDir(), mode));
@@ -363,16 +446,26 @@ export const installSkill = async (options: {
     return false;
   }
   if (code !== 0) return false;
-  const picked = options.interactive
-    ? (options.readLastSelectedAgents?.() ??
-      readLastSelectedAgents(options.env ?? process.env, options.home ?? homedir()))
-    : storedAgents;
+  let agents: string[];
+  if (options.interactive && before) {
+    const after = snapshot();
+    const landed =
+      (after.entry !== null && after.entry !== before.entry) ||
+      (!before.canonicalExists && after.canonicalExists);
+    if (!landed) return false;
+    const changed =
+      JSON.stringify(sanitizeAgents(after.lastSelectedAgents)) !==
+      JSON.stringify(sanitizeAgents(before.lastSelectedAgents));
+    agents = changed ? withUniversal(after.lastSelectedAgents) : [];
+  } else {
+    agents = withUniversal(mode.interactive ? [] : (mode.agents ?? []));
+  }
   try {
     writeSkillPreference(options.dataDir, {
       choice: "installed",
       version: options.cliVersion,
       at: (options.now?.() ?? new Date()).toISOString(),
-      ...(picked.length > 0 ? { agents: picked } : {}),
+      agents,
     });
   } catch {
     return false;
@@ -415,14 +508,32 @@ Installs, removes, or reports the bundled tailory agent skill
 (skills/tailory in this package). In a terminal, install lets you pick
 which coding agents get it; elsewhere your stored choice is reused.`;
 
-/** Whether this process runs inside a coding agent that allocated the terminal. */
+/**
+ * Whether this process runs inside a coding agent that allocated the terminal. Aligned with the
+ * Skills CLI's detect-agent environment: CLAUDECODE/CLAUDE_CODE*, CODEX_*, OPENCODE*, AI_AGENT,
+ * COPILOT_*, GEMINI_CLI, CURSOR_AGENT/CURSOR_TRACE_ID, AIDER*, ANTIGRAVITY_AGENT, AUGMENT_AGENT,
+ * REPL_ID.
+ */
 export const isInsideAgent = (env: Env): boolean => {
-  const named = ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "GEMINI_CLI", "CURSOR_AGENT"];
+  const named = [
+    "CLAUDECODE",
+    "AI_AGENT",
+    "GEMINI_CLI",
+    "CURSOR_AGENT",
+    "CURSOR_TRACE_ID",
+    "ANTIGRAVITY_AGENT",
+    "AUGMENT_AGENT",
+    "REPL_ID",
+  ];
   if (named.some((key) => env[key]?.trim())) return true;
   return Object.keys(env).some(
     (key) =>
       env[key]?.trim() &&
-      (key.startsWith("CODEX_") || key.startsWith("OPENCODE") || key.startsWith("AIDER"))
+      (key.startsWith("CLAUDE_CODE_") ||
+        key.startsWith("CODEX_") ||
+        key.startsWith("OPENCODE") ||
+        key.startsWith("COPILOT_") ||
+        key.startsWith("AIDER"))
   );
 };
 
@@ -510,7 +621,7 @@ export type SkillCommandDeps = {
   run?: Runner;
   io: Io;
   now?: () => Date;
-  readLastSelectedAgents?: () => string[];
+  snapshotSkillLock?: () => SkillLockSnapshot;
 };
 
 /** `tailory skill install|remove|status`. Resolves with the exit code. */
@@ -564,7 +675,7 @@ export const runSkillCommand = async (argv: string[], deps: SkillCommandDeps): P
             run: deps.run,
             now: deps.now,
             interactive,
-            readLastSelectedAgents: deps.readLastSelectedAgents,
+            snapshotSkillLock: deps.snapshotSkillLock,
             env: deps.env,
             home: deps.home,
           })

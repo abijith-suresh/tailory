@@ -27,8 +27,9 @@ Pin one with `tailory@0.0.0-dev.<timestamp>`.
 
 `tailory skill install|remove|status [--json]` manages the agent skill bundled in this package
 (`skills/tailory`) through the pinned Vercel Skills CLI. In a terminal, install shows the Skills
-CLI's own agent picker and the skill is installed for the agents the user picks; non-interactive
-installs reuse the stored pick (or the CLI's default) and never target every agent. The choice is
+CLI's own agent picker and the skill is installed for the agents the user picks (cancelling the
+picker fails the install and stores nothing); non-interactive installs reuse the stored pick, or a
+bounded fallback of the universal target plus the host agent — never every agent. The choice is
 recorded in `preferences.json` in the data folder as
 `{ "skill": { "choice": "installed" | "declined", "version": "<cli version>", "at": "<ISO>", "agents": [...] } }`;
 `remove` records `declined` and clears `agents`. The first-run offer appears only with no stored

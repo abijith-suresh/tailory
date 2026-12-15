@@ -37,6 +37,7 @@ const env = {
   HOME: home,
   USERPROFILE: home,
   XDG_DATA_HOME: path.join(work, "xdg"),
+  XDG_STATE_HOME: path.join(work, "state"),
   LOCALAPPDATA: path.join(work, "local"),
   npm_config_cache: path.join(work, "npm-cache"),
   npm_config_prefix: prefix,
@@ -146,7 +147,7 @@ try {
   check(skillStatus.code === 0, `skill status exited with ${skillStatus.code}`);
   check(skillJson.installed === true, "skill status says not installed after install");
   check(
-    JSON.stringify(skillJson.agents) === JSON.stringify(["codex"]),
+    JSON.stringify(skillJson.agents) === JSON.stringify(["codex", "universal"]),
     `skill status agents: ${JSON.stringify(skillJson.agents)}`
   );
   check(skillJson.matchesCli === true, "the installed skill differs from the bundled one");
