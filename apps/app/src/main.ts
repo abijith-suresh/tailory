@@ -69,7 +69,12 @@ const describeStartupError = (error: unknown, config: Config): string => {
   return `Tailory could not start: ${(error as Error).stack ?? String(error)}`;
 };
 
-/** The one-time offer to install the agent skill, after a command finishes. Never prompts scripts. */
+/**
+ * The one-time offer to install the agent skill, after a successful command finishes. Never
+ * prompts scripts, agents in a PTY, or after `stop`/a failed command. EOF and the 60-second
+ * timeout resolve to null — no answer, so nothing is installed or stored; only an explicit
+ * Enter, `y`, or `yes` (the readline question callback) counts as yes.
+ */
 const offerSkillInstall = async (argv: string[], env: Record<string, string | undefined>) => {
   const dataDir = standardDataDir(process.platform, env, homedir());
   await maybePromptForSkillInstall({
@@ -77,16 +82,31 @@ const offerSkillInstall = async (argv: string[], env: Record<string, string | un
     env,
     stdinIsTTY: process.stdin.isTTY ?? false,
     stdoutIsTTY: process.stdout.isTTY ?? false,
+    // The question is written to stderr, keeping stdout for the command's own output.
+    stderrIsTTY: process.stderr.isTTY ?? false,
     hasStoredPreference: readSkillPreference(dataDir) !== null,
-    ask: async (question) => {
-      const rl = createInterface({ input: process.stdin, output: process.stdout });
-      try {
-        return await rl.question(question);
-      } finally {
-        rl.close();
-      }
-    },
-    install: () => installSkill({ dataDir, cliVersion: __TAILORY_VERSION__ }),
+    ask: (question, timeoutMs) =>
+      new Promise<string | null>((resolve) => {
+        const rl = createInterface({ input: process.stdin, output: process.stderr });
+        let settled = false;
+        const done = (answer: string | null) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          rl.close();
+          resolve(answer);
+        };
+        const timer = setTimeout(() => done(null), timeoutMs);
+        // Only the question promise resolving (Enter/`y`/`yes` typed) is an answer. EOF/Ctrl-D
+        // closes the interface without resolving it, and the timeout closes it ourselves: both
+        // count as no answer (null), never as "".
+        rl.question(question).then(
+          (answer) => done(answer),
+          () => done(null)
+        );
+        rl.on("close", () => done(null));
+      }),
+    install: () => installSkill({ dataDir, cliVersion: __TAILORY_VERSION__, interactive: true }),
     decline: () =>
       writeSkillPreference(dataDir, {
         choice: "declined",
@@ -109,7 +129,7 @@ export const main = async (argv: string[], env = process.env): Promise<number | 
     };
     const code =
       first === "help" ? runHelp(argv.slice(1), io, USAGE) : await runAgentCommand(argv, env, io);
-    await offerSkillInstall(argv, env);
+    if (code === 0) await offerSkillInstall(argv, env);
     return code;
   }
 
@@ -130,19 +150,20 @@ export const main = async (argv: string[], env = process.env): Promise<number | 
         launch: () => launchBackground(binPath(), config, env),
         command: localCommand(env, __TAILORY_VERSION__),
       });
-      await offerSkillInstall(argv, env);
+      if (code === 0) await offerSkillInstall(argv, env);
       return code;
     }
     if (command.kind === "stop") {
-      const code = await runStop(command.config, terminal);
-      await offerSkillInstall(argv, env);
-      return code;
+      return runStop(command.config, terminal);
     }
     if (command.kind === "skill") {
       return runSkillCommand(command.args, {
         cliVersion: __TAILORY_VERSION__,
         dataDir: standardDataDir(process.platform, env, homedir()),
         home: homedir(),
+        env,
+        stdinIsTTY: process.stdin.isTTY ?? false,
+        stdoutIsTTY: process.stdout.isTTY ?? false,
         io: terminal,
       });
     }

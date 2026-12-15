@@ -29,5 +29,7 @@ Only when the user asks and approves the content: import their file in the UI is
 
 ## Update Tailory or its skill
 
-- `tailory update --check` to see installed/target/channel without changing anything. `tailory update` stops a background Tailory gracefully (finishing saves/exports), installs the exact new version globally, verifies `--version`, refreshes the skill if the preference is `installed`, and prints `old → new`. Dev installs (only builds that exist so far) track the `dev` channel; there is no stable release yet, so `--channel stable` reports `no-stable-release`.
-- `tailory skill status --json` before touching the skill. `tailory skill install` reinstalls the bundled copy (always matching the CLI version); `tailory skill remove` removes it and records the decline so the one-time prompt never repeats.
+Ask the user before either of these: `update` replaces the global binary, and `skill remove` records a permanent decline.
+
+- `tailory update --check` to see installed/target/channel without changing anything (read-only; works from any install and notes when an update would be refused). `tailory update` stops a background Tailory gracefully (finishing saves/exports), installs the exact new version globally, verifies the installed shim's `--version`, refreshes the skill if the preference is `installed`, and prints `old → new`; on failure it relaunches the previous Tailory when it still answers. Dev installs (only builds that exist so far) track the `dev` channel; there is no stable release yet, so `--channel stable` reports `no-stable-release`.
+- `tailory skill status --json` before touching the skill. `tailory skill install` reinstalls the bundled copy for the agents the user picks (their stored pick when non-interactive); `tailory skill remove` removes it and records the decline so the one-time prompt never repeats.

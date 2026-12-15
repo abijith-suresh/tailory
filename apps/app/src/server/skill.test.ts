@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -7,15 +7,21 @@ import {
   bundledSkillDir,
   installSkill,
   installedSkillDir,
+  isInsideAgent,
   maybePromptForSkillInstall,
+  nodeCliScript,
   preferencesFile,
+  readLastSelectedAgents,
   readSkillPreference,
   removeSkill,
   runSkillCommand,
+  runSkillsCli,
   shouldPromptForSkill,
   SKILL_PROMPT,
+  SKILL_PROMPT_TIMEOUT_MS,
   SKILLS_CLI_VERSION,
   skillAddArgs,
+  skillLockPath,
   skillMatchesBundled,
   skillRemoveArgs,
   skillStatus,
@@ -34,7 +40,7 @@ const tempDir = (prefix: string) => {
   return dir;
 };
 
-/** A fake bundled skill and a home holding an hours-old copy of it. */
+/** A fake bundled skill and a home holding a copy of it in the canonical location. */
 const fakeSkill = (installedText = "# Tailory\n") => {
   const bundled = tempDir("tailory-skill-bundled-");
   mkdirSync(path.join(bundled, "references"));
@@ -58,45 +64,108 @@ const capture = () => {
   };
 };
 
+/** A fake node install: bin/node (symlink to the real node) plus stub npm/npx CLI scripts that log argv as JSON. */
+const fakeNodeTree = () => {
+  const root = tempDir("tailory-fake-node-");
+  const binDir = path.join(root, "bin");
+  const cliDir = path.join(root, "lib", "node_modules", "npm", "bin");
+  mkdirSync(binDir, { recursive: true });
+  mkdirSync(cliDir, { recursive: true });
+  const node = path.join(binDir, process.platform === "win32" ? "node.exe" : "node");
+  symlinkSync(process.execPath, node);
+  const npmLog = path.join(root, "npm-calls.jsonl");
+  const npxLog = path.join(root, "npx-calls.jsonl");
+  const recorder = (logEnv: string) =>
+    `const fs = require("node:fs");\nfs.appendFileSync(process.env.${logEnv}, JSON.stringify(process.argv.slice(2)) + "\\n");\n`;
+  writeFileSync(
+    path.join(cliDir, "npm-cli.js"),
+    `${recorder("FAKE_NPM_LOG")}const a = process.argv.slice(2);\nif (a[0] === "root") console.log(process.env.FAKE_GLOBAL_ROOT);\nelse if (a[0] === "view") console.log(process.env.FAKE_VIEW_VERSION);\n`
+  );
+  writeFileSync(path.join(cliDir, "npx-cli.js"), recorder("FAKE_NPX_LOG"));
+  const env = {
+    ...process.env,
+    FAKE_NPM_LOG: npmLog,
+    FAKE_NPX_LOG: npxLog,
+    FAKE_GLOBAL_ROOT: path.join(root, "global", "node_modules"),
+    FAKE_VIEW_VERSION: "0.0.0-dev.555",
+  };
+  const calls = (log: string) =>
+    readFileSync(log, "utf8")
+      .trim()
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as string[]);
+  return { root, node, env, npmCalls: () => calls(npmLog), npxCalls: () => calls(npxLog) };
+};
+
 describe("the stored preference", () => {
-  it("round-trips through preferences.json in the data folder", () => {
+  it("round-trips through preferences.json in the data folder, agents included", () => {
     const dataDir = tempDir("tailory-prefs-");
     writeSkillPreference(dataDir, {
       choice: "installed",
       version: "0.0.0-dev.1",
       at: "2026-01-01T00:00:00.000Z",
+      agents: ["claude-code", "codex"],
     });
     expect(readSkillPreference(dataDir)).toEqual({
       choice: "installed",
       version: "0.0.0-dev.1",
       at: "2026-01-01T00:00:00.000Z",
-    });
-    expect(JSON.parse(readFileSync(preferencesFile(dataDir), "utf8"))).toEqual({
-      skill: { choice: "installed", version: "0.0.0-dev.1", at: "2026-01-01T00:00:00.000Z" },
+      agents: ["claude-code", "codex"],
     });
   });
 
-  it("is null when unset or shaped wrong", () => {
+  it("is null when unset or shaped wrong, and drops a malformed agents field", () => {
     const dataDir = tempDir("tailory-prefs-");
     expect(readSkillPreference(dataDir)).toBeNull();
     for (const text of ["{", "[]", '{"skill":{"choice":"maybe"}}', '{"other":1}']) {
       writeFileSync(path.join(dataDir, "preferences.json"), text);
       expect(readSkillPreference(dataDir), text).toBeNull();
     }
+    writeFileSync(
+      preferencesFile(dataDir),
+      '{"skill":{"choice":"installed","version":"1","at":"t","agents":"codex"}}'
+    );
+    expect(readSkillPreference(dataDir)).toEqual({ choice: "installed", version: "1", at: "t" });
+  });
+});
+
+describe("the Skills CLI lock", () => {
+  it("resolves exactly as skills 1.11.0 does", () => {
+    expect(skillLockPath({}, "/home/ada")).toBe("/home/ada/.agents/.skill-lock.json");
+    expect(skillLockPath({ XDG_STATE_HOME: "/state" }, "/home/ada")).toBe(
+      "/state/skills/.skill-lock.json"
+    );
+    expect(skillLockPath({ XDG_STATE_HOME: "" }, "/home/ada")).toBe(
+      "/home/ada/.agents/.skill-lock.json"
+    );
+  });
+
+  it("reads lastSelectedAgents from the lock", () => {
+    const home = tempDir("tailory-lock-");
+    mkdirSync(path.join(home, ".agents"), { recursive: true });
+    writeFileSync(
+      path.join(home, ".agents", ".skill-lock.json"),
+      JSON.stringify({ version: 3, skills: {}, lastSelectedAgents: ["codex", "opencode"] })
+    );
+    expect(readLastSelectedAgents({}, home)).toEqual(["codex", "opencode"]);
+    expect(readLastSelectedAgents({ XDG_STATE_HOME: "/nowhere" }, home)).toEqual([]);
   });
 });
 
 describe("skillStatus", () => {
-  it("reports installed, versions, match, and preference", () => {
+  it("reports installed, agents, versions, match, and preference", () => {
     const { bundled, home } = fakeSkill();
     const dataDir = tempDir("tailory-status-");
     writeSkillPreference(dataDir, {
       choice: "installed",
       version: "0.0.0-dev.9",
       at: "2026-01-01T00:00:00.000Z",
+      agents: ["codex"],
     });
     expect(skillStatus({ dataDir, home, cliVersion: "0.0.0-dev.9", bundledDir: bundled })).toEqual({
       installed: true,
+      agents: ["codex"],
       skillVersion: "0.0.0-dev.9",
       cliVersion: "0.0.0-dev.9",
       matchesCli: true,
@@ -106,12 +175,16 @@ describe("skillStatus", () => {
     });
   });
 
-  it("sees a stale copy as not matching, and no copy as not installed", () => {
+  it("sees a stale canonical copy as not matching, and no copy as not installed", () => {
     const { bundled, home, installed } = fakeSkill();
     const dataDir = tempDir("tailory-status-");
     writeFileSync(path.join(installed, "SKILL.md"), "older\n");
-    const stale = skillStatus({ dataDir, home, cliVersion: "1.0.0", bundledDir: bundled });
-    expect(stale).toMatchObject({ installed: true, matchesCli: false, preference: null });
+    expect(skillStatus({ dataDir, home, cliVersion: "1.0.0", bundledDir: bundled })).toMatchObject({
+      installed: true,
+      matchesCli: false,
+      preference: null,
+      agents: [],
+    });
     rmSync(installed, { recursive: true, force: true });
     expect(skillStatus({ dataDir, home, cliVersion: "1.0.0", bundledDir: bundled })).toMatchObject({
       installed: false,
@@ -129,38 +202,74 @@ describe("skillStatus", () => {
 });
 
 describe("install and remove", () => {
-  it("installs with the pinned Skills CLI and records the version", async () => {
+  const base = (dir: string) => ["add", dir, "-g", "--skill", "*", "--copy", "--no-telemetry"];
+
+  it("the pinned base args are one set: interactive adds nothing, non-interactive adds -y", () => {
+    expect(SKILLS_CLI_VERSION).toBe("1.11.0");
+    expect(skillAddArgs("/abs/skill", { interactive: true })).toEqual(base("/abs/skill"));
+    expect(skillAddArgs("/abs/skill", { interactive: false })).toEqual([
+      ...base("/abs/skill"),
+      "-y",
+    ]);
+    expect(
+      skillAddArgs("/abs/skill", { interactive: false, agents: ["claude-code", "codex"] })
+    ).toEqual([...base("/abs/skill"), "--agent", "claude-code", "codex", "-y"]);
+    // Never the all-agents wildcard after --agent (the --skill '*' is the skill selector).
+    const withAgents = skillAddArgs("/abs/skill", { interactive: false, agents: ["codex"] });
+    expect(withAgents.slice(withAgents.indexOf("--agent"))).toEqual(["--agent", "codex", "-y"]);
+  });
+
+  it("non-interactive install with no stored pick just confirms, and records no agents", async () => {
     const dataDir = tempDir("tailory-install-");
     const run = vi.fn(async () => 0);
-    const skillDir = "/opt/tailory/skills/tailory";
     expect(
       await installSkill({
         dataDir,
         cliVersion: "0.0.0-dev.42",
-        skillDir,
+        skillDir: "/opt/tailory/skills/tailory",
         run,
         now: () => new Date("2026-02-02T00:00:00.000Z"),
       })
     ).toBe(true);
-    expect(run).toHaveBeenCalledWith([
-      "--yes",
-      `skills@${SKILLS_CLI_VERSION}`,
-      "add",
-      skillDir,
-      "-g",
-      "--agent",
-      "*",
-      "--skill",
-      "*",
-      "-y",
-      "--copy",
-    ]);
-    expect(SKILLS_CLI_VERSION).toBe("1.11.0");
+    expect(run).toHaveBeenCalledWith([...base("/opt/tailory/skills/tailory"), "-y"]);
     expect(readSkillPreference(dataDir)).toEqual({
       choice: "installed",
       version: "0.0.0-dev.42",
       at: "2026-02-02T00:00:00.000Z",
     });
+  });
+
+  it("non-interactive install reuses the stored agents, never '*'", async () => {
+    const dataDir = tempDir("tailory-install-");
+    writeSkillPreference(dataDir, {
+      choice: "installed",
+      version: "0.0.0-dev.1",
+      at: "2026-01-01T00:00:00.000Z",
+      agents: ["claude-code", "opencode"],
+    });
+    const run = vi.fn(async () => 0);
+    expect(await installSkill({ dataDir, cliVersion: "0.0.0-dev.42", skillDir: "/s", run })).toBe(
+      true
+    );
+    expect(run).toHaveBeenCalledWith([...base("/s"), "--agent", "claude-code", "opencode", "-y"]);
+    expect(readSkillPreference(dataDir)?.agents).toEqual(["claude-code", "opencode"]);
+  });
+
+  it("interactive install shows the picker (base args only) and stores the picked agents", async () => {
+    const dataDir = tempDir("tailory-install-");
+    const run = vi.fn(async () => 0);
+    expect(
+      await installSkill({
+        dataDir,
+        cliVersion: "1.0.0",
+        skillDir: "/s",
+        run,
+        interactive: true,
+        readLastSelectedAgents: () => ["codex", "claude-code"],
+      })
+    ).toBe(true);
+    expect(run).toHaveBeenCalledWith(base("/s"));
+    expect(readSkillPreference(dataDir)?.agents).toEqual(["codex", "claude-code"]);
   });
 
   it("stores nothing when the install fails or npx is missing", async () => {
@@ -178,8 +287,22 @@ describe("install and remove", () => {
     expect(readSkillPreference(dataDir)).toBeNull();
   });
 
-  it("remove records declined", async () => {
+  it("a preference write failure after installing returns false, not a stack trace", async () => {
+    const fileAsDir = path.join(tempDir("tailory-install-"), "a-file");
+    writeFileSync(fileAsDir, "not a directory");
+    expect(
+      await installSkill({ dataDir: fileAsDir, cliVersion: "1.0.0", run: async () => 0 })
+    ).toBe(false);
+  });
+
+  it("remove records declined and clears the stored agents", async () => {
     const dataDir = tempDir("tailory-remove-");
+    writeSkillPreference(dataDir, {
+      choice: "installed",
+      version: "1.0.0",
+      at: "2026-01-01T00:00:00.000Z",
+      agents: ["codex"],
+    });
     const run = vi.fn(async () => 0);
     expect(
       await removeSkill({
@@ -190,40 +313,75 @@ describe("install and remove", () => {
       })
     ).toBe(true);
     expect(run).toHaveBeenCalledWith(skillRemoveArgs());
-    expect(skillRemoveArgs()).toEqual([
-      "--yes",
-      `skills@${SKILLS_CLI_VERSION}`,
-      "remove",
-      "tailory",
-      "-g",
-      "-y",
-    ]);
+    expect(skillRemoveArgs()).toEqual(["remove", "tailory", "-g", "-y", "--no-telemetry"]);
     expect(readSkillPreference(dataDir)).toEqual({
       choice: "declined",
       version: "1.2.3",
       at: "2026-03-03T00:00:00.000Z",
     });
   });
+});
 
-  it("runs tools through .cmd shims on Windows and directly elsewhere", () => {
-    expect(toolInvocation("npx", ["--yes"], "win32")).toEqual({
-      command: "npx.cmd",
-      args: ["--yes"],
-      shell: true,
-    });
-    expect(toolInvocation("npm", ["--version"], "linux")).toEqual({
+describe("spawning tools without a shell", () => {
+  it("uses node's own CLI script when the layout exists, .cmd only as a fallback", () => {
+    const { node } = fakeNodeTree();
+    const invocation = toolInvocation("npx", ["--yes", "skills@1.11.0"], process.platform, node);
+    expect(invocation.shell).toBe(false);
+    expect(invocation.command).toBe(node);
+    expect(invocation.args[0]).toContain("npx-cli.js");
+    expect(nodeCliScript("npm", node)).toContain("npm-cli.js");
+
+    const missing = toolInvocation("npm", ["--version"], "win32", "/no/such/node.exe");
+    expect(missing).toEqual({ command: "npm.cmd", args: ["--version"], shell: true });
+    expect(toolInvocation("npm", ["--version"], "linux", "/no/such/node")).toEqual({
       command: "npm",
       args: ["--version"],
       shell: false,
     });
-    expect(skillAddArgs("/abs/skill")[3]).toBe("/abs/skill");
+  });
+
+  it("a skill path with spaces reaches a stubbed npx as one intact argument", async () => {
+    const { node, env, npxCalls } = fakeNodeTree();
+    const dataDir = tempDir("tailory-spaces-");
+    const skillDir = path.join(tempDir("tailory-spaces-"), "skill dir with spaces", "tailory");
+    mkdirSync(skillDir, { recursive: true });
+    writeFileSync(path.join(skillDir, "SKILL.md"), "# fake\n");
+    expect(skillDir).toContain(" ");
+    expect(
+      await installSkill({
+        dataDir,
+        cliVersion: "0.0.0-dev.7",
+        skillDir,
+        run: runSkillsCli(env, node),
+      })
+    ).toBe(true);
+    expect(npxCalls()).toEqual([
+      [
+        "--yes",
+        `skills@${SKILLS_CLI_VERSION}`,
+        "add",
+        skillDir,
+        "-g",
+        "--skill",
+        "*",
+        "--copy",
+        "--no-telemetry",
+        "-y",
+      ],
+    ]);
   });
 });
 
 describe("tailory skill", () => {
-  it("status --json prints one object", async () => {
+  it("status --json prints one object with agents", async () => {
     const { bundled, home } = fakeSkill();
     const dataDir = tempDir("tailory-skillcmd-");
+    writeSkillPreference(dataDir, {
+      choice: "installed",
+      version: "0.0.0-dev.3",
+      at: "2026-01-01T00:00:00.000Z",
+      agents: ["opencode"],
+    });
     const { io, out } = capture();
     const code = await runSkillCommand(["status", "--json"], {
       cliVersion: "0.0.0-dev.3",
@@ -235,40 +393,70 @@ describe("tailory skill", () => {
     expect(code).toBe(0);
     expect(JSON.parse(out.join("\n"))).toMatchObject({
       installed: true,
+      agents: ["opencode"],
       cliVersion: "0.0.0-dev.3",
       matchesCli: true,
-      preference: null,
+      preference: "installed",
     });
   });
 
-  it("install and remove drive the Skills CLI and say so", async () => {
+  it("install interacts in a terminal and stays non-interactive inside an agent", async () => {
     const { bundled, home } = fakeSkill();
     const dataDir = tempDir("tailory-skillcmd-");
     const run = vi.fn(async () => 0);
-    const first = capture();
+    const deps = {
+      cliVersion: "1.0.0",
+      dataDir,
+      home,
+      bundledDir: bundled,
+      run,
+      now: () => new Date("2026-01-01T00:00:00.000Z"),
+      readLastSelectedAgents: () => ["codex"],
+    };
+    const terminalRun = capture();
     expect(
       await runSkillCommand(["install"], {
-        cliVersion: "1.0.0",
-        dataDir,
-        home,
-        bundledDir: bundled,
-        run,
-        io: first.io,
+        ...deps,
+        io: terminalRun.io,
+        env: {},
+        stdinIsTTY: true,
+        stdoutIsTTY: true,
       })
     ).toBe(0);
-    expect(first.out.join("\n")).toContain("installed");
-    const second = capture();
+    // Base args only: the picker decides.
+    expect(run).toHaveBeenLastCalledWith([
+      "add",
+      bundled,
+      "-g",
+      "--skill",
+      "*",
+      "--copy",
+      "--no-telemetry",
+    ]);
+    expect(terminalRun.out.join("\n")).toContain("selected coding agents");
+
+    const agentRun = capture();
     expect(
-      await runSkillCommand(["remove"], {
-        cliVersion: "1.0.0",
-        dataDir,
-        home,
-        bundledDir: bundled,
-        run,
-        io: second.io,
+      await runSkillCommand(["install"], {
+        ...deps,
+        io: agentRun.io,
+        env: { CLAUDECODE: "1" },
+        stdinIsTTY: true,
+        stdoutIsTTY: true,
       })
     ).toBe(0);
-    expect(readSkillPreference(dataDir)?.choice).toBe("declined");
+    expect(run).toHaveBeenLastCalledWith([
+      "add",
+      bundled,
+      "-g",
+      "--skill",
+      "*",
+      "--copy",
+      "--no-telemetry",
+      "--agent",
+      "codex",
+      "-y",
+    ]);
   });
 
   it("a failed explicit install exits 1 and stores nothing", async () => {
@@ -305,6 +493,7 @@ describe("the first-run prompt gate", () => {
     env: {},
     stdinIsTTY: true,
     stdoutIsTTY: true,
+    stderrIsTTY: true,
     hasStoredPreference: false,
   };
 
@@ -313,13 +502,39 @@ describe("the first-run prompt gate", () => {
     expect(shouldPromptForSkill({ ...base, hasStoredPreference: true })).toBe(false);
     expect(shouldPromptForSkill({ ...base, stdinIsTTY: false })).toBe(false);
     expect(shouldPromptForSkill({ ...base, stdoutIsTTY: false })).toBe(false);
+    // The question is written to stderr, so a non-TTY stderr also gates it off.
+    expect(shouldPromptForSkill({ ...base, stderrIsTTY: false })).toBe(false);
     expect(shouldPromptForSkill({ ...base, env: { CI: "true" } })).toBe(false);
-    expect(shouldPromptForSkill({ ...base, env: { TAILORY_NO_SKILL_PROMPT: "1" } })).toBe(false);
+    for (const value of ["1", "true", "yes", "TRUE", " Yes "]) {
+      expect(
+        shouldPromptForSkill({ ...base, env: { TAILORY_NO_SKILL_PROMPT: value } }),
+        value
+      ).toBe(false);
+    }
     expect(shouldPromptForSkill({ ...base, env: { TAILORY_NO_SKILL_PROMPT: "0" } })).toBe(true);
     expect(shouldPromptForSkill({ ...base, env: { TAILORY_BACKGROUND: "1" } })).toBe(false);
   });
 
-  it("never prompts for machine output or its own commands", () => {
+  it("never prompts inside a coding agent, even on a TTY", () => {
+    for (const env of [
+      { CLAUDECODE: "1" },
+      { CLAUDE_CODE_ENTRYPOINT: "cli" },
+      { CODEX_THREAD_ID: "t" },
+      { CODEX_SANDBOX: "seatbelt" },
+      { OPENCODE: "1" },
+      { OPENCODE_CONFIG: "/x" },
+      { GEMINI_CLI: "1" },
+      { CURSOR_AGENT: "1" },
+      { AIDER_MODEL: "gpt" },
+    ]) {
+      expect(shouldPromptForSkill({ ...base, env }), Object.keys(env)[0]).toBe(false);
+      expect(isInsideAgent(env)).toBe(true);
+    }
+    expect(isInsideAgent({})).toBe(false);
+    expect(isInsideAgent({ AIDER: "" })).toBe(false);
+  });
+
+  it("never prompts for machine output, its own commands, or after stop", () => {
     for (const argv of [
       ["get-profile", "--json"],
       ["--help"],
@@ -330,17 +545,18 @@ describe("the first-run prompt gate", () => {
       ["update"],
       ["help"],
       ["help", "get-profile"],
+      ["stop"],
     ]) {
       expect(shouldPromptForSkill({ ...base, argv }), argv.join(" ")).toBe(false);
     }
     expect(shouldPromptForSkill({ ...base, argv: ["get-profile"] })).toBe(true);
-    expect(shouldPromptForSkill({ ...base, argv: ["stop"] })).toBe(true);
+    expect(shouldPromptForSkill({ ...base, argv: ["ui"] })).toBe(true);
   });
 });
 
 describe("maybePromptForSkillInstall", () => {
-  const setup = (answer: string, installOk = true) => {
-    const asked: string[] = [];
+  const setup = (answer: string | null, installOk = true) => {
+    const asked: [string, number][] = [];
     const errs: string[] = [];
     const decline = vi.fn();
     const install = vi.fn(async () => installOk);
@@ -350,9 +566,10 @@ describe("maybePromptForSkillInstall", () => {
         env: {},
         stdinIsTTY: true,
         stdoutIsTTY: true,
+        stderrIsTTY: true,
         hasStoredPreference: false,
-        ask: async (question) => {
-          asked.push(question);
+        ask: async (question, timeoutMs) => {
+          asked.push([question, timeoutMs]);
           return answer;
         },
         install,
@@ -362,24 +579,32 @@ describe("maybePromptForSkillInstall", () => {
     return { run, asked, errs, decline, install };
   };
 
-  it("asks the exact question once, and installs on yes or empty", async () => {
+  it("asks the exact question once with a 60s timeout, and installs on Enter/y/yes", async () => {
+    expect(SKILL_PROMPT_TIMEOUT_MS).toBe(60_000);
     for (const answer of ["y", "Y", "yes", ""]) {
       const { run, asked, install } = setup(answer);
       await run();
-      expect(asked).toEqual([`${SKILL_PROMPT} `]);
+      expect(asked).toEqual([[`${SKILL_PROMPT} `, 60_000]]);
       expect(SKILL_PROMPT).toBe(
-        "Install the tailory agent skill so coding agents (Claude Code, Codex, OpenCode, Copilot…) know how to use tailory? [Y/n]"
+        "Install the tailory agent skill so your coding agents know how to use tailory? You'll choose which agents next. [Y/n]"
       );
       expect(install).toHaveBeenCalledTimes(1);
     }
   });
 
-  it("records the decline on no, and never asks again in that run", async () => {
+  it("records the decline on an explicit no", async () => {
     const { run, decline, install } = setup("n");
     await run();
-    await run();
-    expect(decline).toHaveBeenCalledTimes(2);
+    expect(decline).toHaveBeenCalledTimes(1);
     expect(install).not.toHaveBeenCalled();
+  });
+
+  it("EOF/Ctrl-D and timeout (null) store nothing and install nothing", async () => {
+    const { run, decline, install, errs } = setup(null);
+    await run();
+    expect(decline).not.toHaveBeenCalled();
+    expect(install).not.toHaveBeenCalled();
+    expect(errs).toEqual([]);
   });
 
   it("a failed install prints one hint line, stores nothing, and does not throw", async () => {
@@ -392,10 +617,11 @@ describe("maybePromptForSkillInstall", () => {
   it("stays silent when gated off", async () => {
     const ask = vi.fn(async () => "y");
     await maybePromptForSkillInstall({
-      argv: ["update"],
+      argv: ["stop"],
       env: {},
       stdinIsTTY: true,
       stdoutIsTTY: true,
+      stderrIsTTY: true,
       hasStoredPreference: false,
       ask,
       install: async () => true,
@@ -403,43 +629,5 @@ describe("maybePromptForSkillInstall", () => {
       err: () => {},
     });
     expect(ask).not.toHaveBeenCalled();
-  });
-});
-
-describe("stubbed npx on PATH", () => {
-  it("installSkill drives a fake npx executable with the pinned arguments", async () => {
-    const dataDir = tempDir("tailory-fake-npx-");
-    const binDir = tempDir("tailory-fake-bin-");
-    const calls = path.join(binDir, "calls.txt");
-    const skillDir = tempDir("tailory-fake-skill-");
-    writeFileSync(path.join(skillDir, "SKILL.md"), "# fake\n");
-    if (process.platform === "win32") {
-      writeFileSync(path.join(binDir, "npx.cmd"), `@echo off\r\necho %* >> "${calls}"\r\n`, "utf8");
-    } else {
-      const npx = path.join(binDir, "npx");
-      writeFileSync(npx, `#!/bin/sh\necho "$@" >> "${calls}"\n`);
-      chmodSync(npx, 0o755);
-    }
-    const previousPath = process.env.PATH;
-    const previousNoProxy = process.env.NO_COLOR;
-    void previousNoProxy;
-    process.env.PATH = `${binDir}${path.delimiter}${previousPath ?? ""}`;
-    try {
-      const { runSkillsCli } = await import("./skill");
-      const env = { ...process.env };
-      const ok = await installSkill({
-        dataDir,
-        cliVersion: "0.0.0-dev.7",
-        skillDir,
-        run: runSkillsCli(env),
-      });
-      expect(ok).toBe(true);
-      const seen = readFileSync(calls, "utf8");
-      expect(seen).toContain(`skills@${SKILLS_CLI_VERSION} add ${skillDir} -g`);
-      expect(seen).toContain("-y");
-      expect(readSkillPreference(dataDir)?.choice).toBe("installed");
-    } finally {
-      process.env.PATH = previousPath;
-    }
   });
 });

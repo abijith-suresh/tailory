@@ -19,15 +19,15 @@ tailory --version | -v
 ## Skill and update
 
 ```sh
-tailory skill install              # install the bundled agent skill user-wide for all agents
-tailory skill remove               # remove it; records preference "declined"
-tailory skill status [--json]      # { installed, skillVersion, cliVersion, matchesCli, preference, preferenceVersion, installedAt }
+tailory skill install              # install the bundled agent skill (asks which agents, in a terminal)
+tailory skill remove               # remove it; records preference "declined" and clears stored agents (ask first)
+tailory skill status [--json]      # { installed, agents, skillVersion, cliVersion, matchesCli, preference, preferenceVersion, installedAt }
 tailory update [--channel dev|stable] [--check] [--json]
 ```
 
-- `skill install` runs the Vercel Skills CLI (`npx --yes skills@1.11.0 add <bundled skill dir> -g --agent '*' --skill '*' -y --copy`) so the skill always matches the installed CLI version, landing in `~/.agents/skills/tailory` (linked/copied into each agent's own skills folder). The preference `{ "skill": { "choice": "installed" | "declined", "version": "<cli version>", "at": "<ISO>" } }` is stored in `preferences.json` in the data folder.
-- `update` channel defaults from the installed version: a `-dev.` prerelease means `dev` (npm tag `dev`); otherwise `stable` (npm tag `latest`). `--check` only reports. One JSON object with `--json`: `{ ok, channel, from, to, updated, skillRefreshed, code? }`. Codes: `no-stable-release` (stable target is still a `0.0.0-…` placeholder, or would be a silent downgrade), `unsupported-install` (not a global npm install — prints the exact `npm install -g tailory@…` command), `install-failed`, `verify-failed`, `npm-error`, `stop-failed`, `usage`.
-- `update` only proceeds for a global npm install (the package realpath must sit under `npm root -g`). For npx, a local checkout, pnpm, bun, or yarn it exits 1. It never uses sudo.
+- `skill install` runs the Vercel Skills CLI at the pinned version with the single base argument set `add <bundled skill dir> -g --skill '*' --copy --no-telemetry`, so the skill always matches the installed CLI version. Interactive runs (stdin+stdout TTYs) add no `--agent`/`-y`: the Skills CLI shows its own picker, and the picked agents are read back from its lock into the preference. Non-interactive runs pass `--agent <each stored agent id> -y` when a pick is stored, else `-y` alone for the CLI's default. It never installs to every agent blindly. The preference `{ "skill": { "choice": "installed" | "declined", "version": "<cli version>", "at": "<ISO>", "agents": [...] } }` is stored in `preferences.json` in the data folder. `skill status` reports the stored agents and whether the canonical copy (`~/.agents/skills/tailory`) matches the bundled skill.
+- `update` channel defaults from the installed version: a `-dev.` prerelease means `dev` (npm tag `dev`); otherwise `stable` (npm tag `latest`). `--check` is read-only and works from any install: it reports `{ from, to, channel, updateAvailable, installMethod }` plus `note`/`code` when an actual update would be refused, exiting 0 unless the lookup fails. One JSON object with `--json` for an update: `{ ok, channel, from, to, updated, skillRefreshed, code? }`. Codes: `no-stable-release` (stable target is still a `0.0.0…` placeholder), `downgrade` (target older than installed, allowed only with an explicit `--channel`), `unsupported-install` (not a global npm install — prints the exact `npm install -g tailory@…` command), `foreground-running` (a terminal Tailory must be stopped with Ctrl+C first), `install-failed`, `verify-failed`, `npm-error`, `stop-failed`, `usage`. After a failed install/verify, update restarts the previous background Tailory when its binary still answers and prints the exact recovery command either way.
+- `update` only proceeds for a global npm install (the package realpath must sit under `npm root -g`). For npx, a local checkout, pnpm, bun, or yarn it exits 1. It never uses sudo. Ask the user before running it.
 
 ## Agent commands
 
@@ -82,5 +82,5 @@ Statuses: `drafting | applied | interviewing | closed`. Closing requires `outcom
 
 - `PORT` — default port when `--port` is absent.
 - `TAILORY_AGENT` — your name in the change log (otherwise detected: Claude Code, Codex, Gemini CLI, Cursor, else "Tailory CLI").
-- `TAILORY_NO_SKILL_PROMPT=1` — suppresses the one-time interactive skill-install offer.
-- `CI` — presence suppresses the skill prompt.
+- `TAILORY_NO_SKILL_PROMPT=1` (also `true`/`yes`) — suppresses the one-time interactive skill-install offer.
+- `CI`, or coding-agent environments (`CLAUDECODE`, `CODEX_*`, `OPENCODE*`, `GEMINI_CLI`, `CURSOR_AGENT`, `AIDER_*`, …) — suppress the skill prompt. The prompt also waits at most 60 seconds; EOF or a timeout stores no answer.

@@ -26,21 +26,28 @@ Pin one with `tailory@0.0.0-dev.<timestamp>`.
 ```
 
 `tailory skill install|remove|status [--json]` manages the agent skill bundled in this package
-(`skills/tailory`, installed user-wide through the pinned Vercel Skills CLI into
-`~/.agents/skills/tailory`). The choice is recorded in `preferences.json` in the data folder as
-`{ "skill": { "choice": "installed" | "declined", "version": "<cli version>", "at": "<ISO>" } }`.
-The first-run offer appears only with no stored preference, on a TTY stdin and stdout, with `CI`
-unset, and not for `--json`, `--help`, `--version`, `skill`, `update`, or the background entry
-point; `TAILORY_NO_SKILL_PROMPT=1` suppresses it.
+(`skills/tailory`) through the pinned Vercel Skills CLI. In a terminal, install shows the Skills
+CLI's own agent picker and the skill is installed for the agents the user picks; non-interactive
+installs reuse the stored pick (or the CLI's default) and never target every agent. The choice is
+recorded in `preferences.json` in the data folder as
+`{ "skill": { "choice": "installed" | "declined", "version": "<cli version>", "at": "<ISO>", "agents": [...] } }`;
+`remove` records `declined` and clears `agents`. The first-run offer appears only with no stored
+preference, on a TTY stdin and stdout, with `CI` unset and not inside a coding agent, after a
+successful command other than `stop`, and never for `--json`, `--help`, `--version`, `skill`,
+`update`, or the background entry point; it waits at most 60 seconds, and EOF/timeout store no
+answer. `TAILORY_NO_SKILL_PROMPT=1` (also `true`/`yes`) suppresses it.
 
 `tailory update [--channel dev|stable] [--check] [--json]` updates a global npm install and
 refuses every other install method. The channel defaults from the installed version (`-dev.`
-means `dev`, else `stable` maps to npm `latest`). It looks the target up with `npm view`,
-refuses a placeholder (`0.0.0-…`) stable target or a silent downgrade (exit 1, `--json` code
-`no-stable-release`), stops a background Tailory through the `tailory stop` path, installs the
-exact target with `npm install -g`, verifies the new binary's `--version`, refreshes the skill
-when the preference is `installed`, and prints `old → new` with the channel. `--json` prints one
-object: `{ ok, channel, from, to, updated, skillRefreshed, code? }`.
+means `dev`, else `stable` maps to npm `latest`). It looks the target up with `npm view`
+(strictly validated), refuses a placeholder (`0.0.0…`) stable target (`no-stable-release`) or a
+silent downgrade (`downgrade`, allowed with an explicit `--channel`), refuses while a terminal
+Tailory runs, stops a background Tailory through the `tailory stop` path, installs the exact
+target with `npm install -g`, verifies the installed shim's `--version`, refreshes the skill
+when the preference is `installed`, and prints `old → new` with the channel. `--check` is
+read-only, works from any install, and reports `{ from, to, channel, updateAvailable,
+installMethod }` plus a refusal note. `--json` prints one object:
+`{ ok, channel, from, to, updated, skillRefreshed, code? }`.
 
 `tailory ui` returns once Tailory answers and prints its address and data folder. If a Tailory
 already serves the data folder, in the background or in a terminal, it prints that one's address

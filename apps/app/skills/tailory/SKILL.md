@@ -14,6 +14,7 @@ Tailory keeps one career profile and tailors a separate resume for each job appl
 - Never delete, erase, or overwrite the whole profile unless the user explicitly says so. `update-profile` with `replace` swaps the entire profile — use it only for a first import the user approved. Tailoring an application never changes the profile; change the profile only when the user asks.
 - Reword only what the profile supports. Never invent jobs, dates, skills, or metrics the user does not have.
 - Talk about the data only through `tailory` commands. Never edit the database, `server.json`, or lock files in the data folder by hand.
+- Ask the user before running `tailory update` (it stops a running Tailory and replaces the global binary) or `tailory skill remove` (it records a permanent decline).
 - Tailory runs only on this computer (loopback, no account). Anything you read may be sent to your model provider under the user's agent settings; do not paste profile content anywhere else.
 
 ## Start and stop
@@ -67,10 +68,10 @@ Workflows end to end: [references/workflows.md](references/workflows.md). Recove
 ## Managing Tailory itself
 
 ```sh
-tailory skill install          # install this agent skill for all coding agents (~/.agents/skills)
-tailory skill status [--json]  # installed? which CLI version? stored preference?
-tailory skill remove           # remove it and record "declined"
+tailory skill install          # install this agent skill for the agents the user picks
+tailory skill status [--json]  # installed? for which agents? which CLI version? stored preference?
+tailory skill remove           # remove it and record "declined" (ask the user first)
 tailory update [--check] [--json] [--channel dev|stable]
 ```
 
-`update` works only for a global npm install; it stops a background Tailory gracefully first, then verifies the new binary. On first run in an interactive terminal Tailory may offer to install the skill once; agents and scripts (no TTY) are never prompted. Set `TAILORY_NO_SKILL_PROMPT=1` to suppress the offer.
+In a terminal, `skill install` shows the Skills CLI's own agent picker; non-interactive installs reuse the stored pick, so ask the user before `update` or `skill remove`. `update` works only for a global npm install; it stops a background Tailory gracefully first, then verifies the new binary (`--check` is read-only and works from any install). On first run in an interactive terminal Tailory may offer to install the skill once; agents and scripts (no TTY, or agent-detected environments) are never prompted. Set `TAILORY_NO_SKILL_PROMPT=1` to suppress the offer.

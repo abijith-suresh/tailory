@@ -4,7 +4,7 @@ Work from the error text first — Tailory's errors name the fix. Escalate to fi
 
 ## "Another Tailory" / lock errors
 
-One process owns the data folder (`tailory.lock`). A second start refuses. Run `tailory ui`: it finds and prints the running Tailory's address instead of starting another. If a command says the folder is locked but nothing answers, another `tailory` (terminal or background) is using it — `tailory ui` prints where. A stale lock after a crash: confirm no Tailory is running (`tailory stop` says "Tailory isn't running." when the holder is gone), then delete `tailory.lock` in the data folder and retry. Never delete the `database/` folder to "fix" a lock.
+One process owns the data folder (`tailory.lock`). A second start refuses. Run `tailory ui`: it finds and prints the running Tailory's address instead of starting another. If a command says the folder is locked but nothing answers, another `tailory` (terminal or background) is using it — `tailory ui` prints where. Never delete `tailory.lock` or any lock file by hand: a lock left by a crashed process is stale and the next start recovers it automatically, so just retry the start. Only ever delete the exact file an error message names (for example a `tailory.lock.recover` file after a start was interrupted), and only after confirming the pid it names is not a running process. Never delete the `database/` folder to "fix" a lock.
 
 ## Server named in server.json doesn't answer
 
@@ -38,10 +38,14 @@ That is by design: `stop` only stops background Tailorys. Press Ctrl+C in that t
 
 `tailory update` only works on a global npm install. For npx runs, local checkouts, pnpm/bun/yarn globals it prints the exact command instead, e.g. `npm install -g tailory@dev`, and exits 1 with `--json` code `unsupported-install`. Install that way once; `npx tailory@dev` keeps working meanwhile but cannot self-update. Never retry with sudo.
 
-## Update refuses (`no-stable-release`)
+## Update refuses (`no-stable-release` / `downgrade`)
 
-The `stable` channel (npm `latest`) still points at a `0.0.0-dev.…` placeholder because no stable release exists yet, or the target would silently downgrade the installed version. Use the default channel (`tailory update` on a dev install tracks `dev`), or pass `--channel dev`. An explicit `--channel` is also how you deliberately downgrade a real release.
+The `stable` channel (npm `latest`) still points at a `0.0.0` / `0.0.0-dev.…` placeholder because no stable release exists yet (`no-stable-release`), or the target is older than the installed version (`downgrade`). Use the default channel (`tailory update` on a dev install tracks `dev`), or pass `--channel dev`. An explicit `--channel` is also how you deliberately downgrade a real release. `tailory update --check` works from any install and reports the refusal as a note without failing. And ask the user before running `tailory update` at all: it stops a running Tailory and replaces the global binary.
+
+## Update says a terminal Tailory is running
+
+`update` refuses (`foreground-running`) rather than replacing files under a Tailory started in a terminal. Ask the user to stop it with Ctrl+C in that terminal, then run `tailory update` again.
 
 ## Skill install failed (offline / npx unavailable)
 
-The one-time first-run offer prints a hint and stores nothing, so it may ask again next interactive run; run `tailory skill install` later when online. Check `tailory skill status --json` afterwards: `installed: true` with `matchesCli: true` is healthy; `matchesCli: false` means an older copy sits in `~/.agents/skills/tailory` — reinstall. `tailory skill remove` clears the skill and records the decline. The env var `TAILORY_NO_SKILL_PROMPT=1` suppresses the offer without recording a choice.
+The one-time first-run offer prints a hint and stores nothing, so it may ask again next interactive run; run `tailory skill install` later when online. In a terminal, install shows the Skills CLI's agent picker — the user picks which agents get the skill; non-interactive installs reuse that stored pick. Check `tailory skill status --json` afterwards: `installed: true` with `matchesCli: true` is healthy; `matchesCli: false` means the canonical copy in `~/.agents/skills/tailory` differs from this CLI's bundled skill — reinstall. `tailory skill remove` clears the skill and records the decline — ask the user before running it. The env var `TAILORY_NO_SKILL_PROMPT=1` (also `true`/`yes`) suppresses the offer without recording a choice.
