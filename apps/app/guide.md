@@ -3,13 +3,16 @@
 ## Run it
 
 ```sh
-npx tailory@dev ui --open   # start in the background and open it in your browser
-npx tailory@dev stop        # stop it
-npx tailory@dev             # or run it in this terminal; Ctrl+C stops it
-# or install it:
-npm i -g tailory@dev
-tailory ui
+npm install -g tailory@dev   # install it (Node 24+)
+tailory ui --open            # start in the background and open it in your browser
+tailory stop                 # stop it
+tailory                      # or run it in this terminal; Ctrl+C stops it
 ```
+
+On first run in an interactive terminal, Tailory offers once to install the agent skill (or run
+`tailory skill install`). Update a global install with `tailory update`. `npx tailory@dev` still
+works for trying Tailory without installing, but `update` refuses npx runs and prints the install
+command instead.
 
 Every change to this app or `packages/core` on `main` publishes a dev build to npm under `dev`,
 versioned `0.0.0-dev.<UTC timestamp>`. Until the first stable release, `latest` points at it too.
@@ -21,6 +24,23 @@ Pin one with `tailory@0.0.0-dev.<timestamp>`.
 -h, --help         Show the help
 -v, --version      Show the version
 ```
+
+`tailory skill install|remove|status [--json]` manages the agent skill bundled in this package
+(`skills/tailory`, installed user-wide through the pinned Vercel Skills CLI into
+`~/.agents/skills/tailory`). The choice is recorded in `preferences.json` in the data folder as
+`{ "skill": { "choice": "installed" | "declined", "version": "<cli version>", "at": "<ISO>" } }`.
+The first-run offer appears only with no stored preference, on a TTY stdin and stdout, with `CI`
+unset, and not for `--json`, `--help`, `--version`, `skill`, `update`, or the background entry
+point; `TAILORY_NO_SKILL_PROMPT=1` suppresses it.
+
+`tailory update [--channel dev|stable] [--check] [--json]` updates a global npm install and
+refuses every other install method. The channel defaults from the installed version (`-dev.`
+means `dev`, else `stable` maps to npm `latest`). It looks the target up with `npm view`,
+refuses a placeholder (`0.0.0-…`) stable target or a silent downgrade (exit 1, `--json` code
+`no-stable-release`), stops a background Tailory through the `tailory stop` path, installs the
+exact target with `npm install -g`, verifies the new binary's `--version`, refreshes the skill
+when the preference is `installed`, and prints `old → new` with the channel. `--json` prints one
+object: `{ ok, channel, from, to, updated, skillRefreshed, code? }`.
 
 `tailory ui` returns once Tailory answers and prints its address and data folder. If a Tailory
 already serves the data folder, in the background or in a terminal, it prints that one's address
@@ -51,12 +71,13 @@ DNS rebinding or a cross-site request.
 Everything lives in the data folder: `$XDG_DATA_HOME/tailory` or `~/.local/share/tailory` on
 Linux, `~/Library/Application Support/Tailory` on macOS, `%LOCALAPPDATA%\Tailory` on Windows.
 
-| Path           | What it is                                                                                   |
-| -------------- | -------------------------------------------------------------------------------------------- |
-| `database/`    | PGlite. `drizzle/` migrations run at start-up                                                |
-| `tailory.lock` | Held by the one process using the folder; a second `tailory` refuses to start                |
-| `server.json`  | While Tailory runs: pid, address, a random key, and if it runs in the background. Yours only |
-| `tailory.log`  | What the last background Tailory printed, such as why it couldn't start                      |
+| Path               | What it is                                                                                   |
+| ------------------ | -------------------------------------------------------------------------------------------- |
+| `database/`        | PGlite. `drizzle/` migrations run at start-up                                                |
+| `tailory.lock`     | Held by the one process using the folder; a second `tailory` refuses to start                |
+| `server.json`      | While Tailory runs: pid, address, a random key, and if it runs in the background. Yours only |
+| `tailory.log`      | What the last background Tailory printed, such as why it couldn't start                      |
+| `preferences.json` | The skill preference (`installed`/`declined`, CLI version, timestamp)                        |
 
 The schema (`src/server/db/schema.ts`) is one profile row, the applications, and the change log.
 Earlier dev builds kept a different schema in `pglite/`; this build doesn't read it.
@@ -103,6 +124,7 @@ npm run test --workspace tailory
 npm run test:e2e --workspace tailory     # the built app in Chromium; npm run build first
 npm run test:smoke --workspace tailory   # pack, install in an empty folder, start, drive it
 npm run test:smoke:launch --workspace tailory  # pack, then check tailory ui and tailory stop
+npm run test:smoke:global --workspace tailory  # pack, install -g into a temp prefix, check the bin
 npm run db:generate --workspace tailory  # after editing src/server/db/schema.ts
 ```
 
@@ -115,7 +137,8 @@ The code:
   drive directly.
 - `src/server/tools.ts` defines the commands; `src/server/agent-cli.ts` runs them.
 - `src/server/ui.ts` runs `tailory ui` and `tailory stop`; `src/server/idle.ts` stops a
-  background Tailory nothing uses.
+  background Tailory nothing uses. `src/server/skill.ts` runs `tailory skill` and the first-run
+  offer; `src/server/update.ts` runs `tailory update`.
 - `src/server/render.ts` fits, prints and exports resumes with pdfmake, bundled into the build.
   The installed package depends on PGlite alone.
 - Profile and Tailor share one section editor (`src/components/editor/SectionEditor.tsx`). The

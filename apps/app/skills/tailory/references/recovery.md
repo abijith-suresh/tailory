@@ -1,0 +1,47 @@
+# Tailory recovery
+
+Work from the error text first — Tailory's errors name the fix. Escalate to file surgery only where this page says so.
+
+## "Another Tailory" / lock errors
+
+One process owns the data folder (`tailory.lock`). A second start refuses. Run `tailory ui`: it finds and prints the running Tailory's address instead of starting another. If a command says the folder is locked but nothing answers, another `tailory` (terminal or background) is using it — `tailory ui` prints where. A stale lock after a crash: confirm no Tailory is running (`tailory stop` says "Tailory isn't running." when the holder is gone), then delete `tailory.lock` in the data folder and retry. Never delete the `database/` folder to "fix" a lock.
+
+## Server named in server.json doesn't answer
+
+`tailory ui` reports the address but no answer, or `tailory stop` cannot ask it to stop. Wait a moment and retry (it may be finishing work). If it persists: check `tailory.log` in the data folder for the last background start's output (for example "Port 4413 is already in use" — then start with another `--port`, or stop whatever holds that port). Agents commands fall back to opening the data folder directly when no server answers, except `export-resume`, which needs the running server for its signed links: run `tailory ui` and retry.
+
+## Page overflow
+
+`tailor-application` answers with `page` (`pagesNeeded > pageTarget`, `linesOver > 0`). Fix by excluding the least relevant entries/bullets or shortening reworded lines, then re-run and read the new `page`. `autoFit: true` tightens spacing first, smallest density that fits — it cannot rescue a resume that is a page too long in substance. Never claim a fit the returned `page` does not show.
+
+## Stale rewordings
+
+`get-application` lists `staleRewordings` with the current `profileText`. The profile moved since the rewording was written. Reword again from the new text, reword back to the exact profile text to drop the rewording, or leave it and tell the user. Do not silently keep wording the profile no longer supports.
+
+## Bad input errors
+
+Exit 2 with a schema-shaped message (for example `→ at id: expected string`) means fix the `--input` JSON and retry; run `tailory help <command>` for that command's input schema. Unknown ids: call `get-profile` (ids for entries/bullets) or `list-applications` (application ids) and retry — errors already point there. Not-JSON `--input` or a missing `@file`: fix the input source; `--input -` reads stdin.
+
+## Empty profile
+
+`get-profile` returning no name/entries is not an error to paper over. Ask the user to import a resume in the UI (Tailory → Import; PDF text, DOCX, or JSON Resume) or to approve building the profile with you (`update-profile`). Do not invent work history, dates, or employers.
+
+## Export link expired or refused
+
+Download links last one hour and stop working when Tailory stops (they are signed with a key made at start). Run `tailory ui` again and a fresh `export-resume`. If Tailory will not start, see the server.json/log steps above.
+
+## `tailory stop` says a terminal Tailory is running
+
+That is by design: `stop` only stops background Tailorys. Press Ctrl+C in that terminal. `tailory ui` in the meantime prints that terminal Tailory's address.
+
+## Update refuses (`unsupported-install`)
+
+`tailory update` only works on a global npm install. For npx runs, local checkouts, pnpm/bun/yarn globals it prints the exact command instead, e.g. `npm install -g tailory@dev`, and exits 1 with `--json` code `unsupported-install`. Install that way once; `npx tailory@dev` keeps working meanwhile but cannot self-update. Never retry with sudo.
+
+## Update refuses (`no-stable-release`)
+
+The `stable` channel (npm `latest`) still points at a `0.0.0-dev.…` placeholder because no stable release exists yet, or the target would silently downgrade the installed version. Use the default channel (`tailory update` on a dev install tracks `dev`), or pass `--channel dev`. An explicit `--channel` is also how you deliberately downgrade a real release.
+
+## Skill install failed (offline / npx unavailable)
+
+The one-time first-run offer prints a hint and stores nothing, so it may ask again next interactive run; run `tailory skill install` later when online. Check `tailory skill status --json` afterwards: `installed: true` with `matchesCli: true` is healthy; `matchesCli: false` means an older copy sits in `~/.agents/skills/tailory` — reinstall. `tailory skill remove` clears the skill and records the decline. The env var `TAILORY_NO_SKILL_PROMPT=1` suppresses the offer without recording a choice.

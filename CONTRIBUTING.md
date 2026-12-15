@@ -25,6 +25,7 @@ built app and how it works.
 | `npm run test:e2e:build`                        | Build, then run the Playwright tests for the app and the website |
 | `npm run test:smoke --workspace tailory`        | Pack the app, install it in an empty folder, and drive it        |
 | `npm run test:smoke:launch --workspace tailory` | Pack the app and check `tailory ui` and `tailory stop`           |
+| `npm run test:smoke:global --workspace tailory` | Pack, `install -g` into a temp prefix, check the bin             |
 | `npm run format`                                | Fix formatting with Biome                                        |
 | `npm run lint:fix`                              | Fix lint findings with Biome                                     |
 
@@ -95,6 +96,8 @@ The [project](README.md) and [npm](apps/app/README.md) READMEs are for people tr
 one example, how to hand it to an agent, and where data lives. Keep the two in step. Commands and
 their inputs live in `apps/app/src/server/tools.ts`, which `tailory help` prints, and the steps
 for agents in `agentHelp` in `apps/app/src/server/agent-cli.ts`. Don't copy either into a doc.
+The shipped agent skill (`apps/app/skills/tailory`) states the commands and inputs standalone so
+an agent with it loaded never needs `tailory help`; keep it in step with `tools.ts`.
 Test command behavior and schemas. Keep the wording and order of guidance out of tests.
 
 - Use sentence case, short sentences and "you".

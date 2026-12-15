@@ -108,6 +108,18 @@ describe("parseCommand", () => {
     });
   });
 
+  it("hands skill and update their raw remaining arguments", () => {
+    expect(parseCommand(["skill", "install"], {})).toEqual({ kind: "skill", args: ["install"] });
+    expect(parseCommand(["skill", "status", "--json"], {})).toEqual({
+      kind: "skill",
+      args: ["status", "--json"],
+    });
+    expect(parseCommand(["update", "--channel", "dev", "--check"], {})).toEqual({
+      kind: "update",
+      args: ["--channel", "dev", "--check"],
+    });
+  });
+
   it("parses stop, which takes no port or --open", () => {
     expect(parseCommand(["stop"], {})).toMatchObject({ kind: "stop" });
     expect(() => parseCommand(["stop", "--port", "4504"], {})).toThrow(ConfigError);
