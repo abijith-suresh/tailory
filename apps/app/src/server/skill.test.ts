@@ -25,6 +25,8 @@ import {
   skillAddArgs,
   type SkillLockSnapshot,
   skillLockPath,
+  snapshotSkillLock,
+  stableStringify,
   skillMatchesBundled,
   skillRemoveArgs,
   skillStatus,
@@ -154,6 +156,19 @@ describe("the Skills CLI lock", () => {
     expect(readLastSelectedAgents({}, home)).toEqual(["codex", "opencode"]);
     expect(readLastSelectedAgents({ XDG_STATE_HOME: "/nowhere" }, home)).toEqual([]);
   });
+
+  it("snapshots lock entries canonically (keys sorted recursively)", () => {
+    const home = tempDir("tailory-lock-");
+    mkdirSync(path.join(home, ".agents"), { recursive: true });
+    writeFileSync(
+      path.join(home, ".agents", ".skill-lock.json"),
+      '{"skills":{"tailory":{"updatedAt":"t1","source":"x","meta":{"b":1,"a":2}}}}'
+    );
+    expect(snapshotSkillLock({}, home).entry).toBe(
+      '{"meta":{"a":2,"b":1},"source":"x","updatedAt":"t1"}'
+    );
+    expect(stableStringify({ b: [3, { d: 1, c: 2 }], a: 1 })).toBe('{"a":1,"b":[3,{"c":2,"d":1}]}');
+  });
 });
 
 describe("skillStatus", () => {
@@ -239,6 +254,7 @@ describe("install and remove", () => {
     expect(hostAgentFromEnv({ AI_AGENT: "opencode" })).toBe("opencode");
     expect(hostAgentFromEnv({ COPILOT_MODEL: "gpt" })).toBe("github-copilot");
     expect(hostAgentFromEnv({ CLAUDEX: "1" })).toBeUndefined();
+    expect(hostAgentFromEnv({ CLAUDE_CODE: "1" })).toBe("claude-code");
   });
 
   it("clean-HOME non-interactive install is bounded (universal, never bare -y)", async () => {
@@ -356,6 +372,33 @@ describe("install and remove", () => {
         run,
         interactive: true,
         snapshotSkillLock: () => same,
+      })
+    ).toBe(false);
+    expect(readSkillPreference(dataDir)).toBeNull();
+  });
+
+  it("a picker submit that only re-sorts an old entry's keys is a cancel, not a landing", async () => {
+    const dataDir = tempDir("tailory-install-");
+    expect(
+      await installSkill({
+        dataDir,
+        cliVersion: "1.0.0",
+        skillDir: "/s",
+        run: async () => 0,
+        interactive: true,
+        // Same content, keys re-sorted by Skills 1.10+ on submit; updatedAt unchanged.
+        snapshotSkillLock: snapshots(
+          {
+            lastSelectedAgents: [],
+            entry: '{"updatedAt":"t1","source":"x"}',
+            canonicalExists: true,
+          },
+          {
+            lastSelectedAgents: [],
+            entry: '{"source":"x","updatedAt":"t1"}',
+            canonicalExists: true,
+          }
+        ),
       })
     ).toBe(false);
     expect(readSkillPreference(dataDir)).toBeNull();
@@ -684,6 +727,7 @@ describe("the first-run prompt gate", () => {
   it("never prompts inside a coding agent, even on a TTY", () => {
     for (const env of [
       { CLAUDECODE: "1" },
+      { CLAUDE_CODE: "1" },
       { CLAUDE_CODE_ENTRYPOINT: "cli" },
       { CODEX_THREAD_ID: "t" },
       { CODEX_SANDBOX: "seatbelt" },
@@ -696,6 +740,7 @@ describe("the first-run prompt gate", () => {
       { COPILOT_MODEL: "gpt-5" },
       { COPILOT_ALLOW_ALL: "true" },
       { CURSOR_TRACE_ID: "t" },
+      { CURSOR_EXTENSION_HOST_ROLE: "agent-exec" },
       { ANTIGRAVITY_AGENT: "1" },
       { AUGMENT_AGENT: "1" },
       { REPL_ID: "r" },
@@ -705,6 +750,7 @@ describe("the first-run prompt gate", () => {
     }
     expect(isInsideAgent({})).toBe(false);
     expect(isInsideAgent({ AIDER: "" })).toBe(false);
+    expect(isInsideAgent({ CURSOR_EXTENSION_HOST_ROLE: "other" })).toBe(false);
   });
 
   it("never prompts for machine output, its own commands, or after stop", () => {

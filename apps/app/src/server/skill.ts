@@ -308,6 +308,33 @@ export type SkillLockSnapshot = {
   canonicalExists: boolean;
 };
 
+/**
+ * JSON with object keys sorted recursively (mirroring the Skills CLI's `stringifyLock`): lock
+ * entries written by older Skills versions, or re-sorted by newer ones on picker submit, must
+ * compare by content, never by key order.
+ */
+export const stableStringify = (value: unknown): string => {
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  if (typeof value === "object" && value !== null) {
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${stableStringify(record[key])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+};
+
+/** A lock entry in canonical form, for before/after comparison. */
+const canonicalEntry = (entry: string | null): string | null => {
+  if (entry === null) return null;
+  try {
+    return stableStringify(JSON.parse(entry) as unknown);
+  } catch {
+    return entry;
+  }
+};
+
 export const snapshotSkillLock = (
   env: Env = process.env,
   home: string = homedir()
@@ -319,7 +346,7 @@ export const snapshotSkillLock = (
       const skills = (raw as { skills?: unknown }).skills;
       if (typeof skills === "object" && skills !== null && !Array.isArray(skills)) {
         const found = (skills as Record<string, unknown>)[SKILL_NAME];
-        entry = found === undefined ? null : JSON.stringify(found);
+        entry = found === undefined ? null : stableStringify(found);
       }
     }
   } catch {}
@@ -351,7 +378,11 @@ export const withUniversal = (agents: readonly string[]): string[] => {
 
 /** The host agent this process runs inside, mapped from its environment, when detectable. */
 export const hostAgentFromEnv = (env: Env): string | undefined => {
-  if (env.CLAUDECODE?.trim() || Object.keys(env).some((key) => key.startsWith("CLAUDE_CODE_")))
+  if (
+    env.CLAUDECODE?.trim() ||
+    env.CLAUDE_CODE?.trim() ||
+    Object.keys(env).some((key) => key.startsWith("CLAUDE_CODE_"))
+  )
     return "claude-code";
   if (Object.keys(env).some((key) => key.startsWith("CODEX_"))) return "codex";
   if (
@@ -449,8 +480,10 @@ export const installSkill = async (options: {
   let agents: string[];
   if (options.interactive && before) {
     const after = snapshot();
+    // Canonicalized: a picker submit that only re-sorts an old entry's keys (updatedAt
+    // unchanged) is a cancel, not a landing.
     const landed =
-      (after.entry !== null && after.entry !== before.entry) ||
+      (after.entry !== null && canonicalEntry(after.entry) !== canonicalEntry(before.entry)) ||
       (!before.canonicalExists && after.canonicalExists);
     if (!landed) return false;
     const changed =
@@ -511,12 +544,13 @@ which coding agents get it; elsewhere your stored choice is reused.`;
 /**
  * Whether this process runs inside a coding agent that allocated the terminal. Aligned with the
  * Skills CLI's detect-agent environment: CLAUDECODE/CLAUDE_CODE*, CODEX_*, OPENCODE*, AI_AGENT,
- * COPILOT_*, GEMINI_CLI, CURSOR_AGENT/CURSOR_TRACE_ID, AIDER*, ANTIGRAVITY_AGENT, AUGMENT_AGENT,
- * REPL_ID.
+ * COPILOT_*, GEMINI_CLI, CURSOR_AGENT/CURSOR_TRACE_ID/CURSOR_EXTENSION_HOST_ROLE=agent-exec,
+ * AIDER*, ANTIGRAVITY_AGENT, AUGMENT_AGENT, REPL_ID.
  */
 export const isInsideAgent = (env: Env): boolean => {
   const named = [
     "CLAUDECODE",
+    "CLAUDE_CODE",
     "AI_AGENT",
     "GEMINI_CLI",
     "CURSOR_AGENT",
@@ -526,6 +560,7 @@ export const isInsideAgent = (env: Env): boolean => {
     "REPL_ID",
   ];
   if (named.some((key) => env[key]?.trim())) return true;
+  if (env.CURSOR_EXTENSION_HOST_ROLE?.trim() === "agent-exec") return true;
   return Object.keys(env).some(
     (key) =>
       env[key]?.trim() &&
