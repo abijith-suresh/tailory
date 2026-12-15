@@ -54,7 +54,10 @@ parsing, tailoring, page fit, review or export. Leave the full suite to CI.
 There are no stable releases. Every change on `main` to `apps/app`, `packages/core` or the root
 package files publishes a dev build, `0.0.0-dev.<UTC timestamp>`, to npm as `tailory` under the
 `dev` tag. Until the first stable release, `latest` follows it. Only the `dev-build.yml` workflow
-publishes; `npm publish` from a checkout fails on purpose.
+publishes; `npm publish` from a checkout fails on purpose. A failed dev build on `main` opens or
+updates the "Dev build is failing on main" issue, assigned to the repository owner, and the next
+run that publishes successfully closes it. A run that publishes nothing because trusted publishing
+is not set up neither opens nor closes it.
 
 Changesets versions `tailory` (`apps/app`), `@tailory/site` (`apps/site`) and `@tailory/core`
 (`packages/core`). When a pull request changes what a package ships, run `npx changeset`, pick the

@@ -11,4 +11,4 @@ jobs:
     name: pr-title
     permissions:
       pull-requests: read
-    uses: abijith-suresh/workflows/.github/workflows/conventional-commit-title.yml@17bb343baf493ec40eebfa542a83e929affd5d1d # v0.10.0
+    uses: abijith-suresh/workflows/.github/workflows/conventional-commit-title.yml@c172dc84050bbaab08869894b03f2f81809359a6 # v0.11.0
