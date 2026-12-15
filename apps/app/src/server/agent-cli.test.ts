@@ -162,6 +162,11 @@ describe("runningServer", () => {
       write({ ...good, ...changed });
       expect(runningServer(dataDir), JSON.stringify(changed)).toBeNull();
     }
+    for (const text of ["null", "[]", '"text"', "7", "{"]) {
+      write(good);
+      writeFileSync(serverFile(dataDir), text);
+      expect(runningServer(dataDir), text).toBeNull();
+    }
   });
 });
 

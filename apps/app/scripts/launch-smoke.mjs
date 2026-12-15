@@ -170,6 +170,7 @@ try {
   // Stop it.
   const stopped = await tailory(["stop"]);
   check(stopped.code === 0, `tailory stop exited with ${stopped.code}: ${stopped.stderr}`);
+  check(stopped.stdout.includes("Tailory stopped."), `tailory stop said: ${stopped.stdout}`);
   check(!existsSync(serverJson()), "tailory stop left server.json behind");
   check(!existsSync(lockJson()), "tailory stop left the lock behind");
   check(!(await answers(url)), "Tailory still answers after tailory stop");
@@ -230,6 +231,8 @@ try {
   const busyStop = await tailory(["stop"]);
   check(busyStop.code === 0, `tailory stop with work under way exited ${busyStop.code}`);
   check(busyStop.stdout.includes("under way"), `tailory stop said: ${busyStop.stdout}`);
+  // It returns once Tailory says work is under way, not after waiting for the data folder.
+  check(busyStop.ms < 5_000, `tailory stop with work under way took ${Math.round(busyStop.ms)} ms`);
   check(existsSync(lockJson()), "Tailory let go of its data before the work under way finished");
   check(
     (await send(`${busyUrl}/presence`, { method: "POST" })) === 503,
@@ -311,6 +314,7 @@ try {
     `| tailory ui, first start (creates the database) | ${s(first.ms)} |`,
     `| tailory ui, already running | ${s(again.ms)} |`,
     `| tailory stop | ${s(stopped.ms)} |`,
+    `| tailory stop with a request under way | ${s(busyStop.ms)} |`,
     "",
   ].join("\n");
   console.log(summary);

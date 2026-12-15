@@ -7,7 +7,7 @@ import { PRESENCE_PATH } from "../lib/presence";
 import { AGENT_KEY_HEADER, runningServer, SERVER_PID_HEADER, type ServerInfo } from "./agent-cli";
 import type { Config } from "./config";
 import { lockFile } from "./db";
-import { IDLE_EXIT_MS } from "./lifecycle";
+import { IDLE_EXIT_MS, STOP_PATH } from "./lifecycle";
 import { lockHolder } from "./lock";
 
 // `tailory ui` starts Tailory in the background, or finds the one already serving this data
@@ -26,9 +26,6 @@ import { lockHolder } from "./lock";
 
 /** Set in the environment of a Tailory that `tailory ui` started. */
 export const BACKGROUND_ENV = "TAILORY_BACKGROUND";
-
-/** A running Tailory stops when it gets a POST here with its key. */
-export const STOP_PATH = "/stop";
 
 /** What a background Tailory prints, kept for when it fails to start. Rewritten on each start. */
 export const logFile = (dataDir: string) => path.join(dataDir, "tailory.log");

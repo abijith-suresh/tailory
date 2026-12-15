@@ -1,15 +1,13 @@
 import { readFileSync } from "node:fs";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { fileURLToPath } from "node:url";
 
 import {
-  AGENT_KEY_HEADER,
   announceServer,
   newAgentKey,
   runAgentCommand,
   runHelp,
   runningServer,
-  sentAgentKey,
 } from "./server/agent-cli";
 import {
   type Config,
@@ -21,17 +19,10 @@ import {
 } from "./server/config";
 import { localCommand } from "./server/connect";
 import { type Database, openDatabase } from "./server/db";
-import {
-  IDLE_EXIT_MS,
-  type Requests,
-  refuseWhileStopping,
-  trackRequests,
-  watchIdle,
-} from "./server/lifecycle";
+import { createTailoryServer, IDLE_EXIT_MS, type Requests, watchIdle } from "./server/lifecycle";
 import { LockError } from "./server/lock";
-import { localRequestRejection, rejectionText } from "./server/loopback";
 import { setAgentKey, setRuntime } from "./server/runtime";
-import { BACKGROUND_ENV, launchBackground, runStop, runUi, STOP_PATH } from "./server/ui";
+import { BACKGROUND_ENV, launchBackground, runStop, runUi } from "./server/ui";
 
 declare const __TAILORY_VERSION__: string;
 
@@ -45,60 +36,15 @@ const terminal = { out: say, err: fail };
 /** The bin this build runs from (dist/server/main.js is two folders below the package). */
 const binPath = () => fileURLToPath(new URL("../../bin/tailory.mjs", import.meta.url));
 
-/**
- * `tailory stop` asks a background Tailory to stop with a POST to STOP_PATH carrying the key
- * from server.json. It says how many other requests are still under way; those finish first.
- * A Tailory started in a terminal refuses: Ctrl+C there stops it.
- */
-const answerStop = (
-  req: IncomingMessage,
-  res: ServerResponse,
-  requests: Requests,
-  stop: (() => void) | undefined
-) => {
-  const send = (status: number, body: object) => {
-    res.writeHead(status, { "content-type": "application/json" });
-    res.end(`${JSON.stringify(body)}\n`);
-  };
-  if (req.method !== "POST") return send(405, { error: "Method not allowed" });
-  if (!sentAgentKey(req.headers[AGENT_KEY_HEADER] as string | undefined)) {
-    return send(403, { error: "Wrong or missing key" });
-  }
-  if (!stop) {
-    return send(409, { error: "This Tailory runs in a terminal. Press Ctrl+C there to stop it." });
-  }
-  res.once("finish", stop);
-  // Not counting this request.
-  send(202, { waiting: requests.active() - 1 });
-};
-
 const listen = (config: Config, listener: NodeListener, stop: () => (() => void) | undefined) =>
-  new Promise<{ server: ReturnType<typeof createServer>; requests: Requests }>(
-    (resolve, reject) => {
-      const server = createServer((req, res) => {
-        // The plugin's listener serves static files before middleware runs, so the loopback check
-        // happens here too, ahead of everything.
-        const reason = localRequestRejection({
-          host: req.headers.host,
-          origin: req.headers.origin,
-        });
-        if (reason) {
-          res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
-          res.end(`${rejectionText(reason)}\n`);
-          return;
-        }
-        if (requests.stopping()) return refuseWhileStopping(res);
-        if (req.url === STOP_PATH) return answerStop(req, res, requests, stop());
-        void listener(req, res);
-      });
-      const requests = trackRequests(server);
-      server.once("error", reject);
-      server.listen(config.port, HOST, () => {
-        server.off("error", reject);
-        resolve({ server, requests });
-      });
-    }
-  );
+  new Promise<{ server: Server; requests: Requests }>((resolve, reject) => {
+    const { server, requests } = createTailoryServer((req, res) => void listener(req, res), stop);
+    server.once("error", reject);
+    server.listen(config.port, HOST, () => {
+      server.off("error", reject);
+      resolve({ server, requests });
+    });
+  });
 
 const describeStartupError = (error: unknown, config: Config): string => {
   const { code } = error as NodeJS.ErrnoException;

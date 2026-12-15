@@ -4,7 +4,9 @@ import { hostname, tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { acquireLock, FRESH_LOCK_MS, LockError, removeStaleLock } from "./lock";
+import { acquireLock, FRESH_LOCK_MS, LockError, recoveryFile } from "./lock";
+
+const LOCK_MODULE = new URL("./lock.ts", import.meta.url).href;
 
 let dir: string;
 let lockPath: string;
@@ -86,14 +88,72 @@ describe("acquireLock", () => {
     expect(readFileSync(lockPath, "utf8")).toBe("");
   });
 
-  it("puts back a lock another process took after this one judged it stale", async () => {
+  it("leaves a stale lock alone while another process is recovering it", async () => {
     const stale = { pid: await deadPid(), hostname: hostname(), startedAt: "" };
-    // Between reading the stale lock and removing it, another process replaced it with its own.
-    const fresh = { pid: process.ppid, hostname: hostname(), startedAt: "2026-12-15T00:00:00Z" };
-    writeOwner(fresh);
-    expect(() => removeStaleLock(lockPath, stale, dir)).toThrow(LockError);
-    expect(JSON.parse(readFileSync(lockPath, "utf8"))).toEqual(fresh);
-    expect(existsSync(`${lockPath}.${process.pid}.stale`)).toBe(false);
+    writeOwner(stale);
+    writeFileSync(
+      recoveryFile(lockPath),
+      JSON.stringify({ pid: process.ppid, hostname: hostname() })
+    );
+    expect(() => acquireLock(lockPath, dir)).toThrow(/Another Tailory is starting/);
+    expect(JSON.parse(readFileSync(lockPath, "utf8"))).toEqual(stale);
+  });
+
+  it("asks the person to delete a recovery file left by a process that stopped", async () => {
+    writeOwner({ pid: await deadPid(), hostname: hostname() });
+    writeFileSync(
+      recoveryFile(lockPath),
+      JSON.stringify({ pid: await deadPid(), hostname: hostname() })
+    );
+    expect(() => acquireLock(lockPath, dir)).toThrow(recoveryFile(lockPath));
+  });
+
+  it("recovers a stale lock and leaves no recovery file", async () => {
+    writeOwner({ pid: await deadPid(), hostname: hostname() });
+    const lock = acquireLock(lockPath, dir);
+    expect(existsSync(recoveryFile(lockPath))).toBe(false);
+    lock.release();
+  });
+
+  it("gives an old unreadable lock to one of several processes recovering it at once", async () => {
+    writeFileSync(lockPath, "");
+    const old = (Date.now() - FRESH_LOCK_MS - 1_000) / 1000;
+    utimesSync(lockPath, old, old);
+    const log = path.join(dir, "held.log");
+    // Each process takes the lock if it can, holds it a moment, and says when it held it.
+    const script = `
+      import { appendFileSync } from "node:fs";
+      const { acquireLock } = await import(${JSON.stringify(LOCK_MODULE)});
+      try {
+        const lock = acquireLock(${JSON.stringify(lockPath)}, "test");
+        appendFileSync(${JSON.stringify(log)}, "take " + process.pid + "\\n");
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        appendFileSync(${JSON.stringify(log)}, "free " + process.pid + "\\n");
+        lock.release();
+      } catch (error) {
+        if (error.name !== "LockError") throw error;
+      }
+    `;
+    const codes = await Promise.all(
+      Array.from(
+        { length: 6 },
+        () =>
+          new Promise<number | null>((resolve) => {
+            const child = spawn(process.execPath, ["--input-type=module", "-e", script], {
+              stdio: "inherit",
+            });
+            child.on("exit", resolve);
+          })
+      )
+    );
+    expect(codes).toEqual([0, 0, 0, 0, 0, 0]);
+    const events = readFileSync(log, "utf8").trim().split("\n");
+    expect(events.length).toBeGreaterThan(0);
+    // Never two holders at once: every take is followed by its own free.
+    for (let index = 0; index < events.length; index += 2) {
+      const pid = events[index]?.split(" ")[1];
+      expect([events[index], events[index + 1]]).toEqual([`take ${pid}`, `free ${pid}`]);
+    }
   });
 
   it("reports other filesystem errors as they are", () => {

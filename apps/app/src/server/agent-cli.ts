@@ -137,12 +137,14 @@ const SERVER_KEY = /^[A-Za-z0-9_-]{16,128}$/;
 
 /** What server.json says, or null unless every field has the shape Tailory writes. */
 export const readServer = (dataDir: string): ServerInfo | null => {
-  let info: Partial<Record<keyof ServerInfo, unknown>>;
+  let raw: unknown;
   try {
-    info = JSON.parse(readFileSync(serverFile(dataDir), "utf8"));
+    raw = JSON.parse(readFileSync(serverFile(dataDir), "utf8"));
   } catch {
     return null;
   }
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const info = raw as Partial<Record<keyof ServerInfo, unknown>>;
   const port = typeof info.url === "string" ? Number(info.url.match(SERVER_URL)?.[1]) : Number.NaN;
   const valid =
     typeof info.pid === "number" &&

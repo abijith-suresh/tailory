@@ -1,23 +1,16 @@
-import {
-  closeSync,
-  linkSync,
-  openSync,
-  readFileSync,
-  renameSync,
-  statSync,
-  unlinkSync,
-  writeSync,
-} from "node:fs";
+import { closeSync, openSync, readFileSync, statSync, unlinkSync, writeSync } from "node:fs";
 import { hostname } from "node:os";
 
 // PGlite doesn't stop two processes from opening the same data folder, and two writers would
 // corrupt it. Each process that opens a folder first creates this lock file exclusively.
 //
 // Creating the file and writing its owner are two steps, so for a moment a new lock reads as
-// empty. An unreadable lock only counts as stale once it is older than FRESH_LOCK_MS. Two
-// processes may both find the same stale lock, as when `tailory ui` runs twice after a crash, so
-// each claims it by renaming it away and checks it took the lock it judged stale before deleting
-// it. Otherwise one could delete the lock the other has just taken.
+// empty. An unreadable lock only counts as stale once it is older than FRESH_LOCK_MS.
+//
+// Removing a stale lock is serialised: a process first creates `<lock>.recover` exclusively, then
+// reads the lock again and deletes it only if it is still stale. Nobody else can delete the lock
+// meanwhile, and nobody can create a new one while the stale file is there, so the file it
+// deletes is the stale one. It never touches a lock whose owner is running.
 
 /** How long an unreadable lock is taken for one still being written. */
 export const FRESH_LOCK_MS = 10_000;
@@ -76,36 +69,60 @@ const isFresh = (lockPath: string) => {
   }
 };
 
-const sameOwner = (a: LockOwner | null, b: LockOwner | null) =>
-  a === b ||
-  (a !== null &&
-    b !== null &&
-    a.pid === b.pid &&
-    a.hostname === b.hostname &&
-    a.startedAt === b.startedAt);
+/** The file that serialises stale-lock recovery for `lockPath`. */
+export const recoveryFile = (lockPath: string) => `${lockPath}.recover`;
+
+/** Writes `owner` to a new file at `file`, or throws EEXIST if there is one. */
+const create = (file: string, owner: LockOwner) => {
+  const fd = openSync(file, "wx");
+  try {
+    writeSync(fd, `${JSON.stringify(owner)}\n`);
+  } finally {
+    closeSync(fd);
+  }
+};
 
 /**
- * Removes the stale lock at `lockPath`, which named `stale` when read. Throws a LockError when
- * the file there now is another process's new lock, and puts that lock back.
+ * Deletes the lock at `lockPath` if, read again while this process alone may recover it, it is
+ * still stale. Throws a LockError when another process holds or is taking the lock, or is
+ * recovering it.
  */
-export const removeStaleLock = (lockPath: string, stale: LockOwner | null, folder: string) => {
-  const claimed = `${lockPath}.${process.pid}.stale`;
+const recoverStaleLock = (lockPath: string, folder: string, owner: LockOwner) => {
+  const recovery = recoveryFile(lockPath);
   try {
-    renameSync(lockPath, claimed);
+    create(recovery, owner);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
-    throw error;
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    const recovering = readLockOwner(recovery);
+    if (recovering === null ? isFresh(recovery) : !isStale(recovering)) {
+      throw new LockError(`Another Tailory is starting in ${folder}. Try again in a moment.`);
+    }
+    // Left by a process that stopped while recovering. Deleting it here could race another
+    // process doing the same, so the person decides.
+    throw new LockError(
+      `A Tailory stopped while starting in ${folder}. If no Tailory is running, delete ${recovery}.`
+    );
   }
-  const taken = readLockOwner(claimed);
-  if (!sameOwner(taken, stale)) {
+  try {
+    const holder = readLockOwner(lockPath);
+    if (holder && !isStale(holder)) throw heldError(holder, lockPath, folder);
+    if (!holder && isFresh(lockPath)) {
+      throw new LockError(`Another Tailory is starting in ${folder}. Try again in a moment.`);
+    }
     try {
-      linkSync(claimed, lockPath);
-    } catch {}
-    unlinkSync(claimed);
-    throw new LockError(`Another Tailory is starting in ${folder}. Try again in a moment.`);
+      unlinkSync(lockPath);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  } finally {
+    unlinkSync(recovery);
   }
-  unlinkSync(claimed);
 };
+
+const heldError = (holder: LockOwner, lockPath: string, folder: string) =>
+  new LockError(
+    `Another Tailory (${describe(holder)}) is using ${folder}. Stop it first. If no Tailory is running, delete ${lockPath}.`
+  );
 
 const describe = (owner: LockOwner) =>
   `process ${owner.pid} on ${owner.hostname}${owner.startedAt ? `, started ${owner.startedAt}` : ""}`;
@@ -117,28 +134,18 @@ export const acquireLock = (lockPath: string, folder: string): Lock => {
     hostname: hostname(),
     startedAt: new Date().toISOString(),
   };
-  for (let attempt = 0; attempt < 2; attempt++) {
-    let fd: number;
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      fd = openSync(lockPath, "wx");
+      create(lockPath, owner);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       const holder = readLockOwner(lockPath);
-      if (holder && !isStale(holder)) {
-        throw new LockError(
-          `Another Tailory (${describe(holder)}) is using ${folder}. Stop it first. If no Tailory is running, delete ${lockPath}.`
-        );
-      }
+      if (holder && !isStale(holder)) throw heldError(holder, lockPath, folder);
       if (!holder && isFresh(lockPath)) {
         throw new LockError(`Another Tailory is starting in ${folder}. Try again in a moment.`);
       }
-      removeStaleLock(lockPath, holder, folder);
+      recoverStaleLock(lockPath, folder, owner);
       continue;
-    }
-    try {
-      writeSync(fd, `${JSON.stringify(owner)}\n`);
-    } finally {
-      closeSync(fd);
     }
     let released = false;
     const release = () => {
