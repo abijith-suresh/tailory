@@ -1,8 +1,8 @@
 name: Dev build
 
-# Every push to main that changes the app or core publishes an untested dev build: the npm package
-# `tailory` under the `dev` dist-tag, and `latest` until the first stable release. There are no
-# stable releases yet.
+# Every push to main that changes the app or core, with a pending changeset, publishes an untested
+# dev build: the npm package `tailory` under the `dev` dist-tag, and `latest` until the first stable
+# release. There are no stable releases yet. With no pending changeset, nothing publishes.
 
 on:
   push:
@@ -72,24 +72,34 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # 0.0.0-dev.<UTC yyyymmddhhmmss>. A numeric prerelease identifier compares as a number, so
-      # later builds always sort higher. A timestamp, unlike the run number, never repeats when a
-      # run is re-run and survives renaming this workflow.
+      # <pending>-dev.<UTC YYYYMMDD>.<run number>, where <pending> is the version Changesets will
+      # release next for `tailory`. The date and run number are numeric prerelease identifiers, so
+      # later builds sort higher than earlier ones, and above the old 0.0.0-dev.* builds. With no
+      # pending changeset, no version is set and the rest of this job is skipped.
       - name: Set the dev version
         id: version
         shell: bash
         run: |
           set -euo pipefail
-          version="0.0.0-dev.$(date -u +%Y%m%d%H%M%S)"
+          status_file="$RUNNER_TEMP/changeset-status.json"
+          npm exec -- changeset status --output "$status_file"
+          pending="$(jq -r '.releases[] | select(.name == "tailory") | .newVersion' "$status_file")"
+          if [[ -z "$pending" ]]; then
+            echo "No pending changesets. Skipped dev build." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          version="$pending-dev.$(date -u +%Y%m%d).$GITHUB_RUN_NUMBER"
           npm version "$version" --workspace tailory --no-git-tag-version --ignore-scripts
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Dev version: \`$version\`" >> "$GITHUB_STEP_SUMMARY"
 
       # Packs apps/app/.pack/tailory-<version>.tgz, installs it in an empty folder, and starts it.
       - name: Pack and smoke-test the app
+        if: steps.version.outputs.version != ''
         run: npm run test:smoke --workspace tailory
 
       - name: Upload the tarball
+        if: steps.version.outputs.version != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tailory-tarball
@@ -110,8 +120,10 @@ jobs:
       contents: read
       id-token: write
     # True only once publishing below ran and succeeded. The marker step is skipped when trusted
-    # publishing is off, so the fallback makes a no-op success report `built: false`, which neither
-    # opens nor closes the issue; a failed publish fails this job, and the failure-issue job reports it.
+    # publishing is off or no changeset is pending (the auth check below is then skipped, so `ready`
+    # is never true and every publish step is skipped), so the fallback makes a no-op success report
+    # `built: false`, which neither opens nor closes the issue; a failed publish fails this job, and
+    # the failure-issue job reports it.
     outputs:
       built: ${{ steps.published.outputs.built || 'false' }}
     env:
@@ -119,6 +131,7 @@ jobs:
       READY: ${{ vars.NPM_TRUSTED_PUBLISHING == 'true' }}
     steps:
       - name: Check that trusted publishing is set up
+        if: needs.build.outputs.version != ''
         id: auth
         shell: bash
         run: |
