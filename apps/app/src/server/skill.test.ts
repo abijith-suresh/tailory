@@ -168,6 +168,10 @@ describe("the Skills CLI lock", () => {
       '{"meta":{"a":2,"b":1},"source":"x","updatedAt":"t1"}'
     );
     expect(stableStringify({ b: [3, { d: 1, c: 2 }], a: 1 })).toBe('{"a":1,"b":[3,{"c":2,"d":1}]}');
+    // A "__proto__" key survives (Object.fromEntries, not assignment) and pollutes nothing.
+    const hostile = JSON.parse('{"__proto__":{"polluted":true},"a":1}') as Record<string, unknown>;
+    expect(stableStringify(hostile)).toBe('{"__proto__":{"polluted":true},"a":1}');
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 });
 

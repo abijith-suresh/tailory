@@ -313,17 +313,16 @@ export type SkillLockSnapshot = {
  * entries written by older Skills versions, or re-sorted by newer ones on picker submit, must
  * compare by content, never by key order.
  */
-export const stableStringify = (value: unknown): string => {
-  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
-  if (typeof value === "object" && value !== null) {
-    const record = value as Record<string, unknown>;
-    return `{${Object.keys(record)
-      .sort()
-      .map((key) => `${JSON.stringify(key)}:${stableStringify(record[key])}`)
-      .join(",")}}`;
-  }
-  return JSON.stringify(value) ?? "null";
-};
+export const stableStringify = (value: unknown): string =>
+  // Upstream's replacer verbatim: `Object.fromEntries` (not assignment onto `{}`) keeps a
+  // `"__proto__"` key instead of silently dropping it, and keys sort with `localeCompare`.
+  JSON.stringify(value, (_key, x: unknown) =>
+    x && typeof x === "object" && !Array.isArray(x)
+      ? Object.fromEntries(
+          Object.entries(x as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b))
+        )
+      : x
+  ) ?? "null";
 
 /** A lock entry in canonical form, for before/after comparison. */
 const canonicalEntry = (entry: string | null): string | null => {
