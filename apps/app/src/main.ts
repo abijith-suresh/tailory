@@ -1,12 +1,31 @@
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { fileURLToPath } from "node:url";
 
-import { announceServer, newAgentKey, runAgentCommand, runHelp } from "./server/agent-cli";
-import { type Config, ConfigError, HOST, parseCommand, USAGE } from "./server/config";
+import {
+  AGENT_KEY_HEADER,
+  announceServer,
+  newAgentKey,
+  runAgentCommand,
+  runHelp,
+  runningServer,
+  sentAgentKey,
+} from "./server/agent-cli";
+import {
+  type Config,
+  ConfigError,
+  HOST,
+  parseCommand,
+  SERVER_COMMANDS,
+  USAGE,
+} from "./server/config";
+import { localCommand } from "./server/connect";
 import { type Database, openDatabase } from "./server/db";
+import { IDLE_EXIT_MS, watchIdle } from "./server/idle";
 import { LockError } from "./server/lock";
 import { localRequestRejection, rejectionText } from "./server/loopback";
 import { setAgentKey, setRuntime } from "./server/runtime";
+import { BACKGROUND_ENV, launchBackground, runStop, runUi, STOP_PATH } from "./server/ui";
 
 declare const __TAILORY_VERSION__: string;
 
@@ -15,8 +34,30 @@ type NodeEntry = { createListener: () => NodeListener };
 
 const say = (line: string) => process.stdout.write(`${line}\n`);
 const fail = (line: string) => process.stderr.write(`${line}\n`);
+const terminal = { out: say, err: fail };
 
-const listen = (config: Config, listener: NodeListener) =>
+/** The bin this build runs from (dist/server/main.js is two folders below the package). */
+const binPath = () => fileURLToPath(new URL("../../bin/tailory.mjs", import.meta.url));
+
+/**
+ * `tailory stop` asks a background Tailory to stop with a POST to STOP_PATH carrying the key
+ * from server.json. A Tailory started in a terminal refuses: Ctrl+C there stops it.
+ */
+const answerStop = (req: IncomingMessage, res: ServerResponse, stop: (() => void) | undefined) => {
+  const send = (status: number, text: string) => {
+    res.writeHead(status, { "content-type": "text/plain; charset=utf-8" });
+    res.end(`${text}\n`);
+  };
+  if (req.method !== "POST") return send(405, "Method not allowed");
+  if (!sentAgentKey(req.headers[AGENT_KEY_HEADER] as string | undefined)) {
+    return send(403, "Wrong or missing key");
+  }
+  if (!stop) return send(409, "This Tailory runs in a terminal. Press Ctrl+C there to stop it.");
+  res.once("finish", stop);
+  send(202, "Stopping");
+};
+
+const listen = (config: Config, listener: NodeListener, stop: () => (() => void) | undefined) =>
   new Promise<ReturnType<typeof createServer>>((resolve, reject) => {
     const server = createServer((req, res) => {
       // The plugin's listener serves static files before middleware runs, so the loopback check
@@ -30,6 +71,7 @@ const listen = (config: Config, listener: NodeListener) =>
         res.end(`${rejectionText(reason)}\n`);
         return;
       }
+      if (req.url === STOP_PATH) return answerStop(req, res, stop());
       void listener(req, res);
     });
     server.once("error", reject);
@@ -55,7 +97,7 @@ const describeStartupError = (error: unknown, config: Config): string => {
 export const main = async (argv: string[], env = process.env): Promise<number | undefined> => {
   // `tailory help` and `tailory <command>`: the command line agents use on this computer.
   const [first] = argv;
-  if (first && !first.startsWith("-")) {
+  if (first && !first.startsWith("-") && !SERVER_COMMANDS.includes(first)) {
     const io = {
       out: (text: string) => process.stdout.write(text.endsWith("\n") ? text : `${text}\n`),
       err: fail,
@@ -75,6 +117,14 @@ export const main = async (argv: string[], env = process.env): Promise<number | 
       say(__TAILORY_VERSION__);
       return 0;
     }
+    if (command.kind === "ui") {
+      const { config } = command;
+      return runUi(config, command.open, terminal, {
+        launch: () => launchBackground(binPath(), config, env),
+        command: localCommand(env, __TAILORY_VERSION__),
+      });
+    }
+    if (command.kind === "stop") return runStop(command.config, terminal);
     config = command.config;
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
@@ -83,28 +133,41 @@ export const main = async (argv: string[], env = process.env): Promise<number | 
     return 2;
   }
 
+  // Started by `tailory ui`: no terminal to stop it from, so it stops on `tailory stop` or once
+  // nothing uses it.
+  const background = env[BACKGROUND_ENV] === "1";
   const started = performance.now();
   let database: Database | undefined;
   try {
+    const running = runningServer(config.dataDir);
+    if (running?.background) {
+      fail(
+        `Tailory is already running in the background at ${running.url}. Open that address, or stop it with ${localCommand(env, __TAILORY_VERSION__)} stop first.`
+      );
+      return 1;
+    }
     database = await openDatabase(config.dataDir);
     setRuntime(config, database);
     const nodeEntry = new URL("./node.js", import.meta.url).href;
     const { createListener } = (await import(/* @vite-ignore */ nodeEntry)) as NodeEntry;
-    const server = await listen(config, createListener());
+    let stop: (() => void) | undefined;
+    const server = await listen(config, createListener(), () => (background ? stop : undefined));
     const address = server.address();
     const port = typeof address === "object" && address ? address.port : config.port;
     const url = `http://${HOST}:${port}`;
     const key = newAgentKey();
     setAgentKey(key);
-    const forget = announceServer(config.dataDir, url, key);
+    const forget = announceServer(config.dataDir, url, key, background);
 
     say(`Tailory ${__TAILORY_VERSION__} is running at ${url}`);
     say(`Data: ${config.dataDir}`);
-    say(`Ready in ${Math.round(performance.now() - started)} ms. Press Ctrl+C to stop.`);
+    say(
+      `Ready in ${Math.round(performance.now() - started)} ms.${background ? "" : " Press Ctrl+C to stop."}`
+    );
 
     const open = database;
     let stopping = false;
-    const stop = () => {
+    stop = () => {
       if (stopping) return;
       stopping = true;
       forget();
@@ -112,6 +175,14 @@ export const main = async (argv: string[], env = process.env): Promise<number | 
       server.closeAllConnections();
       open.close().finally(() => process.exit(0));
     };
+    if (background) {
+      // TAILORY_IDLE_MS shortens the wait for the packed-app tests.
+      const idleMs = Number(env.TAILORY_IDLE_MS) || IDLE_EXIT_MS;
+      watchIdle(server, idleMs, () => {
+        say("Stopping: nothing has used Tailory for a while.");
+        stop?.();
+      });
+    }
     process.once("SIGINT", stop);
     process.once("SIGTERM", stop);
     return undefined;

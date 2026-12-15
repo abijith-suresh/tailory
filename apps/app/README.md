@@ -24,14 +24,20 @@ When you're happy, download a PDF or a JSON Resume file.
 You need Node.js 24 or later.
 
 ```sh
-npx tailory@dev
+npx tailory@dev ui --open
 ```
 
-1. Open the address it prints, `http://127.0.0.1:4413` by default. Import a PDF, Word or JSON
-   Resume file, or let your agent set up your profile.
+Tailory starts in the background and opens in your browser at `http://127.0.0.1:4413`. Without
+`--open`, it prints the address for you to open.
+
+1. Import a PDF, Word or JSON Resume file, or let your agent set up your profile.
 2. Copy the message on the first screen, or in Settings › Agents, into a coding agent on this
    computer. It tells the agent which `tailory` command to run, for the version you started.
 3. Ask for a tailored resume, as in the example.
+
+`npx tailory@dev stop` stops Tailory. It also stops by itself after 30 minutes with no Tailory tab
+open and no agent using it. To run it in your terminal instead, use `npx tailory@dev` and press
+Ctrl+C to stop it.
 
 ## Where your data lives
 

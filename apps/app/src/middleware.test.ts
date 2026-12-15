@@ -29,3 +29,23 @@ describe("loopback middleware", () => {
     expect((await foreignOrigin.response).status).toBe(403);
   });
 });
+
+describe("presence middleware", () => {
+  const [, presence] = middleware;
+  const call = (url: string) => {
+    const next = vi.fn(async () => new Response("page"));
+    const event = { request: new Request(url, { method: "POST" }) } as Parameters<
+      typeof loopbackOnly
+    >[0];
+    return { response: presence(event, next), next };
+  };
+
+  it("answers an open tab checking in, and passes everything else on", async () => {
+    const ping = call("http://127.0.0.1:4413/presence");
+    expect((await ping.response).status).toBe(204);
+    expect(ping.next).not.toHaveBeenCalled();
+
+    const page = call("http://127.0.0.1:4413/presence/elsewhere");
+    expect((await page.response).status).toBe(200);
+  });
+});

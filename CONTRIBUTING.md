@@ -19,13 +19,14 @@ built app and how it works.
 
 ## Checks
 
-| Command                                  | What it does                                                     |
-| ---------------------------------------- | ---------------------------------------------------------------- |
-| `npm run verify`                         | Type check, lint, format check, unit tests with coverage, build  |
-| `npm run test:e2e:build`                 | Build, then run the Playwright tests for the app and the website |
-| `npm run test:smoke --workspace tailory` | Pack the app, install it in an empty folder, and drive it        |
-| `npm run format`                         | Fix formatting with Biome                                        |
-| `npm run lint:fix`                       | Fix lint findings with Biome                                     |
+| Command                                         | What it does                                                     |
+| ----------------------------------------------- | ---------------------------------------------------------------- |
+| `npm run verify`                                | Type check, lint, format check, unit tests with coverage, build  |
+| `npm run test:e2e:build`                        | Build, then run the Playwright tests for the app and the website |
+| `npm run test:smoke --workspace tailory`        | Pack the app, install it in an empty folder, and drive it        |
+| `npm run test:smoke:launch --workspace tailory` | Pack the app and check `tailory ui` and `tailory stop`           |
+| `npm run format`                                | Fix formatting with Biome                                        |
+| `npm run lint:fix`                              | Fix lint findings with Biome                                     |
 
 Install the Playwright browsers once per machine with `npx playwright install`.
 

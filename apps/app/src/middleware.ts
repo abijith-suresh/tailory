@@ -1,5 +1,6 @@
 import type { StartMiddleware } from "@solidjs/vite-plugin";
 
+import { PRESENCE_PATH } from "./lib/presence";
 import { AGENT_PATH, handleAgentCommand } from "./server/agent-cli";
 import { DOWNLOAD_PATH, handleDownload } from "./server/downloads";
 import { localRejectionResponse, localRequestRejection } from "./server/loopback";
@@ -26,4 +27,8 @@ const agentCommands: StartMiddleware = (event, next) =>
 const downloads: StartMiddleware = (event, next) =>
   pathOf(event.request).startsWith(DOWNLOAD_PATH) ? handleDownload(event.request) : next();
 
-export default [loopbackOnly, agentCommands, downloads];
+/** An open tab checking in; see src/lib/presence.ts. */
+const presence: StartMiddleware = (event, next) =>
+  pathOf(event.request) === PRESENCE_PATH ? new Response(null, { status: 204 }) : next();
+
+export default [loopbackOnly, presence, agentCommands, downloads];

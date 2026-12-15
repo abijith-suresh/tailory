@@ -26,7 +26,14 @@ export const AGENT_PATH = "/cli/";
 export const AGENT_KEY_HEADER = "x-tailory-key";
 export const AGENT_NAME_HEADER = "x-tailory-agent";
 
-type ServerInfo = { pid: number; hostname: string; url: string; key: string };
+export type ServerInfo = {
+  pid: number;
+  hostname: string;
+  url: string;
+  key: string;
+  /** Started by `tailory ui`, so `tailory stop` may stop it. */
+  background?: boolean;
+};
 
 type Tool = { spec: ToolSpec; handler: (input: unknown) => Promise<string> };
 
@@ -58,11 +65,17 @@ export const runTool = async (name: string, input: unknown, context: ToolContext
 
 // --- The server side: commands sent to a running Tailory ---------------------------------------
 
-const keyMatches = (sent: string | null, key: string) => {
+const keyMatches = (sent: string | null | undefined, key: string) => {
   if (!sent) return false;
   const a = Buffer.from(sent);
   const b = Buffer.from(key);
   return a.length === b.length && timingSafeEqual(a, b);
+};
+
+/** True when a request carries this server's key from server.json. */
+export const sentAgentKey = (sent: string | null | undefined) => {
+  const key = getAgentKey();
+  return key !== undefined && keyMatches(sent, key);
 };
 
 /**
@@ -100,9 +113,9 @@ export const handleAgentCommand = async (request: Request) => {
 export const newAgentKey = () => randomBytes(24).toString("base64url");
 
 /** Tells commands where the running server is. Returns the function that takes it back. */
-export const announceServer = (dataDir: string, url: string, key: string) => {
+export const announceServer = (dataDir: string, url: string, key: string, background = false) => {
   const file = serverFile(dataDir);
-  const info: ServerInfo = { pid: process.pid, hostname: hostname(), url, key };
+  const info: ServerInfo = { pid: process.pid, hostname: hostname(), url, key, background };
   mkdirSync(dataDir, { recursive: true });
   writeFileSync(file, `${JSON.stringify(info)}\n`, { mode: 0o600 });
   const remove = () => {
@@ -134,7 +147,7 @@ const isRunning = (pid: number) => {
 };
 
 /** The running server on this computer, or null when there is none. */
-const runningServer = (dataDir: string) => {
+export const runningServer = (dataDir: string) => {
   const info = readServer(dataDir);
   if (!info || info.hostname !== hostname() || !isRunning(info.pid)) return null;
   return info;
@@ -191,7 +204,8 @@ How to work with Tailory:
   5. Tell the person what changed and whether it fits. Give them the application's link
      so they can keep or undo each edit on the page.
   6. Record progress with update-application when asked. Run export-resume while Tailory
-     is running. Download links expire after an hour or when Tailory stops.
+     is running; start it with tailory ui if it isn't. Download links expire after an hour
+     or when Tailory stops.
 
 Tailoring an application never changes the profile. Change the profile only when the person asks.
 `;
@@ -284,7 +298,7 @@ const runHere = async (config: Config, name: string, input: unknown, agent: stri
   // would never open.
   if (name === "export_resume") {
     throw new ToolError(
-      "Tailory isn't running, and download links come from it. Start it with tailory, then run this again."
+      "Tailory isn't running, and download links come from it. Start it with tailory ui, then run this again."
     );
   }
   let database: Awaited<ReturnType<typeof openDatabase>>;

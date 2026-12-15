@@ -191,3 +191,17 @@ test("screenshot: new application dialog", async ({ page }, info) => {
   await page.waitForTimeout(400);
   await page.screenshot({ path: info.outputPath("dialog.png") });
 });
+
+test("an open tab checks in every minute, so a background Tailory keeps running", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto("/");
+  await expect(main(page).locator("h1")).toHaveCount(1);
+  const checkIn = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/presence" && response.request().method() === "POST"
+  );
+  await page.clock.runFor(60_000);
+  expect((await checkIn).status()).toBe(204);
+});

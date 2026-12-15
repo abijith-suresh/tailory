@@ -7,7 +7,7 @@ import MarketingLayout from "@/layouts/MarketingLayout.astro";
 
 <MarketingLayout
   title="Set up"
-  description="Run Tailory on your computer with npx tailory@dev, connect your coding agent, and review its changes."
+  description="Run Tailory on your computer with npx tailory@dev ui --open, connect your coding agent, and review its changes."
 >
   <PageIntro
     title="Set up Tailory"
@@ -16,10 +16,15 @@ import MarketingLayout from "@/layouts/MarketingLayout.astro";
   <div class="site-x pb-12 md:pb-16">
     <ProseSection title="Run it" id="run">
       <p>You need Node.js 24 or later. In a terminal, run:</p>
-      <Command command="npx tailory@dev" />
+      <Command command="npx tailory@dev ui --open" />
       <p>
-        Tailory prints its address, <code>http://127.0.0.1:4413</code>. Open it in your browser. It
-        answers only on this computer.
+        Tailory starts in the background and opens in your browser at
+        <code>http://127.0.0.1:4413</code>. It answers only on this computer.
+      </p>
+      <p>
+        <code>npx tailory@dev stop</code> stops it. It also stops by itself after 30 minutes with
+        no Tailory tab open and no agent using it. To run it in your terminal instead, use
+        <code>npx tailory@dev</code> and press Ctrl+C to stop it.
       </p>
       <p>
         Only dev builds exist so far, and a new one can change how Tailory keeps your data.
@@ -34,8 +39,8 @@ import MarketingLayout from "@/layouts/MarketingLayout.astro";
         <li>Windows: <code>%LOCALAPPDATA%\Tailory</code></li>
       </ul>
       <p>
-        Stop Tailory with Ctrl+C. Your data is still there the next time you start it. Settings ›
-        Data exports everything as one JSON file, or erases it.
+        Your data is still there each time you start Tailory. Settings › Data exports everything
+        as one JSON file, or erases it.
       </p>
     </ProseSection>
 

@@ -4,7 +4,7 @@ import { hostname } from "node:os";
 // PGlite doesn't stop two processes from opening the same data folder, and two writers would
 // corrupt it. Each process that opens a folder first creates this lock file exclusively.
 
-type LockOwner = { pid: number; hostname: string; startedAt: string };
+export type LockOwner = { pid: number; hostname: string; startedAt: string };
 
 export type Lock = { path: string; release: () => void };
 
@@ -42,6 +42,12 @@ const isRunning = (pid: number): boolean => {
 const isStale = (owner: LockOwner | null): boolean =>
   owner === null ||
   (owner.hostname === hostname() && (owner.pid === process.pid || !isRunning(owner.pid)));
+
+/** The process that holds the lock at `lockPath` now, or null when nobody does. */
+export const lockHolder = (lockPath: string): LockOwner | null => {
+  const owner = readOwner(lockPath);
+  return owner && !isStale(owner) ? owner : null;
+};
 
 const describe = (owner: LockOwner) =>
   `process ${owner.pid} on ${owner.hostname}${owner.startedAt ? `, started ${owner.startedAt}` : ""}`;
