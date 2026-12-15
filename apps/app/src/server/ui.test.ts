@@ -1,6 +1,8 @@
 import { EventEmitter } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type IncomingHttpHeaders } from "node:http";
+import type { AddressInfo } from "node:net";
+import { hostname, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -26,7 +28,7 @@ afterEach(() => {
   }
 });
 
-const setup = (behaviour = "serve") => {
+const setup = (behaviour = "serve", extraEnv: Record<string, string> = {}) => {
   const dataDir = mkdtempSync(path.join(tmpdir(), "tailory-ui-"));
   homes.push(dataDir);
   const config: Config = { port: 0, dataDir };
@@ -34,7 +36,7 @@ const setup = (behaviour = "serve") => {
   const err: string[] = [];
   const io = { out: (line: string) => out.push(line), err: (line: string) => err.push(line) };
   const launch = vi.fn(() =>
-    launchBackground(FAKE, config, { ...process.env, FAKE_TAILORY: behaviour })
+    launchBackground(FAKE, config, { ...process.env, FAKE_TAILORY: behaviour, ...extraEnv })
   );
   return { dataDir, config, io, out, err, launch, options: { launch, command: "tailory" } };
 };
@@ -88,6 +90,15 @@ describe("tailory ui", () => {
     expect(err.join("\n")).toContain("hasn't answered");
   });
 
+  it("says when stopping waits for work under way", async () => {
+    const { dataDir, config, io, out, options } = setup("serve", { FAKE_WAITING: "1" });
+    expect(await runUi(config, false, io, options)).toBe(0);
+    const { pid } = runningServer(dataDir) ?? {};
+    expect(await runStop(config, io)).toBe(0);
+    expect(out.at(-1)).toContain("work under way");
+    await vi.waitFor(() => expect(lockHolder(lockFile(dataDir))?.pid).not.toBe(pid));
+  });
+
   it("opens the browser with --open, and says so when it can't", async () => {
     const { config, io, out, err, options } = setup();
     const openUrl = vi.fn(async () => false);
@@ -96,6 +107,70 @@ describe("tailory ui", () => {
     expect(openUrl).toHaveBeenCalledWith(url);
     expect(out[0]).toContain(url);
     expect(err).toEqual(["Couldn't open a browser. Open the address above."]);
+  });
+});
+
+describe("a stale server.json", () => {
+  // server.json and the lock name a process that is running (this test's parent), as after
+  // Tailory crashed and its pid was reused, and something else now listens on the port.
+  const servers: ReturnType<typeof createServer>[] = [];
+  afterEach(() => {
+    for (const server of servers.splice(0)) server.close();
+  });
+  const serve = async (handler: Parameters<typeof createServer>[1]) => {
+    const server = createServer(handler);
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  };
+  const stale = (url: string, background = true) => {
+    const { dataDir, config, io, err, launch, options } = setup();
+    const pid = process.ppid;
+    writeFileSync(lockFile(dataDir), JSON.stringify({ pid, hostname: hostname() }));
+    const key = "stale-key-stale-key-stale-key-st";
+    writeFileSync(
+      serverFile(dataDir),
+      JSON.stringify({ pid, hostname: hostname(), url, key, background })
+    );
+    // The test's parent holds that lock only on paper; afterEach mustn't end it.
+    homes.pop();
+    return { dataDir, config, io, err, launch, options, key };
+  };
+
+  it("never opens or stops another app on the port", async () => {
+    const url = await serve((_req, res) => res.writeHead(204).end());
+    const { dataDir, config, io, err, launch, options } = stale(url);
+    try {
+      const openUrl = vi.fn(async () => true);
+      expect(await runUi(config, true, io, { ...options, openUrl })).toBe(1);
+      expect(openUrl).not.toHaveBeenCalled();
+      expect(launch).not.toHaveBeenCalled();
+      expect(err.join("\n")).toContain("doesn't answer");
+
+      expect(await runStop(config, io)).toBe(1);
+      expect(err.at(-1)).not.toMatch(/process|kill|end /i);
+    } finally {
+      rmSync(dataDir, { recursive: true, force: true });
+    }
+  });
+
+  it("doesn't follow a redirect with the key", async () => {
+    const elsewhere: IncomingHttpHeaders[] = [];
+    const target = await serve((req, res) => {
+      elsewhere.push(req.headers);
+      res.writeHead(204).end();
+    });
+    const url = await serve((_req, res) =>
+      res.writeHead(307, { location: `${target}/presence` }).end()
+    );
+    const { dataDir, config, io, options } = stale(url);
+    try {
+      expect(await runUi(config, false, io, options)).toBe(1);
+      expect(await runStop(config, io)).toBe(1);
+      expect(elsewhere).toEqual([]);
+    } finally {
+      rmSync(dataDir, { recursive: true, force: true });
+    }
   });
 });
 

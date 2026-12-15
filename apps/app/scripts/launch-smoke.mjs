@@ -199,6 +199,55 @@ try {
   check(urlOf(pair[0].stdout) === urlOf(pair[1].stdout), "two tailory ui gave two addresses");
   check((await tailory(["stop"])).code === 0, "tailory stop after two starts failed");
 
+  // tailory stop never cuts off work under way. An agent command whose body hasn't fully arrived
+  // holds the server, the way a slow save or export would, until the test sends the rest.
+  const busyRun = await tailory(["ui", "--port", "0"]);
+  const busyUrl = urlOf(busyRun.stdout);
+  check(busyRun.code === 0 && busyUrl, `tailory ui for the busy stop: ${busyRun.stderr}`);
+  const { key } = readJson(serverJson());
+  let finishBody;
+  const pending = new Promise((resolve, reject) => {
+    const req = request(
+      `${busyUrl}/cli/get_profile`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", "content-length": 2, "x-tailory-key": key },
+      },
+      (res) => {
+        let body = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => {
+          body += chunk;
+        });
+        res.on("end", () => resolve({ status: res.statusCode, body }));
+      }
+    );
+    req.on("error", reject);
+    req.write("{");
+    finishBody = () => req.end("}");
+  });
+  await delay(300);
+  const busyStop = await tailory(["stop"]);
+  check(busyStop.code === 0, `tailory stop with work under way exited ${busyStop.code}`);
+  check(busyStop.stdout.includes("under way"), `tailory stop said: ${busyStop.stdout}`);
+  check(existsSync(lockJson()), "Tailory let go of its data before the work under way finished");
+  check(
+    (await send(`${busyUrl}/presence`, { method: "POST" })) === 503,
+    "a stopping Tailory took new work"
+  );
+  const whileStopping = await tailory(["ui", "--port", "0"]);
+  check(whileStopping.code === 1, `tailory ui while stopping exited ${whileStopping.code}`);
+  check(whileStopping.stderr.includes("stopping"), `tailory ui said: ${whileStopping.stderr}`);
+  finishBody();
+  const finished = await pending;
+  check(finished.status === 200, `the request under way answered ${finished.status}`);
+  check(finished.body.includes("Launch Smoke"), "the request under way lost its answer");
+  await waitFor(
+    () => !existsSync(serverJson()) && !existsSync(lockJson()),
+    15_000,
+    "Tailory didn't stop after the work under way finished"
+  );
+
   // Idle: an open tab keeps it running; with nothing using it, it stops by itself.
   const idle = await tailory(["ui", "--port", "0"], { TAILORY_IDLE_MS: "3000" });
   const idleUrl = urlOf(idle.stdout);

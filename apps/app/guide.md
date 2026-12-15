@@ -34,6 +34,14 @@ commands are requests, so either keeps it running. `tailory stop` leaves a Tailo
 terminal alone, and `tailory` refuses to start beside a background one. Nothing starts Tailory
 when you log in.
 
+However it stops, Tailory first finishes the requests under way, such as a save or an export, and
+answers new ones 503 meanwhile. In a terminal, a second Ctrl+C stops it at once.
+
+`tailory ui`, `tailory stop` and the agent's commands trust `server.json` only when it names
+`http://127.0.0.1:<port>` and the process holding `tailory.lock`. `tailory ui` and `tailory stop`
+also check that the process answers to its key with its own pid, and no request follows a
+redirect.
+
 Tailory binds `127.0.0.1` and has no sign-in. It refuses any request whose `Host` or `Origin` isn't
 a loopback address, static files included, so a web page on another site can't reach it through
 DNS rebinding or a cross-site request.

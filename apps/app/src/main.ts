@@ -21,7 +21,13 @@ import {
 } from "./server/config";
 import { localCommand } from "./server/connect";
 import { type Database, openDatabase } from "./server/db";
-import { IDLE_EXIT_MS, watchIdle } from "./server/idle";
+import {
+  IDLE_EXIT_MS,
+  type Requests,
+  refuseWhileStopping,
+  trackRequests,
+  watchIdle,
+} from "./server/lifecycle";
 import { LockError } from "./server/lock";
 import { localRequestRejection, rejectionText } from "./server/loopback";
 import { setAgentKey, setRuntime } from "./server/runtime";
@@ -41,45 +47,58 @@ const binPath = () => fileURLToPath(new URL("../../bin/tailory.mjs", import.meta
 
 /**
  * `tailory stop` asks a background Tailory to stop with a POST to STOP_PATH carrying the key
- * from server.json. A Tailory started in a terminal refuses: Ctrl+C there stops it.
+ * from server.json. It says how many other requests are still under way; those finish first.
+ * A Tailory started in a terminal refuses: Ctrl+C there stops it.
  */
-const answerStop = (req: IncomingMessage, res: ServerResponse, stop: (() => void) | undefined) => {
-  const send = (status: number, text: string) => {
-    res.writeHead(status, { "content-type": "text/plain; charset=utf-8" });
-    res.end(`${text}\n`);
+const answerStop = (
+  req: IncomingMessage,
+  res: ServerResponse,
+  requests: Requests,
+  stop: (() => void) | undefined
+) => {
+  const send = (status: number, body: object) => {
+    res.writeHead(status, { "content-type": "application/json" });
+    res.end(`${JSON.stringify(body)}\n`);
   };
-  if (req.method !== "POST") return send(405, "Method not allowed");
+  if (req.method !== "POST") return send(405, { error: "Method not allowed" });
   if (!sentAgentKey(req.headers[AGENT_KEY_HEADER] as string | undefined)) {
-    return send(403, "Wrong or missing key");
+    return send(403, { error: "Wrong or missing key" });
   }
-  if (!stop) return send(409, "This Tailory runs in a terminal. Press Ctrl+C there to stop it.");
+  if (!stop) {
+    return send(409, { error: "This Tailory runs in a terminal. Press Ctrl+C there to stop it." });
+  }
   res.once("finish", stop);
-  send(202, "Stopping");
+  // Not counting this request.
+  send(202, { waiting: requests.active() - 1 });
 };
 
 const listen = (config: Config, listener: NodeListener, stop: () => (() => void) | undefined) =>
-  new Promise<ReturnType<typeof createServer>>((resolve, reject) => {
-    const server = createServer((req, res) => {
-      // The plugin's listener serves static files before middleware runs, so the loopback check
-      // happens here too, ahead of everything.
-      const reason = localRequestRejection({
-        host: req.headers.host,
-        origin: req.headers.origin,
+  new Promise<{ server: ReturnType<typeof createServer>; requests: Requests }>(
+    (resolve, reject) => {
+      const server = createServer((req, res) => {
+        // The plugin's listener serves static files before middleware runs, so the loopback check
+        // happens here too, ahead of everything.
+        const reason = localRequestRejection({
+          host: req.headers.host,
+          origin: req.headers.origin,
+        });
+        if (reason) {
+          res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
+          res.end(`${rejectionText(reason)}\n`);
+          return;
+        }
+        if (requests.stopping()) return refuseWhileStopping(res);
+        if (req.url === STOP_PATH) return answerStop(req, res, requests, stop());
+        void listener(req, res);
       });
-      if (reason) {
-        res.writeHead(403, { "content-type": "text/plain; charset=utf-8" });
-        res.end(`${rejectionText(reason)}\n`);
-        return;
-      }
-      if (req.url === STOP_PATH) return answerStop(req, res, stop());
-      void listener(req, res);
-    });
-    server.once("error", reject);
-    server.listen(config.port, HOST, () => {
-      server.off("error", reject);
-      resolve(server);
-    });
-  });
+      const requests = trackRequests(server);
+      server.once("error", reject);
+      server.listen(config.port, HOST, () => {
+        server.off("error", reject);
+        resolve({ server, requests });
+      });
+    }
+  );
 
 const describeStartupError = (error: unknown, config: Config): string => {
   const { code } = error as NodeJS.ErrnoException;
@@ -151,7 +170,9 @@ export const main = async (argv: string[], env = process.env): Promise<number | 
     const nodeEntry = new URL("./node.js", import.meta.url).href;
     const { createListener } = (await import(/* @vite-ignore */ nodeEntry)) as NodeEntry;
     let stop: (() => void) | undefined;
-    const server = await listen(config, createListener(), () => (background ? stop : undefined));
+    const { server, requests: tracked } = await listen(config, createListener(), () =>
+      background ? stop : undefined
+    );
     const address = server.address();
     const port = typeof address === "object" && address ? address.port : config.port;
     const url = `http://${HOST}:${port}`;
@@ -166,19 +187,26 @@ export const main = async (argv: string[], env = process.env): Promise<number | 
     );
 
     const open = database;
-    let stopping = false;
+    // Finishes the requests under way, a save or an export, before closing the database. New
+    // ones get 503 meanwhile. In a terminal, a second Ctrl+C ends Tailory at once.
     stop = () => {
-      if (stopping) return;
-      stopping = true;
-      forget();
-      server.close();
-      server.closeAllConnections();
-      open.close().finally(() => process.exit(0));
+      if (tracked.stopping()) return;
+      if (!background && tracked.active() > 0) {
+        say("Stopping once the work under way is done. Press Ctrl+C again to stop now.");
+      }
+      void tracked
+        .stop(async () => {
+          forget();
+          server.close();
+          server.closeAllConnections();
+          await open.close();
+        })
+        .finally(() => process.exit(0));
     };
     if (background) {
       // TAILORY_IDLE_MS shortens the wait for the packed-app tests.
       const idleMs = Number(env.TAILORY_IDLE_MS) || IDLE_EXIT_MS;
-      watchIdle(server, idleMs, () => {
+      watchIdle(tracked, idleMs, () => {
         say("Stopping: nothing has used Tailory for a while.");
         stop?.();
       });

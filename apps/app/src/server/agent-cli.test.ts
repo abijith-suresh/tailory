@@ -1,5 +1,5 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { hostname, tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
@@ -11,9 +11,11 @@ import {
   type Io,
   runAgentCommand,
   runHelp,
+  runningServer,
   serverFile,
 } from "./agent-cli";
 import { standardDataDir } from "./config";
+import { lockFile } from "./db";
 import { resetRuntime, setAgentKey } from "./runtime";
 import { driveResumeFlow, RESUME_TOOLS, type ToolAnswer } from "./testing/resume-flow";
 import { startTestServer, type TestServer } from "./testing/server";
@@ -95,6 +97,8 @@ describe("a running server", () => {
     const env = { XDG_DATA_HOME: home, TAILORY_AGENT: "Codex" };
     const dataDir = standardDataDir(process.platform, env, "/nowhere");
     const forget = announceServer(dataDir, server.url, KEY);
+    // The server holds the folder it announces itself in.
+    writeFileSync(lockFile(dataDir), JSON.stringify({ pid: process.pid, hostname: hostname() }));
     try {
       const { io, out, err } = capture('{"archived":"include"}');
       expect(await runAgentCommand(["list-applications", "--input", "-"], env, io)).toBe(0);
@@ -105,6 +109,59 @@ describe("a running server", () => {
       rmSync(home, { recursive: true, force: true });
     }
     expect(existsSync(serverFile(dataDir))).toBe(false);
+  });
+});
+
+describe("runningServer", () => {
+  const dataDir = tempHome();
+  afterAll(() => rmSync(dataDir, { recursive: true, force: true }));
+
+  const good = {
+    pid: process.pid,
+    hostname: hostname(),
+    url: "http://127.0.0.1:4413",
+    key: KEY,
+    background: true,
+  };
+  const write = (info: object, lockPid: number | null = process.pid) => {
+    mkdirSync(dataDir, { recursive: true });
+    writeFileSync(serverFile(dataDir), JSON.stringify(info));
+    rmSync(lockFile(dataDir), { force: true });
+    if (lockPid !== null) {
+      writeFileSync(lockFile(dataDir), JSON.stringify({ pid: lockPid, hostname: hostname() }));
+    }
+  };
+
+  it("trusts server.json written by the process holding the data folder", () => {
+    write(good);
+    expect(runningServer(dataDir)).toEqual(good);
+  });
+
+  it("ignores server.json unless the process it names holds the lock", () => {
+    write(good, null);
+    expect(runningServer(dataDir)).toBeNull();
+    write(good, process.ppid);
+    expect(runningServer(dataDir)).toBeNull();
+  });
+
+  it("ignores server.json pointing anywhere but 127.0.0.1, or shaped wrong", () => {
+    for (const changed of [
+      { url: "http://evil.example:4413" },
+      { url: "http://localhost:4413" },
+      { url: "https://127.0.0.1:4413" },
+      { url: "http://127.0.0.1:4413/elsewhere" },
+      { url: "http://127.0.0.1:4413@evil.example" },
+      { url: "http://127.0.0.1:99999" },
+      { url: "http://127.0.0.1:0" },
+      { key: "short" },
+      { key: "has a newline\nx-other: header" },
+      { background: "yes" },
+      { pid: 1.5 },
+      { pid: "1" },
+    ]) {
+      write({ ...good, ...changed });
+      expect(runningServer(dataDir), JSON.stringify(changed)).toBeNull();
+    }
   });
 });
 

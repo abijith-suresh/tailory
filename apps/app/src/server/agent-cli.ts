@@ -6,8 +6,8 @@ import path from "node:path";
 import { z } from "zod";
 
 import { type Config, ConfigError, HOST, resolveConfig } from "./config";
-import { openDatabase } from "./db";
-import { LockError } from "./lock";
+import { lockFile, openDatabase } from "./db";
+import { LockError, readLockOwner } from "./lock";
 import { getAgentKey, setRuntime } from "./runtime";
 import { registerResumeTools, type ToolContext, ToolError, type ToolSpec } from "./tools";
 
@@ -25,6 +25,8 @@ export const serverFile = (dataDir: string) => path.join(dataDir, "server.json")
 export const AGENT_PATH = "/cli/";
 export const AGENT_KEY_HEADER = "x-tailory-key";
 export const AGENT_NAME_HEADER = "x-tailory-agent";
+/** A Tailory answers a check-in carrying its key with its pid, so `tailory ui` knows it's the one. */
+export const SERVER_PID_HEADER = "x-tailory-pid";
 
 export type ServerInfo = {
   pid: number;
@@ -128,13 +130,30 @@ export const announceServer = (dataDir: string, url: string, key: string, backgr
   return remove;
 };
 
-const readServer = (dataDir: string): ServerInfo | null => {
+/** The only address a Tailory announces: loopback, a port, nothing else. */
+const SERVER_URL = /^http:\/\/127\.0\.0\.1:([1-9]\d{0,4})$/;
+/** newAgentKey's alphabet, so the key is safe to send as a header. */
+const SERVER_KEY = /^[A-Za-z0-9_-]{16,128}$/;
+
+/** What server.json says, or null unless every field has the shape Tailory writes. */
+export const readServer = (dataDir: string): ServerInfo | null => {
+  let info: Partial<Record<keyof ServerInfo, unknown>>;
   try {
-    const info = JSON.parse(readFileSync(serverFile(dataDir), "utf8")) as Partial<ServerInfo>;
-    return typeof info.pid === "number" && info.url && info.key ? (info as ServerInfo) : null;
+    info = JSON.parse(readFileSync(serverFile(dataDir), "utf8"));
   } catch {
     return null;
   }
+  const port = typeof info.url === "string" ? Number(info.url.match(SERVER_URL)?.[1]) : Number.NaN;
+  const valid =
+    typeof info.pid === "number" &&
+    Number.isSafeInteger(info.pid) &&
+    info.pid > 0 &&
+    typeof info.hostname === "string" &&
+    port <= 65535 &&
+    typeof info.key === "string" &&
+    SERVER_KEY.test(info.key) &&
+    (info.background === undefined || typeof info.background === "boolean");
+  return valid ? (info as ServerInfo) : null;
 };
 
 const isRunning = (pid: number) => {
@@ -146,10 +165,15 @@ const isRunning = (pid: number) => {
   }
 };
 
-/** The running server on this computer, or null when there is none. */
+/**
+ * The running server on this computer, or null when there is none: server.json is well formed,
+ * and the process it names is running here and holds the data folder's lock.
+ */
 export const runningServer = (dataDir: string) => {
   const info = readServer(dataDir);
   if (!info || info.hostname !== hostname() || !isRunning(info.pid)) return null;
+  const owner = readLockOwner(lockFile(dataDir));
+  if (owner?.pid !== info.pid || owner.hostname !== info.hostname) return null;
   return info;
 };
 
@@ -273,6 +297,8 @@ const sendToServer = async (server: ServerInfo, name: string, input: unknown, ag
   try {
     response = await fetch(new URL(`${AGENT_PATH}${name}`, server.url), {
       method: "POST",
+      // The key goes to the address in server.json and nowhere else.
+      redirect: "error",
       headers: {
         "content-type": "application/json",
         [AGENT_KEY_HEADER]: server.key,

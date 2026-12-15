@@ -1,10 +1,10 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { acquireLock, LockError } from "./lock";
+import { acquireLock, FRESH_LOCK_MS, LockError, removeStaleLock } from "./lock";
 
 let dir: string;
 let lockPath: string;
@@ -72,9 +72,28 @@ describe("acquireLock", () => {
     acquireLock(lockPath, dir).release();
   });
 
-  it("replaces an unreadable lock file", () => {
+  it("replaces an unreadable lock file once it is no longer new", () => {
     writeFileSync(lockPath, "not json");
+    const old = (Date.now() - FRESH_LOCK_MS - 1_000) / 1000;
+    utimesSync(lockPath, old, old);
     acquireLock(lockPath, dir).release();
+  });
+
+  it("leaves a new, still empty lock to the process writing it", () => {
+    // Another process has created the file and not yet written its owner.
+    writeFileSync(lockPath, "");
+    expect(() => acquireLock(lockPath, dir)).toThrow(/Another Tailory is starting/);
+    expect(readFileSync(lockPath, "utf8")).toBe("");
+  });
+
+  it("puts back a lock another process took after this one judged it stale", async () => {
+    const stale = { pid: await deadPid(), hostname: hostname(), startedAt: "" };
+    // Between reading the stale lock and removing it, another process replaced it with its own.
+    const fresh = { pid: process.ppid, hostname: hostname(), startedAt: "2026-12-15T00:00:00Z" };
+    writeOwner(fresh);
+    expect(() => removeStaleLock(lockPath, stale, dir)).toThrow(LockError);
+    expect(JSON.parse(readFileSync(lockPath, "utf8"))).toEqual(fresh);
+    expect(existsSync(`${lockPath}.${process.pid}.stale`)).toBe(false);
   });
 
   it("reports other filesystem errors as they are", () => {

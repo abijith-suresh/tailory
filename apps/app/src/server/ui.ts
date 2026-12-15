@@ -4,10 +4,10 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { PRESENCE_PATH } from "../lib/presence";
-import { AGENT_KEY_HEADER, runningServer, type ServerInfo } from "./agent-cli";
+import { AGENT_KEY_HEADER, runningServer, SERVER_PID_HEADER, type ServerInfo } from "./agent-cli";
 import type { Config } from "./config";
 import { lockFile } from "./db";
-import { IDLE_EXIT_MS } from "./idle";
+import { IDLE_EXIT_MS } from "./lifecycle";
 import { lockHolder } from "./lock";
 
 // `tailory ui` starts Tailory in the background, or finds the one already serving this data
@@ -16,7 +16,13 @@ import { lockHolder } from "./lock";
 // There is no daemon manager: the background Tailory is the ordinary server with the data folder's
 // lock, announced in server.json like one started in a terminal. It stops on `tailory stop`, which
 // asks it over loopback with the key from server.json rather than signalling a pid that may have
-// been reused, or by itself when nothing uses it (src/server/idle.ts).
+// been reused, or by itself when nothing uses it (src/server/lifecycle.ts).
+//
+// Nothing here trusts server.json alone. It must have the shape Tailory writes, name a process
+// on this computer that holds the data folder's lock (runningServer), and that process must
+// answer a check-in carrying its key with its own pid. Only then does `tailory ui` print or open
+// its address, or `tailory stop` ask it to stop. Requests never follow redirects, so the key goes
+// to 127.0.0.1:<port> and nowhere else.
 
 /** Set in the environment of a Tailory that `tailory ui` started. */
 export const BACKGROUND_ENV = "TAILORY_BACKGROUND";
@@ -42,23 +48,24 @@ export type UiOptions = {
   timeoutMs?: number;
 };
 
-/** True when a Tailory answers at `url`. */
-const answers = async (url: string) => {
+/** What the Tailory named in server.json says when asked who it is. */
+type Reply = "here" | "stopping" | "absent";
+
+const ask = async (info: ServerInfo): Promise<Reply> => {
   try {
-    const response = await fetch(new URL(PRESENCE_PATH, url), {
+    const response = await fetch(new URL(PRESENCE_PATH, info.url), {
       method: "POST",
+      headers: { [AGENT_KEY_HEADER]: info.key },
+      redirect: "error",
       signal: AbortSignal.timeout(2_000),
     });
-    return response.status === 204;
+    await response.body?.cancel();
+    if (response.headers.get(SERVER_PID_HEADER) !== String(info.pid)) return "absent";
+    if (response.status === 503) return "stopping";
+    return response.status === 204 ? "here" : "absent";
   } catch {
-    return false;
+    return "absent";
   }
-};
-
-/** The Tailory serving this data folder, if one is running and answers. */
-const findServer = async (dataDir: string): Promise<ServerInfo | null> => {
-  const info = runningServer(dataDir);
-  return info && (await answers(info.url)) ? info : null;
 };
 
 const readLog = (dataDir: string) => {
@@ -71,10 +78,20 @@ const readLog = (dataDir: string) => {
 
 type Found = { info: ServerInfo; started: boolean } | { error: string };
 
+const stoppingError = (command: string) =>
+  `Tailory is stopping once the work under way is done. Run ${command} ui again in a moment.`;
+
 /** Finds the running Tailory, or starts one and waits until it answers. */
 const ensureServer = async (config: Config, options: UiOptions): Promise<Found> => {
-  const existing = await findServer(config.dataDir);
-  if (existing) return { info: existing, started: false };
+  const existing = runningServer(config.dataDir);
+  if (existing) {
+    const reply = await ask(existing);
+    if (reply === "here") return { info: existing, started: false };
+    if (reply === "stopping") return { error: stoppingError(options.command) };
+    return {
+      error: `A Tailory is using ${config.dataDir} but doesn't answer at ${existing.url}. Run ${options.command} ui again in a moment. If no Tailory is running, delete ${lockFile(config.dataDir)}.`,
+    };
+  }
 
   const child = options.launch();
   let exited = false;
@@ -92,8 +109,10 @@ const ensureServer = async (config: Config, options: UiOptions): Promise<Found> 
     const timeoutMs = options.timeoutMs ?? 60_000;
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-      const info = await findServer(config.dataDir);
-      if (info) return { info, started: info.pid === child.pid };
+      const info = runningServer(config.dataDir);
+      const reply = info ? await ask(info) : "absent";
+      if (info && reply === "here") return { info, started: info.pid === child.pid };
+      if (reply === "stopping") return { error: stoppingError(options.command) };
       // Another Tailory may have taken the folder first, as when two `tailory ui` run at once.
       // Wait for it to answer; otherwise the start failed, and the log says why.
       if (exited && !lockHolder(lockFile(config.dataDir))) {
@@ -186,23 +205,36 @@ export const runStop = async (
     return 0;
   }
   if (!info.background) {
-    io.err(
-      `Tailory (process ${info.pid}) is running in a terminal. Press Ctrl+C there to stop it.`
-    );
+    io.err("Tailory is running in a terminal. Press Ctrl+C there to stop it.");
     return 1;
   }
+  const reply = await ask(info);
+  if (reply === "stopping") {
+    io.out("Tailory is already stopping.");
+    return 0;
+  }
+  if (reply === "absent") {
+    io.err(`Tailory doesn't answer at ${info.url}, so it can't be asked to stop. Try again.`);
+    return 1;
+  }
+  let waiting: number;
   try {
     const response = await fetch(new URL(STOP_PATH, info.url), {
       method: "POST",
       headers: { [AGENT_KEY_HEADER]: info.key },
+      redirect: "error",
       signal: AbortSignal.timeout(5_000),
     });
     if (response.status !== 202) throw new Error(`it answered ${response.status}`);
+    waiting = Number(((await response.json()) as { waiting?: unknown }).waiting) || 0;
   } catch (error) {
-    io.err(
-      `Tailory (process ${info.pid}) didn't stop at ${info.url}: ${(error as Error).message}. End process ${info.pid} to stop it.`
-    );
+    io.err(`Tailory at ${info.url} didn't stop: ${(error as Error).message}. Try again.`);
     return 1;
+  }
+  const finishing = "Tailory stops once the work under way, such as a save or an export, is done.";
+  if (waiting > 0) {
+    io.out(finishing);
+    return 0;
   }
   // It has said yes. Wait until it lets go of the data folder, so a new start works at once.
   const deadline = Date.now() + (options.timeoutMs ?? 15_000);
@@ -213,8 +245,8 @@ export const runStop = async (
     }
     await delay(100);
   }
-  io.err(`Tailory (process ${info.pid}) is still stopping.`);
-  return 1;
+  io.out(finishing);
+  return 0;
 };
 
 /** Starts `bin` as a background Tailory, its output going to the log in the data folder. */
