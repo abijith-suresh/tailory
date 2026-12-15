@@ -21,10 +21,12 @@ export type CliCommand =
   | { kind: "version" }
   | { kind: "run"; config: Config }
   | { kind: "ui"; config: Config; open: boolean }
-  | { kind: "stop"; config: Config };
+  | { kind: "stop"; config: Config }
+  | { kind: "skill"; args: string[] }
+  | { kind: "update"; args: string[] };
 
 /** The words that manage Tailory itself rather than run an agent command. */
-export const SERVER_COMMANDS = ["ui", "stop"];
+export const SERVER_COMMANDS = ["ui", "stop", "skill", "update"];
 
 export class ConfigError extends Error {
   override name = "ConfigError";
@@ -33,11 +35,15 @@ export class ConfigError extends Error {
 export const USAGE = `Usage: tailory [options]
        tailory ui [--open] [options]
        tailory stop
+       tailory skill install|remove|status [--json]
+       tailory update [--channel dev|stable] [--check] [--json]
        tailory <command> [--input <json>]
 
 tailory starts Tailory on this computer, in this terminal, and prints its address.
 tailory ui starts it in the background, or finds the one already running, prints its address and
 returns. --open also opens it in your browser. tailory stop stops a Tailory started by tailory ui.
+tailory skill installs the agent skill bundled with this package. tailory update updates a global
+npm install of Tailory.
 Agents on this computer use the commands below.
 
 Options:
@@ -90,6 +96,9 @@ export const resolveConfig = (env: Env, flags: { port?: string } = {}): Config =
 
 /** Parses `tailory` arguments into what to do. Throws ConfigError on bad flags or settings. */
 export const parseCommand = (argv: string[], env: Env): CliCommand => {
+  // `skill` and `update` carry their own flags, parsed by their own commands.
+  const [head] = argv;
+  if (head === "skill" || head === "update") return { kind: head, args: argv.slice(1) };
   let values: { port?: string; open?: boolean; help?: boolean; version?: boolean };
   let positionals: string[];
   try {

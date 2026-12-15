@@ -27,7 +27,7 @@ const imports = [
 
 <MarketingLayout
   title="Tailory · Cut your resume to fit the job"
-  description="Keep your career in one profile and let your coding agent tailor a resume for each job. You keep or undo every change. Runs on your computer with npx tailory@dev."
+  description="Keep your career in one profile and let your coding agent tailor a resume for each job. You keep or undo every change. Runs on your computer with npm install -g tailory@dev."
 >
   <section
     class="site-x grid gap-10 pt-10 pb-16 md:gap-12 md:pt-16 md:pb-20 xl:grid-cols-[minmax(0,--spacing(128))_minmax(0,1fr)] xl:items-center xl:gap-12"
@@ -43,7 +43,8 @@ const imports = [
           Keep your whole career in one profile. Your coding agent tailors a resume for each job,
           and you keep or undo every change on the page. It runs on your computer.
         </p>
-        <Command command="npx tailory@dev ui --open" class="mt-8 lg:mt-6 xl:mt-8" />
+        <Command command="npm install -g tailory@dev" class="mt-8 lg:mt-6 xl:mt-8" />
+        <Command command="tailory ui --open" class="mt-3" />
         <div class="mt-4 flex flex-wrap items-center gap-3">
           <a href="/setup" class="btn-primary h-11 px-4 text-ui-sm md:h-9">Set up Tailory</a>
         </div>

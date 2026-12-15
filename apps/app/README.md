@@ -24,8 +24,12 @@ When you're happy, download a PDF or a JSON Resume file.
 You need Node.js 24 or later.
 
 ```sh
-npx tailory@dev ui --open
+npm install -g tailory@dev
+tailory ui --open
 ```
+
+On first run, it offers to install the agent skill (or run `tailory skill install`). Update with
+`tailory update`.
 
 Tailory starts in the background and opens in your browser at `http://127.0.0.1:4413`. Without
 `--open`, it prints the address for you to open.
@@ -35,9 +39,8 @@ Tailory starts in the background and opens in your browser at `http://127.0.0.1:
    computer. It tells the agent which `tailory` command to run, for the version you started.
 3. Ask for a tailored resume, as in the example.
 
-`npx tailory@dev stop` stops Tailory. It also stops by itself after 30 minutes with no Tailory tab
-open and no agent using it. To run it in your terminal instead, use `npx tailory@dev` and press
-Ctrl+C to stop it.
+`tailory stop` stops Tailory. It also stops by itself after 30 minutes with no Tailory tab open and
+no agent using it. To run it in your terminal instead, use `tailory` and press Ctrl+C to stop it.
 
 ## Where your data lives
 

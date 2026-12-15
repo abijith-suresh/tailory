@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import { homedir } from "node:os";
+import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -15,6 +17,7 @@ import {
   HOST,
   parseCommand,
   SERVER_COMMANDS,
+  standardDataDir,
   USAGE,
 } from "./server/config";
 import { localCommand } from "./server/connect";
@@ -22,7 +25,15 @@ import { type Database, openDatabase } from "./server/db";
 import { createTailoryServer, IDLE_EXIT_MS, type Requests, watchIdle } from "./server/lifecycle";
 import { LockError } from "./server/lock";
 import { setAgentKey, setRuntime } from "./server/runtime";
+import {
+  installSkill,
+  maybePromptForSkillInstall,
+  readSkillPreference,
+  runSkillCommand,
+  writeSkillPreference,
+} from "./server/skill";
 import { BACKGROUND_ENV, launchBackground, runStop, runUi } from "./server/ui";
+import { runUpdateCommand } from "./server/update";
 
 declare const __TAILORY_VERSION__: string;
 
@@ -58,6 +69,54 @@ const describeStartupError = (error: unknown, config: Config): string => {
   return `Tailory could not start: ${(error as Error).stack ?? String(error)}`;
 };
 
+/**
+ * The one-time offer to install the agent skill, after a successful command finishes. Never
+ * prompts scripts, agents in a PTY, or after `stop`/a failed command. EOF and the 60-second
+ * timeout resolve to null — no answer, so nothing is installed or stored; only an explicit
+ * Enter, `y`, or `yes` (the readline question callback) counts as yes.
+ */
+const offerSkillInstall = async (argv: string[], env: Record<string, string | undefined>) => {
+  const dataDir = standardDataDir(process.platform, env, homedir());
+  await maybePromptForSkillInstall({
+    argv,
+    env,
+    stdinIsTTY: process.stdin.isTTY ?? false,
+    stdoutIsTTY: process.stdout.isTTY ?? false,
+    // The question is written to stderr, keeping stdout for the command's own output.
+    stderrIsTTY: process.stderr.isTTY ?? false,
+    hasStoredPreference: readSkillPreference(dataDir) !== null,
+    ask: (question, timeoutMs) =>
+      new Promise<string | null>((resolve) => {
+        const rl = createInterface({ input: process.stdin, output: process.stderr });
+        let settled = false;
+        const done = (answer: string | null) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          rl.close();
+          resolve(answer);
+        };
+        const timer = setTimeout(() => done(null), timeoutMs);
+        // Only the question promise resolving (Enter/`y`/`yes` typed) is an answer. EOF/Ctrl-D
+        // closes the interface without resolving it, and the timeout closes it ourselves: both
+        // count as no answer (null), never as "".
+        rl.question(question).then(
+          (answer) => done(answer),
+          () => done(null)
+        );
+        rl.on("close", () => done(null));
+      }),
+    install: () => installSkill({ dataDir, cliVersion: __TAILORY_VERSION__, interactive: true }),
+    decline: () =>
+      writeSkillPreference(dataDir, {
+        choice: "declined",
+        version: __TAILORY_VERSION__,
+        at: new Date().toISOString(),
+      }),
+    err: fail,
+  });
+};
+
 /** Runs the `tailory` command. Resolves with the exit code when it exits early. */
 export const main = async (argv: string[], env = process.env): Promise<number | undefined> => {
   // `tailory help` and `tailory <command>`: the command line agents use on this computer.
@@ -68,7 +127,10 @@ export const main = async (argv: string[], env = process.env): Promise<number | 
       err: fail,
       stdin: async () => readFileSync(0, "utf8"),
     };
-    return first === "help" ? runHelp(argv.slice(1), io, USAGE) : runAgentCommand(argv, env, io);
+    const code =
+      first === "help" ? runHelp(argv.slice(1), io, USAGE) : await runAgentCommand(argv, env, io);
+    if (code === 0) await offerSkillInstall(argv, env);
+    return code;
   }
 
   let config: Config;
@@ -84,12 +146,34 @@ export const main = async (argv: string[], env = process.env): Promise<number | 
     }
     if (command.kind === "ui") {
       const { config } = command;
-      return runUi(config, command.open, terminal, {
+      const code = await runUi(config, command.open, terminal, {
         launch: () => launchBackground(binPath(), config, env),
         command: localCommand(env, __TAILORY_VERSION__),
       });
+      if (code === 0) await offerSkillInstall(argv, env);
+      return code;
     }
-    if (command.kind === "stop") return runStop(command.config, terminal);
+    if (command.kind === "stop") {
+      return runStop(command.config, terminal);
+    }
+    if (command.kind === "skill") {
+      return runSkillCommand(command.args, {
+        cliVersion: __TAILORY_VERSION__,
+        dataDir: standardDataDir(process.platform, env, homedir()),
+        home: homedir(),
+        env,
+        stdinIsTTY: process.stdin.isTTY ?? false,
+        stdoutIsTTY: process.stdout.isTTY ?? false,
+        io: terminal,
+      });
+    }
+    if (command.kind === "update") {
+      return runUpdateCommand(command.args, {
+        env,
+        installedVersion: __TAILORY_VERSION__,
+        io: terminal,
+      });
+    }
     config = command.config;
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
@@ -159,6 +243,8 @@ export const main = async (argv: string[], env = process.env): Promise<number | 
     }
     process.once("SIGINT", stop);
     process.once("SIGTERM", stop);
+    // The server is already answering; a terminal user gets the one-time skill offer now.
+    await offerSkillInstall(argv, env);
     return undefined;
   } catch (error) {
     await database?.close().catch(() => {});
