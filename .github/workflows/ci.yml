@@ -17,7 +17,7 @@ jobs:
       contents: read
     # npm ci, then npm run verify: type-check, lint, format check, unit tests
     # with coverage, and build.
-    uses: abijith-suresh/workflows/.github/workflows/ci.yml@672babec534483cc626a9748028acf2a9a8877bf # v0.12.0
+    uses: abijith-suresh/workflows/.github/workflows/ci.yml@c334dcfa9d4b80c568c59045af16fa95d192d8f5 # v0.13.0
     with:
       browser-tests: false
 
@@ -25,7 +25,7 @@ jobs:
     name: dependency-review
     permissions:
       contents: read
-    uses: abijith-suresh/workflows/.github/workflows/dependency-review.yml@672babec534483cc626a9748028acf2a9a8877bf # v0.12.0
+    uses: abijith-suresh/workflows/.github/workflows/dependency-review.yml@c334dcfa9d4b80c568c59045af16fa95d192d8f5 # v0.13.0
 
   # Repository-local jobs go here; add each one to the gate's needs.
 
@@ -39,7 +39,7 @@ jobs:
       contents: read
     steps:
       - name: Require a changeset for changed versioned packages
-        uses: abijith-suresh/workflows/.github/actions/changeset@672babec534483cc626a9748028acf2a9a8877bf # v0.12.0
+        uses: abijith-suresh/workflows/.github/actions/changeset@c334dcfa9d4b80c568c59045af16fa95d192d8f5 # v0.13.0
 
   # Packs the app, installs the tarball in an empty folder, starts it, and drives it the way a
   # person and an agent would.
@@ -275,6 +275,6 @@ jobs:
     permissions: {}
     steps:
       - name: Require every job to succeed
-        uses: abijith-suresh/workflows/.github/actions/gate@672babec534483cc626a9748028acf2a9a8877bf # v0.12.0
+        uses: abijith-suresh/workflows/.github/actions/gate@c334dcfa9d4b80c568c59045af16fa95d192d8f5 # v0.13.0
         with:
           needs: ${{ toJSON(needs) }}
