@@ -17,7 +17,9 @@ jobs:
       contents: read
     # npm ci, then npm run verify: type-check, lint, format check, unit tests
     # with coverage, and build.
-    uses: abijith-suresh/workflows/.github/workflows/npm-quality.yml@c172dc84050bbaab08869894b03f2f81809359a6 # v0.11.0
+    uses: abijith-suresh/workflows/.github/workflows/ci.yml@bd8ee02c6a94c660b5d9e78fe89d9fd61545c808 # canary for workflows#68
+    with:
+      browser-tests: false
 
   dependency-review:
     name: dependency-review
