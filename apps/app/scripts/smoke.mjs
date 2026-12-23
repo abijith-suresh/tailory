@@ -1,7 +1,7 @@
 // Installs the packed app the way a user would, in an empty folder, and checks that it starts and
 // serves pages. Prints sizes and timings; in GitHub Actions they also go to the job summary.
 //
-//   node apps/app/scripts/smoke.mjs
+//   node apps/app/scripts/smoke.mjs [--tarball <absolute path>]
 
 import { execFileSync, spawn } from "node:child_process";
 import {
@@ -19,14 +19,16 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { pack } from "./pack.mjs";
+import { findTarball } from "./pack.mjs";
+
+const windows = process.platform === "win32";
 
 const npm = (args, cwd) =>
   execFileSync("npm", args, {
     cwd,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "inherit"],
-    shell: process.platform === "win32",
+    shell: windows,
   });
 
 const check = (condition, message) => {
@@ -53,7 +55,7 @@ const get = (url, headers = {}) =>
     req.end();
   });
 
-/** Starts the installed bin and resolves with its URL once it prints one. */
+/** Starts the installed bin and resolves with its URL and data folder once it prints them. */
 const start = (bin, args, env) =>
   new Promise((resolve, reject) => {
     const started = performance.now();
@@ -68,11 +70,11 @@ const start = (bin, args, env) =>
     }, 60_000);
     const onData = (chunk) => {
       output += chunk;
-      const match = output.match(/running at (http:\/\/\S+)/);
+      const match = output.match(/running at (http:\/\/\S+)\r?\nData: (.+)\r?\n/);
       if (match) {
         clearTimeout(timer);
         child.stdout.off("data", onData);
-        resolve({ child, url: match[1], ms: performance.now() - started });
+        resolve({ child, url: match[1], dataDir: match[2], ms: performance.now() - started });
       }
     };
     child.stdout.on("data", onData);
@@ -119,17 +121,18 @@ const twoPageResume = () => ({
 
 const work = mkdtempSync(path.join(tmpdir(), "tailory-smoke-"));
 try {
-  const tarball = pack();
+  const tarball = findTarball();
 
   const project = path.join(work, "project");
-  const dataHome = path.join(work, "data");
+  const home = path.join(work, "home");
   mkdirSync(project);
+  mkdirSync(home);
   writeFileSync(path.join(project, "package.json"), '{ "private": true }\n');
 
   const installStarted = performance.now();
   // An empty cache, so the timing matches a first `npx tailory` on a new machine.
   const cache = path.join(work, "npm-cache");
-  npm(["install", "--no-audit", "--no-fund", "--cache", cache, tarball.file], project);
+  npm(["install", "--no-audit", "--no-fund", "--cache", cache, tarball], project);
   const installMs = performance.now() - installStarted;
 
   const modules = path.join(project, "node_modules");
@@ -181,12 +184,23 @@ try {
 
   const bin = path.join(modules, "tailory", "bin", "tailory.mjs");
   const args = ["--port", "0"];
-  const env = { ...process.env, XDG_DATA_HOME: dataHome };
+  // Every folder the app could take its data folder from points inside `work`.
+  const env = {
+    ...process.env,
+    HOME: home,
+    USERPROFILE: home,
+    XDG_DATA_HOME: path.join(work, "xdg"),
+    LOCALAPPDATA: path.join(work, "local"),
+  };
 
   const first = await start(bin, args, env);
-  const home = await get(first.url);
-  check(home.status === 200, `GET / answered ${home.status}`);
-  check(home.body.includes("Ask your agent"), "GET / is missing the first-run screen");
+  check(
+    first.dataDir.startsWith(work),
+    `the data folder ${first.dataDir} is outside the test folder`
+  );
+  const homePage = await get(first.url);
+  check(homePage.status === 200, `GET / answered ${homePage.status}`);
+  check(homePage.body.includes("Ask your agent"), "GET / is missing the first-run screen");
   // Nothing but the app: no sign-in, OAuth, MCP or health endpoints.
   for (const target of [
     "/no-such-page",
@@ -206,7 +220,7 @@ try {
   }
 
   // Tailory refuses foreign Host and Origin headers, static files included.
-  const asset = home.body.match(/src="(\/assets\/[^"]+\.js)"/)?.[1];
+  const asset = homePage.body.match(/src="(\/assets\/[^"]+\.js)"/)?.[1];
   check(asset, "the page references no client script");
   check((await get(`${first.url}${asset}`)).status === 200, "the client script isn't served");
   for (const [target, headers] of [
@@ -281,14 +295,15 @@ try {
   check(secondError.includes("Another Tailory"), `unexpected lock message: ${secondError}`);
 
   await stop(first.child);
-  check(
-    !existsSync(path.join(dataHome, "tailory", "tailory.lock")),
-    "stopping left the lock file behind"
-  );
-  check(
-    !existsSync(path.join(dataHome, "tailory", "server.json")),
-    "stopping left server.json behind"
-  );
+  // Windows has no SIGTERM: Node ends the process at once, so it can't clean up. There, the steps
+  // below check that Tailory recovers from that. The launch test covers a clean stop on Windows.
+  if (!windows) {
+    check(
+      !existsSync(path.join(first.dataDir, "tailory.lock")),
+      "stopping left the lock file behind"
+    );
+    check(!existsSync(path.join(first.dataDir, "server.json")), "stopping left server.json behind");
+  }
 
   // With Tailory stopped, a command opens the data folder itself.
   const offline = await call("get_profile", {});
@@ -303,11 +318,11 @@ try {
   const mb = (bytes) => `${(bytes / 1e6).toFixed(1)} MB`;
   const s = (ms) => `${(ms / 1000).toFixed(1)} s`;
   const summary = [
-    "### Packed app smoke test",
+    `### Packed app smoke test on ${process.platform}`,
     "",
     "| Measure | Value |",
     "| --- | --- |",
-    `| Tarball (packed / unpacked) | ${mb(tarball.size)} / ${mb(tarball.unpackedSize)} |`,
+    `| Tarball (packed / unpacked) | ${mb(statSync(tarball).size)} / ${mb(folderSize(path.join(modules, "tailory")))} |`,
     `| Installed node_modules | ${mb(folderSize(modules))} |`,
     `| Installed packages | ${packages.join(", ")} |`,
     `| npm install (empty cache) | ${s(installMs)} |`,
@@ -320,5 +335,5 @@ try {
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
   console.log("Smoke test passed.");
 } finally {
-  rmSync(work, { recursive: true, force: true });
+  rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
 }

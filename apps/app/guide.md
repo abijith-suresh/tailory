@@ -130,6 +130,7 @@ key made at start-up and last an hour, so they also stop working when Tailory st
 npm run dev --workspace tailory          # vite dev on :4413, data in apps/app/.data
 npm run test --workspace tailory
 npm run test:e2e --workspace tailory     # the built app in Chromium; npm run build first
+npm run pack:check                       # pack once, then run the three tests below on that file
 npm run test:smoke --workspace tailory   # pack, install in an empty folder, start, drive it
 npm run test:smoke:launch --workspace tailory  # pack, then check tailory ui and tailory stop
 npm run test:smoke:global --workspace tailory  # pack, install -g into a temp prefix, check the bin

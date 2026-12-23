@@ -3,7 +3,7 @@
 // Tailory again, stop it, refuse a busy port, stop when idle, and leave a Tailory started in a
 // terminal alone. Every path is a fresh temporary folder: no real data folder or browser.
 //
-//   node apps/app/scripts/launch-smoke.mjs
+//   node apps/app/scripts/launch-smoke.mjs [--tarball <absolute path>]
 
 import { execFile, execFileSync, spawn } from "node:child_process";
 import {
@@ -22,7 +22,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { pack } from "./pack.mjs";
+import { findTarball } from "./pack.mjs";
 
 const windows = process.platform === "win32";
 
@@ -103,14 +103,14 @@ const readJson = (file) => {
 };
 
 try {
-  const tarball = pack();
+  const tarball = findTarball();
   const project = path.join(work, "project");
   mkdirSync(project);
   mkdirSync(home);
   writeFileSync(path.join(project, "package.json"), '{ "private": true }\n');
   execFileSync(
     "npm",
-    ["install", "--no-audit", "--no-fund", "--cache", path.join(work, "npm-cache"), tarball.file],
+    ["install", "--no-audit", "--no-fund", "--cache", path.join(work, "npm-cache"), tarball],
     { cwd: project, stdio: ["ignore", "ignore", "inherit"], shell: windows }
   );
   bin = path.join(project, "node_modules", "tailory", "bin", "tailory.mjs");

@@ -7,274 +7,31 @@ on:
 permissions: {}
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
   ci:
-    name: CI
+    name: ci
     permissions:
       contents: read
-    # npm ci, then npm run verify: type-check, lint, format check, unit tests
-    # with coverage, and build.
-    uses: abijith-suresh/workflows/.github/workflows/ci.yml@c334dcfa9d4b80c568c59045af16fa95d192d8f5 # v0.13.0
+    uses: abijith-suresh/workflows/.github/workflows/ci.yml@dde2d301c2baee314923d0bb8c6dfb5a3096b3da # v0.15.0
     with:
-      browser-tests: false
-
-  dependency-review:
-    name: dependency-review
-    permissions:
-      contents: read
-    uses: abijith-suresh/workflows/.github/workflows/dependency-review.yml@c334dcfa9d4b80c568c59045af16fa95d192d8f5 # v0.13.0
-
-  # Repository-local jobs go here; add each one to the gate's needs.
-
-  # A PR that changes a versioned package's shipped files needs a changeset; see
-  # changedFilePatterns in .changeset/config.json. Dependabot PRs and empty changesets pass.
-  changeset:
-    name: changeset
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - name: Require a changeset for changed versioned packages
-        uses: abijith-suresh/workflows/.github/actions/changeset@c334dcfa9d4b80c568c59045af16fa95d192d8f5 # v0.13.0
-
-  # Packs the app, installs the tarball in an empty folder, starts it, and drives it the way a
-  # person and an agent would.
-  app-package:
-    name: app-package
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Read the Node version from mise.toml
-        id: node
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="$(sed -n 's/^node[[:space:]]*=[[:space:]]*"\([0-9.]*\)".*/\1/p' mise.toml)"
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "mise.toml must pin node as major.minor.patch" >&2
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ steps.node.outputs.version }}
-          cache: npm
-          cache-dependency-path: package-lock.json
-
-      - name: Install exact npm from package metadata
-        shell: bash
-        run: |
-          set -euo pipefail
-          package_manager="$(node --print "require('./package.json').packageManager ?? ''")"
-          if [[ ! "$package_manager" =~ ^npm@[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "package.json must declare an exact npm packageManager as npm@major.minor.patch" >&2
-            exit 1
-          fi
-          npm install --global "$package_manager"
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Smoke-test the packed app
-        run: npm run test:smoke --workspace tailory
-
-  # Packs the app and checks `tailory ui` and `tailory stop`: background start, reuse, stop, a busy
-  # port and idle exit, on Linux and Windows.
-  app-launch:
-    name: app-launch (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-2025]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
-    permissions:
-      contents: read
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Read the Node version from mise.toml
-        id: node
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="$(sed -n 's/^node[[:space:]]*=[[:space:]]*"\([0-9.]*\)".*/\1/p' mise.toml)"
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "mise.toml must pin node as major.minor.patch" >&2
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ steps.node.outputs.version }}
-          cache: npm
-          cache-dependency-path: package-lock.json
-
-      - name: Install exact npm from package metadata
-        shell: bash
-        run: |
-          set -euo pipefail
-          package_manager="$(node --print "require('./package.json').packageManager ?? ''")"
-          if [[ ! "$package_manager" =~ ^npm@[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "package.json must declare an exact npm packageManager as npm@major.minor.patch" >&2
-            exit 1
-          fi
-          npm install --global "$package_manager"
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Check tailory ui and tailory stop
-        run: npm run test:smoke:launch --workspace tailory
-
-  # Packs the app and installs it globally into a temporary prefix, then drives the installed bin.
-  app-global:
-    name: app-global (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-2025]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
-    permissions:
-      contents: read
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Read the Node version from mise.toml
-        id: node
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="$(sed -n 's/^node[[:space:]]*=[[:space:]]*"\([0-9.]*\)".*/\1/p' mise.toml)"
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "mise.toml must pin node as major.minor.patch" >&2
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ steps.node.outputs.version }}
-          cache: npm
-          cache-dependency-path: package-lock.json
-
-      - name: Install exact npm from package metadata
-        shell: bash
-        run: |
-          set -euo pipefail
-          package_manager="$(node --print "require('./package.json').packageManager ?? ''")"
-          if [[ ! "$package_manager" =~ ^npm@[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "package.json must declare an exact npm packageManager as npm@major.minor.patch" >&2
-            exit 1
-          fi
-          npm install --global "$package_manager"
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Check the global install
-        run: npm run test:smoke:global --workspace tailory
-
-  e2e:
-    name: e2e
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Read the Node version from mise.toml
-        id: node
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="$(sed -n 's/^node[[:space:]]*=[[:space:]]*"\([0-9.]*\)".*/\1/p' mise.toml)"
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "mise.toml must pin node as major.minor.patch" >&2
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ steps.node.outputs.version }}
-          cache: npm
-          cache-dependency-path: package-lock.json
-
-      - name: Install exact npm from package metadata
-        shell: bash
-        run: |
-          set -euo pipefail
-          package_manager="$(node --print "require('./package.json').packageManager ?? ''")"
-          if [[ ! "$package_manager" =~ ^npm@[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "package.json must declare an exact npm packageManager as npm@major.minor.patch" >&2
-            exit 1
-          fi
-          npm install --global "$package_manager"
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium firefox webkit
-
-      - name: Build
-        run: npm run build
-
-      - name: Run browser tests
-        # test:e2e serves the build from the previous step.
-        run: npm run test:e2e
-
-      - name: Upload browser failure artifacts
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: browser-test-results
-          path: |
-            apps/site/test-results/
-            apps/site/playwright-report/
-            apps/app/test-results/
-            apps/app/playwright-report/
-          if-no-files-found: ignore
-          retention-days: 7
+      browser-jobs: 4
+      test-windows: true
+      test-macos: true
+      npm-package: true
+      changesets: true
 
   gate:
     name: gate
-    if: ${{ !cancelled() }}
-    needs: [ci, dependency-review, changeset, e2e, app-package, app-launch, app-global]
+    if: always()
+    needs: [ci]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
     steps:
       - name: Require every job to succeed
-        uses: abijith-suresh/workflows/.github/actions/gate@c334dcfa9d4b80c568c59045af16fa95d192d8f5 # v0.13.0
+        uses: abijith-suresh/workflows/.github/actions/gate@dde2d301c2baee314923d0bb8c6dfb5a3096b3da # v0.15.0
         with:
           needs: ${{ toJSON(needs) }}

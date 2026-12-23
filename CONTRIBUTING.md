@@ -23,6 +23,8 @@ built app and how it works.
 | ----------------------------------------------- | ---------------------------------------------------------------- |
 | `npm run verify`                                | Type check, lint, format check, unit tests with coverage, build  |
 | `npm run test:e2e:build`                        | Build, then run the Playwright tests for the app and the website |
+| `npm run pack:check`                            | Pack the app once, then run the three package tests below on it  |
+| `npm run test:platform`                         | What CI checks on Windows and macOS: `pack:check`                |
 | `npm run test:smoke --workspace tailory`        | Pack the app, install it in an empty folder, and drive it        |
 | `npm run test:smoke:launch --workspace tailory` | Pack the app and check `tailory ui` and `tailory stop`           |
 | `npm run test:smoke:global --workspace tailory` | Pack, `install -g` into a temp prefix, check the bin             |
@@ -33,6 +35,10 @@ Install the Playwright browsers once per machine with `npx playwright install`.
 
 Git hooks run on your machine. `pre-commit` runs Biome on staged files, `commit-msg` runs
 commitlint, and `pre-push` runs `npm run verify`.
+
+CI splits the browser tests over four jobs and connects to browsers in Playwright's container, so a
+test saves a download with `saveAs()`; `path()` doesn't work there. It also runs `pack:check` on the
+oldest Node the package supports, the `engines.node` in `apps/app/package.json`.
 
 Add a focused test beside the module you change, and a regression test when you change import,
 parsing, tailoring, page fit, review or export. Leave the full suite to CI.
@@ -47,7 +53,8 @@ parsing, tailoring, page fit, review or export. Leave the full suite to CI.
    and a header of at most 72 characters. Pull requests are squash merged, so the title becomes
    the commit.
 4. If you changed what a package ships, add a Changeset (see below).
-5. Run `npm run verify` and open one pull request.
+5. Run `npm run verify`, and `npm run pack:check` if you changed the command line, start-up or
+   packaging. Then open one pull request.
 
 ## Releases and Changesets
 
