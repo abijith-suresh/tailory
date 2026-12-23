@@ -12,7 +12,7 @@
   "homepage": "https://github.com/abijith-suresh/tailory/tree/main/apps/app#readme",
   "bugs": "https://github.com/abijith-suresh/tailory/issues",
   "engines": {
-    "node": ">=24"
+    "node": ">=24.0.0"
   },
   "bin": {
     "tailory": "bin/tailory.mjs"
@@ -39,6 +39,7 @@
     "test:smoke": "node scripts/smoke.mjs",
     "test:smoke:launch": "node scripts/launch-smoke.mjs",
     "test:smoke:global": "node scripts/global-smoke.mjs",
+    "pack:check": "node scripts/pack-check.mjs",
     "prepack": "npm run build",
     "prepublishOnly": "node -e \"console.error('tailory is published by the Dev build workflow, not from a checkout.'); process.exit(1)\"",
     "db:generate": "drizzle-kit generate",

@@ -66,7 +66,7 @@ test("tells you what to say to your agent", async ({ page, context }) => {
   expect(message).toContain("run `tailory help`");
 });
 
-test("Export everything downloads one JSON file", async ({ page }) => {
+test("Export everything downloads one JSON file", async ({ page }, testInfo) => {
   await fillProfile(page, "Export Check");
   await page.goto("/settings/data");
   await expect(page.getByText("Stored on this computer")).toBeVisible();
@@ -74,7 +74,10 @@ test("Export everything downloads one JSON file", async ({ page }) => {
   await page.getByRole("button", { name: "Export" }).click();
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/^tailory-export-\d{4}-\d{2}-\d{2}\.json$/);
-  const data = JSON.parse(await readFile(await file.path(), "utf8"));
+  // CI connects to a remote browser, where a download has no path().
+  const saved = testInfo.outputPath(file.suggestedFilename());
+  await file.saveAs(saved);
+  const data = JSON.parse(await readFile(saved, "utf8"));
   expect(JSON.stringify(data)).toContain("Export Check");
 });
 

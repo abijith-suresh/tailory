@@ -22,7 +22,7 @@ concurrency:
 permissions: {}
 
 jobs:
-  # Builds, packs, and smoke-tests the tarball, the same way CI's app-package job does. The npm job
+  # Builds, packs, and smoke-tests the tarball, the way CI's pack:check does first. The npm job
   # publishes this exact tarball.
   build:
     name: build
@@ -241,7 +241,7 @@ jobs:
       actions: read
       issues: write
     steps:
-      - uses: abijith-suresh/workflows/.github/actions/failure-issue@c334dcfa9d4b80c568c59045af16fa95d192d8f5 # v0.13.0
+      - uses: abijith-suresh/workflows/.github/actions/failure-issue@dde2d301c2baee314923d0bb8c6dfb5a3096b3da # v0.15.0
         with:
           needs: ${{ toJSON(needs) }}
           built: ${{ needs.npm.outputs.built }}

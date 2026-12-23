@@ -4,7 +4,7 @@
 // `tailory update` against a stubbed npm. The data folder must stay under the test folder, never
 // inside the package directory. No real registry update is run.
 //
-//   node apps/app/scripts/global-smoke.mjs
+//   node apps/app/scripts/global-smoke.mjs [--tarball <absolute path>]
 
 import { execFile, execFileSync } from "node:child_process";
 import {
@@ -20,7 +20,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { pack } from "./pack.mjs";
+import { findTarball } from "./pack.mjs";
 
 const windows = process.platform === "win32";
 
@@ -76,12 +76,12 @@ const readJson = (file) => {
 
 let dataDir;
 try {
-  const tarball = pack();
-  execFileSync(
-    "npm",
-    ["install", "-g", "--no-audit", "--no-fund", "--prefix", prefix, tarball.file],
-    { env, stdio: ["ignore", "ignore", "inherit"], shell: windows }
-  );
+  const tarball = findTarball();
+  execFileSync("npm", ["install", "-g", "--no-audit", "--no-fund", "--prefix", prefix, tarball], {
+    env,
+    stdio: ["ignore", "ignore", "inherit"],
+    shell: windows,
+  });
 
   check(existsSync(path.join(pkgDir, "bin", "tailory.mjs")), "the package has no bin");
   check(existsSync(path.join(pkgDir, "dist", "server", "main.js")), "the package has no dist");
