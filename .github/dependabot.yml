@@ -10,6 +10,13 @@ updates:
       time: "09:00"
       timezone: "Asia/Kolkata"
     open-pull-requests-limit: 10
+    ignore:
+      # Must equal SKILLS_CLI_VERSION in apps/app/src/server/skill.ts, so bump both by hand.
+      - dependency-name: "skills"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
     labels:
       - "dependencies"
     commit-message:

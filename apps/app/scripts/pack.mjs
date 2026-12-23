@@ -1,6 +1,6 @@
 // The tarball the smoke tests install: the one passed as --tarball <absolute path>, or a new one.
-// A new one is built and packed into apps/app/.pack/tailory-<version>.tgz, which is what the dev
-// build publishes to npm.
+// A new one is built and packed into apps/app/.pack/tailory-<version>.tgz. The publish workflow
+// passes its own tarball, the one it then publishes to npm.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";

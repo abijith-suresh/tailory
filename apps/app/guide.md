@@ -14,9 +14,9 @@ On first run in an interactive terminal, Tailory offers once to install the agen
 works for trying Tailory without installing, but `update` refuses npx runs and prints the install
 command instead.
 
-Every change to this app or `packages/core` on `main` publishes a dev build to npm under `dev`,
-versioned `0.0.0-dev.<UTC timestamp>`. Until the first stable release, `latest` points at it too.
-Pin one with `tailory@0.0.0-dev.<timestamp>`.
+Every push to `main` with a pending changeset publishes a dev build to npm under `dev`, versioned
+`<next version>-dev.<UTC YYYYMMDD>.<run number>`. Until the first stable release, `latest` points
+at it too. Pin one with `tailory@<that version>`.
 
 ```text
 -p, --port <port>  Port to listen on (default 4413, env PORT)

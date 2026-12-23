@@ -22,7 +22,7 @@ ATS scoring or hiring guarantees; claims of full validation against the official
 schema; extra templates or design controls before that work is tracked and tested; speculative
 code for possible future expansion.
 
-Status: dev builds only (`0.0.0-dev.<timestamp>` on npm `dev`). No stable release yet.
+Status: dev builds only (`<next version>-dev.<date>.<run number>` on npm `dev`). No stable release yet.
 
 ## Sources of Truth
 

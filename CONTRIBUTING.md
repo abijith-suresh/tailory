@@ -33,6 +33,10 @@ built app and how it works.
 
 Install the Playwright browsers once per machine with `npx playwright install`.
 
+`pack:check` also runs in the job that packs the published file, so it uses the Skills CLI from the
+lockfile. Keep the root `skills` dev dependency equal to `SKILLS_CLI_VERSION` in
+`apps/app/src/server/skill.ts`.
+
 Git hooks run on your machine. `pre-commit` runs Biome on staged files, `commit-msg` runs
 commitlint, and `pre-push` runs `npm run verify`.
 
@@ -58,16 +62,18 @@ parsing, tailoring, page fit, review or export. Leave the full suite to CI.
 
 ## Releases and Changesets
 
-There are no stable releases. Every change on `main` to `apps/app`, `packages/core` or the root
-package files, with a pending changeset for `tailory`, publishes a dev build,
-`<pending>-dev.<UTC YYYYMMDD>.<run number>` (for example `0.0.1-dev.20261215.27`), to npm as
-`tailory` under the `dev` tag, where `<pending>` is the version Changesets will release next. With
-no pending changeset, the dev build publishes nothing. Until the first stable release, `latest`
-follows it. Only the `dev-build.yml` workflow publishes; `npm publish` from a checkout fails on
-purpose. A failed dev build on `main` opens or updates the "Dev build is failing on main" issue,
-assigned to the repository owner, and the next run that publishes successfully closes it. A run
-that publishes nothing because there is no pending changeset or trusted publishing is not set up
-neither opens nor closes it.
+There are no stable releases. Every push to `main` with a pending changeset for `tailory`
+publishes a dev build, `<pending>-dev.<UTC YYYYMMDD>.<run number>` (for example
+`1.0.0-dev.20261223.51`), to npm as `tailory` under the `dev` tag, where `<pending>` is the version
+Changesets will release next and the date is the commit's. With no pending changeset, nothing is
+published. Until the first stable release, `latest` follows it.
+
+Only `.github/workflows/dev-build.yml` publishes, through the shared workflow in
+`abijith-suresh/workflows`. npm trusts that file name, so don't rename it. It publishes only while
+the repository variable `NPM_PUBLISH_DEV` is `true`, and otherwise only checks the build.
+`npm publish` from a checkout fails on purpose. A failed dev build on `main` opens or updates the
+"Dev build is failing on main" issue, assigned to the repository owner, and the next run that
+publishes successfully closes it. A run that publishes nothing neither opens nor closes it.
 
 Changesets versions `tailory` (`apps/app`), `@tailory/site` (`apps/site`) and `@tailory/core`
 (`packages/core`). When a pull request changes what a package ships, run `npx changeset`, pick the
