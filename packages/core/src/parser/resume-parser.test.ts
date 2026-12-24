@@ -159,7 +159,7 @@ Jun 2018 - Dec 2020
     });
   });
 
-  it("tokenizes noisy skills blocks without keeping category labels", async () => {
+  it("keeps a skills label as the group's name", async () => {
     const result = await parseResume(`
 JANE DOE
 jane.doe@email.com
@@ -170,15 +170,10 @@ Frameworks: SolidJS, Astro; Tailwind CSS
 • Testing: Vitest | Playwright
 `);
 
-    expect(result.data.skills?.map((skill) => skill.name)).toEqual([
-      "TypeScript",
-      "JavaScript",
-      "SQL",
-      "SolidJS",
-      "Astro",
-      "Tailwind CSS",
-      "Vitest",
-      "Playwright",
+    expect(result.data.skills?.map((skill) => [skill.name, skill.keywords])).toEqual([
+      ["Languages", ["TypeScript", "JavaScript", "SQL"]],
+      ["Frameworks", ["SolidJS", "Astro", "Tailwind CSS"]],
+      ["Testing", ["Vitest", "Playwright"]],
     ]);
   });
 
@@ -514,5 +509,109 @@ Bachelor of Science
       startDate: "1999",
       endDate: "2003",
     });
+  });
+
+  it("keeps what it can't place with the nearest thing, and drops no sentence", async () => {
+    const { data } = await parseResume(`Maya Fernandes
+Senior Engineer
+maya@example.com | Lisbon, Portugal
+Engineer with nine years of building accessible product interfaces for
+millions of people.
+Available from June
+
+Experience
+Senior Engineer — Acme Corp
+Mar 2022 - Present
+Series B fintech
+Owned the payments platform and mentored four engineers across
+two teams.
+Since 2019 the team has grown.
+• Cut checkout latency by 40%
+
+Education
+University of Porto
+BSc Computer Science
+2010 - 2014
+First class honours
+• Thesis on distributed systems
+
+Projects
+Census 2020 Explorer
+Maps of the census.
+Used by 300 people each month.
+https://github.com/maya/census
+
+Certifications
+Kubernetes Administrator, Jan 2020 - Jan 2023
+
+Skills
+Designing and running large scale usability research programmes
+Cloud: AWS (EC2, S3), GCP
+`);
+
+    expect(data.basics).toMatchObject({
+      name: "Maya Fernandes",
+      label: "Senior Engineer",
+      summary:
+        "Engineer with nine years of building accessible product interfaces for millions of people.\nAvailable from June",
+    });
+    expect(data.work).toMatchObject([
+      {
+        position: "Senior Engineer",
+        name: "Acme Corp",
+        startDate: "Mar 2022",
+        endDate: "Present",
+        summary:
+          "Series B fintech\nOwned the payments platform and mentored four engineers across two teams.\nSince 2019 the team has grown.",
+        highlights: [{ text: "Cut checkout latency by 40%" }],
+      },
+    ]);
+    expect(data.education).toMatchObject([
+      {
+        institution: "University of Porto",
+        studyType: "BSc Computer Science",
+        area: "First class honours; Thesis on distributed systems",
+      },
+    ]);
+    expect(data.projects).toMatchObject([
+      {
+        name: "Census 2020 Explorer",
+        description: "Maps of the census.\nUsed by 300 people each month.",
+        url: "https://github.com/maya/census",
+      },
+    ]);
+    expect(data.certificates).toMatchObject([
+      { name: "Kubernetes Administrator", date: "Jan 2020 – Jan 2023" },
+    ]);
+    expect(data.skills).toMatchObject([
+      { name: "Designing and running large scale usability research programmes" },
+      { name: "Cloud", keywords: ["AWS (EC2, S3)", "GCP"] },
+    ]);
+  });
+
+  it("reads the company, dates, role and tagline Tailory prints as one job", async () => {
+    const { data } = await parseResume(`Maya Fernandes
+maya@example.com
+
+Experience
+Acme Corp Mar 2022 – Present
+Senior Engineer · Berlin
+Series B fintech.
+- Cut checkout latency by 40 percent.
+Globex Jan 2018 – Mar 2021
+Engineer
+- Shipped the first mobile app.
+`);
+
+    expect(data.work).toMatchObject([
+      {
+        name: "Acme Corp",
+        position: "Senior Engineer · Berlin",
+        startDate: "Mar 2022",
+        summary: "Series B fintech.",
+        highlights: [{ text: "Cut checkout latency by 40 percent." }],
+      },
+      { name: "Globex", position: "Engineer" },
+    ]);
   });
 });

@@ -64,8 +64,14 @@ function isSectionHeading(line: string): SectionType | null {
   return null;
 }
 
+/** Sections made of entries, where a "Tools: …" line belongs to the entry it sits in. */
+const ENTRY_SECTION_TYPES = new Set(["work", "volunteer", "education", "projects"]);
+const IN_ENTRY_LABEL_RE = /^(?:tools|technologies)\b/i;
+
 function detectSectionStart(line: string): { remainder: string; section: SectionType } | null {
   const trimmed = line.trim();
+  // "• Research" is a bullet; "*** Skills ***" is a decorated heading.
+  if (/^[•‣◦▪●○■\uf0a7\uf0b7·*-]\s/.test(trimmed)) return null;
   const directMatch = isSectionHeading(trimmed);
 
   if (directMatch && trimmed.length < 60) {
@@ -74,17 +80,16 @@ function detectSectionStart(line: string): { remainder: string; section: Section
 
   for (const [sectionType, keywords] of Object.entries(SECTION_KEYWORDS)) {
     for (const keyword of keywords) {
+      // "Skills: …" or "Skills - …". A hyphenated word such as "Research-driven" is not one.
       const pattern = new RegExp(
-        `^[^A-Za-z0-9]*${escapeRegExp(keyword)}\\s*[:|\\-–—]+\\s*(.+)$`,
+        `^[^A-Za-z0-9]*${escapeRegExp(keyword)}(?:\\s*[:|]|\\s+[\\-–—])\\s*(.+)$`,
         "i"
       );
-      const match = trimmed.match(pattern);
+      const remainder = trimmed.match(pattern)?.[1]?.trim();
 
-      if (match) {
-        return {
-          section: sectionType as SectionType,
-          remainder: match[1]?.trim() ?? "",
-        };
+      // "Portfolio: <address>" is a link, not the start of a section.
+      if (remainder && !urlsOnly(remainder)) {
+        return { section: sectionType as SectionType, remainder };
       }
     }
   }
@@ -117,9 +122,16 @@ function splitIntoSections(text: string): Record<string, string> {
 
     // "Languages: ..." is commonly used as a category label inside a
     // broader skills section. Keep that content with the skills block.
-    const isSkillsCategory = currentSection === "skills" && detected?.section === "languages";
+    const isSkillsCategory =
+      Boolean(detected?.remainder) &&
+      currentSection === "skills" &&
+      detected?.section === "languages";
+    const isEntryLabel =
+      Boolean(detected?.remainder) &&
+      ENTRY_SECTION_TYPES.has(currentSection) &&
+      IN_ENTRY_LABEL_RE.test(trimmed);
 
-    if (detected && !isSkillsCategory) {
+    if (detected && !isSkillsCategory && !isEntryLabel) {
       flush();
       currentSection = detected.section;
 
@@ -142,16 +154,27 @@ const PHONE_RE =
   /(?:\+\d{1,3}[\s.-]?(?:\(\d{1,4}\)[\s.-]?)?(?:\d[\s().-]?){6,13}\d)|(?:\(?\d{2,4}\)?[\s.-]\d{2,4}[\s.-]\d{2,4})/;
 const URL_RE = /https?:\/\/[^\s,)]+|(?:www|linkedin|github)\.[^\s,)]+/i;
 const MONTH_PATTERN =
-  "(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)";
+  "\\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\b\\.?";
 // Plausible years only, so counts like "10000 users" or "2500 dollars" are not dates.
 const YEAR_PATTERN = "\\b(?:19|20)\\d{2}\\b";
-const DATE_TOKEN_PATTERN = `${MONTH_PATTERN}[\\s,]+${YEAR_PATTERN}|${YEAR_PATTERN}|Present|Current|Now|present|current|now`;
-const DATE_RE = new RegExp(DATE_TOKEN_PATTERN, "gi");
+const DATE_TOKEN_PATTERN = `(?:${MONTH_PATTERN}[\\s,]+${YEAR_PATTERN}|\\b(?:0?[1-9]|1[0-2])/${YEAR_PATTERN}|${YEAR_PATTERN}(?:-(?:0[1-9]|1[0-2])(?:-\\d{2})?\\b)?|\\b(?:Present|Current|Now)\\b)`;
 const DATE_RANGE_RE = new RegExp(
-  `(${DATE_TOKEN_PATTERN})\\s*[-–—]\\s*(${DATE_TOKEN_PATTERN})`,
+  `(${DATE_TOKEN_PATTERN})\\s*(?:[-–—]|\\bto\\b)\\s*(${DATE_TOKEN_PATTERN})`,
   "i"
 );
-const BULLET_RE = /^[•\-*]\s*/;
+// One date counts only where it is set apart: at either end of a line, or beside a separator.
+// "Census 2020 dashboard" is a name.
+const LONE_DATE_RE = new RegExp(
+  `(?<=^\\W*|[|,;(–—]\\s*|\\s-\\s)${DATE_TOKEN_PATTERN}|${DATE_TOKEN_PATTERN}(?=\\W*$|\\s*[|,;)–—]|\\s-\\s)`,
+  "i"
+);
+const YEAR_RE = new RegExp(YEAR_PATTERN);
+const BULLET_RE = /^(?:[•‣◦▪●○■\uf0a7\uf0b7*-]\s*|[–·]\s+)/;
+/** A whole first word in lower case, as a sentence carries on. "iOS" and "eBay" are names. */
+const STARTS_LOWER_RE = /^[a-z]+(?=[\s,.;:!?)]|$)/;
+const COMPANY_END_RE = /\b(?:inc|ltd|llc|co|corp|gmbh)\.$/i;
+/** A line that says what it lists, such as "Stack: …". */
+const LABELLED_RE = /^[A-Za-z][A-Za-z /&]{1,24}:\s/;
 const LOCATION_SPLIT_RE = /[|•·]/;
 const LOCATION_REJECT_RE =
   /\b(remote|hybrid|relocate|engineer|developer|manager|director|lead|university|college|school|corp|inc|llc|ltd|company)\b/i;
@@ -236,30 +259,23 @@ function parseProfile(url: string): ResumeProfile | null {
   };
 }
 
-function extractProfiles(text: string): ResumeProfile[] {
-  return extractUrls(text)
-    .map(parseProfile)
-    .filter((profile): profile is ResumeProfile => Boolean(profile));
-}
+/** A line with its dates taken out, or null when it names none. */
+function takeDates(line: string): { startDate: string; endDate: string; rest: string } | null {
+  const range = DATE_RANGE_RE.exec(line);
+  const match = range ?? LONE_DATE_RE.exec(line);
+  // "Present" on its own, with no year, is a word like any other.
+  if (!match || !YEAR_RE.test(match[0])) return null;
 
-function extractDates(text: string): { startDate: string; endDate: string } {
-  const rangeMatch = text.match(DATE_RANGE_RE);
-  if (rangeMatch) {
-    return {
-      startDate: rangeMatch[1]?.trim() ?? "",
-      endDate: rangeMatch[2]?.trim() ?? "",
-    };
-  }
+  const rest = `${line.slice(0, match.index)} ${line.slice(match.index + match[0].length)}`
+    .replace(/\(\s*\)/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s|,;:·–—-]+|[\s|,;:·–—-]+$/g, "");
 
-  const matches = [...text.matchAll(DATE_RE)].map((m) => m[0]);
-  if (matches.length === 0) return { startDate: "", endDate: "" };
-
-  const first = matches[0] ?? "";
-  const rangeParts = first.split(/\s*[-–—]\s*/);
-  if (rangeParts.length === 2) {
-    return { startDate: rangeParts[0]?.trim() ?? "", endDate: rangeParts[1]?.trim() ?? "" };
-  }
-  return { startDate: first, endDate: matches[1] ?? "" };
+  return {
+    startDate: (range ? range[1] : match[0])?.trim() ?? "",
+    endDate: range?.[2]?.trim() ?? "",
+    rest,
+  };
 }
 
 function isBulletLine(line: string): boolean {
@@ -267,20 +283,56 @@ function isBulletLine(line: string): boolean {
 }
 
 function isDateLine(line: string): boolean {
-  return !!line.match(DATE_RE);
+  return takeDates(line) !== null;
 }
 
-function isUrlLine(line: string): boolean {
-  return URL_RE.test(line);
+/** The addresses on a line that holds nothing else, or null. */
+function urlsOnly(line: string): string[] | null {
+  const urls = extractUrls(line);
+  if (urls.length === 0) return null;
+  return /[A-Za-z0-9]/.test(line.replace(new RegExp(URL_RE.source, "gi"), "")) ? null : urls;
 }
 
-function stripDates(text: string): string {
-  return text
-    .replace(new RegExp(DATE_RANGE_RE.source, "gi"), " ")
-    .replace(new RegExp(DATE_RE.source, "gi"), " ")
-    .replace(/\s*[|,–—-]+\s*$/g, "")
-    .replace(/\s{2,}/g, " ")
-    .trim();
+const wordCount = (line: string) => line.split(/\s+/).filter(Boolean).length;
+
+/** A sentence or part of a paragraph, as against a line that names something. */
+function isProse(line: string): boolean {
+  if (DATE_RANGE_RE.test(line) && !/[.!?]$/.test(line)) return false;
+  return (
+    STARTS_LOWER_RE.test(line) ||
+    wordCount(line) >= 10 ||
+    (wordCount(line) >= 3 && /[.!?]$/.test(line) && !COMPANY_END_RE.test(line))
+  );
+}
+
+/**
+ * Rejoins a sentence a PDF wrapped: a line that starts in lower case continues a long line that
+ * didn't end.
+ */
+function unwrap(text: string): string {
+  const lines: string[] = [];
+  for (const line of text.split("\n").map((value) => value.trim())) {
+    const previous = lines.at(-1) ?? "";
+    const continues =
+      STARTS_LOWER_RE.test(line) &&
+      wordCount(previous) >= 6 &&
+      !/[.!?:]$/.test(previous) &&
+      !extractUrls(line).length;
+    if (continues) lines[lines.length - 1] = `${previous} ${line}`;
+    else lines.push(line);
+  }
+  return lines.join("\n");
+}
+
+/** Puts a paragraph's lines back together. A new paragraph starts a new line. */
+function joinLines(lines: readonly string[]): string {
+  return lines.reduce((text, line) => {
+    if (!text) return line;
+    const previous = text.slice(text.lastIndexOf("\n") + 1);
+    const wraps =
+      !/[.!?:]$/.test(previous) && (STARTS_LOWER_RE.test(line) || wordCount(previous) >= 8);
+    return `${text}${wraps ? " " : "\n"}${line}`;
+  }, "");
 }
 
 function cleanLocationFragment(fragment: string): string {
@@ -318,6 +370,8 @@ function parseLocationFragment(fragment: string): ResumeLocation | null {
     URL_RE.test(cleaned) ||
     /\d/.test(cleaned) ||
     cleaned.length > 60 ||
+    /[.!?]$/.test(cleaned) ||
+    /^[a-z]/.test(cleaned) ||
     LOCATION_REJECT_RE.test(cleaned)
   ) {
     return null;
@@ -366,24 +420,6 @@ function parseLocationFragment(fragment: string): ResumeLocation | null {
   return location;
 }
 
-function extractLocationFromHeader(lines: string[]): ResumeLocation {
-  for (const line of lines) {
-    for (const fragment of line.split(LOCATION_SPLIT_RE)) {
-      const parsed = parseLocationFragment(fragment);
-      if (parsed) {
-        return parsed;
-      }
-    }
-
-    const parsed = parseLocationFragment(line);
-    if (parsed) {
-      return parsed;
-    }
-  }
-
-  return {};
-}
-
 function isLocationLine(line: string): boolean {
   const fragments = line
     .split(LOCATION_SPLIT_RE)
@@ -404,9 +440,9 @@ function normalizeEducationScore(value: string): string {
     .trim();
 }
 
-function extractEducationScore(text: string): string {
+function findEducationScore(line: string): string {
   for (const pattern of EDUCATION_SCORE_PATTERNS) {
-    const match = text.match(pattern);
+    const match = line.match(pattern);
     if (match?.[1]) {
       return normalizeEducationScore(match[1]);
     }
@@ -417,126 +453,92 @@ function extractEducationScore(text: string): string {
 
 function stripEducationScore(text: string): string {
   return EDUCATION_SCORE_PATTERNS.reduce((current, pattern) => {
-    const stripped = current.replace(pattern, " ");
-    return stripped
+    if (!pattern.test(current)) return current;
+    return current
+      .replace(pattern, " ")
       .replace(/\s+[|,–—-]+\s+/g, " ")
       .replace(/\s{2,}/g, " ")
       .trim();
   }, text);
 }
 
+function cleanListValue(value: string): string {
+  return value.replace(BULLET_RE, "").replace(/\s+/g, " ").trim();
+}
+
 function isLikelyEntryTitle(line: string): boolean {
-  const cleaned = cleanListValue(stripDates(line));
+  const cleaned = cleanListValue(takeDates(line)?.rest ?? line);
   return (
     Boolean(cleaned) &&
     !isBulletLine(line) &&
-    !isUrlLine(line) &&
+    !urlsOnly(line) &&
+    !isProse(line) &&
+    !LABELLED_RE.test(line) &&
+    !findEducationScore(line) &&
     cleaned.length <= 120 &&
-    !/[.!?]$/.test(cleaned) &&
-    !/^[a-z]/.test(cleaned)
+    !/[.!?]$/.test(cleaned)
   );
 }
 
-function isLikelyEducationTitle(line: string): boolean {
-  const cleaned = cleanListValue(stripDates(line));
-  return Boolean(cleaned) && cleaned.length <= 140;
-}
-
-function parseEntryContent(lines: string[]): { detailLines: string[]; highlights: string[] } {
-  const detailLines: string[] = [];
-  const highlights: string[] = [];
-  let activeHighlight = -1;
-
-  for (const line of lines) {
-    if (isBulletLine(line)) {
-      highlights.push(cleanListValue(line));
-      activeHighlight = highlights.length - 1;
-      continue;
-    }
-
-    if (activeHighlight >= 0 && !isUrlLine(line) && !isLikelyEntryTitle(line)) {
-      const continuation = cleanListValue(line);
-      if (continuation) {
-        highlights[activeHighlight] = `${highlights[activeHighlight]} ${continuation}`.trim();
-        continue;
-      }
-    }
-
-    activeHighlight = -1;
-
-    if (isUrlLine(line)) {
-      continue;
-    }
-
-    const detail = cleanListValue(stripDates(line));
-    if (detail) {
-      detailLines.push(detail);
-    }
-  }
-
-  return { detailLines, highlights };
-}
-
-function parseWorkHeader(line: string): { name: string; position: string } {
-  const cleaned = cleanListValue(stripDates(line));
-  const parts = cleaned
-    .split(/\s+[—-]\s+/)
-    .map((part) => part.trim())
-    .filter(Boolean);
-
-  if (parts.length >= 2) {
-    return {
-      position: parts[0] ?? "",
-      name: parts.slice(1).join(" — "),
-    };
-  }
-
-  return { name: cleaned, position: "" };
-}
-
-function splitEntryBlocks(text: string): string[] {
-  const rawLines = text.split("\n");
-  const blocks: string[] = [];
+function splitEntryBlocks(text: string): string[][] {
+  const rawLines = text.split("\n").map((line) => line.trim());
+  const blocks: string[][] = [];
   let current: string[] = [];
 
   const flush = () => {
-    const content = current.join("\n").trim();
-    if (content) blocks.push(content);
+    if (current.length) blocks.push(current);
     current = [];
   };
 
-  const shouldStartNewBlock = (line: string, nextLine: string) => {
+  /** Whether the heading lines that begin at `index` name a date. */
+  const datedHeading = (index: number) => {
+    for (const line of rawLines.slice(index)) {
+      if (isDateLine(line)) return true;
+      if (!isLikelyEntryTitle(line)) return false;
+    }
+    return false;
+  };
+
+  const shouldStartNewBlock = (line: string, nextLine: string, index: number) => {
     if (!current.length || !isLikelyEntryTitle(line)) {
       return false;
     }
 
-    const nonBulletLines = current.filter((entryLine) => !isBulletLine(entryLine));
-    const currentLooksComplete =
-      current.some(
-        (entryLine) => isBulletLine(entryLine) || isDateLine(entryLine) || isUrlLine(entryLine)
-      ) || nonBulletLines.length >= 3;
-
-    if (!currentLooksComplete) {
+    // Where a job was, under its title and dates.
+    if (isLocationLine(line) && !current.some(isBulletLine)) {
       return false;
     }
 
-    if (isLikelyEntryTitle(nextLine)) {
+    const hasBody = current.some((entryLine) => isBulletLine(entryLine) || isProse(entryLine));
+    const hasDate = current.some((entryLine) => isDateLine(entryLine) || urlsOnly(entryLine));
+
+    if (!hasBody && !hasDate && current.length < 3) {
+      return false;
+    }
+
+    if (hasBody) {
       return true;
     }
 
-    return current.some((entryLine) => isBulletLine(entryLine) || isDateLine(entryLine));
+    // After a dated entry, a new one brings dates of its own. Other short lines belong to it.
+    return hasDate ? datedHeading(index) : isLikelyEntryTitle(nextLine);
   };
 
+  /** Whether a blank line after the current block can be followed by a new one. */
+  const looksWhole = () =>
+    current.length > 1 || current.some((line) => isDateLine(line) || /[,|]|\s[-–—]\s/.test(line));
+
   for (let index = 0; index < rawLines.length; index++) {
-    const line = rawLines[index]?.trim() ?? "";
-    const nextLine = rawLines[index + 1]?.trim() ?? "";
+    const line = rawLines[index] ?? "";
+    const nextLine = rawLines.slice(index + 1).find(Boolean) ?? "";
 
     if (!line) {
-      flush();
+      // A gap before a bullet or a paragraph is spacing inside one entry.
+      if (isLikelyEntryTitle(nextLine) && looksWhole()) flush();
       continue;
     }
 
-    if (shouldStartNewBlock(line, nextLine)) {
+    if (shouldStartNewBlock(line, nextLine, index)) {
       flush();
     }
 
@@ -547,43 +549,102 @@ function splitEntryBlocks(text: string): string[] {
   return blocks;
 }
 
-function extractNonBulletLines(lines: string[]): string[] {
-  return parseEntryContent(lines).detailLines;
+/** One entry's lines, sorted by what they are. Every line ends up in exactly one place. */
+interface Entry {
+  /** The short lines that name it, with its dates taken out. */
+  headings: string[];
+  /** Paragraphs, and anything else that is neither a name nor a bullet. */
+  notes: string[];
+  bullets: string[];
+  urls: string[];
+  startDate: string;
+  endDate: string;
 }
 
-function cleanListValue(value: string): string {
-  return value.replace(BULLET_RE, "").replace(/\s+/g, " ").trim();
+function readEntry(lines: readonly string[]): Entry {
+  const entry: Entry = {
+    headings: [],
+    notes: [],
+    bullets: [],
+    urls: [],
+    startDate: "",
+    endDate: "",
+  };
+  let open: "bullet" | "note" | null = null;
+
+  for (const line of lines) {
+    if (isBulletLine(line)) {
+      entry.bullets.push(cleanListValue(line));
+      open = "bullet";
+      continue;
+    }
+
+    const urls = urlsOnly(line);
+    if (urls) {
+      entry.urls.push(...urls);
+      open = null;
+      continue;
+    }
+
+    const dated = DATE_RANGE_RE.test(line) && !/[.!?]$/.test(line);
+    if (open === "bullet" && !dated && !isLikelyEntryTitle(line) && !LABELLED_RE.test(line)) {
+      entry.bullets[entry.bullets.length - 1] += ` ${line}`;
+      continue;
+    }
+
+    // The end of a paragraph, such as "teams." after a line that stops mid-sentence.
+    const tail = open === "note" && /[.!?]$/.test(line) && !/[.!?]$/.test(entry.notes.at(-1) ?? "");
+    if (!dated && (isProse(line) || LABELLED_RE.test(line) || tail)) {
+      entry.notes.push(line);
+      open = "note";
+      continue;
+    }
+
+    open = null;
+    const dates = entry.startDate ? null : takeDates(line);
+    if (dates) {
+      entry.startDate = dates.startDate;
+      entry.endDate = dates.endDate;
+    }
+    const heading = dates ? dates.rest : line;
+    if (heading) entry.headings.push(heading);
+  }
+
+  return entry;
 }
 
-function tokenizeSkills(text: string): string[] {
-  const tokens = text
-    .split(/\n+/)
-    .flatMap((line) => line.split(/[|,;•]+/))
-    .flatMap((part) => part.split(/\s\/\s/))
-    .map((part) => part.replace(BULLET_RE, "").trim())
-    .map((part) => part.replace(/^[A-Za-z][A-Za-z\s/&]+:\s*/, "").trim())
-    .map((part) =>
-      part
-        .replace(/\s+/g, " ")
-        .replace(/[.:;,]+$/, "")
-        .trim()
-    )
-    .filter((part) => part.length > 0 && part.length <= 50)
-    .filter((part) => part.split(/\s+/).length <= 5)
-    .filter((part) => !/[.!?]$/.test(part));
+const readEntries = (text: string) => splitEntryBlocks(text).map(readEntry);
 
-  const seen = new Set<string>();
+/** A single date, or a range kept as text where a field holds only one date. */
+const oneDate = ({ startDate, endDate }: Pick<Entry, "startDate" | "endDate">) =>
+  endDate ? `${startDate} – ${endDate}` : startDate;
 
-  return tokens.filter((token) => {
-    const key = token.toLowerCase();
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+/**
+ * Names a role from its heading lines: a company line then a role line, or "Role — Company" on
+ * one. `rest` is what neither name takes.
+ */
+function readRole(headings: readonly string[]) {
+  const [first = "", ...others] = headings;
+  const oneLine = others.length === 0;
+  const split = first.split(oneLine ? /\s+[—–|-]\s+/ : /\s+[—–|]\s+/);
+  const combined = split.length > 1 && !isLocationLine(split[1] ?? "");
+  const parts = combined
+    ? [...split, ...others]
+    : headings.flatMap((line) => line.split(/\s+\|\s+/));
+
+  // Where the job was follows both names, or stands beside a company alone.
+  const after = combined || parts.length > 2 ? 2 : oneLine ? 1 : parts.length;
+  const at = parts.findIndex((part, index) => index >= after && isLocationLine(part));
+  const location = at < 0 ? "" : (parts.splice(at, 1)[0] ?? "");
+
+  const [one = "", two = "", ...rest] = parts;
+  return combined
+    ? { position: one, name: two, location, rest }
+    : { name: one, position: two, location, rest };
 }
 
 function splitPrimaryAndSecondary(line: string): { primary: string; secondary: string } {
-  const cleaned = cleanListValue(stripDates(line));
+  const cleaned = cleanListValue(line);
   const byMatch = cleaned.match(/^(.*)\s+by\s+(.+)$/i);
 
   if (byMatch) {
@@ -612,233 +673,206 @@ function splitPrimaryAndSecondary(line: string): { primary: string; secondary: s
   return { primary: cleaned, secondary: "" };
 }
 
-function buildEntrySummary(lines: string[], highlights: string[]): string {
-  return [...lines, ...highlights]
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .join(" ")
-    .trim();
-}
+/** An award or publication: a title, who gave or printed it, and everything else. */
+function readCredit(entry: Entry) {
+  const [first = "", ...headings] = entry.headings;
+  const { primary, secondary } = splitPrimaryAndSecondary(first);
+  const by = secondary || (headings.shift() ?? "");
+  const summary = [...headings, ...entry.notes, ...entry.bullets].join(" ");
 
-function parseCertificateLine(line: string): Pick<ResumeCertificate, "name" | "issuer" | "date"> {
-  const dates = extractDates(line);
-  const date = dates.startDate || dates.endDate;
-  const withoutDates = line
-    .replace(new RegExp(DATE_RE.source, "gi"), "")
-    .replace(/\(\s*\)/g, "")
-    .replace(/[|,–—-]+$/, "")
-    .trim();
-  const { primary, secondary } = splitPrimaryAndSecondary(withoutDates);
-  const issuer = secondary
-    .replace(/^issued by\s+/i, "")
-    .replace(/[|,–—-]+$/, "")
-    .trim();
-
-  return {
-    name: primary.replace(/[|,–—-]+$/, "").trim(),
-    issuer,
-    date,
-  };
+  return { title: primary, by, summary, date: oneDate(entry) };
 }
 
 // ─── Section parsers ───────────────────────────────────────────────────────
 
-function parseHeader(text: string): ResumeBasics {
+const HEADER_SPLIT_RE = /\s*[|•·]\s*/;
+const CONTACT_LABEL_RE =
+  /^(?:e-?mail|phone|mobile|tel|linkedin|github|website|portfolio|address|location|web)?$/i;
+const BARE_URL_RE =
+  /^(?:[a-z]+\s*:\s*)?((?:[a-z0-9-]+\.)+(?:com|dev|io|net|org|me|co|app|design|page|site|xyz|in|uk|de)(?:\/\S*)?)$/i;
+
+/**
+ * The lines above the first section: name, headline and contact details. Whatever is none of
+ * those, such as an opening paragraph without a heading, is returned as `rest`.
+ */
+function parseHeader(text: string): { basics: ResumeBasics; rest: string[] } {
   const lines = text
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean);
   const remaining = lines.join(" ");
-  const contactFragments = new Set(
-    lines
-      .flatMap((line) => line.split(/[|•·]/))
-      .map((fragment) => fragment.trim())
-      .filter(
-        (fragment) => EMAIL_RE.test(fragment) || PHONE_RE.test(fragment) || URL_RE.test(fragment)
-      )
-  );
-  const location = extractLocationFromHeader(lines);
-  const nonContactLines = lines.filter((line) => {
-    if (!line) return false;
-    if (EMAIL_RE.test(line) || PHONE_RE.test(line) || URL_RE.test(line)) {
-      return false;
-    }
+  const email = extractEmail(remaining);
+  const phone = extractPhone(remaining);
+  const urls = extractUrls(remaining);
+  let location: ResumeLocation | null = null;
 
-    const fragments = line.split(/[|•·]/).map((fragment) => fragment.trim());
-    return fragments.some((fragment) => fragment && !contactFragments.has(fragment));
-  });
-  const contentLines = nonContactLines.filter((line) => !isLocationLine(line));
-  const name =
-    contentLines.find(
-      (line) => !/[a-z]/.test(line) && line.replace(/[^A-Za-z]/g, "").length >= 6
-    ) ??
-    contentLines[0] ??
-    nonContactLines[0] ??
-    lines[0] ??
-    "";
-  const label = contentLines.find((line) => line !== name) ?? "";
+  // What is left of each line once its contact details are taken out.
+  const groups = lines
+    .map((line) =>
+      line.split(HEADER_SPLIT_RE).filter((fragment) => {
+        // An address without "https://" or "www." that the search above didn't see.
+        const bare = extractUrls(fragment).length ? "" : BARE_URL_RE.exec(fragment)?.[1];
+        if (bare) {
+          urls.push(bare);
+          return false;
+        }
+
+        const found = location ? null : parseLocationFragment(fragment);
+        if (found) {
+          location = found;
+          return false;
+        }
+
+        const left = [email, phone, ...extractUrls(fragment)]
+          .reduce((value, part) => (part ? value.replace(part, "") : value), fragment)
+          .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}.!?)]+$/gu, "");
+        return !CONTACT_LABEL_RE.test(left);
+      })
+    )
+    .filter((group) => group.length > 0);
+
+  const isShort = (line: string) => !isProse(line) && line.length <= 80;
+  const capitals = groups.findIndex(
+    ([first = ""]) => !/[a-z]/.test(first) && first.replace(/[^A-Za-z]/g, "").length >= 6
+  );
+  const at = capitals < 0 ? groups.findIndex(([first = ""]) => isShort(first)) : capitals;
+  const [name = "", ...beside] = at < 0 ? [] : (groups.splice(at, 1)[0] ?? []);
+  // The headline sits beside the name, or on the next line.
+  let label = beside.join(" | ");
+  const next = groups[Math.max(at, 0)];
+  if (!label && name && next?.every(isShort)) {
+    label = next.join(" | ");
+    groups.splice(Math.max(at, 0), 1);
+  }
+
+  const profiles = urls
+    .map(
+      (url, index) =>
+        parseProfile(url) ??
+        // The first address is the website; any further one is listed with the links.
+        (index ? { id: "", network: "", username: "", url: normalizeProfileUrl(url) } : null)
+    )
+    .filter((profile): profile is ResumeProfile => Boolean(profile));
 
   return {
-    name,
-    label,
-    email: extractEmail(remaining),
-    phone: extractPhone(remaining),
-    url: extractUrl(remaining),
-    location,
-    profiles: extractProfiles(remaining),
+    basics: { name, label, email, phone, url: urls[0] ?? "", location: location ?? {}, profiles },
+    rest: groups.map((group) => group.join(" | ")),
   };
 }
 
 function parseWork(text: string): ResumeWork[] {
-  const entries: ResumeWork[] = [];
-  const blocks = splitEntryBlocks(text);
+  return readEntries(text).map((entry) => {
+    const { name, position, location, rest } = readRole(entry.headings);
+    const [url = "", ...urls] = entry.urls;
 
-  for (const block of blocks) {
-    if (!block.trim()) continue;
-    const lines = block
-      .split("\n")
-      .map((l) => l.trim())
-      .filter(Boolean);
-    if (lines.length === 0) continue;
-
-    const dates = extractDates(block);
-    const { detailLines, highlights } = parseEntryContent(lines);
-    const parsedHeader = parseWorkHeader(detailLines[0] ?? lines[0] ?? "");
-
-    entries.push({
+    return {
       id: crypto.randomUUID(),
-      name: detailLines.length > 1 ? (detailLines[0] ?? parsedHeader.name) : parsedHeader.name,
-      position:
-        detailLines.length > 1 ? (detailLines[1] ?? parsedHeader.position) : parsedHeader.position,
-      startDate: dates.startDate,
-      endDate: dates.endDate,
-      highlights: toHighlights(highlights),
-    });
-  }
-
-  return entries;
+      name,
+      position,
+      location,
+      url,
+      startDate: entry.startDate,
+      endDate: entry.endDate,
+      summary: joinLines([...rest, ...entry.notes, ...urls]),
+      highlights: toHighlights(entry.bullets),
+    };
+  });
 }
 
 function parseVolunteer(text: string): ResumeVolunteer[] {
-  const entries: ResumeVolunteer[] = [];
-  const blocks = splitEntryBlocks(text);
+  return readEntries(text).map((entry) => {
+    const { name, position, location, rest } = readRole(entry.headings);
+    const [url = "", ...urls] = entry.urls;
 
-  for (const block of blocks) {
-    if (!block.trim()) continue;
-    const lines = block
-      .split("\n")
-      .map((l) => l.trim())
-      .filter(Boolean);
-    if (lines.length === 0) continue;
-
-    const dates = extractDates(block);
-    const { detailLines, highlights } = parseEntryContent(lines);
-    const parsedHeader = parseWorkHeader(detailLines[0] ?? lines[0] ?? "");
-
-    entries.push({
+    return {
       id: crypto.randomUUID(),
-      organization:
-        detailLines.length > 1 ? (detailLines[0] ?? parsedHeader.name) : parsedHeader.name,
-      position:
-        detailLines.length > 1 ? (detailLines[1] ?? parsedHeader.position) : parsedHeader.position,
-      startDate: dates.startDate,
-      endDate: dates.endDate,
-      highlights: toHighlights(highlights),
-    });
-  }
-
-  return entries;
+      organization: name,
+      position,
+      url,
+      startDate: entry.startDate,
+      endDate: entry.endDate,
+      summary: joinLines([location, ...rest, ...entry.notes, ...urls].filter(Boolean)),
+      highlights: toHighlights(entry.bullets),
+    };
+  });
 }
 
 function parseEducation(text: string): ResumeEducation[] {
-  const entries: ResumeEducation[] = [];
-  const hasBulletTitles = text.split("\n").some((line) => isBulletLine(line));
-  const blocks = hasBulletTitles
+  // In some layouts a bullet names the degree and the school follows it.
+  const bulletTitles = isBulletLine(text);
+  const blocks = bulletTitles
     ? text
         .split(/\n(?=\s*[•\-*]\s)/)
-        .map((block) => block.trim())
-        .filter(Boolean)
+        .map((block) => block.split("\n").map((line) => line.trim()))
+        .map(([title = "", ...lines]) => [cleanListValue(title), ...lines.filter(Boolean)])
     : splitEntryBlocks(text);
 
-  for (const block of blocks) {
-    if (!block.trim()) continue;
-    const lines = block
-      .split("\n")
-      .map((l) => l.trim())
-      .filter(Boolean);
-    if (lines.length === 0) continue;
+  return blocks.map((lines) => {
+    const scored = lines.findIndex((line) => findEducationScore(line));
+    const entry = readEntry(
+      lines
+        .map((line, index) => (index === scored ? stripEducationScore(line) : line))
+        .filter(Boolean)
+    );
+    const [first = "", second = "", ...rest] = entry.headings;
 
-    const dates = extractDates(block);
-    const score = extractEducationScore(block);
-    const sanitizedLines = lines.map((line) => stripEducationScore(line)).filter(Boolean);
-    const detailLines = extractNonBulletLines(sanitizedLines);
-    const titleLine = hasBulletTitles
-      ? sanitizedLines.find((line) => isBulletLine(line) && isLikelyEducationTitle(line))
-      : undefined;
-    const normalizedTitle = cleanListValue(stripDates(titleLine ?? ""));
-    const institutionLine = hasBulletTitles
-      ? (detailLines.find((line) => line !== normalizedTitle) ?? "")
-      : (detailLines[0] ?? lines[0] ?? "");
-
-    entries.push({
+    return {
       id: crypto.randomUUID(),
-      institution: institutionLine,
-      studyType: hasBulletTitles ? normalizedTitle : (detailLines[1] ?? ""),
-      area: hasBulletTitles
-        ? (detailLines.find((line) => line !== institutionLine && line !== normalizedTitle) ?? "")
-        : (detailLines[2] ?? ""),
-      startDate: dates.startDate,
-      endDate: dates.endDate,
-      score,
-    });
-  }
-
-  return entries;
+      institution: bulletTitles ? second : first,
+      studyType: bulletTitles ? first : second,
+      // Education has no field for running text, so it follows the subject, where it prints.
+      area: [...rest, ...entry.notes, ...entry.bullets, ...entry.urls.slice(1)].join("; "),
+      url: entry.urls[0] ?? "",
+      startDate: entry.startDate,
+      endDate: entry.endDate,
+      score: scored < 0 ? "" : findEducationScore(lines[scored] ?? ""),
+    };
+  });
 }
 
 function parseAwards(text: string): ResumeAward[] {
-  const entries: ResumeAward[] = [];
-  const blocks = splitEntryBlocks(text);
+  return readEntries(text).map((entry) => {
+    const { title, by, summary, date } = readCredit(entry);
 
-  for (const block of blocks) {
-    if (!block.trim()) continue;
-    const lines = block
-      .split("\n")
-      .map((l) => l.trim())
-      .filter(Boolean);
-    if (lines.length === 0) continue;
-
-    const dates = extractDates(block);
-    const date = dates.startDate || dates.endDate;
-    const { detailLines, highlights } = parseEntryContent(lines);
-    const { primary, secondary } = splitPrimaryAndSecondary(detailLines[0] ?? lines[0] ?? "");
-    const hasSeparateOrganizationLine = !secondary && detailLines.length > 2;
-    const awarder = secondary || (hasSeparateOrganizationLine ? (detailLines[1] ?? "") : "");
-    const summary = buildEntrySummary(
-      detailLines.slice(hasSeparateOrganizationLine ? 2 : 1),
-      highlights
-    );
-
-    entries.push({
+    return {
       id: crypto.randomUUID(),
-      title: primary,
-      awarder,
+      title,
+      awarder: by,
       date,
-      summary,
-    });
-  }
-
-  return entries;
+      summary: [summary, ...entry.urls].filter(Boolean).join(" "),
+    };
+  });
 }
 
+/** A "Label: a, b" line is a group with its skills; any other word or phrase stands alone. */
 function parseSkills(text: string): ResumeSkill[] {
-  const items = tokenizeSkills(text);
-
-  return items.map((name) => ({
+  const seen = new Set<string>();
+  const split = (value: string) =>
+    value
+      .split(/[|,;•](?![^()]*\))|\s\/\s/)
+      .map((part) =>
+        cleanListValue(part)
+          .replace(/[.:;,]+$/, "")
+          .trim()
+      )
+      .filter(Boolean);
+  const skill = (name: string, keywords: string[] = []) => ({
     id: crypto.randomUUID(),
     name,
-    keywords: [],
-  }));
+    keywords,
+  });
+
+  return text.split("\n").flatMap((line) => {
+    const [, label, list] = /^([^:]{1,40}):\s+(.+)$/.exec(cleanListValue(line)) ?? [];
+    if (label && list) return [skill(label.trim(), split(list))];
+
+    return split(line)
+      .filter((name) => {
+        const key = name.toLowerCase();
+        return seen.has(key) ? false : Boolean(seen.add(key));
+      })
+      .map((name) => skill(name));
+  });
 }
 
 function parseLanguages(text: string): ResumeLanguage[] {
@@ -846,14 +880,14 @@ function parseLanguages(text: string): ResumeLanguage[] {
 
   for (const value of text
     .split("\n")
-    .flatMap((line) => line.split(/[|,;•]+/))
+    .flatMap((line) => line.split(/[|,;•]+(?![^()]*\))/))
     .map((line) => cleanListValue(line))
     .filter(Boolean)) {
     const match = value.match(/^(.+?)\s*(?:[-–—:]\s*(.+)|\(([^)]+)\))$/);
     const language = (match?.[1] ?? value).trim();
     const fluency = (match?.[2] ?? match?.[3] ?? "").trim();
 
-    if (!language || language.length > 80) continue;
+    if (!language) continue;
     entries.push({
       id: crypto.randomUUID(),
       language,
@@ -865,24 +899,16 @@ function parseLanguages(text: string): ResumeLanguage[] {
 }
 
 function parseInterests(text: string): ResumeInterest[] {
-  return tokenizeSkills(text).map((name) => ({
-    id: crypto.randomUUID(),
-    name,
-    keywords: [],
-  }));
+  return parseSkills(text);
 }
 
 function parseReferences(text: string): ResumeReference[] {
   return splitEntryBlocks(text).flatMap((block) => {
-    const lines = block
-      .split("\n")
-      .map((line) => cleanListValue(line))
-      .filter(Boolean);
-    const firstLine = lines[0] ?? "";
+    const [firstLine = "", ...lines] = block.map(cleanListValue).filter(Boolean);
     if (!firstLine) return [];
 
     const { primary, secondary } = splitPrimaryAndSecondary(firstLine);
-    const reference = [secondary, ...lines.slice(1)].filter(Boolean).join(" ").trim();
+    const reference = [secondary, ...lines].filter(Boolean).join(" ").trim();
 
     return [
       {
@@ -895,65 +921,36 @@ function parseReferences(text: string): ResumeReference[] {
 }
 
 function parsePublications(text: string): ResumePublication[] {
-  const entries: ResumePublication[] = [];
-  const blocks = splitEntryBlocks(text);
+  return readEntries(text).map((entry) => {
+    const { title, by, summary, date } = readCredit(entry);
+    const [url = "", ...urls] = entry.urls;
 
-  for (const block of blocks) {
-    if (!block.trim()) continue;
-    const lines = block
-      .split("\n")
-      .map((l) => l.trim())
-      .filter(Boolean);
-    if (lines.length === 0) continue;
-
-    const dates = extractDates(block);
-    const releaseDate = dates.startDate || dates.endDate;
-    const { detailLines, highlights } = parseEntryContent(lines);
-    const { primary, secondary } = splitPrimaryAndSecondary(detailLines[0] ?? lines[0] ?? "");
-    const hasSeparatePublisherLine = !secondary && detailLines.length > 2;
-    const publisher = secondary || (hasSeparatePublisherLine ? (detailLines[1] ?? "") : "");
-    const summary = buildEntrySummary(
-      detailLines.slice(hasSeparatePublisherLine ? 2 : 1),
-      highlights
-    );
-
-    entries.push({
+    return {
       id: crypto.randomUUID(),
-      name: primary,
-      publisher,
-      releaseDate,
-      url: extractUrl(block),
-      summary,
-    });
-  }
-
-  return entries;
+      name: title,
+      publisher: by,
+      releaseDate: date,
+      url,
+      summary: [summary, ...urls].filter(Boolean).join(" "),
+    };
+  });
 }
 
 function parseProjects(text: string): ResumeProject[] {
-  const entries: ResumeProject[] = [];
-  const blocks = splitEntryBlocks(text);
+  return readEntries(text).map((entry) => {
+    const [name = "", ...headings] = entry.headings;
+    const [url = extractUrl(entry.headings.join(" ")), ...urls] = entry.urls;
 
-  for (const block of blocks) {
-    if (!block.trim()) continue;
-    const lines = block
-      .split("\n")
-      .map((l) => l.trim())
-      .filter(Boolean);
-    if (lines.length === 0) continue;
-
-    const { detailLines, highlights } = parseEntryContent(lines);
-
-    entries.push({
+    return {
       id: crypto.randomUUID(),
-      name: detailLines[0] ?? lines[0] ?? "",
-      description: detailLines[1] ?? "",
-      highlights: toHighlights(highlights),
-      url: extractUrl(block),
-    });
-  }
-
-  return entries;
+      name,
+      description: joinLines([...headings, ...entry.notes, ...urls]),
+      highlights: toHighlights(entry.bullets),
+      url,
+      startDate: entry.startDate,
+      endDate: entry.endDate,
+    };
+  });
 }
 
 function parseCertificates(text: string): ResumeCertificate[] {
@@ -964,13 +961,20 @@ function parseCertificates(text: string): ResumeCertificate[] {
     .filter(Boolean);
 
   for (const line of lines) {
-    if (line.length < 3) continue;
-    const parsed = parseCertificateLine(line);
+    const [url] = urlsOnly(line) ?? [];
+    const last = entries.at(-1);
+    if (url && last && !last.url) {
+      last.url = url;
+      continue;
+    }
+
+    const dates = takeDates(line);
+    const { primary, secondary } = splitPrimaryAndSecondary(dates?.rest ?? line);
     entries.push({
       id: crypto.randomUUID(),
-      name: parsed.name,
-      issuer: parsed.issuer,
-      date: parsed.date,
+      name: primary,
+      issuer: secondary.replace(/^issued by\s+/i, ""),
+      date: dates ? oneDate(dates) : "",
     });
   }
 
@@ -1004,18 +1008,23 @@ function calcConfidence(resume: ResumeSchema): number {
 export async function parseResume(rawText: string): Promise<ParseResult> {
   const normalized = normalize(rawText);
   const rawSections = splitIntoSections(normalized);
+  for (const [section, content] of Object.entries(rawSections)) {
+    rawSections[section] = unwrap(content);
+  }
 
   const data: ResumeSchema = JSON.parse(JSON.stringify(EMPTY_RESUME));
 
   // Basics from header
+  let opening: string[] = [];
   if (rawSections.header) {
-    data.basics = parseHeader(rawSections.header);
+    const header = parseHeader(rawSections.header);
+    data.basics = header.basics;
+    opening = header.rest;
   }
 
   // Summary
-  if (rawSections.summary) {
-    data.basics.summary = rawSections.summary.trim();
-  }
+  const summary = [joinLines(opening), rawSections.summary?.trim()].filter(Boolean).join("\n");
+  if (summary) data.basics.summary = summary;
 
   // Work
   if (rawSections.work) {
