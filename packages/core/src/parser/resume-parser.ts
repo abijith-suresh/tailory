@@ -705,8 +705,10 @@ function readRole({ headings, datedAt }: Entry) {
   const [first = "", ...others] = headings;
 
   // "Company | Place" over "Role | dates" is read by where each stands, whatever the place is.
+  // A "City, Region" on the second line is the place instead.
   const [company = "", place, ...more] = first.split(/\s+\|\s+/);
-  if (datedAt === 1 && place && !more.length) {
+  const [second = ""] = others[0]?.split(/\s+\|\s+/) ?? [];
+  if (datedAt === 1 && place && !more.length && !isLocationLine(second)) {
     const [position = "", ...rest] = others;
     return { name: company, position, location: place, rest };
   }
@@ -860,9 +862,9 @@ function parseHeader(text: string): { basics: ResumeBasics; rest: string[] } {
   const at = Math.max(capitals, 0);
   const [name = "", ...beside] = groups.splice(at, 1)[0] ?? [];
 
-  // The headline sits beside the name, or on the next line. What starts with a number, such as
-  // a street, never is one.
-  const isNumbered = (fragment: string) => /^\d/.test(fragment);
+  // The headline sits beside the name, or on the next line. What starts with a house number, as
+  // a street does, never is one. "3D Artist" starts with none.
+  const isNumbered = (fragment: string) => /^\d+(?:[\s,]|[A-C]\b)/i.test(fragment);
   const isShort = (line: string) => !isProse(line) && line.length <= 80;
   let label = beside.filter((fragment) => !isNumbered(fragment)).join(" | ");
   groups.splice(at, 0, beside.filter(isNumbered));

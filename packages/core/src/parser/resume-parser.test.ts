@@ -1101,6 +1101,35 @@ Engineer
       "Maya Fernandes\n9876543210 (mobile)\n",
       { basics: { name: "Maya Fernandes", label: "", phone: "9876543210" } },
     ],
+    [
+      "headline 3D Artist",
+      "Maya Fernandes\n3D Artist\n",
+      { basics: { name: "Maya Fernandes", label: "3D Artist" } },
+    ],
+    [
+      "headline 1st Line Support Engineer",
+      "Maya Fernandes\n1st Line Support Engineer\n",
+      { basics: { name: "Maya Fernandes", label: "1st Line Support Engineer" } },
+    ],
+    [
+      "headline Web3 Developer | 10+ years",
+      "Maya Fernandes\nWeb3 Developer | 10+ years\n",
+      { basics: { name: "Maya Fernandes", label: "Web3 Developer | 10+ years" } },
+    ],
+    [
+      "a role and company above a city",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nSenior Engineer | Acme Corp\nLondon, UK | June 2021 – Present\n",
+      {
+        work: [
+          {
+            name: "Acme Corp",
+            position: "Senior Engineer",
+            location: "London, UK",
+            startDate: "June 2021",
+          },
+        ],
+      },
+    ],
   ])("reads %s", async (_, text, expected) => {
     const { data } = await parseResume(text);
 
