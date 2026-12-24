@@ -14,6 +14,11 @@ const agent = { call: claude, close: async () => {} };
 
 const bar = (page: Page) => page.getByRole("group", { name: "Changes to review" });
 const toast = (page: Page) => page.locator(".toast:not([data-leaving])");
+/** Waits for the toast and rests the pointer on it, so it stays until its button is pressed. */
+const holdToast = async (page: Page, text: string) => {
+  await expect(toast(page)).toContainText(text);
+  await toast(page).hover();
+};
 const popover = (page: Page) => page.locator(".change-pop:popover-open");
 /** What opens a change: a mark on the resume, or a chip under the bar. */
 const marks = (page: Page) => page.locator("button[data-mark]");
@@ -265,7 +270,7 @@ test.describe("undoing what update-profile did", () => {
       await expect(bar(page)).toContainText(AGENT);
       await expect(bar(page)).toContainText(says);
       await bar(page).getByRole("button", { name: "Undo all" }).click();
-      await expect(toast(page)).toContainText("Undid Claude Code’s changes");
+      await holdToast(page, "Undid Claude Code’s changes");
       expect(await profile()).toEqual(before);
       await toast(page).getByRole("button", { name: "Redo" }).click();
       await expect(bar(page)).toBeVisible();
@@ -300,7 +305,7 @@ for (const [command, writes] of [
         await openApplication(page, id);
         await expect(bar(page)).toContainText(says);
         await bar(page).getByRole("button", { name: "Undo all" }).click();
-        await expect(toast(page)).toContainText("Undid Claude Code’s changes");
+        await holdToast(page, "Undid Claude Code’s changes");
         expect(await application(id)).toEqual(before);
         await toast(page).getByRole("button", { name: "Redo" }).click();
         await expect(bar(page)).toBeVisible();
@@ -321,6 +326,7 @@ test("undoing what create-application did", async ({ page }) => {
   const before = await application(id);
   await bar(page).getByRole("button", { name: "Undo all" }).click();
   await expect(page).toHaveURL(/\/$/);
+  await holdToast(page, "Undid Claude Code’s changes");
   await expect(claude("get-application", { id })).rejects.toThrow("not found");
 
   await toast(page).getByRole("button", { name: "Redo" }).click();
@@ -336,7 +342,7 @@ test("keeps only what the page showed, and Keep can be undone", async ({ page })
   await claude("update-application", { id, status: "applied" });
 
   await bar(page).getByRole("button", { name: "Keep all" }).click();
-  await expect(toast(page)).toContainText("Kept Claude Code’s changes");
+  await holdToast(page, "Kept Claude Code’s changes");
   // The page now shows the change made after it loaded.
   await expect(bar(page)).toContainText("moved it to Applied");
   await expect(bar(page)).not.toContainText("notes");
