@@ -7,7 +7,7 @@ import { normalizeResume } from "./normalize.ts";
 type EntryOf<S extends EntrySection> = NonNullable<ResumeSchema[S]>[number];
 type Entry = { id: string; highlights?: ResumeHighlight[] };
 
-/** What names an entry. Its start date, or only date, tells two with the same name apart. */
+/** What names an entry. Two with the same name are told apart by their dates. */
 const NAMED_BY: { [S in EntrySection]: readonly (keyof EntryOf<S>)[] } = {
   work: ["name", "position"],
   volunteer: ["organization", "position"],
@@ -72,16 +72,26 @@ const pairEntries = (section: EntrySection, current: readonly Entry[], next: rea
     const values = NAMED_BY[section].map((field) => (entry as Record<string, unknown>)[field]);
     return values.some(Boolean) ? JSON.stringify(values) : null;
   };
+  const dateOf = (entry: Entry) => {
+    const { startDate, date, releaseDate, endDate } = exportEntry(entry);
+    return startDate ?? date ?? releaseDate ?? endDate;
+  };
   const nameAndDate: Key<Entry> = (entry) => {
-    const { startDate, date, releaseDate } = exportEntry(entry);
     const named = name(entry);
-    return named && JSON.stringify([named, startDate ?? date ?? releaseDate]);
+    return named && JSON.stringify([named, dateOf(entry)]);
+  };
+  // By here two dates under one name are different ones: another stint, not the same entry.
+  const dated = (entries: readonly Entry[]) => new Set(entries.filter(dateOf).map(name));
+  const [before, after] = [dated(current), dated(next)];
+  const nameWithoutDate: Key<Entry> = (entry) => {
+    const named = name(entry);
+    return before.has(named) && after.has(named) ? null : named;
   };
   return pair(current, next, [
     (entry) => entry.id,
     (entry) => JSON.stringify(exportEntry(entry)),
-    nameAndDate,
-    onlyOne(name, current, next),
+    onlyOne(nameAndDate, current, next),
+    onlyOne(nameWithoutDate, current, next),
   ]);
 };
 
@@ -149,9 +159,11 @@ export function replaceResume(current: ResumeSchema, next: ResumeSchema): Resume
   for (const section of ENTRY_SECTIONS) {
     const sectionEntries = entriesOf(resume, section).map((entry) => {
       const match = entries.get(entry);
+      // An entry sent with its id says what its dates are; one read from a file only repeats them.
+      const matchedWithoutId = match && match.id !== entry.id;
       return {
         ...withId(entry),
-        ...(match && sameDates(match, entry)),
+        ...(matchedWithoutId && sameDates(match, entry)),
         ...(entry.highlights && { highlights: entry.highlights.map(withId) }),
       };
     });

@@ -62,16 +62,36 @@ const locate = (resume: ResumeSchema, id: string) => {
 };
 
 const unknownId = (id: string) =>
-  new ProfileEditError(`No profile entry or bullet has id "${id}". Call get_profile for the ids.`);
+  new ProfileEditError(`No profile entry or bullet has id "${id}". Call get-profile for the ids.`);
 
 const check = (schema: z.ZodType, fields: unknown, what: string) => {
   const { error } = schema.safeParse(fields);
   if (error) throw new ProfileEditError(`${what} doesn't fit:\n${z.prettifyError(error)}`);
 };
 
+/** Refuses two items with one id: which of them is the profile's own can't be told. */
+const refuseRepeatedIds = (items: { id?: string }[]) => {
+  const seen = new Set<string>();
+  for (const { id } of items) {
+    if (id && seen.has(id)) {
+      throw new ProfileEditError(`Two items have the id "${id}". Leave the id out of the new one.`);
+    }
+    if (id) seen.add(id);
+  }
+};
+
 const readReplacement = (document: unknown) => {
   try {
-    return { ...checkResume(document), resume: parseJsonResumeDocument(document) };
+    const checked = checkResume(document);
+    const resume = parseJsonResumeDocument(document);
+    refuseRepeatedIds([
+      ...(resume.basics.profiles ?? []),
+      ...ENTRY_SECTIONS.flatMap((section) => sections(resume)[section] ?? []).flatMap((entry) => [
+        entry,
+        ...(entry.highlights ?? []),
+      ]),
+    ]);
+    return { ...checked, resume };
   } catch (error) {
     throw new ProfileEditError(
       error instanceof z.ZodError
@@ -100,6 +120,7 @@ export const editProfile = (current: ResumeSchema, edit: ProfileEdit): EditedPro
     : { resume: structuredClone(current), ignoredFields: [] };
   if (edit.basics) {
     const { profiles, location, ...fields } = edit.basics;
+    if (profiles) refuseRepeatedIds(profiles as { id?: string }[]);
     resume.basics = {
       ...resume.basics,
       ...fields,

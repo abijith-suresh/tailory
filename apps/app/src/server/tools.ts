@@ -79,7 +79,7 @@ const run = async <T>(work: () => Promise<T>): Promise<T> => {
     if (error instanceof DataError) {
       throw new ToolError(
         error.code === "not_found"
-          ? `${error.message}. Call list_applications for the ids you can use.`
+          ? `${error.message}. Call list-applications for the ids you can use.`
           : error.message
       );
     }
@@ -489,7 +489,7 @@ export const tailoringChanges = (
     );
     if (unknown.length) {
       throw new ToolError(
-        `Not profile entry, bullet or contact keys: ${unknown.join(", ")}. Call get_profile for the ids.`
+        `Not profile entry, bullet or contact keys: ${unknown.join(", ")}. Call get-profile for the ids.`
       );
     }
     const both = (input.exclude ?? []).filter((id) => input.include?.includes(id));
@@ -510,7 +510,7 @@ export const tailoringChanges = (
     for (const { itemId, field, text } of input.reword) {
       const item = items.get(itemId);
       if (!item)
-        throw new ToolError(`No profile item has id "${itemId}". Call get_profile for the ids.`);
+        throw new ToolError(`No profile item has id "${itemId}". Call get-profile for the ids.`);
       const profileText = readProfileText(items, itemId, field);
       if (profileText === null) {
         throw new ToolError(

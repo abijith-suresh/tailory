@@ -97,7 +97,7 @@ describe("editProfile", () => {
     const { resume } = editProfile(base(), { remove: ["b1", "s1"] });
     expect(resume.skills).toEqual([]);
     expect(resume.work?.[0]?.highlights).toEqual([{ id: "b2", text: "Ran it" }]);
-    expect(() => editProfile(base(), { remove: ["b9"] })).toThrow("get_profile");
+    expect(() => editProfile(base(), { remove: ["b9"] })).toThrow("get-profile");
   });
 
   it("counts entries and bullets", () => {

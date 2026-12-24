@@ -240,6 +240,29 @@ describe("replacing the profile", () => {
     expect(await stored()).toEqual(before);
   });
 
+  it("refuses two items with one id, naming it", async () => {
+    const before = await stored();
+    const profiles = [
+      { id: link, url: "https://gitlab.com/maya" },
+      { id: link, url: "https://github.com/maya" },
+    ];
+    const highlights = [{ id: ran, text: "New" }, ...work.highlights];
+    for (const [id, input] of [
+      [
+        work.id,
+        { replace: { ...RESUME, work: [{ ...work, name: "Copy", highlights: [] }, work] } },
+      ],
+      [ran, { replace: { ...RESUME, work: [{ ...work, highlights }] } }],
+      [link, { replace: { ...RESUME, basics: { ...RESUME.basics, profiles } } }],
+      [link, { basics: { profiles } }],
+    ] as const) {
+      const { code, err } = await tailory("update-profile", input);
+      expect(code).toBe(1);
+      expect(err).toContain(`Two items have the id "${id}"`);
+    }
+    expect(await stored()).toEqual(before);
+  });
+
   it("takes a JSON Resume from another app, and lists what it doesn't keep", async () => {
     const { data, out } = await tailory("update-profile", {
       replace: {

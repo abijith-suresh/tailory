@@ -141,6 +141,89 @@ describe("replaceResume", () => {
     ]);
   });
 
+  it("doesn't guess which of two undated jobs with one name is left", () => {
+    const freelance = (id: string, highlights: { id?: string; text: string }[]) => ({
+      id,
+      name: "Freelance",
+      position: "Developer",
+      highlights,
+    });
+    const before = resume({
+      basics: { name: "Maya" },
+      work: [
+        freelance("php", [{ id: "php-1", text: "Wrote PHP" }]),
+        freelance("rust", [{ id: "rust-1", text: "Wrote Rust" }]),
+      ],
+    });
+    const next = resume({
+      basics: { name: "Maya" },
+      work: [freelance("", [{ text: "Wrote Rust" }, { text: "Shipped a crate" }])],
+    });
+    const application = {
+      ...createApplication({ company: "Lumen", role: "Lead" }),
+      excluded: ["php"],
+    };
+    const printed = resolveApplication(replaceResume(before, next), application).resume;
+    expect(printed.work?.[0]?.highlights?.map((bullet) => bullet.text)).toEqual([
+      "Wrote Rust",
+      "Shipped a crate",
+    ]);
+  });
+
+  it("doesn't swap two projects with one name", () => {
+    const website = (id: string, description: string) => ({ id, name: "Website", description });
+    const before = resume({
+      basics: { name: "Maya" },
+      projects: [website("bakery", "For a bakery"), website("bank", "For a bank")],
+    });
+    const next = resume({
+      basics: { name: "Maya" },
+      projects: [website("", "For a big bank"), website("", "For a small bakery")],
+    });
+    const application = {
+      ...createApplication({ company: "Lumen", role: "Lead" }),
+      excluded: ["bakery"],
+      rewordings: [
+        { itemId: "bank", field: "description", text: "Bank wording", baseText: "For a bank" },
+      ],
+    };
+    const printed = resolveApplication(replaceResume(before, next), application).resume;
+    expect(printed.projects?.map((project) => project.description)).toEqual([
+      "For a big bank",
+      "For a small bakery",
+    ]);
+  });
+
+  it("knows an entry that gains or loses its date, but not one with another date", () => {
+    const acme = (dates: object) =>
+      resume({
+        basics: { name: "Maya" },
+        work: [{ name: "Acme", position: "Engineer", ...dates }],
+      });
+    const keepsId = (before: object, after: object) => {
+      const current = acme(before);
+      return replaceResume(current, acme(after)).work?.[0]?.id === current.work?.[0]?.id;
+    };
+    expect(keepsId({}, { startDate: "2010" })).toBe(true);
+    expect(keepsId({ startDate: "2010" }, {})).toBe(true);
+    expect(keepsId({ startDate: "2010" }, { startDate: "2010", endDate: "2012" })).toBe(true);
+    expect(keepsId({ startDate: "2010" }, { startDate: "2022" })).toBe(false);
+    expect(keepsId({ endDate: "2010" }, { endDate: "2022" })).toBe(false);
+  });
+
+  it("takes the dates sent with an id as they are", () => {
+    const [acme] = profile().work ?? [];
+    const next = replaceResume(
+      profile(),
+      resume({
+        basics: { name: "Maya" },
+        work: [{ ...acme, startDate: "2022-03", endDate: "" }],
+      })
+    );
+    expect(next.work?.[0]).toMatchObject({ id: "acme", startDate: "2022-03" });
+    expect(next.work?.[0]?.endDate).toBeFalsy();
+  });
+
   it("never gives two items one id", () => {
     const acme = profile().work?.[0];
     const next = replaceResume(profile(), resume({ basics: { name: "Maya" }, work: [acme, acme] }));

@@ -106,7 +106,7 @@ export const driveResumeFlow = async (callTool: CallTool, server: TestServer, op
   expect(added.data.added).toHaveLength(1);
   const refused = await callTool("update_profile", { remove: ["no-such-id"] });
   expect(refused.isError).toBe(true);
-  expect(refused.text).toContain("get_profile");
+  expect(refused.text).toContain("get-profile");
 
   // The profile's section order is where new applications start.
   await call("update_profile", { sectionOrder: ["summary", "work", "skills"] });
@@ -276,7 +276,7 @@ export const driveResumeFlow = async (callTool: CallTool, server: TestServer, op
 
   const missing = await callTool("get_application", { id: "no-such-application" });
   expect(missing).toMatchObject({ isError: true });
-  expect(missing.text).toContain("list_applications");
+  expect(missing.text).toContain("list-applications");
 
   // Every write was logged as the agent, by its name, waiting for the person's review.
   const changes = await server.database.db

@@ -124,9 +124,21 @@ function normalizeHighlights(values: unknown): ResumeHighlight[] {
   });
 }
 
+/** `text` without the punctuation a sentence leaves after an address: a ")" only if none opens it. */
+function trimAfterUrl(text: string): string {
+  let url = text;
+  while (
+    /[,.;:!?]$/.test(url) ||
+    (url.endsWith(")") && url.split(")").length > url.split("(").length)
+  ) {
+    url = url.slice(0, -1);
+  }
+  return url;
+}
+
 /** The web address in `value`, or undefined when there is none Tailory can read. */
 export function normalizeUrl(value: unknown): string | undefined {
-  const trimmed = normalizeInlineText(value).replace(/[),.;:!?]+$/g, "");
+  const trimmed = trimAfterUrl(normalizeInlineText(value));
 
   if (!trimmed) {
     return undefined;
