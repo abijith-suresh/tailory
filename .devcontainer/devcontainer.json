@@ -3,6 +3,9 @@
   "build": {
     "dockerfile": "Dockerfile"
   },
+  "features": {
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
   "customizations": {
     "vscode": {
       "extensions": [
@@ -36,6 +39,6 @@
       "onAutoForward": "notify"
     }
   },
-  "postCreateCommand": "npm ci",
-  "remoteUser": "nodeuser"
+  "postCreateCommand": "mise trust && mise install && mise exec -- npm ci",
+  "remoteUser": "vscode"
 }
