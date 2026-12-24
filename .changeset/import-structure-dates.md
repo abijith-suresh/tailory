@@ -3,7 +3,7 @@
 "@tailory/core": patch
 ---
 
-Importing keeps a resume in one piece. A Word file is read by its headings, paragraphs and lists, and text that Word and PDF import can't place goes to the nearest field instead of being dropped. JSON Resume work entries keep their location and company description, and the profile editor edits both. Dates print as "Mar 2022 – Present".
+Importing keeps a resume in one piece. A Word file is read by its headings, paragraphs and lists, and text that Word and PDF import can't place goes to the nearest field instead of being dropped. Jobs, degrees and other entries are told apart by the layout a whole section uses, so entries without bullets or blank lines between them stay separate. JSON Resume work entries keep their location and company description, and the profile editor edits both. Dates print as "Mar 2022 – Present".
 
 Changes in behaviour:
 

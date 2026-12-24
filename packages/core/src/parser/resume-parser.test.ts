@@ -1136,9 +1136,9 @@ Engineer
       { work: [{ name: "Northwind", position: "Senior Analyst, Marketing", location: "London" }] },
     ],
     [
-      "by position above a city with no region code",
+      "a role and company above a city and country",
       "Maya Fernandes\nmaya@example.com\n\nExperience\nSenior Engineer | Acme Corp\nLisbon, Portugal | June 2021 – Present\n",
-      { work: [{ name: "Senior Engineer", position: "Lisbon, Portugal", location: "Acme Corp" }] },
+      { work: [{ name: "Acme Corp", position: "Senior Engineer", location: "Lisbon, Portugal" }] },
     ],
   ])("reads %s", async (_, text, expected) => {
     const { data } = await parseResume(text);
