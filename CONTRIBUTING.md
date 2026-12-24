@@ -26,7 +26,7 @@ built app and how it works.
 | `npm run pack:check`                            | Pack the app once, then run the three package tests below on it  |
 | `npm run test:platform`                         | What CI checks on Windows and macOS: `pack:check`                |
 | `npm run test:smoke --workspace tailory`        | Pack the app, install it in an empty folder, and drive it        |
-| `npm run test:smoke:launch --workspace tailory` | Pack the app and check `tailory ui` and `tailory stop`           |
+| `npm run test:smoke:launch --workspace tailory` | Pack the app and check its background server                     |
 | `npm run test:smoke:global --workspace tailory` | Pack, `install -g` into a temp prefix, check the bin             |
 | `npm run format`                                | Fix formatting with Biome                                        |
 | `npm run lint:fix`                              | Fix lint findings with Biome                                     |
@@ -35,7 +35,7 @@ Install the Playwright browsers once per machine with `npx playwright install`.
 
 `pack:check` also runs in the job that packs the published file, so it uses the Skills CLI from the
 lockfile. Keep the root `skills` dev dependency equal to `SKILLS_CLI_VERSION` in
-`apps/app/src/server/skill.ts`.
+`apps/app/src/client/skill.ts`.
 
 Git hooks run on your machine. `pre-commit` runs Biome on staged files, `commit-msg` runs
 commitlint, and `pre-push` runs `npm run verify`.
@@ -87,9 +87,12 @@ none. Do not edit versions by hand.
 
 - Tailory has no sign-in. It listens on loopback only and refuses a `Host` or `Origin` that isn't
   loopback. Keep it that way.
-- Agents use the command line (`apps/app/src/server/agent-cli.ts`). Do not add an MCP endpoint or
-  any other way in from outside the computer.
-- One data folder serves one process at a time (`apps/app/src/server/db.ts`).
+- Agents use the command line (`apps/app/src/client`). Do not add an MCP endpoint or any other way in
+  from outside the computer.
+- Only the server opens the data, and one server at a time (`apps/app/src/server/db.ts`). A command
+  asks the server, starting it if needed.
+- The server loads everything it needs when it starts, because an update can replace its files while it
+  runs. Don't read the package's files or import a new one later.
 - Agent writes are pending until the person keeps or undoes them. The web app and the agent's
   commands both write through the data layer in `apps/app/src/server/data`, which logs every
   change in the same transaction.
@@ -115,7 +118,7 @@ none. Do not edit versions by hand.
 The [project](README.md) and [npm](apps/app/README.md) READMEs are for people trying Tailory:
 one example, how to hand it to an agent, and where data lives. Keep the two in step. Commands and
 their inputs live in `apps/app/src/server/tools.ts`, which `tailory help` prints, and the steps
-for agents in `agentHelp` in `apps/app/src/server/agent-cli.ts`. Don't copy either into a doc.
+for agents in `agentHelp` in `apps/app/src/server/help.ts`. Don't copy either into a doc.
 The shipped agent skill (`apps/app/skills/tailory`) states the commands and inputs standalone so
 an agent with it loaded never needs `tailory help`; keep it in step with `tools.ts`.
 Test command behavior and schemas. Keep the wording and order of guidance out of tests.

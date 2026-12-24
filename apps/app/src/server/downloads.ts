@@ -3,7 +3,7 @@ import { ResumeExportValidationError } from "@tailory/core";
 
 import { DataError, getApplication, getProfile } from "./data";
 import { renderJsonResume, renderPdf } from "./render";
-import { getDb } from "./runtime";
+import { getDb } from "./state";
 
 // Download links, for `export_resume` and the web app's Download buttons. An agent hands the link
 // to the person, so the link carries its own authority: a token naming the resume and the format,

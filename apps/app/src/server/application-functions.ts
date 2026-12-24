@@ -3,7 +3,7 @@
 // Server functions for the Application page.
 
 import { getApplicationPage, removeApplication } from "./application-page";
-import { asUser } from "./runtime";
+import { asUser } from "./state";
 
 /** The page: the printed resume, its fit, the job, and what agents changed. */
 export async function getApplicationPageView(id: string) {

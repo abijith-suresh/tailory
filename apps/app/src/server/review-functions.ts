@@ -4,7 +4,7 @@
 
 import type { ChangeTarget, ShownEdit } from "./data";
 import { answerReview, takeBackChange } from "./review";
-import { asUser } from "./runtime";
+import { asUser } from "./state";
 
 /** Keeps the edits the page showed. Any that changed since go on waiting. */
 export async function keepChanges(target: ChangeTarget, items: ShownEdit[]) {

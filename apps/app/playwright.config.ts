@@ -36,7 +36,7 @@ export default defineConfig({
     { name: "phone-dark", use: { ...phone, colorScheme: "dark" } },
   ],
   webServer: {
-    command: `node bin/tailory.mjs --port ${port}`,
+    command: `node dist/cli.js --port ${port}`,
     env: { ...env, XDG_DATA_HOME: dataHome },
     url: baseURL,
     reuseExistingServer: false,

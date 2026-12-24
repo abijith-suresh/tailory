@@ -42,33 +42,35 @@ answer. `TAILORY_NO_SKILL_PROMPT=1` (also `true`/`yes`) suppresses it.
 refuses every other install method. The channel defaults from the installed version (`-dev.`
 means `dev`, else `stable` maps to npm `latest`). It looks the target up with `npm view`
 (strictly validated), refuses a placeholder (`0.0.0…`) stable target (`no-stable-release`) or a
-silent downgrade (`downgrade`, allowed with an explicit `--channel`), refuses while a terminal
-Tailory runs, stops a background Tailory through the `tailory stop` path, installs the exact
-target with `npm install -g`, verifies the installed shim's `--version`, refreshes the skill
-when the preference is `installed`, and prints `old → new` with the channel. `--check` is
+silent downgrade (`downgrade`, allowed with an explicit `--channel`), stops a running Tailory
+through the `tailory stop` path, installs the exact target with `npm install -g`, verifies the
+installed shim's `--version`, refreshes the skill when the preference is `installed`, and prints `old → new` with the channel. `--check` is
 read-only, works from any install, and reports `{ from, to, channel, updateAvailable,
 installMethod }` plus a refusal note. `--json` prints one object:
 `{ ok, channel, from, to, updated, skillRefreshed, code? }`.
 
-`tailory ui` returns once Tailory answers and prints its address and data folder. If a Tailory
-already serves the data folder, in the background or in a terminal, it prints that one's address
-instead of starting another. `--open` asks the system to open the address (`open`, `xdg-open` or
-`rundll32`); if that fails, `tailory ui` says so and Tailory keeps running.
+One server does all the work: it has the data open, and serves the web app and the agent's commands.
+The first command that needs it starts it in the background, or says why it can't. `tailory` runs the
+same server in your terminal. In the background it prints to `tailory.log`. `tailory ui` prints its
+address and data folder; `--open` asks the system to open the address (`open`, `xdg-open` or
+`rundll32`), and if that fails, `tailory ui` says so and Tailory keeps running.
 
-A background Tailory is the same server, with its output in `tailory.log`. It stops on
-`tailory stop`, which asks it over loopback with the key from `server.json`, or by itself after 30
-minutes with no requests. An open Tailory tab checks in every minute (`POST /presence`) and agent
-commands are requests, so either keeps it running. `tailory stop` leaves a Tailory started in a
-terminal alone, and `tailory` refuses to start beside a background one. Nothing starts Tailory
-when you log in.
+The server stops on `tailory stop`. In a terminal it runs until then or Ctrl+C, and says when another
+command stopped it. In the background it also stops once nothing has used it for 30 minutes. A
+visible Tailory tab checks in every minute (`POST /presence`); a hidden one doesn't. Time the computer
+spends asleep doesn't count. Nothing starts Tailory when you log in.
 
-However it stops, Tailory first finishes the requests under way, such as a save or an export, and
-answers new ones 503 meanwhile. In a terminal, a second Ctrl+C stops it at once.
+However it stops, it first finishes the requests under way, such as a save or an export, for up to 15
+seconds, and answers new ones 503 meanwhile. In a terminal, a second Ctrl+C stops it at once.
 
-`tailory ui`, `tailory stop` and the agent's commands trust `server.json` only when it names
-`http://127.0.0.1:<port>` and a running process, and some process has the data open. `tailory ui` and `tailory stop`
-also check that the process answers to its key with its own pid, and no request follows a
-redirect.
+A server belongs to one build of Tailory. A command from another build, such as after an update, asks
+it to stop, waits for it to finish, and starts its own. Until then the old server keeps working even
+though its files are gone: it loads all it needs when it starts.
+
+A command sends its headers first (`Expect: 100-continue`) and its input only once the server has
+taken it on. Before that nothing has run, so the command can safely try again. After it, the command
+is never sent twice: if the server dies without answering, the command says to check whether the
+change was saved.
 
 Tailory binds `127.0.0.1` and has no sign-in. It refuses any request whose `Host` or `Origin` isn't
 a loopback address, static files included, so a web page on another site can't reach it through
@@ -79,12 +81,12 @@ DNS rebinding or a cross-site request.
 Everything lives in the data folder: `$XDG_DATA_HOME/tailory` or `~/.local/share/tailory` on
 Linux, `~/Library/Application Support/Tailory` on macOS, `%LOCALAPPDATA%\Tailory` on Windows.
 
-| Path               | What it is                                                                                   |
-| ------------------ | -------------------------------------------------------------------------------------------- |
-| `tailory.db`       | SQLite. One process has it open at a time; a second `tailory` refuses to start               |
-| `server.json`      | While Tailory runs: pid, address, a random key, and if it runs in the background. Yours only |
-| `tailory.log`      | What the last background Tailory printed, such as why it couldn't start                      |
-| `preferences.json` | The skill preference (`installed`/`declined`, CLI version, timestamp)                        |
+| Path               | What it is                                                            |
+| ------------------ | --------------------------------------------------------------------- |
+| `tailory.db`       | SQLite. Only the server opens it, and one server at a time            |
+| `server.json`      | While the server runs: its pid, address, build and a random key       |
+| `tailory.log`      | What the last background server printed, once it had the data open    |
+| `preferences.json` | The skill preference (`installed`/`declined`, CLI version, timestamp) |
 
 The folder and its files are readable by your account only. The lock on `tailory.db` is the operating
 system's, so it goes when the process does, even after a crash. A saved change is on the disk before
@@ -118,9 +120,9 @@ exits 0, or prints what to fix and exits 1 (2 for a usage mistake).
 `src/server/tools.ts`, so that file is the command reference. If you started Tailory with npx, use
 the versioned command from Settings › Agents wherever this guide says `tailory`.
 
-While Tailory runs, a command reads `server.json` and POSTs to `/cli/<command>` with the key, so
-the web app shows the change at once. Without the key the server answers 403. With no Tailory
-running, the command opens the data folder itself and lets it go when done.
+A command reads `server.json`, starting the server first if there is none, and POSTs to
+`/cli/<command>` with the key. Without the key the server answers 403. The command trusts the file
+only when it names `http://127.0.0.1:<port>` and a running process.
 Each write returns the page fit and a link to the profile or application you changed.
 Agent edits wait for the person to review them.
 
@@ -129,8 +131,8 @@ Code, Codex, Gemini CLI or Cursor when their shells say so, otherwise "Tailory C
 Agents and the first-run screen show the message to paste into an agent, naming
 `npx tailory@<version>` when npx started Tailory, or `tailory`.
 
-`export-resume` needs Tailory running. Its download links (`/download/<token>`) are signed with a
-key made at start-up and last an hour, so they also stop working when Tailory stops.
+The download links of `export-resume` (`/download/<token>`) are signed with a key made at start-up and
+last an hour, so they also stop working when Tailory stops.
 
 ## Develop
 
@@ -140,21 +142,22 @@ npm run test --workspace tailory
 npm run test:e2e --workspace tailory     # the built app in Chromium; npm run build first
 npm run pack:check                       # pack once, then run the three tests below on that file
 npm run test:smoke --workspace tailory   # pack, install in an empty folder, start, drive it
-npm run test:smoke:launch --workspace tailory  # pack, then check tailory ui and tailory stop
+npm run test:smoke:launch --workspace tailory  # pack, then check the background server
 npm run test:smoke:global --workspace tailory  # pack, install -g into a temp prefix, check the bin
 ```
 
 The code:
 
-- `src/main.ts` starts the server or runs a command. `src/middleware.ts` holds the loopback
-  check, `/presence`, `/cli/` and `/download/`.
+- `src/client` is the `tailory` command, built into the one file `dist/cli.js`. It uses Node's own
+  modules only, which a lint rule checks, and never opens the data. `connect.ts` finds, starts,
+  replaces and stops the server; `skill.ts` and `update.ts` run `tailory skill` and `tailory update`.
+- `src/protocol.ts` is what the command and the server agree on. `src/shared` is code both use.
+- `src/server/main.ts` starts the server. `src/server/http.ts` holds the loopback check, the
+  browser's files, `/cli/`, `/presence`, and stopping. `src/middleware.ts` answers `/download/`.
 - `src/server/*-functions.ts` are the server functions the pages call; each hands its work to a
   plain module (`pages.ts`, `profile-page.ts`, `tailor-page.ts`, `application-page.ts`) that tests
   drive directly.
-- `src/server/tools.ts` defines the commands; `src/server/agent-cli.ts` runs them.
-- `src/server/ui.ts` runs `tailory ui` and `tailory stop`; `src/server/idle.ts` stops a
-  background Tailory nothing uses. `src/server/skill.ts` runs `tailory skill` and the first-run
-  offer; `src/server/update.ts` runs `tailory update`.
+- `src/server/tools.ts` defines the agent's commands.
 - `src/server/render.ts` fits, prints and exports resumes with pdfmake, bundled into the build.
   The installed package has no dependencies.
 - Profile and Tailor share one section editor (`src/components/editor/SectionEditor.tsx`). The
@@ -169,5 +172,5 @@ or "the main action". With `prefers-reduced-motion`, the tokens drop movement an
 Pages swap at once; motion is for feedback inside a page (`src/lib/motion.ts`, `src/lib/toast.ts`).
 
 `*.test.tsx` renders components on the server and queries the HTML. `*.dom.test.tsx` mounts them
-in jsdom for focus, keys and timers. `src/server/agent-cli.test.ts` drives the whole resume flow
+in jsdom for focus, keys and timers. `src/client/commands.test.ts` drives the whole resume flow
 through the command line.

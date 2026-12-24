@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 // Application page.
 
 const run = promisify(execFile);
-const bin = fileURLToPath(new URL("../bin/tailory.mjs", import.meta.url));
+const bin = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
 
 export type Agent = {
   call: (name: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>>;

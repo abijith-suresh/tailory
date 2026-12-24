@@ -2,16 +2,14 @@
 
 // Server functions for Settings and the first-run screen.
 
-import { agentPrompt, localCommand } from "./connect";
+import { agentPrompt, localCommand } from "../shared/agent-prompt";
+import { version } from "../shared/runtime";
 import { listApplications } from "./data";
-import { asUser, getConfig } from "./runtime";
 import { isEmptyInstall } from "./settings";
-
-declare const __TAILORY_VERSION__: string;
+import { asUser, getConfig } from "./state";
 
 /** The message to give an agent, naming the command that runs this version of Tailory. */
 export async function getAgentPrompt(): Promise<string> {
-  const version = typeof __TAILORY_VERSION__ === "string" ? __TAILORY_VERSION__ : "0.0.0";
   return agentPrompt(localCommand(process.env, version));
 }
 

@@ -4,7 +4,7 @@
 // person's own. Edits to the application go through
 // changeApplication in functions.ts.
 
-import { asUser } from "./runtime";
+import { asUser } from "./state";
 import {
   loadTailor,
   previewTailor,

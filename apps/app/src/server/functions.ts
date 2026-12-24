@@ -11,7 +11,7 @@ import {
   getBoardView,
   listPageResults,
 } from "./pages";
-import { asUser } from "./runtime";
+import { asUser } from "./state";
 
 // ── Applications ─────────────────────────────────────────────────────────────────────────────
 

@@ -11,7 +11,7 @@
 4. `tailor-application` for this job: exclude entries/bullets that do not help, reword toward the posting's language using only what the profile supports, set `pageTarget` the user asked for (commonly 1 or 2) and `autoFit: true` only if tightening spacing is acceptable. Read the returned `page` (`pagesNeeded`, `linesOver`, `lastPageFill`, `density`, `message`) and iterate: overflow means leave out or shorten lines, not smaller claims.
 5. Check `staleRewordings`: if the profile text behind a rewording changed, `get-application` shows `profileText`. Refresh the rewording, drop it (reword to the profile text), or leave it — and tell the user.
 6. Report: what you excluded/reworded, the page result, and the application `url`. The user keeps or undoes each change on that page. Do not present pending changes as final.
-7. On request: `update-application` to record status/outcome/offer/dates/notes, and `export-resume` for the download link (needs `tailory ui` running; link lives one hour).
+7. On request: `update-application` to record status/outcome/offer/dates/notes, and `export-resume` for the download link (link lives one hour).
 
 Ask before: reusing an archived application, changing the profile, closing an application, or exporting under a template the user did not choose.
 
@@ -25,11 +25,11 @@ Only when the user asks and approves the content: import their file in the UI is
 
 ## Export for sending
 
-`export-resume` (application or profile, `format` pdf/json) returns a loopback link. Ensure Tailory runs (`tailory ui`), give the user the link, and warn it expires in an hour or when Tailory stops. The PDF preview in the UI is the same render as the download.
+`export-resume` (application or profile, `format` pdf/json) returns a loopback link. Give the user the link, and warn it expires in an hour or when Tailory stops. The PDF preview in the UI is the same render as the download.
 
 ## Update Tailory or its skill
 
 Ask the user before either of these: `update` replaces the global binary, and `skill remove` records a permanent decline.
 
-- `tailory update --check` to see installed/target/channel without changing anything (read-only; works from any install and notes when an update would be refused). `tailory update` stops a background Tailory gracefully (finishing saves/exports), installs the exact new version globally, verifies the installed shim's `--version`, refreshes the skill if the preference is `installed`, and prints `old → new`; on failure it relaunches the previous Tailory when it still answers. Dev installs (only builds that exist so far) track the `dev` channel; there is no stable release yet, so `--channel stable` reports `no-stable-release`.
+- `tailory update --check` to see installed/target/channel without changing anything (read-only; works from any install and notes when an update would be refused). `tailory update` stops Tailory gracefully (finishing saves/exports), installs the exact new version globally, verifies the installed shim's `--version`, refreshes the skill if the preference is `installed`, and prints `old → new`; on failure it relaunches the previous Tailory when it still answers. Dev installs (only builds that exist so far) track the `dev` channel; there is no stable release yet, so `--channel stable` reports `no-stable-release`.
 - `tailory skill status --json` before touching the skill. `tailory skill install` reinstalls the bundled copy for the agents the user picks (their stored pick when non-interactive); `tailory skill remove` removes it and records the decline so the one-time prompt never repeats.

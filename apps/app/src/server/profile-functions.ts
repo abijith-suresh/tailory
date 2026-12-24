@@ -15,7 +15,7 @@ import {
   toResumeInput,
 } from "./profile-page";
 import { type PrintedPreview, printProfilePreview } from "./render";
-import { asUser } from "./runtime";
+import { asUser } from "./state";
 
 /** The profile, and what agents changed in it that waits. */
 export async function getProfileState(): Promise<ProfileState> {
