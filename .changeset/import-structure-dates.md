@@ -8,5 +8,5 @@ Changes in behaviour:
 
 - Printed and listed dates read "Mar 2022 – Present", with an en dash, whatever form they were stored in. Stored values are not rewritten.
 - Editor rows say "Present" where they said "Now".
-- An imported JSON Resume work or volunteer entry with a start date and no end date is current. Export writes `current` when that is needed to read it back the same way.
+- An imported JSON Resume work or volunteer entry with a start date and no end date is current, unless it has a Tailory id, as `get-profile` returns it. Export writes `current` when that is needed to read it back the same way.
 - Text import keeps a skills line such as "Web: TypeScript, SolidJS" as a group with keywords.

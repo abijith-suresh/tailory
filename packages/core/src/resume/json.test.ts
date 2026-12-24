@@ -159,11 +159,7 @@ describe("JSON Resume parsing", () => {
     );
 
     expect(resume.work?.[0]).toMatchObject({ location: "Berlin, DE", description: "Fintech" });
-    expect(ignoredFields).toEqual([
-      "basics.location.planet",
-      "work.keywords",
-      "education.score",
-    ]);
+    expect(ignoredFields).toEqual(["basics.location.planet", "work.keywords", "education.score"]);
   });
 
   it("reads a role with a start and no end as current", () => {

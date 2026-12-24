@@ -171,7 +171,7 @@ test("a role's location and description from JSON Resume can be edited", async (
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(resume)),
   });
-  await expect(dialog.getByText("work[].keywords")).toBeVisible();
+  await expect(dialog.getByText("work.keywords")).toBeVisible();
   await dialog.getByRole("button", { name: "Replace my profile" }).click();
   await expect(dialog).toBeHidden();
 

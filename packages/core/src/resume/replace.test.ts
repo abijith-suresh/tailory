@@ -4,11 +4,7 @@ import { createApplication } from "../applications/application.ts";
 import { resolveApplication } from "../applications/resolve.ts";
 import type { ResumeSchema } from "../types/resume.ts";
 import { createId } from "./ids.ts";
-import {
-  exportJsonResumeString,
-  parseJsonResumeDocument,
-  parseJsonResumeString,
-} from "./json.ts";
+import { exportJsonResumeString, parseJsonResumeDocument, parseJsonResumeString } from "./json.ts";
 import { normalizeResume } from "./normalize.ts";
 import { replaceResume } from "./replace.ts";
 
