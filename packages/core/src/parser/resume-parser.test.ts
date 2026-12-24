@@ -618,22 +618,6 @@ Engineer
   const sectionOf = async (heading: string, body: string) =>
     (await parseResume(`Maya Fernandes\nmaya@example.com\n\n${heading}\n${body}\n`)).data;
 
-  it("keeps a city beside the company out of the role", async () => {
-    const data = await sectionOf(
-      "Experience",
-      "Northwind Analytics | Boston, MA\nSenior Data Analyst | June 2021 – Present\n- Cut churn"
-    );
-
-    expect(data.work).toMatchObject([
-      {
-        name: "Northwind Analytics",
-        position: "Senior Data Analyst",
-        location: "Boston, MA",
-        summary: "",
-      },
-    ]);
-  });
-
   it.each([
     ["Q1 2020 – Q3 2021", "Q1 2020", "Q3 2021"],
     ["Jan '19 – Mar '21", "Jan '19", "Mar '21"],
@@ -671,24 +655,6 @@ Engineer
     );
 
     expect(data.work).toMatchObject([{ name: "Acme Corp", position: "Engineer" }]);
-  });
-
-  it("doesn't run a phone number on into the next line", async () => {
-    const { data } = await parseResume(
-      "Asha Rao\n+91 98450 12345\n12 High Street, Leeds\nasha@example.com\n"
-    );
-
-    expect(data.basics).toMatchObject({
-      phone: "+91 98450 12345",
-      location: { address: "12 High Street, Leeds" },
-    });
-    expect(data.basics.summary).toBeUndefined();
-  });
-
-  it("reads a labelled phone number as the phone, not an address", async () => {
-    const { data } = await parseResume("Maya Fernandes\nContact: +91 98765 43210\n");
-
-    expect(data.basics).toMatchObject({ label: "", phone: "+91 98765 43210", location: {} });
   });
 
   it("takes a GPA off a line without breaking its dates", async () => {
@@ -740,17 +706,404 @@ Engineer
     ]);
   });
 
-  it.each([
-    "+91 98765 43210 | 9876543210",
-    "9876543210",
-    "Mobile: 9876543210",
-    "12 High St, Leeds",
-    "221B Baker Street, London NW1 6XE",
-    "Rua Augusta 12, 1100-053 Lisboa",
-  ])("doesn't make “%s” the headline", async (line) => {
-    const { data } = await parseResume(`Maya Fernandes\n${line}\nmaya@example.com\n`);
+  it.each<[string, string, object]>([
+    [
+      "a number after the name",
+      "Maya Fernandes, PMP 123456\nProject Manager\n",
+      { basics: { name: "Maya Fernandes, PMP 123456", label: "Project Manager" } },
+    ],
+    [
+      "headline ISO 27001 Lead Auditor",
+      "Maya Fernandes\nISO 27001 Lead Auditor\n",
+      { basics: { name: "Maya Fernandes", label: "ISO 27001 Lead Auditor" } },
+    ],
+    [
+      "headline Office 365 Suite Administrator",
+      "Maya Fernandes\nOffice 365 Suite Administrator\n",
+      { basics: { name: "Maya Fernandes", label: "Office 365 Suite Administrator" } },
+    ],
+    [
+      "headline Flat design, 5 years",
+      "Maya Fernandes\nFlat design, 5 years\n",
+      { basics: { name: "Maya Fernandes", label: "Flat design, 5 years" } },
+    ],
+    [
+      "headline RN, License 654321",
+      "Maya Fernandes\nRN, License 654321\n",
+      { basics: { name: "Maya Fernandes", label: "RN, License 654321" } },
+    ],
+    [
+      "headline P.O. Box 123",
+      "Maya Fernandes\nP.O. Box 123\n",
+      { basics: { name: "Maya Fernandes", label: "P.O. Box 123" } },
+    ],
+    [
+      "a number beside the headline",
+      "Maya Fernandes\nData Lead | 100000 users served\n",
+      { basics: { name: "Maya Fernandes", label: "Data Lead", summary: "100000 users served" } },
+    ],
+    [
+      "street 12 High Street, Leeds",
+      "Maya Fernandes\n12 High Street, Leeds\n",
+      { basics: { name: "Maya Fernandes", label: "", summary: "12 High Street, Leeds" } },
+    ],
+    [
+      "street 12 High St, Leeds",
+      "Maya Fernandes\n12 High St, Leeds\n",
+      { basics: { name: "Maya Fernandes", label: "", summary: "12 High St, Leeds" } },
+    ],
+    [
+      "street 100 Broadway, New York, NY",
+      "Maya Fernandes\n100 Broadway, New York, NY\n",
+      { basics: { name: "Maya Fernandes", label: "", summary: "100 Broadway, New York, NY" } },
+    ],
+    [
+      "street 221B Baker Street, London NW1 6XE",
+      "Maya Fernandes\n221B Baker Street, London NW1 6XE\n",
+      {
+        basics: { name: "Maya Fernandes", label: "", summary: "221B Baker Street, London NW1 6XE" },
+      },
+    ],
+    [
+      "labelled email and phone",
+      "Maya Fernandes\nT: +44 20 7946 0958 | E: maya@example.com\n",
+      {
+        basics: {
+          name: "Maya Fernandes",
+          label: "",
+          phone: "+44 20 7946 0958",
+          email: "maya@example.com",
+        },
+      },
+    ],
+    [
+      "labelled email and phone on one line",
+      "Maya Fernandes\nT: +44 20 7946 0958 E: maya@example.com\n",
+      { basics: { name: "Maya Fernandes", label: "", phone: "+44 20 7946 0958" } },
+    ],
+    [
+      "a one-letter label",
+      "Maya Fernandes\nP: 555-123-4567\n",
+      { basics: { name: "Maya Fernandes", label: "", phone: "555-123-4567" } },
+    ],
+    [
+      "an extension",
+      "Maya Fernandes\n+1 (555) 123-4567 ext. 12\n",
+      { basics: { name: "Maya Fernandes", label: "", phone: "+1 (555) 123-4567 ext. 12" } },
+    ],
+    [
+      "a phone under the headline",
+      "Maya Fernandes\nSenior Engineer\nM: +44 7700 900123\n",
+      { basics: { name: "Maya Fernandes", label: "Senior Engineer", phone: "+44 7700 900123" } },
+    ],
+    [
+      "a number labelled WhatsApp",
+      "Maya Fernandes\nWhatsApp: +91 98450 12345\n",
+      { basics: { name: "Maya Fernandes", label: "", phone: "+91 98450 12345" } },
+    ],
+    [
+      "a number labelled Phone number",
+      "Maya Fernandes\nPhone number: +44 20 7946 0958\n",
+      { basics: { name: "Maya Fernandes", label: "", phone: "+44 20 7946 0958" } },
+    ],
+    [
+      "a number labelled Mobile",
+      "Maya Fernandes\nMobile: 9876543210\n",
+      { basics: { name: "Maya Fernandes", label: "", phone: "9876543210" } },
+    ],
+    [
+      "a number labelled Contact",
+      "Maya Fernandes\nContact: +91 98765 43210\n",
+      { basics: { name: "Maya Fernandes", label: "", phone: "+91 98765 43210" } },
+    ],
+    [
+      "words beside an email",
+      "Maya Fernandes\nSenior Engineer asha@example.com\n",
+      { basics: { name: "Maya Fernandes", label: "Senior Engineer", email: "asha@example.com" } },
+    ],
+    [
+      "a second number",
+      "Maya Fernandes\n+91 98765 43210 | 9876543210\n",
+      {
+        basics: {
+          name: "Maya Fernandes",
+          label: "",
+          phone: "+91 98765 43210",
+          summary: "9876543210",
+        },
+      },
+    ],
+    [
+      "a phone above a street",
+      "Maya Fernandes\n+91 98450 12345\n12 High Street, Leeds\nasha@example.com\n",
+      {
+        basics: {
+          name: "Maya Fernandes",
+          label: "",
+          phone: "+91 98450 12345",
+          summary: "12 High Street, Leeds",
+        },
+      },
+    ],
+    [
+      "a title above a name in capitals",
+      "Curriculum Vitae\nMAYA FERNANDES\nProject Manager\n",
+      { basics: { name: "MAYA FERNANDES", label: "Project Manager" } },
+    ],
+    [
+      "a company beside London",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nNorthwind | London\nAnalyst | June 2021 – Present\n",
+      { work: [{ name: "Northwind", location: "London", position: "Analyst" }] },
+    ],
+    [
+      "a company beside Remote",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nNorthwind | Remote\nAnalyst | June 2021 – Present\n",
+      { work: [{ name: "Northwind", location: "Remote", position: "Analyst" }] },
+    ],
+    [
+      "a company beside Boston",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nNorthwind | Boston\nAnalyst | June 2021 – Present\n",
+      { work: [{ name: "Northwind", location: "Boston", position: "Analyst" }] },
+    ],
+    [
+      "a company beside Boston, MA",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nNorthwind | Boston, MA\nAnalyst | June 2021 – Present\n",
+      { work: [{ name: "Northwind", location: "Boston, MA", position: "Analyst" }] },
+    ],
+    [
+      "a degree dated after a space",
+      "Maya Fernandes\nmaya@example.com\n\nEducation\nUniversity of Porto\nBachelor of Science in Computer Science and Engineering with a Minor in Applied Mathematics May 2024\n",
+      {
+        education: [
+          {
+            studyType:
+              "Bachelor of Science in Computer Science and Engineering with a Minor in Applied Mathematics",
+            startDate: "May 2024",
+          },
+        ],
+      },
+    ],
+    [
+      "a degree dated after a comma",
+      "Maya Fernandes\nmaya@example.com\n\nEducation\nUniversity of Porto\nBachelor of Science in Computer Science and Engineering with a Minor in Applied Mathematics, May 2024\n",
+      {
+        education: [
+          {
+            studyType:
+              "Bachelor of Science in Computer Science and Engineering with a Minor in Applied Mathematics",
+            startDate: "May 2024",
+          },
+        ],
+      },
+    ],
+    [
+      "a long job title ending in a year",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nAcme Corp\nSenior Principal Software Engineer and Technical Lead for the Payments Platform 2019\n- Built it\n",
+      {
+        work: [
+          {
+            name: "Acme Corp",
+            position:
+              "Senior Principal Software Engineer and Technical Lead for the Payments Platform",
+            startDate: "2019",
+          },
+        ],
+      },
+    ],
+    [
+      "a sentence: … the new one in May 2021",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nAcme Corp\nEngineer\n2019 - 2023\nMoved every customer of the old billing system over to the new one in May 2021\n",
+      {
+        work: [
+          {
+            name: "Acme Corp",
+            startDate: "2019",
+            summary:
+              "Moved every customer of the old billing system over to the new one in May 2021",
+          },
+        ],
+      },
+    ],
+    [
+      "a sentence: …ayments group since 2019",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nAcme Corp\nEngineer\n2019 - 2023\nRunning the on-call rota for the whole of the payments group since 2019\n",
+      {
+        work: [
+          {
+            name: "Acme Corp",
+            startDate: "2019",
+            summary: "Running the on-call rota for the whole of the payments group since 2019",
+          },
+        ],
+      },
+    ],
+    [
+      "a sentence: …o the new one, May 2021.",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nAcme Corp\nEngineer\n2019 - 2023\nMoved every customer of the old billing system over to the new one, May 2021.\n",
+      {
+        work: [
+          {
+            name: "Acme Corp",
+            startDate: "2019",
+            summary:
+              "Moved every customer of the old billing system over to the new one, May 2021.",
+          },
+        ],
+      },
+    ],
+    [
+      "a bullet wrapped before a place and date",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nAcme Corp\nEngineer\n2019 - 2023\n- Led the migration of the billing platform for every customer in\nEurope, May 2021\n- Ran it\n",
+      {
+        work: [
+          {
+            name: "Acme Corp",
+            highlights: [
+              {
+                text: "Led the migration of the billing platform for every customer in Europe, May 2021",
+              },
+              { text: "Ran it" },
+            ],
+          },
+        ],
+      },
+    ],
+    [
+      "a bullet wrapped before a date in brackets",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nAcme Corp\nEngineer\n2019 - 2023\n- Led the migration of the billing platform to the new provider\n(2021)\n- Ran it\n",
+      {
+        work: [
+          {
+            name: "Acme Corp",
+            highlights: [
+              { text: "Led the migration of the billing platform to the new provider (2021)" },
+              { text: "Ran it" },
+            ],
+          },
+        ],
+      },
+    ],
+    [
+      "a bullet wrapped before a name and date",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nAcme Corp\nEngineer\n2019 - 2023\n- Led the team that won the company's annual\nHackathon (2021)\n- Ran it\n",
+      {
+        work: [
+          {
+            name: "Acme Corp",
+            highlights: [
+              { text: "Led the team that won the company's annual Hackathon (2021)" },
+              { text: "Ran it" },
+            ],
+          },
+        ],
+      },
+    ],
+    [
+      "a job dated by one year after a finished bullet",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nAcme Corp\nEngineer\n2019 - 2023\n- Shipped the app.\nGlobex, 2018\nIntern\n- Fixed bugs\n",
+      { work: [{ name: "Acme Corp" }, { name: "Globex", position: "Intern", startDate: "2018" }] },
+    ],
+    [
+      "a job dated by one year after an unfinished bullet",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nAcme Corp\nEngineer\n2019 - 2023\n- Shipped the whole mobile app to both of the stores\nGlobex, 2018\nIntern\n- Fixed bugs\n",
+      { work: [{ name: "Acme Corp" }, { name: "Globex", position: "Intern", startDate: "2018" }] },
+    ],
+    [
+      "the academic year 2015/2016",
+      "Maya Fernandes\nmaya@example.com\n\nEducation\nUniversity of Porto\nMSc Physics 2015/2016\n",
+      {
+        education: [
+          {
+            institution: "University of Porto",
+            studyType: "MSc Physics",
+            startDate: "2015",
+            endDate: "2016",
+          },
+        ],
+      },
+    ],
+    [
+      "the academic year 2015/16",
+      "Maya Fernandes\nmaya@example.com\n\nEducation\nUniversity of Porto\nMSc Physics 2015/16\n",
+      {
+        education: [
+          {
+            institution: "University of Porto",
+            studyType: "MSc Physics",
+            startDate: "2015",
+            endDate: "2016",
+          },
+        ],
+      },
+    ],
+    [
+      "a job over 2015/16",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nZenith Labs 2015/16\nAnalyst\n",
+      { work: [{ name: "Zenith Labs", position: "Analyst", startDate: "2015", endDate: "2016" }] },
+    ],
+    [
+      "two schools in academic years",
+      "Maya Fernandes\nmaya@example.com\n\nEducation\nUniversity of Porto\nMSc Physics 2015/16\nUniversity of Minho\nBSc Physics 2012/13\n",
+      {
+        education: [
+          {
+            institution: "University of Porto",
+            studyType: "MSc Physics",
+            startDate: "2015",
+            endDate: "2016",
+          },
+          {
+            institution: "University of Minho",
+            studyType: "BSc Physics",
+            startDate: "2012",
+            endDate: "2013",
+          },
+        ],
+      },
+    ],
+    [
+      "a year and month with a slash",
+      "Maya Fernandes\nmaya@example.com\n\nEducation\nUniversity of Porto\nMSc Physics 2016/05\n",
+      { education: [{ endDate: "" }] },
+    ],
+    [
+      "dates above one job and below the next, with bullets",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nMar 2022 - Present\nSenior Engineer\nAcme Corp\n- Cut latency\nGlobex\nEngineer\nJan 2018 - Mar 2021\n- Shipped\n",
+      {
+        work: [
+          { name: "Senior Engineer", position: "Acme Corp", startDate: "Mar 2022" },
+          { name: "Globex", position: "Engineer", startDate: "Jan 2018", endDate: "Mar 2021" },
+        ],
+      },
+    ],
+    [
+      "dates above one job and below the next, without bullets",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nMar 2022 - Present\nSenior Engineer\nAcme Corp\nGlobex\nEngineer\nJan 2018 - Mar 2021\n",
+      {
+        work: [
+          { name: "Senior Engineer", position: "Acme Corp", startDate: "Mar 2022" },
+          { name: "Globex", position: "Engineer", startDate: "Jan 2018", endDate: "Mar 2021" },
+        ],
+      },
+    ],
+    [
+      "dates above one job named on one line",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nMar 2022 - Present\nSenior Engineer, Acme Corp\nGlobex\nEngineer\nJan 2018 - Mar 2021\n",
+      {
+        work: [
+          { name: "Senior Engineer, Acme Corp", startDate: "Mar 2022" },
+          { name: "Globex", position: "Engineer", startDate: "Jan 2018", endDate: "Mar 2021" },
+        ],
+      },
+    ],
+    [
+      "a number tagged (mobile)",
+      "Maya Fernandes\n9876543210 (mobile)\n",
+      { basics: { name: "Maya Fernandes", label: "", phone: "9876543210" } },
+    ],
+  ])("reads %s", async (_, text, expected) => {
+    const { data } = await parseResume(text);
 
-    expect(data.basics.label).toBe("");
-    expect(JSON.stringify(data.basics)).toContain(line.split(/ \| |: /).at(-1));
+    expect({ ...data, basics: { label: "", summary: "", ...data.basics } }).toMatchObject(expected);
   });
 });

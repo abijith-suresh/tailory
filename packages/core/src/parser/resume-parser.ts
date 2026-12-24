@@ -151,7 +151,7 @@ function splitIntoSections(text: string): Record<string, string> {
 
 const EMAIL_RE = /[\w.+-]+@[\w-]+\.[a-z]{2,}/i;
 const PHONE_RE =
-  /(?:\+\d{1,3}[\s.-]?(?:\(\d{1,4}\)[\s.-]?)?(?:\d[\s().-]?){6,13}\d)|(?:\(?\d{2,4}\)?[\s.-]\d{2,4}[\s.-]\d{2,4})/;
+  /(?:(?:\+\d{1,3}[\s.-]?(?:\(\d{1,4}\)[\s.-]?)?(?:\d[\s().-]?){6,13}\d)|(?:\(?\d{2,4}\)?[\s.-]\d{2,4}[\s.-]\d{2,4}))(?:\s*(?:ext\.?|x)\s*\d{1,6}\b)?/i;
 const URL_RE = /https?:\/\/[^\s,)]+|(?:www|linkedin|github)\.[^\s,)]+/i;
 const MONTH_PATTERN =
   "\\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\b\\.?";
@@ -170,14 +170,16 @@ const DATE_TOKEN_PATTERN = `(?:${[
   `${YEAR_PATTERN}(?:-(?:0[1-9]|1[0-2])(?:-\\d{2})?\\b)?`,
   "\\b(?:Present|Current|Now|Ongoing|(?:Till|To) (?:date|now))\\b",
 ].join("|")})`;
-/** The "14" of "2012-14". "2012-10" is October. */
-const SHORT_END_PATTERN = `(?:(?<=${YEAR_PATTERN}\\s?[-–—]\\s?)(?!0|1[0-2])\\d{2}(?=\\s*(?:$|[|,;)])))`;
+/** The "14" of "2012-14" or "2012/14". "2012-10" is October. */
+const SHORT_END_PATTERN = `(?:(?:(?<=${YEAR_PATTERN}\\s?[-–—]\\s?)(?!0|1[0-2])|(?<=${YEAR_PATTERN}/))\\d{2}(?=\\s*(?:$|[|,;)])))`;
 const DATE_RANGE_RE = new RegExp(
-  `(${DATE_TOKEN_PATTERN})\\s*(?:[-–—]|\\bto\\b)\\s*(${DATE_TOKEN_PATTERN}|${SHORT_END_PATTERN})`,
+  `(${DATE_TOKEN_PATTERN})\\s*([-–—/]|\\bto\\b)\\s*(${DATE_TOKEN_PATTERN}|${SHORT_END_PATTERN})`,
   "i"
 );
-/** A line that ends with a date set apart from the words before it, such as "…, May 2024". */
-const ENDS_WITH_DATE_RE = new RegExp(`(?:[|,;(–—]|\\s-)\\s*${DATE_TOKEN_PATTERN}\\)?$`, "i");
+const ENDS_WITH_DATE_RE = new RegExp(`(?<=^|[\\s|,;(–—-])${DATE_TOKEN_PATTERN}\\)?$`, "i");
+/** A preposition that leads into a date, as a sentence does: "in May 2021". */
+const LEADS_INTO_DATE_RE =
+  /\b(?:in|on|at|of|to|by|for|from|since|during|until|till|before|after|through|between)\s*$/i;
 // One date counts only where it is set apart: at either end of a line, or beside a separator.
 // "Census 2020 dashboard" is a name.
 const LONE_DATE_RE = new RegExp(
@@ -283,9 +285,28 @@ function fullEndYear(start: string, end: string): string {
   return String(year < from ? year + 100 : year);
 }
 
+/** The first range on a line. After "/", a short year is only the next one, as in "2015/16". */
+function findRange(line: string): RegExpExecArray | null {
+  const range = DATE_RANGE_RE.exec(line);
+  const [, start = "", separator, end = ""] = range ?? [];
+  const isMonth =
+    separator === "/" &&
+    /^\d{2}$/.test(end) &&
+    Number(fullEndYear(start, end)) !== Number(YEAR_RE.exec(start)?.[0]) + 1;
+  return isMonth ? null : range;
+}
+
+/** Whether a line ends with one date that doesn't belong to a sentence, such as "… May 2024". */
+function endsWithDate(line: string): boolean {
+  const date = ENDS_WITH_DATE_RE.exec(line);
+  return Boolean(
+    date && YEAR_RE.test(date[0]) && !LEADS_INTO_DATE_RE.test(line.slice(0, date.index))
+  );
+}
+
 /** A line with its dates taken out, or null when it names none. */
 function takeDates(line: string): { startDate: string; endDate: string; rest: string } | null {
-  const range = DATE_RANGE_RE.exec(line);
+  const range = findRange(line);
   const match = range ?? LONE_DATE_RE.exec(line);
   // "Present" on its own, with no year, is a word like any other.
   if (!match || !YEAR_RE.test(match[0])) return null;
@@ -296,7 +317,7 @@ function takeDates(line: string): { startDate: string; endDate: string; rest: st
     .replace(/^[\s|,;:·–—-]+|[\s|,;:·–—-]+$/g, "");
 
   const startDate = (range ? range[1] : match[0])?.trim() ?? "";
-  return { startDate, endDate: fullEndYear(startDate, range?.[2]?.trim() ?? ""), rest };
+  return { startDate, endDate: fullEndYear(startDate, range?.[3]?.trim() ?? ""), rest };
 }
 
 function isBulletLine(line: string): boolean {
@@ -318,7 +339,7 @@ const wordCount = (line: string) => line.split(/\s+/).filter(Boolean).length;
 
 /** A line that names something and says when, as against a sentence with a date in it. */
 const isDatedHeading = (line: string) =>
-  !/[.!?]$/.test(line) && (DATE_RANGE_RE.test(line) || ENDS_WITH_DATE_RE.test(line));
+  !/[.!?]$/.test(line) && (findRange(line) !== null || endsWithDate(line));
 
 /** A sentence or part of a paragraph, as against a line that names something. */
 function isProse(line: string): boolean {
@@ -332,17 +353,27 @@ function isProse(line: string): boolean {
 
 /**
  * Rejoins a sentence a PDF wrapped: a line that starts in lower case continues a long line that
- * didn't end.
+ * didn't end. So does a line with one date that sits between a long bullet and the next, such as
+ * "Europe, May 2021", which would otherwise read as a new job.
  */
 function unwrap(text: string): string {
+  const all = text.split("\n").map((value) => value.trim());
   const lines: string[] = [];
-  for (const line of text.split("\n").map((value) => value.trim())) {
+  for (const [index, line] of all.entries()) {
     const previous = lines.at(-1) ?? "";
+    const unfinished = !/[.!?:]$/.test(previous);
+    const next = all.slice(index + 1).find(Boolean);
     const continues =
-      STARTS_LOWER_RE.test(line) &&
-      wordCount(previous) >= 6 &&
-      !/[.!?:]$/.test(previous) &&
-      !extractUrls(line).length;
+      (unfinished &&
+        STARTS_LOWER_RE.test(line) &&
+        wordCount(previous) >= 6 &&
+        !extractUrls(line).length) ||
+      (unfinished &&
+        isBulletLine(previous) &&
+        wordCount(previous) >= 8 &&
+        endsWithDate(line) &&
+        !findRange(line) &&
+        (!next || isBulletLine(next)));
     if (continues) lines[lines.length - 1] = `${previous} ${line}`;
     else lines.push(line);
   }
@@ -528,14 +559,23 @@ function splitEntryBlocks(text: string): string[][] {
     return false;
   };
 
-  // Where the dates sit above each title, a line of dates is what starts an entry.
+  // Where the dates sit above every title, a line of dates is what starts an entry.
   const isDateOnly = (line: string) => takeDates(line)?.rest === "";
-  const datesLead = isDateOnly(rawLines.find(Boolean) ?? "");
+  const filled = rawLines.filter(Boolean);
+  const datesLead =
+    isDateOnly(filled[0] ?? "") &&
+    filled.every((line, index) => !isDateOnly(line) || isLikelyEntryTitle(filled[index + 1] ?? ""));
 
   const shouldStartNewBlock = (line: string, nextLine: string, index: number) => {
     if (datesLead) return current.length > 0 && isDateOnly(line);
 
     if (!current.length || !isLikelyEntryTitle(line)) {
+      return false;
+    }
+
+    // Under a date on top go its names, on one line or two.
+    const [top = "", name = ""] = current;
+    if (isDateOnly(top) && current.length < 3 && !/[,|]|\s(at|[-–—])\s/.test(name)) {
       return false;
     }
 
@@ -594,6 +634,8 @@ interface Entry {
   urls: string[];
   startDate: string;
   endDate: string;
+  /** Which heading shared its line with the dates. */
+  datedAt?: number;
 }
 
 function readEntry(lines: readonly string[]): Entry {
@@ -642,6 +684,7 @@ function readEntry(lines: readonly string[]): Entry {
       entry.endDate = dates.endDate;
     }
     const heading = dates ? dates.rest : line;
+    if (dates && heading) entry.datedAt = entry.headings.length;
     if (heading) entry.headings.push(heading);
   }
 
@@ -658,8 +701,16 @@ const oneDate = ({ startDate, endDate }: Pick<Entry, "startDate" | "endDate">) =
  * Names a role from its heading lines: a company line then a role line, or "Role — Company" on
  * one. `rest` is what neither name takes.
  */
-function readRole(headings: readonly string[]) {
+function readRole({ headings, datedAt }: Entry) {
   const [first = "", ...others] = headings;
+
+  // "Company | Place" over "Role | dates" is read by where each stands, whatever the place is.
+  const [company = "", place, ...more] = first.split(/\s+\|\s+/);
+  if (datedAt === 1 && place && !more.length) {
+    const [position = "", ...rest] = others;
+    return { name: company, position, location: place, rest };
+  }
+
   const oneLine = others.length === 0;
   const split = first.split(oneLine ? /\s+[—–|-]\s+/ : /\s+[—–|]\s+/);
   const combined = split.length > 1 && !isLocationLine(split[1] ?? "");
@@ -725,17 +776,20 @@ function readCredit(entry: Entry) {
 
 const HEADER_SPLIT_RE = /\s*[|•·]\s*/;
 const CONTACT_LABEL_RE =
-  /^(?:e-?mail|phone|mobile|tel|linkedin|github|website|portfolio|address|location|web)?$/i;
-/** What says which number or address follows, such as "Mobile:" or "(home)". */
-const HEADER_LABEL_RE =
-  /^(?:phone|mobile|tel|cell|ph|contact|address)\s*\.?\s*[:-]\s*|\s*\((?:phone|mobile|home|work|cell)\)$/gi;
+  /^(?:e-?mail|phone(?: number)?|mobile(?: number)?|tel|cell|contact|whatsapp|linkedin|github|website|portfolio|address|location|web)?$/i;
 /** A number alone, whether or not it reads as the phone number. */
 const NUMBER_RE = /^\+?\(?\+?\d[\d\s().-]{5,}\d$/;
-/** A street or a postcode, on a line that has a number. */
-const ADDRESS_RE =
-  /^\d+[a-z]?,?\s.*\b(?:st|rd|ln|ct|way|place|square|terrace|close|court)\b|\b(?:street|road|rd\.|avenue|ave\.?|lane|boulevard|blvd\.?|drive|apartment|apt\.?|suite|flat|rua|avenida|calle)\b|stra(?:ß|ss)e\b|\b\d{5}(?:-\d{4})?\b|\b\d{4}-\d{3}\b|\b[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}\b|\b\d{6}\b/i;
 const BARE_URL_RE =
   /^(?:[a-z]+\s*:\s*)?((?:[a-z0-9-]+\.)+(?:com|dev|io|net|org|me|co|app|design|page|site|xyz|in|uk|de)(?:\/\S*)?)$/i;
+
+const trimPunctuation = (text: string) =>
+  text.replace(/^[^\p{L}\p{N}(]+|[^\p{L}\p{N}.!?):]+$/gu, "");
+
+/** Words that only say which contact stands beside them: "T:", "Phone number:", "(mobile)". */
+const isContactLabel = (text: string) =>
+  CONTACT_LABEL_RE.test(text) ||
+  /^(?:\p{L}|\((?:mobile|cell|home|work|office|whatsapp)\))$/iu.test(text) ||
+  (text.endsWith(":") && wordCount(text) <= 3);
 
 /**
  * The lines above the first section: name, headline and contact details. Whatever is none of
@@ -751,59 +805,76 @@ function parseHeader(text: string): { basics: ResumeBasics; rest: string[] } {
   // A line at a time, or a number runs on into the house number under it.
   let phone = lines.map(extractPhone).find(Boolean) ?? "";
   const urls = extractUrls(remaining);
-  const address: string[] = [];
-  const numbers: string[] = [];
+  // Second numbers and addresses, which have no field of their own.
+  const spare: string[] = [];
   let location: ResumeLocation | null = null;
 
-  // What is left of each line once its contact details are taken out.
+  /** What is left of a fragment once its contact details are taken out. */
+  const words = (fragment: string): string[] => {
+    // An address without "https://" or "www." that the search above didn't see.
+    const site = extractUrls(fragment).length ? "" : BARE_URL_RE.exec(fragment)?.[1];
+    if (site) {
+      urls.push(site);
+      return [];
+    }
+
+    const found = location ? null : parseLocationFragment(fragment);
+    if (found) {
+      location = found;
+      return [];
+    }
+
+    const unlinked = fragment.split(new RegExp(URL_RE.source, "i"));
+    const around = unlinked
+      .flatMap((piece) => piece.split(new RegExp(EMAIL_RE.source, "i")))
+      .flatMap((piece) => piece.split(new RegExp(PHONE_RE.source, "i")));
+
+    if (around.length > 1) {
+      for (const pattern of [EMAIL_RE, PHONE_RE]) {
+        const found = unlinked.flatMap((piece) => piece.match(new RegExp(pattern, "gi")) ?? []);
+        spare.push(...found.filter((detail) => detail !== email && detail !== phone));
+      }
+      const kept = around.map(trimPunctuation).filter((piece) => !isContactLabel(piece));
+      return kept.length ? [kept.join(" ")] : [];
+    }
+
+    const bare = fragment
+      .replace(/^[A-Za-z][A-Za-z ]{0,14}:\s*/, "")
+      .replace(/\s*\((?:mobile|cell|home|work|office|whatsapp)\)$/i, "");
+    if (NUMBER_RE.test(bare)) {
+      if (phone) spare.push(bare);
+      else phone = bare;
+      return [];
+    }
+    return CONTACT_LABEL_RE.test(trimPunctuation(fragment).replace(/:$/, "")) ? [] : [fragment];
+  };
+
   const groups = lines
-    .map((line) =>
-      line.split(HEADER_SPLIT_RE).filter((fragment) => {
-        const bare = fragment.replace(HEADER_LABEL_RE, "");
-        // An address without "https://" or "www." that the search above didn't see.
-        const site = extractUrls(fragment).length ? "" : BARE_URL_RE.exec(fragment)?.[1];
-        if (site) {
-          urls.push(site);
-          return false;
-        }
-
-        const found = location ? null : parseLocationFragment(fragment);
-        if (found) {
-          location = found;
-          return false;
-        }
-
-        const left = [email, phone, ...extractUrls(bare)]
-          .reduce((value, part) => (part ? value.replace(part, "") : value), bare)
-          .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}.!?)]+$/gu, "");
-        if (CONTACT_LABEL_RE.test(left)) return false;
-
-        if (NUMBER_RE.test(bare)) {
-          if (phone) numbers.push(bare);
-          else phone = bare;
-          return false;
-        }
-        if (/\d/.test(left) && ADDRESS_RE.test(left) && !isProse(left)) {
-          address.push(bare);
-          return false;
-        }
-        return true;
-      })
-    )
+    .map((line) => line.split(HEADER_SPLIT_RE).flatMap(words))
     .filter((group) => group.length > 0);
 
-  const isShort = (line: string) => !isProse(line) && line.length <= 80;
+  // The name is the first line with words on it, unless one is set in capitals.
   const capitals = groups.findIndex(
     ([first = ""]) => !/[a-z]/.test(first) && first.replace(/[^A-Za-z]/g, "").length >= 6
   );
-  const at = capitals < 0 ? groups.findIndex(([first = ""]) => isShort(first)) : capitals;
-  const [name = "", ...beside] = at < 0 ? [] : (groups.splice(at, 1)[0] ?? []);
-  // The headline sits beside the name, or on the next line.
-  let label = beside.join(" | ");
-  const next = groups[Math.max(at, 0)];
-  if (!label && name && next?.every(isShort)) {
-    label = next.join(" | ");
-    groups.splice(Math.max(at, 0), 1);
+  const at = Math.max(capitals, 0);
+  const [name = "", ...beside] = groups.splice(at, 1)[0] ?? [];
+
+  // The headline sits beside the name, or on the next line. What starts with a number, such as
+  // a street, never is one.
+  const isNumbered = (fragment: string) => /^\d/.test(fragment);
+  const isShort = (line: string) => !isProse(line) && line.length <= 80;
+  let label = beside.filter((fragment) => !isNumbered(fragment)).join(" | ");
+  groups.splice(at, 0, beside.filter(isNumbered));
+  if (!label) {
+    const next = groups
+      .slice(at)
+      .find((group) => !group.every((fragment) => isNumbered(fragment) && isShort(fragment)));
+    const candidates = next?.filter((fragment) => !isNumbered(fragment)) ?? [];
+    if (next && candidates.every(isShort)) {
+      label = candidates.join(" | ");
+      groups[groups.indexOf(next)] = next.filter(isNumbered);
+    }
   }
 
   const profiles = urls
@@ -822,17 +893,16 @@ function parseHeader(text: string): { basics: ResumeBasics; rest: string[] } {
       email,
       phone,
       url: urls[0] ?? "",
-      location: { ...(location ?? {}), ...(address.length && { address: address.join(", ") }) },
+      location: location ?? {},
       profiles,
     },
-    // A second number has no field of its own.
-    rest: [...groups.map((group) => group.join(" | ")), ...numbers],
+    rest: [...groups.filter((group) => group.length).map((group) => group.join(" | ")), ...spare],
   };
 }
 
 function parseWork(text: string): ResumeWork[] {
   return readEntries(text).map((entry) => {
-    const { name, position, location, rest } = readRole(entry.headings);
+    const { name, position, location, rest } = readRole(entry);
     const [url = "", ...urls] = entry.urls;
 
     return {
@@ -851,7 +921,7 @@ function parseWork(text: string): ResumeWork[] {
 
 function parseVolunteer(text: string): ResumeVolunteer[] {
   return readEntries(text).map((entry) => {
-    const { name, position, location, rest } = readRole(entry.headings);
+    const { name, position, location, rest } = readRole(entry);
     const [url = "", ...urls] = entry.urls;
 
     return {
