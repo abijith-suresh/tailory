@@ -14,7 +14,7 @@ import type {
   ResumeWork,
 } from "../types/resume.ts";
 import { isPresent, PRESENT, parseMonth } from "./dates.ts";
-import { normalizeResume } from "./normalize.ts";
+import { normalizeResume, normalizeUrl } from "./normalize.ts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -36,6 +36,12 @@ function parseString(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
+/** An address Tailory can't read, such as "doi:…", isn't taken, so it is listed as left out. */
+function parseUrl(value: unknown): string | undefined {
+  const text = parseString(value);
+  return text?.trim() && !normalizeUrl(text) ? undefined : text;
+}
+
 const TAILORY_ID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /**
@@ -47,8 +53,8 @@ function parseId(value: unknown): string {
 }
 
 /*
- * JSON Resume says a role is current by leaving its end date out. Where that isn't enough to read
- * an export back, it adds `current`: true on an ongoing school or project, false on a role that
+ * JSON Resume says a job is current by leaving its end date out. Where that isn't enough to read
+ * an export back, it adds `current`: true on anything else that goes on, false on a job that
  * ended on no known date.
  */
 
@@ -57,10 +63,10 @@ function parseEndDate(entry: Record<string, unknown>): string | undefined {
 }
 
 /**
- * A work or volunteer role with a start and no end is the current one. An entry with Tailory's
- * id, as get-profile returns it, means what it says.
+ * A job with a start and no end is the current one. An entry with Tailory's id, as get-profile
+ * returns it, means what it says.
  */
-function parseRoleEndDate(entry: Record<string, unknown>): string | undefined {
+function parseJobEndDate(entry: Record<string, unknown>): string | undefined {
   const open = entry.endDate === undefined || entry.endDate === null || entry.endDate === "";
   return open && parseString(entry.startDate) && entry.current !== false && !parseId(entry.id)
     ? PRESENT
@@ -107,17 +113,17 @@ function parseBasics(input: unknown): Record<string, unknown> {
         id: parseId(profile.id),
         network: parseString(profile.network),
         username: parseString(profile.username),
-        url: parseString(profile.url),
+        url: parseUrl(profile.url),
       }))
     : undefined;
 
   return {
     name: parseString(input.name),
     label: parseString(input.label),
-    image: parseString(input.image),
+    image: parseUrl(input.image),
     email: parseString(input.email),
     phone: parseString(input.phone),
-    url: parseString(input.url),
+    url: parseUrl(input.url),
     summary: parseString(input.summary),
     location,
     profiles,
@@ -192,9 +198,9 @@ export function importJsonResumeDocument(document: unknown): JsonResumeImport {
       position: parseString(entry.position),
       location: parseString(entry.location),
       description: parseString(entry.description),
-      url: parseString(entry.url),
+      url: parseUrl(entry.url),
       startDate: parseString(entry.startDate),
-      endDate: parseRoleEndDate(entry),
+      endDate: parseJobEndDate(entry),
       current: parseCurrent(entry),
       summary: parseString(entry.summary),
       highlights: parseHighlights(entry.highlights),
@@ -202,16 +208,16 @@ export function importJsonResumeDocument(document: unknown): JsonResumeImport {
     volunteer: parseObjectArray(document.volunteer, "volunteer", (entry) => ({
       organization: parseString(entry.organization),
       position: parseString(entry.position),
-      url: parseString(entry.url),
+      url: parseUrl(entry.url),
       startDate: parseString(entry.startDate),
-      endDate: parseRoleEndDate(entry),
+      endDate: parseEndDate(entry),
       current: parseCurrent(entry),
       summary: parseString(entry.summary),
       highlights: parseHighlights(entry.highlights),
     })) as ResumeSchema["volunteer"],
     education: parseObjectArray(document.education, "education", (entry) => ({
       institution: parseString(entry.institution),
-      url: parseString(entry.url),
+      url: parseUrl(entry.url),
       area: parseString(entry.area),
       studyType: parseString(entry.studyType),
       startDate: parseString(entry.startDate),
@@ -232,13 +238,13 @@ export function importJsonResumeDocument(document: unknown): JsonResumeImport {
       name: parseString(entry.name),
       date: parseString(entry.date),
       issuer: parseString(entry.issuer),
-      url: parseString(entry.url),
+      url: parseUrl(entry.url),
     })) as ResumeSchema["certificates"],
     publications: parseObjectArray(document.publications, "publications", (entry) => ({
       name: parseString(entry.name),
       publisher: parseString(entry.publisher),
       releaseDate: parseString(entry.releaseDate),
-      url: parseString(entry.url),
+      url: parseUrl(entry.url),
       summary: parseString(entry.summary),
     })) as ResumeSchema["publications"],
     skills: parseObjectArray(document.skills, "skills", (entry) => ({
@@ -272,7 +278,7 @@ export function importJsonResumeDocument(document: unknown): JsonResumeImport {
       startDate: parseString(entry.startDate),
       endDate: parseEndDate(entry),
       current: parseCurrent(entry),
-      url: parseString(entry.url),
+      url: parseUrl(entry.url),
       roles: Array.isArray(entry.roles)
         ? entry.roles.filter((value): value is string => typeof value === "string")
         : undefined,
@@ -368,13 +374,13 @@ export function exportEntry<T extends { id: string }>(entry: T): Record<string, 
 /** An entry as a file holds it, where `current` or a missing end date stands for "Present". */
 function fileEntry<T extends { id: string; startDate?: string; endDate?: string }>(
   entry: T,
-  role: boolean
+  job: boolean
 ): Record<string, unknown> {
   const exported = exportEntry(entry);
   if (entry.endDate && isPresent(entry.endDate)) {
     delete exported.endDate;
-    if (!role || !entry.startDate) exported.current = true;
-  } else if (role && entry.startDate && !entry.endDate) {
+    if (!job || !entry.startDate) exported.current = true;
+  } else if (job && entry.startDate && !entry.endDate) {
     exported.current = false;
   }
   return exported;
@@ -382,13 +388,13 @@ function fileEntry<T extends { id: string; startDate?: string; endDate?: string 
 
 function stripIds<T extends { id: string; startDate?: string; endDate?: string }>(
   entries: T[] | undefined,
-  role = false
+  job = false
 ): Array<Record<string, unknown>> | undefined {
   if (!entries || entries.length === 0) {
     return undefined;
   }
 
-  return entries.map((entry) => fileEntry(entry, role));
+  return entries.map((entry) => fileEntry(entry, job));
 }
 
 function isEmptyValue(value: unknown): boolean {
@@ -422,7 +428,7 @@ export function exportJsonResumeDocument(resume: ResumeSchema): Record<string, u
   return pruneEmpty({
     basics: exportBasics(normalized.basics),
     work: stripIds<ResumeWork>(normalized.work, true),
-    volunteer: stripIds<ResumeVolunteer>(normalized.volunteer, true),
+    volunteer: stripIds<ResumeVolunteer>(normalized.volunteer),
     education: stripIds<ResumeEducation>(normalized.education),
     awards: stripIds<ResumeAward>(normalized.awards),
     certificates: stripIds<ResumeCertificate>(normalized.certificates),

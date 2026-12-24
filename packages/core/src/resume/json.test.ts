@@ -172,7 +172,8 @@ describe("JSON Resume parsing", () => {
     });
 
     expect(work?.map((job) => job.endDate)).toEqual(["Present", undefined]);
-    expect(volunteer?.[0]?.endDate).toBe("Present");
+    // Only a job: a one-day event has no end date either.
+    expect(volunteer?.[0]?.endDate).toBeUndefined();
     expect(education?.[0]?.endDate).toBeUndefined();
     expect(projects?.[0]?.endDate).toBeUndefined();
   });
@@ -196,6 +197,19 @@ describe("JSON Resume parsing", () => {
 
     expect(dates(back)).toEqual(dates(resume));
     expect(ignoredFields).toEqual([]);
+  });
+
+  it("lists a web address it can't read among what it leaves out", () => {
+    const { resume, ignoredFields } = parseJsonResumeImport(
+      JSON.stringify({
+        basics: { name: "Jane Doe", url: "mailto:jane@example.com" },
+        work: [{ name: "Acme", url: "https://acme.example" }],
+        publications: [{ name: "On Resumes", url: "doi:10.1000/182" }],
+      })
+    );
+
+    expect(ignoredFields).toEqual(["basics.url", "publications.url"]);
+    expect(resume.work?.[0]?.url).toBe("https://acme.example");
   });
 
   it("still rejects documents that are not JSON objects", () => {
