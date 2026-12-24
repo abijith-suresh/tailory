@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { expect, type Page, test } from "@playwright/test";
 
-import { runCommand } from "./agent";
+import { PROFILE, runCommand } from "./agent";
 
 /**
  * Word and PDF files through the real readers, in the built app. Who made each file is in
@@ -15,6 +15,9 @@ const fixtures = join(import.meta.dirname, "..", "src", "lib", "import", "fixtur
 // The readers don't depend on the screen or the colours, so one project is enough.
 test.skip(({ viewport }) => (viewport?.width ?? 0) < 720, "Reading a file is the same on a phone");
 test.skip(({ colorScheme }) => colorScheme === "dark", "Reading a file is the same in the dark");
+
+// The other specs share this profile and only write it when it has no work.
+test.afterAll(() => runCommand("Claude", "update_profile", { replace: PROFILE }));
 
 type Upload = string | { name: string; mimeType: string; buffer: Buffer };
 
