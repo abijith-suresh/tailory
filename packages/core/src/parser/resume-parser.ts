@@ -705,10 +705,11 @@ function readRole({ headings, datedAt }: Entry) {
   const [first = "", ...others] = headings;
 
   // "Company | Place" over "Role | dates" is read by where each stands, whatever the place is.
-  // A "City, Region" on the second line is the place instead.
+  // A "City, UK" or "City, MA" on the second line is the place instead.
   const [company = "", place, ...more] = first.split(/\s+\|\s+/);
   const [second = ""] = others[0]?.split(/\s+\|\s+/) ?? [];
-  if (datedAt === 1 && place && !more.length && !isLocationLine(second)) {
+  const placed = isLocationLine(second) && /, [A-Z]{2,3}$/.test(second);
+  if (datedAt === 1 && place && !more.length && !placed) {
     const [position = "", ...rest] = others;
     return { name: company, position, location: place, rest };
   }

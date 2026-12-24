@@ -1130,6 +1130,16 @@ Engineer
         ],
       },
     ],
+    [
+      "a role with a comma under a company and city",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nNorthwind | London\nSenior Analyst, Marketing | June 2021 – Present\n",
+      { work: [{ name: "Northwind", position: "Senior Analyst, Marketing", location: "London" }] },
+    ],
+    [
+      "by position above a city with no region code",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nSenior Engineer | Acme Corp\nLisbon, Portugal | June 2021 – Present\n",
+      { work: [{ name: "Senior Engineer", position: "Lisbon, Portugal", location: "Acme Corp" }] },
+    ],
   ])("reads %s", async (_, text, expected) => {
     const { data } = await parseResume(text);
 
