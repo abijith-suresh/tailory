@@ -657,10 +657,9 @@ export const editApplication = async (
   const parsed = applicationEditInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "That change isn't valid." };
   try {
-    const before = await getApplication(ctx, id);
     const record = await updateApplication(ctx, id, editToChanges(parsed.data));
     let changeId: string | null = null;
-    if (record.updatedAt !== before.updatedAt) {
+    if (record.changed) {
       const [latest] = await listChanges(ctx, { kind: "application", id }, { limit: 1 });
       changeId = latest?.id ?? null;
     }

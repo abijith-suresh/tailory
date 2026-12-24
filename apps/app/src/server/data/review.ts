@@ -69,13 +69,18 @@ const placeItems = (profile: ResumeSchema): Map<string, Placed> => {
   return placed;
 };
 
-/** The text an application prints for one field: its own wording, or the profile's. */
+/** What an application prints for a field: its wording or the profile's, null without the item. */
 export const printedText = (
   application: Pick<Application, "rewordings">,
   items: ReturnType<typeof indexProfileItems>,
   itemId: string,
   field: string
-) => findRewording(application, itemId, field)?.text ?? readProfileText(items, itemId, field);
+) => {
+  const profileText = readProfileText(items, itemId, field);
+  return profileText === null
+    ? null
+    : (findRewording(application, itemId, field)?.text ?? profileText);
+};
 
 const rewordingKey = (itemId: string, field: string) => `${itemId}\u0000${field}`;
 

@@ -13,6 +13,9 @@ export type DataContext = { db: Db; actor: Actor };
 /** A transaction, or the database itself; both run the same queries. */
 export type Tx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
 
+/** What a write leaves stored, and whether it changed anything. */
+export type Written<T> = T & { changed: boolean };
+
 export type DataErrorCode = "not_found" | "conflict" | "invalid";
 
 /**

@@ -211,6 +211,10 @@ export function ProfileEditor(props: { initial: ProfileState }) {
       }
       show(result);
       setByHand(false);
+      if (!result.changed) {
+        toast(`Your profile already matches ${preview.fileName}`);
+        return true;
+      }
       const changeId = result.changes[0]?.id;
       toast(`Replaced your profile with ${preview.fileName}`, {
         action: changeId

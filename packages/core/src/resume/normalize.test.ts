@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { EMPTY_RESUME, type ResumeSchema } from "../types/resume.ts";
 import {
   normalizeResume,
+  normalizeUrl,
   ResumeExportValidationError,
   validateResumeForExport,
 } from "./normalize.ts";
@@ -28,6 +29,23 @@ function createResume(overrides?: DeepPartial<ResumeSchema>): ResumeSchema {
     },
   };
 }
+
+describe("normalizeUrl", () => {
+  it.each([
+    ["https://en.wikipedia.org/wiki/Rust_(programming_language)", undefined],
+    [
+      "https://en.wikipedia.org/wiki/Rust_(programming_language).",
+      "https://en.wikipedia.org/wiki/Rust_(programming_language)",
+    ],
+    [
+      "https://en.wikipedia.org/wiki/Rust_(programming_language)),",
+      "https://en.wikipedia.org/wiki/Rust_(programming_language)",
+    ],
+    ["https://acme.com/careers).", "https://acme.com/careers"],
+  ])("reads %s", (text, url = text) => {
+    expect(normalizeUrl(text)).toBe(url);
+  });
+});
 
 describe("normalizeResume", () => {
   it("trims fields, normalizes urls and dates, and prunes empty items", () => {

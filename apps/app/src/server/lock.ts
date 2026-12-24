@@ -105,7 +105,7 @@ const recoverStaleLock = (lockPath: string, folder: string, owner: LockOwner) =>
   }
   try {
     const holder = readLockOwner(lockPath);
-    if (holder && !isStale(holder)) throw heldError(holder, lockPath, folder);
+    if (holder && !isStale(holder)) throw heldError(holder, folder);
     if (!holder && isFresh(lockPath)) {
       throw new LockError(`Another Tailory is starting in ${folder}. Try again in a moment.`);
     }
@@ -119,9 +119,9 @@ const recoverStaleLock = (lockPath: string, folder: string, owner: LockOwner) =>
   }
 };
 
-const heldError = (holder: LockOwner, lockPath: string, folder: string) =>
+const heldError = (holder: LockOwner, folder: string) =>
   new LockError(
-    `Another Tailory (${describe(holder)}) is using ${folder}. Stop it first. If no Tailory is running, delete ${lockPath}.`
+    `Another Tailory (${describe(holder)}) is using ${folder}. Try again in a moment, or stop it first.`
   );
 
 const describe = (owner: LockOwner) =>
@@ -140,7 +140,7 @@ export const acquireLock = (lockPath: string, folder: string): Lock => {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       const holder = readLockOwner(lockPath);
-      if (holder && !isStale(holder)) throw heldError(holder, lockPath, folder);
+      if (holder && !isStale(holder)) throw heldError(holder, folder);
       if (!holder && isFresh(lockPath)) {
         throw new LockError(`Another Tailory is starting in ${folder}. Try again in a moment.`);
       }

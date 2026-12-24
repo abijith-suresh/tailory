@@ -11,7 +11,7 @@ import {
 } from "../types/application.ts";
 import type { ResumeSchema } from "../types/resume.ts";
 import { DEFAULT_TEMPLATE_ID, TEMPLATE_IDS, type TemplateId } from "../types/template.ts";
-import { indexProfileItems, isExcludable, type ProfileItem, readProfileText } from "./items.ts";
+import { indexProfileItems, type ProfileItem, readProfileText } from "./items.ts";
 import { normalizeSectionOrder } from "./section-order.ts";
 
 /** What a new application starts from. Everything else starts empty or at its default. */
@@ -98,16 +98,18 @@ export function createApplication(details: ApplicationDetails, now = new Date())
 /** A move on the board: a new status, how it ended, or the offer flag. Left out keeps the value. */
 export interface StatusMove {
   status?: ApplicationStatus;
-  /** Needed to close, unless the application already has one. Ignored unless closed. */
+  /** Needed to close, unless the application already has one. Only a closed one has any. */
   outcome?: ApplicationOutcome | null;
+  /** Only an application that is interviewing can have an offer. */
   offer?: boolean;
 }
 
 /**
  * Moves an application and keeps its dates in step. The first move past drafting records when it
  * was applied; closing records when it closed, and reopening clears that and the outcome. Closing
- * needs an outcome and clears the offer flag. `statusChangedAt` moves whenever the status or
- * outcome does. Throws ApplicationStatusError for a closed application without an outcome.
+ * needs an outcome, and leaving interviewing clears the offer flag. `statusChangedAt` moves
+ * whenever the status or outcome does. Throws ApplicationStatusError for a closed application
+ * without an outcome, an open one with one, and an offer on one that isn't interviewing.
  */
 export function moveApplication(
   application: Application,
@@ -123,12 +125,22 @@ export function moveApplication(
       `A closed application needs an outcome: ${APPLICATION_OUTCOMES.join(", ")}.`
     );
   }
+  if (!closed && move.outcome) {
+    throw new ApplicationStatusError(
+      "Only a closed application has an outcome. Set the status to closed too, or leave it out."
+    );
+  }
+  if (move.offer && status !== "interviewing") {
+    throw new ApplicationStatusError(
+      "Only an application that is interviewing has an offer. Set that status too, or leave it out."
+    );
+  }
   const moved = status !== application.status || outcome !== application.outcome;
   return {
     ...application,
     status,
     outcome,
-    offer: closed ? false : (move.offer ?? application.offer),
+    offer: status === "interviewing" && (move.offer ?? application.offer),
     statusChangedAt: moved ? at : application.statusChangedAt,
     appliedAt: application.appliedAt ?? (status === "drafting" ? null : at),
     closedAt: closed ? (application.closedAt ?? at) : null,
@@ -145,14 +157,12 @@ function normalizeRewordings(value: unknown, items: Map<string, ProfileItem>): R
     if (typeof itemId !== "string" || typeof field !== "string" || typeof wording !== "string") {
       continue;
     }
-    const profileText = readProfileText(items, itemId, field);
-    if (profileText === null) continue;
-
     byKey.set(`${itemId}\u0000${field}`, {
       itemId,
       field,
       text: wording,
-      baseText: typeof baseText === "string" ? baseText : profileText,
+      baseText:
+        typeof baseText === "string" ? baseText : (readProfileText(items, itemId, field) ?? ""),
     });
   }
   return [...byKey.values()];
@@ -160,18 +170,15 @@ function normalizeRewordings(value: unknown, items: Map<string, ProfileItem>): R
 
 /**
  * Cleans an application read from storage or written by an agent: fills defaults, drops fields
- * of the wrong type, and drops references to entries, bullets, links and fields the profile
- * doesn't have. A rewording without `baseText` takes the profile's current text.
+ * of the wrong type. References to items the profile doesn't have stay: they don't print, and
+ * work again if the item comes back. A rewording without `baseText` takes the profile's current text.
  */
 export function normalizeApplication(value: unknown, profile: ResumeSchema): Application {
   const source = isRecord(value) ? value : {};
-  const items = indexProfileItems(profile);
   const status = isApplicationStatus(source.status) ? source.status : "drafting";
   const createdAt = isoDate(source.createdAt) ?? new Date().toISOString();
   const excluded = Array.isArray(source.excluded)
-    ? source.excluded.filter(
-        (id): id is string => typeof id === "string" && isExcludable(items.get(id))
-      )
+    ? source.excluded.filter((id): id is string => typeof id === "string")
     : [];
 
   return {
@@ -188,7 +195,7 @@ export function normalizeApplication(value: unknown, profile: ResumeSchema): App
           ? source.outcome
           : "withdrawn"
         : null,
-    offer: status !== "closed" && source.offer === true,
+    offer: status === "interviewing" && source.offer === true,
     archived: source.archived === true,
     createdAt,
     statusChangedAt: isoDate(source.statusChangedAt) ?? createdAt,
@@ -196,7 +203,7 @@ export function normalizeApplication(value: unknown, profile: ResumeSchema): App
     closedAt: isoDate(source.closedAt),
     notes: typeof source.notes === "string" ? source.notes : "",
     excluded: [...new Set(excluded)],
-    rewordings: normalizeRewordings(source.rewordings, items),
+    rewordings: normalizeRewordings(source.rewordings, indexProfileItems(profile)),
     sectionOrder: normalizeSectionOrder(source.sectionOrder),
     templateId: normalizeTemplateId(source.templateId),
     pageTarget: normalizePageTarget(source.pageTarget),

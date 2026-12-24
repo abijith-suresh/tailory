@@ -16,7 +16,15 @@ import {
 import { and, desc, eq, ilike, inArray, or, type SQL } from "drizzle-orm";
 
 import { schema } from "../db";
-import { type DataContext, DataError, notFound, recordChange, sameJson, type Tx } from "./context";
+import {
+  type DataContext,
+  DataError,
+  notFound,
+  recordChange,
+  sameJson,
+  type Tx,
+  type Written,
+} from "./context";
 import { currentResume } from "./profile";
 import { effectsStillShowing, hasLineEffects, lineEffects } from "./review";
 
@@ -185,9 +193,9 @@ export type ApplicationChanges = {
    * those dates are given too. Closing needs an `outcome`, unless the application has one.
    */
   status?: ApplicationStatus;
-  /** How a closed application ended. Ignored while it is open. */
+  /** How a closed application ended. Refused while it is open. */
   outcome?: ApplicationOutcome | null;
-  /** An offer waiting on the user's answer. Cleared on closing. */
+  /** An offer waiting on the user's answer. Refused unless interviewing. */
   offer?: boolean;
   archived?: boolean;
   appliedAt?: string | null;
@@ -336,7 +344,7 @@ export const updateApplication = async (
   id: string,
   changes: ApplicationChanges | ApplicationEdit,
   summary?: string
-): Promise<ApplicationRecord> =>
+): Promise<Written<ApplicationRecord>> =>
   ctx.db.transaction(async (tx) => {
     const row = await readApplication(tx, id, true);
     if (!row) throw notFound("Application");
@@ -345,7 +353,7 @@ export const updateApplication = async (
     const edit =
       typeof changes === "function" ? changes(before, profile) : { changes, summary: undefined };
     const after = applyChanges(before, edit.changes, profile);
-    if (sameJson(before, after)) return toRecord(row);
+    if (sameJson(before, after)) return { ...toRecord(row), changed: false };
     const { record } = await writeApplication(
       tx,
       ctx,
@@ -355,7 +363,7 @@ export const updateApplication = async (
       summary ?? edit.summary ?? describeChanges(before, after)
     );
     if (ctx.actor.kind === "user") await keepSupersededChanges(tx, id, after, profile);
-    return record as ApplicationRecord;
+    return { ...(record as ApplicationRecord), changed: true };
   });
 
 /** Deletes the user's application `id`. Its change log stays, so the delete can be undone. */

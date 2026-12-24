@@ -20,7 +20,7 @@ One process owns the data folder (`tailory.lock`). A second start refuses. Run `
 
 ## Bad input errors
 
-Exit 2 with a schema-shaped message (for example `→ at id: expected string`) means fix the `--input` JSON and retry; run `tailory help <command>` for that command's input schema. Unknown ids: call `get-profile` (ids for entries/bullets) or `list-applications` (application ids) and retry — errors already point there. Not-JSON `--input` or a missing `@file`: fix the input source; `--input -` reads stdin.
+Exit 1 with a message that names the field (for example `Unknown field "excludes". The fields are: …`) means nothing was changed: fix the `--input` JSON and retry; run `tailory help <command>` for that command's input schema. Unknown ids: call `get-profile` (ids for entries/bullets) or `list-applications` (application ids) and retry — errors already point there. Not-JSON `--input` or a missing `@file`: fix the input source; `--input -` reads stdin.
 
 ## Empty profile
 

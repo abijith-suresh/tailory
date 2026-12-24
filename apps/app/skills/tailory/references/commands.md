@@ -31,7 +31,9 @@ tailory update [--channel dev|stable] [--check] [--json]
 
 ## Agent commands
 
-Form: `tailory <command> [--input <json> | --input @<file> | --input -]`. Dashes/underscores interchangeable. Exit 0 = line + JSON result on stdout. Exit 1 = what to fix on stderr. Exit 2 = usage mistake.
+Form: `tailory <command> [--input <json> | --input @<file> | --input -]`. Dashes/underscores interchangeable. Exit 0 = line + JSON result on stdout. Exit 1 = what to fix on stderr, and nothing was changed. Exit 2 = usage mistake.
+
+An unknown or wrongly typed field is refused by name, with the valid ones. Every write answers with `changed`; when it is `false`, nothing was different and nothing was logged. If the page can't be measured after a save, the command still succeeds, with `page: null` and a `warning`: don't run it again.
 
 ### `get-profile` — input `{}`
 
@@ -39,14 +41,14 @@ Returns `{ profile, updatedAt }`; the profile is JSON Resume shape (`basics`, `w
 
 ### `update-profile` — all fields optional; all edits apply together or none
 
-- `replace`: a whole JSON Resume document (bullets as strings). Replaces the entire profile. First import only, with the user's approval.
-- `basics`: fields merged into `basics` (`name`, `label`, `email`, `phone`, `url`, `summary`, `location`, `profiles`); a profile link's `network` is read from its URL.
+- `replace`: a whole JSON Resume document, or the `profile` that `get-profile` returned. Replaces the entire profile. First import only, with the user's approval. Entries, bullets and links that are the same keep their ids, so applications keep their tailoring. Give a new item no id: two items with one id are refused. Fields Tailory doesn't keep are left out and listed in `ignoredFields`, such as `meta` or `work.team`.
+- `basics`: fields merged into `basics` (`name`, `label`, `email`, `phone`, `url`, `summary`, `location`, `profiles`); a profile link's `network` is read from its URL. `profiles` replaces the whole list of links.
 - `add`: `[{ "section": "<ENTRY_SECTION>", "entry": {...} } | { "entryId": "<id>", "bullet": "<text>" }]`. Entry sections: `work`, `volunteer`, `education`, `awards`, `certificates`, `skills`, `languages`, `interests`, `references`, `projects`.
-- `change`: `[{ "id": "<entry id>", "fields": {...} }]` merges fields into an entry; `{ "id": "<bullet id>", "fields": { "text": "…" } }` rewords a bullet.
-- `remove`: `[ "<entry or bullet id>" ]`. Removing profile items removes them from applications too.
+- `change`: `[{ "id": "<entry id>", "fields": {...} }]` merges fields into an entry; `{ "id": "<bullet id>", "fields": { "text": "…" } }` rewords a bullet. Clear a text field with `""`, not `null`.
+- `remove`: `[ "<entry or bullet id>" ]`. Removing profile items removes them from applications too; an application's wording for one returns if the removal is undone.
 - `sectionOrder`: profile section order, first to last. Keys: `summary`, `work`, `projects`, `education`, `volunteer`, `awards`, `certificates`, `skills`, `languages`, `publications`, `interests`, `references`.
 
-Returns `{ added, entries, bullets, page, updatedAt, url }` where `added` lists new ids and `url` is the profile page. These writes are logged as the agent and normally wait for the user to keep or undo them — except profile edits the user asked for in the UI, which are born kept. Never use `replace` to "fix" a profile the user already maintains by hand without asking.
+Returns `{ changed, added, ignoredFields, entries, bullets, page, updatedAt, url }` where `added` lists new ids and `url` is the profile page. These writes are logged as the agent and normally wait for the user to keep or undo them — except profile edits the user asked for in the UI, which are born kept. Never use `replace` to "fix" a profile the user already maintains by hand without asking.
 
 ### `list-applications` — input `{ status?, archived?, query? }`
 
@@ -72,7 +74,7 @@ Returns the application, `page` (`pageTarget`, `pagesNeeded`, `linesOver`, `last
 
 ### `update-application` — input `{ id, status?, outcome?, offer?, notes?, appliedAt?, closedAt?, archived?, company?, role?, postingUrl?, jobDescription? }`
 
-Statuses: `drafting | applied | interviewing | closed`. Closing requires `outcome`: `accepted | declined | rejected | withdrawn`. `offer: true` means an offer waiting on the user's answer (stays `interviewing`); accepting or declining closes it with that outcome. Moving status keeps `appliedAt`/`closedAt` in step unless you pass them. `postingUrl`/`jobDescription` accept `null` to clear. Dates are ISO strings such as `2026-11-26`.
+Statuses: `drafting | applied | interviewing | closed`. Closing requires `outcome`: `accepted | declined | rejected | withdrawn`; it is refused on an open application. `offer: true` means an offer waiting on the user's answer, and is refused unless the status is `interviewing`; accepting or declining closes it with that outcome. Moving status keeps `appliedAt`/`closedAt` in step unless you pass them. `postingUrl`/`jobDescription` accept `null` to clear. Dates are ISO strings such as `2026-11-26`.
 
 ### `export-resume` — input `{ applicationId?, format? }`
 

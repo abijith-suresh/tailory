@@ -13,7 +13,6 @@ import type {
   ResumeVolunteer,
   ResumeWork,
 } from "../types/resume.ts";
-import { createId } from "./ids.ts";
 import { normalizeResume } from "./normalize.ts";
 
 export const JSON_RESUME_SUPPORTED_TOP_LEVEL_FIELDS = [
@@ -31,9 +30,11 @@ export const JSON_RESUME_SUPPORTED_TOP_LEVEL_FIELDS = [
   "projects",
 ] as const;
 
-const JSON_RESUME_SUPPORTED_TOP_LEVEL_FIELD_SET = new Set<string>(
-  JSON_RESUME_SUPPORTED_TOP_LEVEL_FIELDS
-);
+const JSON_RESUME_SUPPORTED_TOP_LEVEL_FIELD_SET = new Set<string>([
+  ...JSON_RESUME_SUPPORTED_TOP_LEVEL_FIELDS,
+  // Tailory's own, in a profile an agent read and sends back.
+  "sectionOrder",
+]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -55,15 +56,26 @@ function parseString(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
-/** JSON Resume bullets are plain strings; Tailory gives each one an id. */
+const TAILORY_ID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/**
+ * The id Tailory gave an item, or "" for normalizing to fill in. Another app's id, such as "1",
+ * could name something else in the next file, so it isn't kept.
+ */
+function parseId(value: unknown): string {
+  return typeof value === "string" && TAILORY_ID_RE.test(value) ? value : "";
+}
+
+/** JSON Resume bullets are plain strings; Tailory's own have an id too. */
 function parseHighlights(value: unknown): ResumeHighlight[] | undefined {
   if (!Array.isArray(value)) {
     return undefined;
   }
 
-  return value
-    .filter((text): text is string => typeof text === "string")
-    .map((text) => ({ id: createId(), text }));
+  return value.flatMap((bullet) => {
+    const { id, text } = isRecord(bullet) ? bullet : { id: "", text: bullet };
+    return typeof text === "string" ? [{ id: parseId(id), text }] : [];
+  });
 }
 
 function parseBasics(input: unknown): Record<string, unknown> {
@@ -87,7 +99,7 @@ function parseBasics(input: unknown): Record<string, unknown> {
 
   const profiles = Array.isArray(input.profiles)
     ? input.profiles.filter(isRecord).map((profile) => ({
-        id: "",
+        id: parseId(profile.id),
         network: parseString(profile.network),
         username: parseString(profile.username),
         url: parseString(profile.url),
@@ -111,13 +123,13 @@ function parseObjectArray<T>(
   value: unknown,
   fieldName: string,
   mapEntry: (entry: Record<string, unknown>) => Partial<T>
-): Partial<T>[] {
+): (Partial<T> & { id: string })[] {
   return ensureArray(value, fieldName).map((entry) => {
     if (!isRecord(entry)) {
       throw new Error(`Invalid JSON Resume: each '${fieldName}' entry must be an object.`);
     }
 
-    return mapEntry(entry);
+    return { ...mapEntry(entry), id: parseId(entry.id) };
   });
 }
 
@@ -246,6 +258,7 @@ export function parseJsonResumeDocument(document: unknown): ResumeSchema {
       entity: parseString(entry.entity),
       type: parseString(entry.type),
     })) as ResumeSchema["projects"],
+    ...(document.sectionOrder === undefined ? {} : { sectionOrder: document.sectionOrder }),
   } as unknown as ResumeSchema);
 
   if (!normalized.basics.name && !normalized.basics.email && !normalized.basics.label) {
@@ -359,7 +372,8 @@ function toJsonResumeDate(value: string): string {
   return value;
 }
 
-function exportEntry<T extends { id: string }>(entry: T): Record<string, unknown> {
+/** An entry as JSON Resume writes it: no ids, bullets as strings, ISO dates. */
+export function exportEntry<T extends { id: string }>(entry: T): Record<string, unknown> {
   const { id: _id, ...rest } = entry;
   const exported: Record<string, unknown> = {};
 

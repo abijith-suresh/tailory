@@ -50,13 +50,12 @@ describe("editProfile", () => {
   it("adds entries and bullets and returns their ids", () => {
     const { resume, added } = editProfile(base(), {
       add: [
-        { section: "projects", entry: { id: "ignored", name: "Tailory", highlights: ["Shipped"] } },
+        { section: "projects", entry: { name: "Tailory", highlights: ["Shipped"] } },
         { entryId: "w1", bullet: "Hired the team" },
       ],
     });
     expect(added).toHaveLength(2);
     expect(resume.projects?.[0]?.id).toBe(added[0]);
-    expect(resume.projects?.[0]?.id).not.toBe("ignored");
     expect(resume.work?.[0]?.highlights?.at(-1)).toEqual({ id: added[1], text: "Hired the team" });
   });
 
@@ -98,7 +97,7 @@ describe("editProfile", () => {
     const { resume } = editProfile(base(), { remove: ["b1", "s1"] });
     expect(resume.skills).toEqual([]);
     expect(resume.work?.[0]?.highlights).toEqual([{ id: "b2", text: "Ran it" }]);
-    expect(() => editProfile(base(), { remove: ["b9"] })).toThrow("get_profile");
+    expect(() => editProfile(base(), { remove: ["b9"] })).toThrow("get-profile");
   });
 
   it("counts entries and bullets", () => {

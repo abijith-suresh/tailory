@@ -129,9 +129,15 @@ describe("moveApplication", () => {
     expect(reopened).toMatchObject({ closedAt: null, outcome: null });
   });
 
-  it("ignores an outcome while the application is open", () => {
-    const moved = moveApplication(sampleApplication(), { status: "applied", outcome: "accepted" });
-    expect(moved.outcome).toBeNull();
+  it("refuses an outcome on an open application, and an offer on one not interviewing", () => {
+    for (const move of [
+      { status: "applied", outcome: "accepted" },
+      { outcome: "rejected" },
+      { offer: true },
+      { status: "closed", outcome: "accepted", offer: true },
+    ] as const) {
+      expect(() => moveApplication(sampleApplication(), move, NOW)).toThrow(ApplicationStatusError);
+    }
   });
 
   it("flags an offer while interviewing, and drops the flag on closing", () => {
@@ -143,6 +149,7 @@ describe("moveApplication", () => {
     // The flag alone is not a move between columns.
     expect(offer.statusChangedAt).toBe(NOW.toISOString());
     expect(accepted).toMatchObject({ offer: false, outcome: "accepted" });
+    expect(moveApplication(offer, { status: "applied" }, LATER).offer).toBe(false);
   });
 
   it("does not count a move to the same place as a change", () => {
@@ -165,13 +172,12 @@ describe("normalizeApplication", () => {
     expect(normalizeApplication(application, sampleProfile())).toEqual(application);
   });
 
-  it("drops references to items and fields the profile doesn't have", () => {
+  it("keeps references to items the profile doesn't have, once each", () => {
     const normalized = normalizeApplication(
       sampleApplication({
-        excluded: ["work-a", "gone", "basics", "work-a"],
+        excluded: ["work-a", "gone", "work-a"],
         rewordings: [
           { itemId: "gone", field: "text", text: "x", baseText: "y" },
-          { itemId: "work-a", field: "id", text: "x", baseText: "y" },
           { itemId: "bullet-a1", field: "text", text: "First", baseText: "Redesigned scheduling" },
           { itemId: "bullet-a1", field: "text", text: "Second", baseText: "Redesigned scheduling" },
         ],
@@ -179,8 +185,9 @@ describe("normalizeApplication", () => {
       sampleProfile()
     );
 
-    expect(normalized.excluded).toEqual(["work-a"]);
+    expect(normalized.excluded).toEqual(["work-a", "gone"]);
     expect(normalized.rewordings).toEqual([
+      { itemId: "gone", field: "text", text: "x", baseText: "y" },
       { itemId: "bullet-a1", field: "text", text: "Second", baseText: "Redesigned scheduling" },
     ]);
   });
@@ -261,28 +268,6 @@ describe("normalizeApplication", () => {
       sampleProfile()
     );
     expect(normalized.statusChangedAt).toBe("2026-11-02T00:00:00.000Z");
-  });
-
-  it("keeps contact details and the summary it leaves out", () => {
-    const profile = sampleProfile();
-    profile.basics.profiles = [{ id: "link-a", network: "GitHub", username: "jane", url: "" }];
-    const normalized = normalizeApplication(
-      {
-        excluded: [
-          "contact:email",
-          "contact:profile:link-a",
-          "contact:profile:gone",
-          "basics:summary",
-          "contact:fax",
-        ],
-      },
-      profile
-    );
-    expect(normalized.excluded).toEqual([
-      "contact:email",
-      "contact:profile:link-a",
-      "basics:summary",
-    ]);
   });
 
   it("only turns tightening off when told to", () => {

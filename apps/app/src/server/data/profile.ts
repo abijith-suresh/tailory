@@ -1,7 +1,14 @@
-import { EMPTY_RESUME, normalizeResume, type ResumeSchema } from "@tailory/core";
+import { EMPTY_RESUME, normalizeResume, type ResumeSchema, replaceResume } from "@tailory/core";
 
 import { schema } from "../db";
-import { type DataContext, PROFILE_TARGET_ID, recordChange, sameJson, type Tx } from "./context";
+import {
+  type DataContext,
+  PROFILE_TARGET_ID,
+  recordChange,
+  sameJson,
+  type Tx,
+  type Written,
+} from "./context";
 
 /** The profile. `updatedAt` is null until the first write. */
 export type ProfileRecord = { resume: ResumeSchema; updatedAt: string | null };
@@ -71,31 +78,28 @@ export const updateProfile = async (
   ctx: DataContext,
   update: ProfileUpdate,
   summary = "Updated the profile"
-): Promise<ProfileRecord> =>
+): Promise<Written<ProfileRecord>> =>
   ctx.db.transaction(async (tx) => {
     const row = await readProfile(tx, true);
-    const before = row?.resume ?? null;
-    const next = normalizeResume(update(structuredClone(before ?? emptyProfile())));
-    if (row && sameJson(before, next)) {
-      return { resume: row.resume, updatedAt: row.updatedAt.toISOString() };
+    const current = row?.resume ?? emptyProfile();
+    const next = normalizeResume(update(structuredClone(current)));
+    if (sameJson(current, next)) {
+      return {
+        resume: current,
+        updatedAt: row?.updatedAt.toISOString() ?? null,
+        changed: false,
+      };
     }
-    return (await writeProfile(tx, ctx, before, next, summary)).record;
+    const { record } = await writeProfile(tx, ctx, row?.resume ?? null, next, summary);
+    return { ...record, changed: true };
   });
 
 /**
- * Replaces the whole profile, as an import does. A resume without a section order keeps the
- * profile's, since an imported file has none.
+ * Replaces the whole profile, as an import does. What is the same keeps its id (see core's
+ * replaceResume).
  */
 export const replaceProfile = (
   ctx: DataContext,
   resume: ResumeSchema,
   summary = "Replaced the profile"
-) =>
-  updateProfile(
-    ctx,
-    (current) =>
-      resume.sectionOrder || !current.sectionOrder
-        ? resume
-        : { ...resume, sectionOrder: current.sectionOrder },
-    summary
-  );
+) => updateProfile(ctx, (current) => replaceResume(current, resume), summary);
