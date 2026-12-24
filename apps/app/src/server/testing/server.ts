@@ -1,88 +1,107 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
-import type { StartMiddleware } from "@solidjs/vite-plugin";
+import { fileURLToPath } from "node:url";
+import { vi } from "vitest";
 
-import middleware from "../../middleware";
+import { main } from "../../client/commands";
+import type { ServerInfo } from "../../protocol";
+import { build, resolveConfig, serverFile } from "../../shared/runtime";
 import { type Db, openDatabase } from "../db";
-import { resetRuntime, setRuntime } from "../runtime";
+import { DOWNLOAD_PATH, handleDownload } from "../downloads";
+import { createTailoryServer } from "../http";
+import { resetState, setState } from "../state";
 
-// Runs the app's middleware (the loopback check, agent commands, downloads) behind a real HTTP
-// server on a fresh data folder, so tests can drive it with real requests. Pages aren't rendered:
-// anything the middleware passes on gets a 404.
+// Tailory's real HTTP server on a fresh data folder, announced in server.json so that `tailory`
+// commands find it. Pages aren't rendered: downloads work, and any other page is a 404.
+
+const page = async (req: IncomingMessage, res: ServerResponse) => {
+  const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
+  const response = url.pathname.startsWith(DOWNLOAD_PATH)
+    ? await handleDownload(new Request(url, { method: req.method }))
+    : new Response("Not found", { status: 404 });
+  res.writeHead(response.status, Object.fromEntries(response.headers));
+  if (response.body) Readable.fromWeb(response.body as never).pipe(res);
+  else res.end();
+};
 
 export type TestServer = {
   url: string;
   db: Db;
+  key: string;
+  dataDir: string;
+  stop: () => Promise<void>;
   close: () => Promise<void>;
 };
 
-type Event = Parameters<StartMiddleware>[0];
-
-const run = (event: Event, index = 0): Promise<Response> => {
-  const handler = middleware[index];
-  if (!handler) return Promise.resolve(new Response("Not found", { status: 404 }));
-  return Promise.resolve(handler(event, () => run(event, index + 1)));
+/** Points every folder the data folder could be in at a new one, for this test file. */
+export const useTemporaryHome = () => {
+  const home = mkdtempSync(path.join(tmpdir(), "tailory-test-"));
+  for (const name of ["HOME", "XDG_DATA_HOME", "LOCALAPPDATA"]) vi.stubEnv(name, home);
+  const { dataDir } = resolveConfig(process.env);
+  return { home, dataDir };
 };
 
-const toRequest = async (req: IncomingMessage, origin: string): Promise<Request> => {
-  const headers = new Headers();
-  for (const [name, value] of Object.entries(req.headers)) {
-    for (const item of [value ?? []].flat()) headers.append(name, item);
-  }
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(chunk as Buffer);
-  const body = chunks.length ? Buffer.concat(chunks) : undefined;
-  return new Request(new URL(req.url ?? "/", origin), { method: req.method, headers, body });
-};
-
-const send = async (response: Response, res: ServerResponse) => {
-  const headers: Record<string, string | string[]> = {};
-  response.headers.forEach((value, name) => {
-    if (name !== "set-cookie") headers[name] = value;
-  });
-  const cookies = response.headers.getSetCookie();
-  if (cookies.length) headers["set-cookie"] = cookies;
-  res.writeHead(response.status, headers);
-  if (!response.body) {
-    res.end();
-    return;
-  }
-  Readable.fromWeb(response.body as never).pipe(res);
-};
-
-export const startTestServer = async (): Promise<TestServer> => {
-  const dataDir = mkdtempSync(path.join(tmpdir(), "tailory-test-"));
-  let origin = "";
-  const server: Server = createServer((req, res) => {
-    toRequest(req, origin)
-      .then((request) => run({ request, locals: {} } as unknown as Event))
-      .then((response) => send(response, res))
-      .catch((error: Error) => {
-        res.writeHead(500, { "content-type": "text/plain" });
-        res.end(error.stack);
-      });
+export const startTestServer = async (
+  options: { app?: typeof page; idleMs?: number; stopLimitMs?: number } = {}
+): Promise<TestServer> => {
+  const { home, dataDir } = useTemporaryHome();
+  const db = openDatabase(dataDir);
+  resetState();
+  setState({ port: 0, dataDir }, db);
+  const { server, key, stop } = createTailoryServer({
+    app: options.app ?? page,
+    clientDir: fileURLToPath(new URL("../../../public", import.meta.url)),
+    close: () => {
+      rmSync(serverFile(dataDir));
+      db.close();
+    },
+    idleMs: options.idleMs,
+    stopLimitMs: options.stopLimitMs,
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address() as AddressInfo;
-  origin = `http://127.0.0.1:${port}`;
-
-  const db = openDatabase(dataDir);
-  resetRuntime();
-  setRuntime({ port, dataDir }, db);
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const info: ServerInfo = { pid: process.pid, url, key, build };
+  writeFileSync(serverFile(dataDir), JSON.stringify(info));
 
   return {
-    url: origin,
+    url,
     db,
+    key,
+    dataDir,
+    stop,
     close: async () => {
-      server.closeAllConnections();
-      await new Promise((resolve) => server.close(resolve));
-      db.close();
-      resetRuntime();
-      rmSync(dataDir, { recursive: true, force: true });
+      await stop();
+      resetState();
+      vi.unstubAllEnvs();
+      rmSync(home, { recursive: true, force: true });
     },
   };
+};
+
+/** Runs `tailory <args>` as the agent `TAILORY_AGENT` names. */
+export const tailory = async (args: string[], agent = "Claude Code") => {
+  let out = "";
+  let err = "";
+  try {
+    await main(
+      args,
+      { ...process.env, TAILORY_AGENT: agent },
+      {
+        out: (text) => {
+          out += text;
+        },
+        err: (text) => {
+          err += text;
+        },
+      }
+    );
+    const start = out.indexOf("\n{") + 1;
+    return { ok: true, out, err, data: start ? JSON.parse(out.slice(start)) : null };
+  } catch (error) {
+    return { ok: false, out, err: (error as Error).message, data: null };
+  }
 };

@@ -39,7 +39,7 @@ Tailory starts in the background and opens in your browser at `http://127.0.0.1:
    computer. It tells the agent which `tailory` command to run, for the version you started.
 3. Ask for a tailored resume, as in the example.
 
-`tailory stop` stops Tailory. It also stops by itself after 30 minutes with no Tailory tab open and
+`tailory stop` stops Tailory. It also stops by itself after 30 minutes with no Tailory tab in view and
 no agent using it. To run it in your terminal instead, use `tailory` and press Ctrl+C to stop it.
 
 ## Where your data lives

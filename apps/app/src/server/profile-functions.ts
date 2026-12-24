@@ -16,7 +16,7 @@ import {
   undoProfileChange,
 } from "./profile-page";
 import { type PrintedPreview, printProfilePreview } from "./render";
-import { asUser } from "./runtime";
+import { asUser } from "./state";
 
 /** The profile and its recent changes. */
 export async function getProfileState(): Promise<ProfileState> {

@@ -457,14 +457,6 @@ describe("runUpdate", () => {
     expect(human.err.join("\n")).not.toContain("sudo");
   });
 
-  it("refuses under a foreground terminal Tailory and installs nothing", async () => {
-    const installGlobal = vi.fn(async () => 0);
-    const { deps, err } = setup({ stopRunning: async () => "foreground", installGlobal });
-    expect(await runUpdate([], deps)).toBe(1);
-    expect(installGlobal).not.toHaveBeenCalled();
-    expect(err.join("\n")).toContain("Stop it with Ctrl+C there");
-  });
-
   it("refuses a silent downgrade (code downgrade) but allows an explicitly named channel", async () => {
     const older = setup({
       installedVersion: "0.0.0-dev.200",

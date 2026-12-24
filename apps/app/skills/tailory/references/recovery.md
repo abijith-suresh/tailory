@@ -2,9 +2,21 @@
 
 Work from the error text first — Tailory's errors name the fix. Escalate to file surgery only where this page says so.
 
-## "Another Tailory is using ..."
+## "Tailory stopped before it answered"
 
-One process has the data open at a time, and a second one refuses. Run `tailory ui`: it finds the running Tailory and prints its address instead of starting another. If nothing answers there, another `tailory` command is at work: wait a moment and retry. A process that ends lets go of the data however it ends, so there is never a file to delete.
+Tailory took the command on and then ended. If the command was a change, it may or may not be saved. Look first, with `get-profile`, `list-applications` or `get-application`, and send it again only if the change isn't there.
+
+## "Tailory isn't allowed to listen on ..." or "... to connect to 127.0.0.1"
+
+The sandbox you run in blocks this computer's own address, or won't let you use it. Ask the user to allow commands to listen and connect on `127.0.0.1`, then retry. Nothing leaves the computer that way.
+
+## "Port 4413 is already in use"
+
+Another program has the port. Run `tailory ui --port <another>`; later commands find Tailory there.
+
+## "is still busy" or "is using ..."
+
+Tailory is finishing long work, or an older copy still runs. Wait a moment and retry. If it lasts, ask the user to run `tailory stop`, or to end the process the message names. There is never a file to delete.
 
 ## "saved by a newer Tailory"
 
@@ -26,9 +38,9 @@ The data folder, or a file in it, belongs to another account or is read-only. Te
 
 An earlier version kept its data in a format this one can't read. The message names the folder it is still in, and appears once. Tell the user, and leave that folder alone. They can import a resume to start again.
 
-## Server named in server.json doesn't answer
+## Tailory doesn't start
 
-`tailory ui` reports the address but no answer, or `tailory stop` cannot ask it to stop. Wait a moment and retry (it may be finishing work). If it persists: check `tailory.log` in the data folder for the last background start's output (for example "Port 4413 is already in use" — then start with another `--port`, or stop whatever holds that port). Agents commands fall back to opening the data folder directly when no server answers, except `export-resume`, which needs the running server for its signed links: run `tailory ui` and retry.
+A command says why. The last background start's output is also in `tailory.log` in the data folder.
 
 ## Page overflow
 
@@ -48,11 +60,7 @@ Exit 1 with a message that names the field (for example `Unknown field "excludes
 
 ## Export link expired or refused
 
-Download links last one hour and stop working when Tailory stops (they are signed with a key made at start). Run `tailory ui` again and a fresh `export-resume`. If Tailory will not start, see the server.json/log steps above.
-
-## `tailory stop` says a terminal Tailory is running
-
-That is by design: `stop` only stops background Tailorys. Press Ctrl+C in that terminal. `tailory ui` in the meantime prints that terminal Tailory's address.
+Download links last one hour and stop working when Tailory stops (they are signed with a key made at start). Run `export-resume` again.
 
 ## Update refuses (`unsupported-install`)
 
@@ -61,10 +69,6 @@ That is by design: `stop` only stops background Tailorys. Press Ctrl+C in that t
 ## Update refuses (`no-stable-release` / `downgrade`)
 
 The `stable` channel (npm `latest`) still points at a `0.0.0` / `0.0.0-dev.…` placeholder because no stable release exists yet (`no-stable-release`), or the target is older than the installed version (`downgrade`). Use the default channel (`tailory update` on a dev install tracks `dev`), or pass `--channel dev`. An explicit `--channel` is also how you deliberately downgrade a real release. `tailory update --check` works from any install and reports the refusal as a note without failing. And ask the user before running `tailory update` at all: it stops a running Tailory and replaces the global binary.
-
-## Update says a terminal Tailory is running
-
-`update` refuses (`foreground-running`) rather than replacing files under a Tailory started in a terminal. Ask the user to stop it with Ctrl+C in that terminal, then run `tailory update` again.
 
 ## Skill install failed (offline / npx unavailable)
 

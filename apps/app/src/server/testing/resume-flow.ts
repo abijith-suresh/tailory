@@ -13,17 +13,6 @@ import type { TestServer } from "./server";
 // biome-ignore lint/suspicious/noExplicitAny: the tests read whatever each command answers
 export type ToolAnswer = { isError: boolean; text: string; data: any };
 
-export const RESUME_TOOLS = [
-  "get_profile",
-  "update_profile",
-  "list_applications",
-  "create_application",
-  "get_application",
-  "tailor_application",
-  "update_application",
-  "export_resume",
-];
-
 const LINE =
   "Led a cross-team migration of the billing pipeline to an event-driven design, cutting failed charges and on-call pages while keeping every invoice reconciled";
 

@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { prepareDataDir } from "./db";
+import { prepareDataDir, standardDataDir, version } from "../shared/runtime";
 
 // `tailory skill install|remove|status` and the one-time first-run offer.
 //
@@ -114,9 +114,8 @@ type Io = { out: (line: string) => void; err: (line: string) => void };
 /** preferences.json in the data folder: the only per-user config Tailory keeps. */
 export const preferencesFile = (dataDir: string) => path.join(dataDir, "preferences.json");
 
-/** The bundled skill inside the installed package (dist/server is two folders below its root). */
-export const bundledSkillDir = () =>
-  fileURLToPath(new URL("../../skills/tailory", import.meta.url));
+/** The bundled skill inside the installed package, beside dist/cli.js's folder. */
+export const bundledSkillDir = () => fileURLToPath(new URL("../skills/tailory", import.meta.url));
 
 /** The canonical Agent Skills location; agents that read it find the skill there. */
 export const installedSkillDir = (home: string) => path.join(home, ".agents", "skills", SKILL_NAME);
@@ -643,6 +642,55 @@ export const maybePromptForSkillInstall = async (options: {
   } catch {
     // The offer must never break the command it follows.
   }
+};
+
+/**
+ * The one-time offer to install the agent skill, after a successful command finishes. Never
+ * prompts scripts, agents in a PTY, or after `stop`/a failed command. EOF and the 60-second
+ * timeout resolve to null — no answer, so nothing is installed or stored; only an explicit
+ * Enter, `y`, or `yes` (the readline question callback) counts as yes.
+ */
+export const offerSkillInstall = async (argv: string[], env: Env, io: Io) => {
+  const dataDir = standardDataDir(process.platform, env, homedir());
+  await maybePromptForSkillInstall({
+    argv,
+    env,
+    stdinIsTTY: process.stdin.isTTY ?? false,
+    stdoutIsTTY: process.stdout.isTTY ?? false,
+    // The question is written to stderr, keeping stdout for the command's own output.
+    stderrIsTTY: process.stderr.isTTY ?? false,
+    hasStoredPreference: readSkillPreference(dataDir) !== null,
+    ask: (question, timeoutMs) =>
+      new Promise<string | null>((resolve) => {
+        const { createInterface } = process.getBuiltinModule("node:readline/promises");
+        const rl = createInterface({ input: process.stdin, output: process.stderr });
+        let settled = false;
+        const done = (answer: string | null) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          rl.close();
+          resolve(answer);
+        };
+        const timer = setTimeout(() => done(null), timeoutMs);
+        // Only the question promise resolving (Enter/`y`/`yes` typed) is an answer. EOF/Ctrl-D
+        // closes the interface without resolving it, and the timeout closes it ourselves: both
+        // count as no answer (null), never as "".
+        rl.question(question).then(
+          (answer) => done(answer),
+          () => done(null)
+        );
+        rl.on("close", () => done(null));
+      }),
+    install: () => installSkill({ dataDir, cliVersion: version, interactive: true }),
+    decline: () =>
+      writeSkillPreference(dataDir, {
+        choice: "declined",
+        version: version,
+        at: new Date().toISOString(),
+      }),
+    err: io.err,
+  });
 };
 
 export type SkillCommandDeps = {

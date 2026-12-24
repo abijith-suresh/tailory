@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isLoopbackHostname, localRejectionResponse, localRequestRejection } from "./loopback";
+import { isLoopbackHostname, localRequestRejection } from "./loopback";
 
 describe("isLoopbackHostname", () => {
   it.each(["localhost", "LOCALHOST", "127.0.0.1", "127.255.0.9", "::1", "[::1]"])(
@@ -41,10 +41,4 @@ describe("localRequestRejection", () => {
       "Origin is not a loopback address"
     )
   );
-
-  it("builds a 403 response", async () => {
-    const response = localRejectionResponse("Host is not a loopback address");
-    expect(response.status).toBe(403);
-    expect(await response.text()).toContain("Host is not a loopback address");
-  });
 });

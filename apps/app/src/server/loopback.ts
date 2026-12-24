@@ -46,12 +46,3 @@ export const localRequestRejection = (headers: {
   }
   return null;
 };
-
-export const rejectionText = (reason: string) =>
-  `Forbidden: ${reason}. Tailory only answers on this computer.`;
-
-export const localRejectionResponse = (reason: string): Response =>
-  new Response(`${rejectionText(reason)}\n`, {
-    status: 403,
-    headers: { "content-type": "text/plain; charset=utf-8" },
-  });

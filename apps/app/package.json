@@ -15,10 +15,9 @@
     "node": ">=24.19.0"
   },
   "bin": {
-    "tailory": "bin/tailory.mjs"
+    "tailory": "dist/cli.js"
   },
   "files": [
-    "bin",
     "dist",
     "skills"
   ],
@@ -30,7 +29,7 @@
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",
-    "start": "node bin/tailory.mjs",
+    "start": "node dist/cli.js",
     "type-check": "tsc --project tsconfig.json",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",

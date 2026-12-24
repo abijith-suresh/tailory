@@ -5,17 +5,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { DatabaseSync } from "node:sqlite";
-import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import {
-  DatabaseError,
-  databaseFile,
-  explainDataError,
-  isDatabaseOpen,
-  openDatabase,
-  transaction,
-} from "./db";
+import { databaseFile, Problem } from "../shared/runtime";
+import { DataInUse, explainDataError, openDatabase, transaction } from "./db";
 
 const DB_MODULE = new URL("./db.ts", import.meta.url).href;
 
@@ -43,6 +36,7 @@ const kill = async () => {
 /** Runs `script` in another process with the data folder open as `db`. Returns its output lines. */
 const inAnotherProcess = (script: string) => {
   const open = `
+    globalThis.__TAILORY_VERSION__ = globalThis.__TAILORY_BUILD__ = "test";
     const { openDatabase, transaction } = await import(${JSON.stringify(DB_MODULE)});
     const db = openDatabase(${JSON.stringify(dataDir)});
     ${script}`;
@@ -62,29 +56,20 @@ describe("openDatabase", () => {
     openDatabase(dataDir).close();
     const lines = inAnotherProcess(HOLD);
     expect((await lines.next()).value).toBe("open");
-    expect(isDatabaseOpen(dataDir)).toBe(true);
-    expect(() => openDatabase(dataDir)).toThrow(
-      expect.objectContaining({
-        name: "DatabaseError",
-        message: expect.stringContaining(`Another Tailory is using ${dataDir}`),
-      })
-    );
+    expect(() => openDatabase(dataDir)).toThrow(DataInUse);
 
     await kill();
-    expect(isDatabaseOpen(dataDir)).toBe(false);
     openDatabase(dataDir).close();
   });
 
-  it("lets the process ahead of it finish while it waits, so two at once never block each other", async () => {
+  it("leaves the process ahead of it free to finish, so two at once never block each other", () => {
     openDatabase(dataDir).close();
-    const ahead = new DatabaseSync(databaseFile(dataDir), { timeout: 1_000 });
+    const ahead = new DatabaseSync(databaseFile(dataDir));
     ahead.exec("BEGIN IMMEDIATE; CREATE TABLE ahead (id)");
-
-    const lines = inAnotherProcess(HOLD);
-    await delay(500);
+    expect(() => openDatabase(dataDir)).toThrow(DataInUse);
     ahead.exec("COMMIT");
     ahead.close();
-    expect((await lines.next()).value).toBe("open");
+    openDatabase(dataDir).close();
   });
 
   it("loses no confirmed write, and keeps none by half, when killed while writing", async () => {
@@ -127,7 +112,7 @@ describe("openDatabase", () => {
     newer.exec("PRAGMA user_version = 99");
     newer.close();
 
-    expect(() => openDatabase(dataDir)).toThrow(DatabaseError);
+    expect(() => openDatabase(dataDir)).toThrow(Problem);
     expect(() => openDatabase(dataDir)).toThrow("newer Tailory");
     const db = new DatabaseSync(databaseFile(dataDir));
     expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 99 });

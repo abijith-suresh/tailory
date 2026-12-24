@@ -9,7 +9,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
-  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -17,7 +16,6 @@ import {
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 
 import { findTarball } from "./pack.mjs";
 
@@ -151,44 +149,7 @@ try {
     `the installed package should have no dependencies, found ${packages.join(", ")}`
   );
 
-  // The bundled pdfmake fits and prints a resume from the installed package.
-  const render = await import(
-    pathToFileURL(path.join(modules, "tailory", "dist", "server", "render.js")).href
-  );
-  const application = {
-    excluded: [],
-    rewordings: [],
-    sectionOrder: [],
-    templateId: "modern",
-    pageTarget: 1,
-    autoFit: true,
-  };
-  const coldStarted = performance.now();
-  const fitted = await render.fitApplicationResult(twoPageResume(), application);
-  const pdf = await render.renderPdf(twoPageResume(), application);
-  const coldRenderMs = performance.now() - coldStarted;
-  const warmStarted = performance.now();
-  await render.fitApplicationResult(twoPageResume(), application);
-  await render.renderPdf(twoPageResume(), application);
-  const warmRenderMs = performance.now() - warmStarted;
-  check(
-    fitted.page.message === "1 page, fits with tighter spacing",
-    `fit said "${fitted.page.message}"`
-  );
-  const pdfPages = Buffer.from(pdf)
-    .toString("latin1")
-    .match(/\/Type \/Page\b/g)?.length;
-  check(pdfPages === 1, `the fitted PDF has ${pdfPages} pages`);
-  const untargeted = await render.fitApplicationResult(twoPageResume(), {
-    ...application,
-    pageTarget: null,
-  });
-  check(
-    untargeted.page.message === "2 pages",
-    `fit without a target said "${untargeted.page.message}"`
-  );
-
-  const bin = path.join(modules, "tailory", "bin", "tailory.mjs");
+  const bin = path.join(modules, "tailory", "dist", "cli.js");
   const args = ["--port", "0"];
   // Every folder the app could take its data folder from points inside `work`.
   const env = {
@@ -239,7 +200,7 @@ try {
     check(status === 403, `GET ${target} with ${JSON.stringify(headers)} answered ${status}`);
   }
 
-  // An agent on this computer uses the command line, which goes to the running server.
+  // An agent on this computer uses the command line, which finds the running server.
   const tailory = (cliArgs) =>
     execFileSync(process.execPath, [bin, ...cliArgs], {
       env,
@@ -256,23 +217,31 @@ try {
     }
     return JSON.parse(out.slice(out.indexOf("\n") + 1));
   };
-  // The installed package fits and prints: set up a profile, start an application, download it.
-  await call("update_profile", {
-    replace: {
-      basics: { name: "Smoke Test" },
-      work: [{ name: "Acme", position: "Engineer", highlights: ["Shipped the thing"] }],
-    },
+  // The installed package fits and prints: this resume needs two pages as designed, and the PDF of
+  // the fitted one has a single page.
+  await call("update_profile", { replace: twoPageResume() });
+  const created = await call("create_application", {
+    company: "Acme",
+    role: "Engineer",
+    pageTarget: 1,
   });
-  const created = await call("create_application", { company: "Acme", role: "Engineer" });
   check(
-    created.page.pagesNeeded === 1,
-    `the application prints on ${created.page.pagesNeeded} pages`
+    created.page.message === "1 page, fits with tighter spacing",
+    `fit said "${created.page.message}"`
   );
-  const exported = await call("export_resume", { applicationId: created.application.id });
-  const download = await fetch(exported.url);
-  const bytes = Buffer.from(await download.arrayBuffer());
-  check(download.status === 200, `the download answered ${download.status}`);
-  check(bytes.subarray(0, 5).toString() === "%PDF-", "the download isn't a PDF");
+  const print = async () => {
+    const printStarted = performance.now();
+    const exported = await call("export_resume", { applicationId: created.application.id });
+    const download = await fetch(exported.url);
+    const bytes = Buffer.from(await download.arrayBuffer());
+    check(download.status === 200, `the download answered ${download.status}`);
+    check(bytes.subarray(0, 5).toString() === "%PDF-", "the download isn't a PDF");
+    const pages = bytes.toString("latin1").match(/\/Type \/Page\b/g)?.length;
+    check(pages === 1, `the fitted PDF has ${pages} pages`);
+    return performance.now() - printStarted;
+  };
+  const firstPrintMs = await print();
+  const warmPrintMs = await print();
 
   // The built app shows the new application: in the list on the home screen, and on its own page
   // with the page result and the resume to preview.
@@ -288,19 +257,6 @@ try {
   check(page.body.includes("1 page"), "the application page shows no page result");
   check(page.body.includes("Acme"), "the application page doesn't name the company");
 
-  // A second process can't open the same data folder.
-  const second = spawn(process.execPath, [bin, ...args], {
-    env,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let secondError = "";
-  second.stderr.on("data", (chunk) => {
-    secondError += chunk;
-  });
-  const secondCode = await new Promise((resolve) => second.on("exit", resolve));
-  check(secondCode === 1, `a second process on the same data folder exited with ${secondCode}`);
-  check(secondError.includes("Another Tailory"), `unexpected lock message: ${secondError}`);
-
   await stop(first.child);
   // Windows has no SIGTERM: Node ends the process at once, so it can't clean up. There, the steps
   // below check that Tailory recovers from that. The launch test covers a clean stop on Windows.
@@ -308,25 +264,6 @@ try {
     const left = readdirSync(first.dataDir).join(",");
     check(left === "tailory.db,tailory.db-journal", `stopping left ${left} in the data folder`);
   }
-
-  // With Tailory stopped, a command opens the data folder itself.
-  const offline = await call("get_profile", {});
-  check(
-    offline.profile.basics.name === "Smoke Test",
-    "a command without the server lost the profile"
-  );
-
-  // A saved change is a success even when the page can't be measured, here for want of pdfmake.
-  const assets = path.join(modules, "tailory", "dist", "server", "assets");
-  const pdfmake = readdirSync(assets).find((name) => name.startsWith("pdfmake"));
-  check(pdfmake, "the package has no pdfmake chunk");
-  renameSync(path.join(assets, pdfmake), path.join(work, pdfmake));
-  const unmeasured = await call("create_application", { company: "Unmeasured", role: "Engineer" });
-  check(
-    unmeasured.page === null && unmeasured.warning.includes("saved"),
-    `a page that can't be measured answered ${JSON.stringify(unmeasured)}`
-  );
-  renameSync(path.join(work, pdfmake), path.join(assets, pdfmake));
 
   const warm = await start(bin, args, env);
   await stop(warm.child);
@@ -344,7 +281,7 @@ try {
     `| npm install (empty cache) | ${s(installMs)} |`,
     `| First start (creates the database) | ${s(first.ms)} |`,
     `| Warm start | ${s(warm.ms)} |`,
-    `| Fit and print a two-page resume to one page (first, then warm) | ${s(coldRenderMs)}, ${s(warmRenderMs)} |`,
+    `| Export a fitted resume and download it (first, then warm) | ${s(firstPrintMs)}, ${s(warmPrintMs)} |`,
     "",
   ].join("\n");
   console.log(summary);
