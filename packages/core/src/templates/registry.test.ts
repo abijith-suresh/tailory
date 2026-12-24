@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { renderPdfResumeModel } from "../export/pdf-renderer.ts";
-import {
-  buildHeaderContact,
-  formatContactLine,
-  formatDisplayUrl,
-} from "../export/template-helpers.ts";
+import { contactItems, formatDisplayUrl } from "../export/template-helpers.ts";
 import { resolveResumeDesignSettings } from "../resume/design.ts";
 import { EMPTY_RESUME } from "../types/resume.ts";
 import { TEMPLATE_IDS } from "../types/template.ts";
@@ -53,8 +49,9 @@ describe("template registry", () => {
     expect(printed).toContain("2012 – autumn 2016");
   });
 
-  it("handles contact link edge cases across helpers and templates", () => {
+  it("gives one contact line, whatever is in the links", () => {
     expect(formatDisplayUrl("   ")).toBeUndefined();
+    expect(contactItems({ name: "Jane Doe" })).toEqual([]);
 
     const basics = {
       ...structuredClone(EMPTY_RESUME.basics),
@@ -68,22 +65,11 @@ describe("template registry", () => {
       ],
     };
 
-    expect(
-      formatContactLine(basics, { includeProfiles: true, includeUrl: true, separator: " • " })
-    ).toBe("jane@example.com • javascript:alert(1) • X: janedoe • [invalid");
-
-    expect(buildHeaderContact({ name: "Jane Doe" })).toEqual({});
-
-    const header = buildHeaderContact(basics, {
-      includeProfiles: true,
-      includeUrl: true,
-      separator: " • ",
-    });
-    expect(header.contactItems).toEqual([
-      { text: "jane@example.com" },
-      { text: "javascript:alert(1)" },
-      { text: "X: janedoe" },
-      { text: "[invalid" },
+    expect(contactItems(basics)).toEqual([
+      { key: "contact:email", label: "Email", text: "jane@example.com" },
+      { key: "contact:url", label: "Website", text: "javascript:alert(1)" },
+      { key: "contact:profile:p-handle", label: "X", text: "X: janedoe" },
+      { key: "contact:profile:p-bad", label: "Site", text: "[invalid" },
     ]);
 
     const emptyDoc = renderPdfResumeModel({
@@ -94,14 +80,38 @@ describe("template registry", () => {
       sections: [],
     });
     expect(emptyDoc.content).toMatchObject([{ text: "Jane Doe", style: "name" }]);
+  });
 
-    const legacyModern = renderPdfResumeModel({
-      template: "modern",
-      design: resolveResumeDesignSettings({ template: "modern" }),
-      pageMargins: [45, 45, 45, 45],
-      header: { name: "Jane Doe", contactLine: "jane@example.com", urlLine: "janedoe.dev" },
-      sections: [],
+  it.each([
+    [{ city: "London", countryCode: "GB" }, "London, UK"],
+    [{ city: "Portland", region: "OR", countryCode: "US" }, "Portland, OR, US"],
+    [{ city: "Singapore", countryCode: "SG" }, "Singapore"],
+    [{ city: "Lisbon", region: "Portugal", countryCode: "PT" }, "Lisbon, Portugal"],
+    [{ countryCode: "DE" }, "Germany"],
+    [{ city: "Oslo", countryCode: "NORGE" }, "Oslo, NORGE"],
+  ])("writes %j as %s", (location, place) => {
+    expect(contactItems({ name: "Jane Doe", location }).map((item) => item.text)).toEqual([place]);
+  });
+
+  it.each(TEMPLATE_IDS)("puts each entry's address on its name in %s", (templateId) => {
+    const resume = createTemplateFixture();
+    resume.work = [
+      { id: "w1", name: "Fieldnote", position: "Designer", url: "https://fieldnote.example/" },
+      // No company to sit on, so the address prints.
+      { id: "w2", name: "", position: "Freelancer", url: "https://freelance.example" },
+    ];
+
+    const { sections } = TEMPLATE_REGISTRY[templateId].buildRenderModel(
+      resume,
+      resolveResumeDesignSettings({ template: templateId })
+    );
+    const [named, unnamed] = sections.find((section) => section.id === "work")?.entries ?? [];
+
+    expect(named?.titleLink).toBe("https://fieldnote.example/");
+    expect(named?.address).toBeUndefined();
+    expect(unnamed?.address).toEqual({
+      text: "freelance.example",
+      link: "https://freelance.example",
     });
-    expect(JSON.stringify(legacyModern.content)).toContain("janedoe.dev");
   });
 });

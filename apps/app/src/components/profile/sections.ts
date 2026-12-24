@@ -184,7 +184,6 @@ export const SECTIONS: SectionSpec[] = [
     many: "skill groups",
     fields: [
       { key: "name", label: "Group" },
-      { key: "level", label: "Level" },
       { key: "keywords", label: "Skills", kind: "list" },
     ],
     required: "name",

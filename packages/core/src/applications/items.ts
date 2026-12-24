@@ -65,7 +65,7 @@ export const REWORDABLE_FIELDS = {
   awards: ["title", "date", "awarder", "summary"],
   certificates: ["name", "date", "issuer", "url"],
   publications: ["name", "publisher", "releaseDate", "url", "summary"],
-  skills: ["name", "level"],
+  skills: ["name"],
   languages: ["language", "fluency"],
   interests: ["name"],
   references: ["name", "reference"],
