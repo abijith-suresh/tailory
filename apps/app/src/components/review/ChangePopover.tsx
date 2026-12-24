@@ -1,0 +1,237 @@
+import { createEffect, createSignal, createUniqueId, For, onCleanup, Show } from "solid-js";
+
+import { timeAgo } from "../../lib/applications";
+import { listWords } from "../../lib/review";
+import type { ReviewItem } from "../../server/review";
+import { Button } from "../Button";
+import type { Review } from "./create-review";
+
+const GAP = 8;
+const EDGE = 8;
+
+/**
+ * What one mark's changes did, beside it: what was there before, with Undo and Keep for each. A
+ * popover in the top layer; a click outside or Escape closes it. However it closes, focus goes back
+ * to the mark (or the next one, when the mark went).
+ */
+export function ChangePopover<Item extends ReviewItem>(props: {
+  review: Review<Item>;
+  /** Saves new wording for a reworded line, where the page can. */
+  onEdit?: (wording: NonNullable<ReviewItem["wording"]>, text: string) => Promise<boolean>;
+}) {
+  const labelId = createUniqueId();
+  let element: HTMLDivElement | undefined;
+
+  const place = () => {
+    const anchor = props.review.open()?.anchor;
+    if (!element || !anchor?.isConnected) return;
+    const box = anchor.getBoundingClientRect();
+    const width = element.offsetWidth;
+    const height = element.offsetHeight;
+    let left = box.left + Math.min(40, box.width / 4);
+    left = Math.max(EDGE, Math.min(left, window.innerWidth - width - EDGE));
+    let top = box.bottom + GAP;
+    if (top + height > window.innerHeight - EDGE && box.top - GAP - height > EDGE) {
+      top = box.top - GAP - height;
+    }
+    top = Math.max(EDGE, Math.min(top, window.innerHeight - height - EDGE));
+    element.style.left = `${left}px`;
+    element.style.top = `${top}px`;
+  };
+
+  createEffect(
+    () => props.review.open(),
+    (open, was) => {
+      if (!element) return;
+      if (!open) {
+        if (element.matches(":popover-open")) element.hidePopover();
+        if (was) props.review.focus.restore(element);
+        return;
+      }
+      props.review.focus.from(open.anchor);
+      if (!element.matches(":popover-open")) element.showPopover();
+      place();
+      element.querySelector<HTMLElement>("[data-autofocus]")?.focus({ preventScroll: true });
+    }
+  );
+
+  if (typeof window !== "undefined") {
+    const follow = () => place();
+    window.addEventListener("scroll", follow, { passive: true, capture: true });
+    window.addEventListener("resize", follow);
+    onCleanup(() => {
+      window.removeEventListener("scroll", follow, { capture: true });
+      window.removeEventListener("resize", follow);
+      if (element?.matches(":popover-open")) element.hidePopover();
+    });
+  }
+
+  return (
+    <div
+      ref={(node) => {
+        element = node;
+      }}
+      class="change-pop"
+      popover="auto"
+      role="dialog"
+      aria-labelledby={labelId}
+      onToggle={(event: ToggleEvent) => {
+        if (event.newState === "closed" && props.review.open()) props.review.close();
+      }}
+    >
+      <For each={props.review.open()?.items ?? []}>
+        {(item, index) => (
+          <ChangeCard
+            item={item}
+            labelId={index() === 0 ? labelId : undefined}
+            marked={props.review.open()?.marked ?? false}
+            review={props.review}
+            onEdit={props.onEdit}
+            onResize={place}
+          />
+        )}
+      </For>
+    </div>
+  );
+}
+
+function ChangeCard<Item extends ReviewItem>(props: {
+  item: Item;
+  labelId?: string;
+  marked: boolean;
+  review: Review<Item>;
+  onEdit?: (wording: NonNullable<ReviewItem["wording"]>, text: string) => Promise<boolean>;
+  onResize: () => void;
+}) {
+  const fieldId = createUniqueId();
+  const [editing, setEditing] = createSignal(false);
+  const [draft, setDraft] = createSignal("");
+  let card: HTMLElement | undefined;
+
+  const startEdit = () => {
+    setDraft(props.item.after ?? "");
+    setEditing(true);
+    queueMicrotask(() => {
+      const box = card?.querySelector<HTMLTextAreaElement>("textarea");
+      box?.focus();
+      box?.select();
+      props.onResize();
+    });
+  };
+  const stopEdit = () => {
+    setEditing(false);
+    queueMicrotask(() => card?.querySelector<HTMLElement>("[data-edit]")?.focus());
+  };
+  const save = async () => {
+    const { wording } = props.item;
+    if (wording && draft().trim() && (await props.onEdit?.(wording, draft()))) props.review.close();
+  };
+
+  const sides = () => [
+    { label: "Before", text: props.item.before },
+    // The page says it already where it has a mark.
+    { label: "Now", text: props.marked ? null : props.item.after },
+  ];
+
+  return (
+    <section
+      class="change-pop__change"
+      ref={(node) => {
+        card = node;
+      }}
+    >
+      <p class="change-pop__meta" id={props.labelId}>
+        <span class="change-pop__who">{listWords(props.item.who)}</span> {props.item.title}
+        {" · "}
+        <time datetime={props.item.at}>{timeAgo(props.item.at)}</time>
+      </p>
+      <Show
+        when={editing()}
+        fallback={
+          <For each={sides()}>
+            {(side) => (
+              <Show when={side.text !== null}>
+                <div class="change-pop__was">
+                  <span class="change-pop__was-label">{side.label}</span>
+                  {side.text || "Empty"}
+                </div>
+              </Show>
+            )}
+          </For>
+        }
+      >
+        <label class="visually-hidden" for={fieldId}>
+          Wording for this application
+        </label>
+        <textarea
+          id={fieldId}
+          class="input textarea change-pop__edit"
+          rows={3}
+          value={draft()}
+          onInput={(event) => setDraft(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault();
+              void save();
+            }
+            if (event.key === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
+              stopEdit();
+            }
+          }}
+        />
+      </Show>
+      <div class="change-pop__actions">
+        <Show
+          when={editing()}
+          fallback={
+            <>
+              <Button
+                size="small"
+                disabled={props.review.busy()}
+                onClick={() => void props.review.undo(props.item)}
+              >
+                Undo
+              </Button>
+              <Show when={props.onEdit && props.item.wording}>
+                <Button
+                  size="small"
+                  variant="quiet"
+                  data-edit
+                  disabled={props.review.busy()}
+                  onClick={startEdit}
+                >
+                  Edit
+                </Button>
+              </Show>
+              <Button
+                size="small"
+                variant="primary"
+                class="change-pop__keep"
+                data-autofocus
+                disabled={props.review.busy()}
+                onClick={() => void props.review.keep(props.item)}
+              >
+                Keep
+              </Button>
+            </>
+          }
+        >
+          <Button size="small" variant="quiet" onClick={stopEdit}>
+            Cancel
+          </Button>
+          <Button
+            size="small"
+            variant="primary"
+            class="change-pop__keep"
+            busy={props.review.busy()}
+            onClick={() => void save()}
+          >
+            Save
+          </Button>
+        </Show>
+      </div>
+    </section>
+  );
+}

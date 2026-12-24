@@ -1,0 +1,461 @@
+import { expect, type Page, test } from "@playwright/test";
+
+import { commandInputs, PROFILE, profileIds, runCommand } from "./agent";
+
+/**
+ * Reviewing what agents changed. For every command that writes, each thing it can change is changed
+ * by the real command, found on the page, and undone there: all at once, then one by one.
+ */
+
+const AGENT = "Claude Code";
+const claude = (command: string, input: Record<string, unknown> = {}) =>
+  runCommand(AGENT, command, input);
+const agent = { call: claude, close: async () => {} };
+
+const bar = (page: Page) => page.getByRole("group", { name: "Changes to review" });
+const toast = (page: Page) => page.locator(".toast:not([data-leaving])");
+const popover = (page: Page) => page.locator(".change-pop:popover-open");
+/** What opens a change: a mark on the resume, or a chip under the bar. */
+const marks = (page: Page) => page.locator("button[data-mark]");
+
+const profile = async () => (await claude("get-profile")).profile;
+
+/** What an application is and how it prints, but for when it was last written. */
+const application = async (id: string) => {
+  const read = (await claude("get-application", { id })) as {
+    application: { updatedAt: string };
+    tailoring: { excluded: string[] };
+    resume: unknown;
+  };
+  const { updatedAt: _, ...rest } = read.application;
+  // What is left out is a set, listed in the order it was left out.
+  const tailoring = { ...read.tailoring, excluded: read.tailoring.excluded.toSorted() };
+  return { ...rest, tailoring, resume: read.resume };
+};
+
+const openProfile = async (page: Page) => {
+  await page.goto("/profile");
+  await expect(page.getByRole("navigation", { name: "Profile sections" })).toBeVisible();
+};
+
+const openApplication = async (page: Page, id: string) => {
+  await page.goto(`/applications/${id}`);
+  await expect(page.locator(".sheet canvas").first()).toBeVisible();
+};
+
+const keepAll = async (page: Page) => {
+  await bar(page).getByRole("button", { name: "Keep all" }).click();
+  await expect(bar(page)).toHaveCount(0);
+};
+
+/** An application with nothing to review. */
+const newApplication = async (page: Page, company: string) => {
+  const made = await claude("create-application", { company, role: "Engineer" });
+  const { id } = made.application as { id: string };
+  await openApplication(page, id);
+  await keepAll(page);
+  return id;
+};
+
+/** Opens each change that is left and undoes it, going to its section first on the profile. */
+const undoOneByOne = async (page: Page) => {
+  for (let left = 40; (await bar(page).count()) > 0; left--) {
+    expect(left, "every change goes once it is undone").toBeGreaterThan(0);
+    if ((await marks(page).count()) === 0) {
+      await page
+        .locator(".sidenav__link", { has: page.locator(".sidenav__changed") })
+        .first()
+        .click();
+    }
+    const keys = () => marks(page).evaluateAll((all) => all.map((mark) => mark.dataset.mark));
+    const [first] = await keys();
+    await marks(page).first().click();
+    await popover(page).getByRole("button", { name: "Undo" }).first().click();
+    await expect.poll(keys).not.toContain(first);
+  }
+};
+
+type Ids = Awaited<ReturnType<typeof profileIds>>;
+type Write = {
+  /** What it takes to get there, kept before the write under test. */
+  first?: (ids: Ids) => Record<string, unknown>;
+  input: (ids: Ids) => Record<string, unknown>;
+  /** What the bar says the agent did. */
+  says: string | RegExp;
+};
+
+const lead = ({ work, bullet }: Ids) => bullet(work("Cartwheel"), "Lead the web platform");
+
+const PROFILE_WRITES: Record<string, Write> = {
+  "replaces the whole profile": {
+    // Without its one entry, the sidebar no longer lists the section.
+    first: () => ({ add: [{ section: "references", entry: { name: "Sam", reference: "Hire." } }] }),
+    input: () => ({
+      replace: {
+        basics: { name: "Maya F.", summary: "Short." },
+        work: [{ name: "Cartwheel", position: "Principal engineer", highlights: ["One line."] }],
+        skills: [{ name: "Languages", keywords: ["TypeScript"] }],
+      },
+    }),
+    says: /changed \d+ sections/,
+  },
+  "changes the basics": {
+    input: () => ({
+      basics: {
+        name: "Maya F.",
+        label: "Principal engineer",
+        email: "maya@example.org",
+        phone: "+351 900 000 000",
+        url: "https://maya.example.org",
+        summary: "Short.",
+        location: { city: "Porto", countryCode: "PT" },
+        profiles: [{ url: "https://gitlab.com/maya" }],
+      },
+    }),
+    says: "changed the basics and the summary",
+  },
+  "adds an entry and a line": {
+    input: ({ work }) => ({
+      add: [
+        { section: "awards", entry: { title: "Engineer of the year", date: "2024" } },
+        { entryId: work("Cartwheel").id, bullet: "Ran the hiring panel." },
+      ],
+    }),
+    says: "changed work and awards",
+  },
+  "changes an entry and a line": {
+    input: (ids) => ({
+      change: [
+        {
+          id: ids.work("Cartwheel").id,
+          fields: { position: "Principal engineer", endDate: "2025" },
+        },
+        { id: lead(ids), fields: { text: "Lead the platform team." } },
+      ],
+    }),
+    says: "changed work",
+  },
+  "removes an entry and a line": {
+    input: (ids) => ({ remove: [ids.work("Fernway Travel").id, lead(ids)] }),
+    says: "changed work",
+  },
+  "changes the section order": {
+    input: () => ({ sectionOrder: ["skills", "projects", "work"] }),
+    says: "changed the section order",
+  },
+};
+
+const TAILOR_WRITES: Record<string, Write> = {
+  "leaves things out": {
+    input: (ids) => ({
+      exclude: [lead(ids), ids.work("Pixelmint Studio").id, "contact:phone", "basics:summary"],
+    }),
+    says: "left out 4",
+  },
+  "puts things back": {
+    first: (ids) => ({ exclude: [lead(ids), ids.work("Pixelmint Studio").id, "contact:phone"] }),
+    input: (ids) => ({
+      include: [lead(ids), ids.work("Pixelmint Studio").id, "contact:phone"],
+    }),
+    says: "put back 3",
+  },
+  "rewords lines": {
+    input: (ids) => ({
+      reword: [
+        { itemId: lead(ids), field: "text", text: "Lead the six-person platform team." },
+        { itemId: "basics", field: "summary", text: "Frontend engineer who ships." },
+      ],
+    }),
+    says: "reworded 2 lines",
+  },
+  "changes how it prints": {
+    input: () => ({
+      sectionOrder: ["skills", "work"],
+      template: "minimal",
+      pageTarget: 1,
+      autoFit: false,
+    }),
+    says: "turned tightening off and changed the section order, the template and the page target",
+  },
+};
+
+const UPDATE_WRITES: Record<string, Write> = {
+  "moves the status": {
+    input: () => ({ status: "applied", appliedAt: "2026-11-02" }),
+    says: "moved it to Applied",
+  },
+  "closes it": {
+    input: () => ({ status: "closed", outcome: "rejected", closedAt: "2026-11-20" }),
+    says: "moved it to Closed, rejected",
+  },
+  "marks an offer": {
+    first: () => ({ status: "interviewing" }),
+    input: () => ({ offer: true }),
+    says: "marked an offer",
+  },
+  "archives it": { input: () => ({ archived: true }), says: "archived it" },
+  "changes the job": {
+    input: () => ({
+      company: "Renamed",
+      role: "Staff engineer",
+      postingUrl: "https://jobs.example.com/1",
+      jobDescription: "Build things.",
+      notes: "Ask about the team.",
+    }),
+    says: "changed 5 details",
+  },
+};
+
+const CREATE_INPUT = {
+  company: "Tidewater",
+  role: "Engineer",
+  postingUrl: "https://jobs.example.com/2",
+  jobDescription: "Build things.",
+  pageTarget: 1,
+  template: "minimal",
+};
+
+/** Every command that writes, with what it can change. The rest only read. */
+const WRITES: Record<string, (ids: Ids) => Record<string, unknown>[]> = {
+  "update-profile": (ids) => Object.values(PROFILE_WRITES).map(({ input }) => input(ids)),
+  "create-application": () => [CREATE_INPUT],
+  "tailor-application": (ids) => Object.values(TAILOR_WRITES).map(({ input }) => input(ids)),
+  "update-application": (ids) => Object.values(UPDATE_WRITES).map(({ input }) => input(ids)),
+};
+const READS = ["get-profile", "list-applications", "get-application", "export-resume"];
+
+test.beforeEach(async () => {
+  await claude("update-profile", { replace: PROFILE });
+});
+
+test("every command, and everything a write can change, is checked here", async () => {
+  const commands = await commandInputs();
+  expect(Object.keys(commands).sort()).toEqual([...Object.keys(WRITES), ...READS].sort());
+  const ids = await profileIds(agent);
+  for (const [command, inputs] of Object.entries(WRITES)) {
+    const changed = new Set(["id", ...inputs(ids).flatMap(Object.keys)]);
+    expect(
+      commands[command]?.filter((name) => !changed.has(name)),
+      command
+    ).toEqual([]);
+  }
+});
+
+/** Undoing works the same in both themes, so each width takes one. */
+const oncePerWidth = () =>
+  test.skip(
+    ({ colorScheme, isMobile }) => (colorScheme === "dark") !== isMobile,
+    "Checked in the other theme"
+  );
+
+test.describe("undoing what update-profile did", () => {
+  oncePerWidth();
+  for (const [what, { first, input, says }] of Object.entries(PROFILE_WRITES)) {
+    test(what, async ({ page }) => {
+      const ids = await profileIds(agent);
+      if (first) await claude("update-profile", first(ids));
+      await openProfile(page);
+      if ((await bar(page).count()) > 0) await keepAll(page);
+      const before = await profile();
+      await claude("update-profile", input(ids));
+      const after = await profile();
+      expect(after).not.toEqual(before);
+
+      await openProfile(page);
+      await expect(bar(page)).toContainText(AGENT);
+      await expect(bar(page)).toContainText(says);
+      await bar(page).getByRole("button", { name: "Undo all" }).click();
+      await expect(toast(page)).toContainText("Undid Claude Code’s changes");
+      expect(await profile()).toEqual(before);
+      await toast(page).getByRole("button", { name: "Redo" }).click();
+      await expect(bar(page)).toBeVisible();
+      expect(await profile()).toEqual(after);
+
+      await undoOneByOne(page);
+      await expect.poll(profile).toEqual(before);
+    });
+  }
+});
+
+for (const [command, writes] of [
+  ["tailor-application", TAILOR_WRITES],
+  ["update-application", UPDATE_WRITES],
+] as const) {
+  test.describe(`undoing what ${command} did`, () => {
+    oncePerWidth();
+    for (const [what, { first, input, says }] of Object.entries(writes)) {
+      test(what, async ({ page }) => {
+        const id = await newApplication(page, "Tidewater");
+        const ids = await profileIds(agent);
+        if (first) {
+          await claude(command, { id, ...first(ids) });
+          await openApplication(page, id);
+          await keepAll(page);
+        }
+        const before = await application(id);
+        await claude(command, { id, ...input(ids) });
+        const after = await application(id);
+        expect(after).not.toEqual(before);
+
+        await openApplication(page, id);
+        await expect(bar(page)).toContainText(says);
+        await bar(page).getByRole("button", { name: "Undo all" }).click();
+        await expect(toast(page)).toContainText("Undid Claude Code’s changes");
+        expect(await application(id)).toEqual(before);
+        await toast(page).getByRole("button", { name: "Redo" }).click();
+        await expect(bar(page)).toBeVisible();
+        expect(await application(id)).toEqual(after);
+
+        await undoOneByOne(page);
+        await expect.poll(() => application(id)).toEqual(before);
+      });
+    }
+  });
+}
+
+test("undoing what create-application did", async ({ page }) => {
+  const made = await claude("create-application", CREATE_INPUT);
+  const { id } = made.application as { id: string };
+  await openApplication(page, id);
+  await expect(bar(page)).toContainText("added this application");
+  const before = await application(id);
+  await bar(page).getByRole("button", { name: "Undo all" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(claude("get-application", { id })).rejects.toThrow("not found");
+
+  await toast(page).getByRole("button", { name: "Redo" }).click();
+  await expect(page).toHaveURL(new RegExp(id));
+  await expect(bar(page)).toContainText("added this application");
+  expect(await application(id)).toEqual(before);
+});
+
+test("keeps only what the page showed, and Keep can be undone", async ({ page }) => {
+  const id = await newApplication(page, "Tidewater");
+  await claude("update-application", { id, notes: "One" });
+  await openApplication(page, id);
+  await claude("update-application", { id, status: "applied" });
+
+  await bar(page).getByRole("button", { name: "Keep all" }).click();
+  await expect(toast(page)).toContainText("Kept Claude Code’s changes");
+  // The page now shows the change made after it loaded.
+  await expect(bar(page)).toContainText("moved it to Applied");
+  await expect(bar(page)).not.toContainText("notes");
+  await toast(page).getByRole("button", { name: "Undo" }).click();
+  await expect(bar(page)).toContainText("changed the notes");
+});
+
+test("the board says an application waits only while its page has something to review", async ({
+  page,
+}, info) => {
+  const company = `Waiting ${info.project.name}`;
+  const id = await newApplication(page, company);
+  const card = page.locator(".board-card", { hasText: company });
+  const waiting = card.locator(".board-card__agent");
+  await page.goto("/");
+  await expect(card).toBeVisible();
+  await expect(waiting).toHaveCount(0);
+
+  await claude("update-application", { id, notes: "Ask about the team." });
+  await runCommand("Codex", "tailor-application", { id, pageTarget: 2 });
+  await page.goto("/");
+  await expect(waiting).toContainText("Changes from 2 agents");
+  await openApplication(page, id);
+  await expect(bar(page)).toContainText(
+    "Claude Code and Codex changed the notes and the page target"
+  );
+
+  // Writing over one of them answers it, and undoing the other leaves nothing.
+  await page.getByRole("textbox", { name: "Notes" }).fill("Mine");
+  await expect(bar(page)).toContainText("Codex changed the page target");
+  await undoOneByOne(page);
+  await expect(page.getByRole("textbox", { name: "Notes" })).toHaveValue("Mine");
+  await page.goto("/");
+  await expect(card).toBeVisible();
+  await expect(waiting).toHaveCount(0);
+});
+
+test("undoing a profile change keeps what the person edited since", async ({ page }) => {
+  await openProfile(page);
+  if ((await bar(page).count()) > 0) await keepAll(page);
+  await claude("update-profile", { basics: { label: "Agent headline", phone: "555 0100" } });
+  await openProfile(page);
+  await page.getByLabel("City").fill("Porto");
+  await page.getByLabel("Headline").fill("My headline");
+  // Writing over the agent's headline answers that change; the phone still waits.
+  await expect(marks(page)).toHaveText(["Changed the phone"]);
+
+  await bar(page).getByRole("button", { name: "Undo all" }).click();
+  await expect(toast(page)).toContainText("Your own change to the headline stays.");
+  await expect(page.getByLabel("Headline")).toHaveValue("My headline");
+  await expect(page.getByLabel("City")).toHaveValue("Porto");
+  await expect(page.getByLabel("Phone")).toHaveValue(PROFILE.basics.phone);
+});
+
+test("marks at one spot share a tab, and every mark is in reach", async ({ page }) => {
+  const id = await newApplication(page, "Tidewater");
+  const ids = await profileIds(agent);
+  const { work, bullet } = ids;
+  await claude("tailor-application", {
+    id,
+    exclude: [
+      bullet(work("Cartwheel"), "Mentored"),
+      bullet(work("Cartwheel"), "Partnered"),
+      bullet(work("Pixelmint Studio"), "Taught clients"),
+    ],
+    reword: [
+      { itemId: lead(ids), field: "text", text: "Lead the six-person platform team." },
+      {
+        itemId: bullet(work("Cartwheel"), "Cut the checkout"),
+        field: "text",
+        text: "Cut the checkout bundle by 38%.",
+      },
+      {
+        itemId: bullet(work("Fernway Travel"), "Rebuilt the booking"),
+        field: "text",
+        text: "Rebuilt the booking flow.",
+      },
+    ],
+    pageTarget: 3,
+  });
+  await openApplication(page, id);
+  await expect(bar(page)).toContainText("changed the page target, reworded 3 lines and left out 3");
+  const count = await marks(page).count();
+  // The cuts are apart or joined, never on top of one another.
+  expect(count).toBeGreaterThanOrEqual(5);
+  const titles = new Set<string>();
+  for (let at = 0; at < count; at++) {
+    const mark = marks(page).nth(at);
+    // By pointer: the middle of the mark is the mark, with nothing over it, inside the window.
+    await mark.scrollIntoViewIfNeeded();
+    const hit = await mark.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+      return (
+        box.left >= 0 &&
+        box.right <= document.documentElement.clientWidth &&
+        element.contains(document.elementFromPoint(x, y))
+      );
+    });
+    expect(hit, await mark.getAttribute("aria-label").then(String)).toBe(true);
+    await mark.click();
+    await expect(popover(page)).toBeVisible();
+    for (const text of await popover(page).locator(".change-pop__was").allInnerTexts()) {
+      titles.add(text);
+    }
+    await page.keyboard.press("Escape");
+    await expect(popover(page)).toHaveCount(0);
+
+    // By keyboard: Enter opens it on Keep, Tab reaches Undo, and Escape comes back to it.
+    await expect(mark).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(popover(page).getByRole("button", { name: "Keep" }).first()).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Escape");
+    await expect(mark).toBeFocused();
+  }
+  // Three rewordings, three lines left out, and the page target before and after.
+  expect(titles.size).toBe(8);
+  // The two neighbours left out of Cartwheel share a tab.
+  await expect(page.locator(".mark-cut")).toHaveCount(2);
+  await expect(page.locator(".mark-cut", { hasText: "2" })).toHaveCount(1);
+});

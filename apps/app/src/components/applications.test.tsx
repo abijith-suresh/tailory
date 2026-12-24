@@ -19,7 +19,7 @@ const row = (
   archived: false,
   statusChangedAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
-  pending: null,
+  waiting: null,
   ...overrides,
 });
 
@@ -72,16 +72,12 @@ describe("BoardCard", () => {
     expect(fit?.getAttribute("data-state")).toBe("over");
   });
 
-  it("names the agent and how many changes wait for review", () => {
+  it("names the agents whose changes wait for review", () => {
     const doc = card({
-      pending: {
-        count: 5,
-        client: "Claude",
-        latestAt: new Date(Date.now() - 5 * 60_000).toISOString(),
-      },
+      waiting: { who: ["Claude", "Codex"], at: new Date(Date.now() - 5 * 60_000).toISOString() },
     });
     expect(doc.querySelector(".board-card__agent")?.textContent).toBe(
-      "Claude changed 5 · 5 minutes ago"
+      "Changes from 2 agents · 5 minutes ago"
     );
   });
 

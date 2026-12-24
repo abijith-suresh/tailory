@@ -1,3 +1,5 @@
+import type { Spot } from "../server/application-page";
+
 // Finds where text prints on a PDF's pages, from the text runs pdf.js reads, so the Application
 // page can mark the agent's changes on the lines they touched. No DOM here, so it tests in Node.
 //
@@ -115,33 +117,61 @@ export function textLeft(runs: readonly TextRun[]): number {
   return left;
 }
 
-/** Where a change's mark goes: highlight boxes for a reworded line, a point for a cut. */
+/** Where a change's mark goes: highlight boxes on a line, or a point in the margin for a cut. */
 export type MarkPlace =
   | { kind: "line"; boxes: Box[] }
-  | { kind: "point"; page: number; top: number }
-  | null;
+  | { kind: "point"; page: number; top: number };
 
-/** The boxes `text` prints in, or null when it isn't on the page. */
-export function placeLine(index: TextIndex, text: string): MarkPlace {
-  const found = findText(index, text);
+/** Where `spot` is on the pages, or null when its text isn't on them. */
+export function placeSpot(index: TextIndex, spot: Spot): MarkPlace | null {
+  const found = findText(index, spot.text, { start: spot.start });
   if (!found) return null;
   const boxes = boxesFor(index, found.from, found.to);
-  return boxes.length > 0 ? { kind: "line", boxes } : null;
-}
-
-/** The gap just after `text` ends (edge "after") or just before it starts ("before"). */
-export function placePoint(
-  index: TextIndex,
-  anchor: { text: string; edge: "after" | "before"; start: boolean }
-): MarkPlace {
-  const found = findText(index, anchor.text, { start: anchor.start });
-  if (!found) return null;
-  const boxes = boxesFor(index, found.from, found.to);
-  const box = anchor.edge === "after" ? boxes.at(-1) : boxes[0];
+  const box = spot.edge === "before" ? boxes[0] : boxes.at(-1);
   if (!box) return null;
+  if (spot.edge === "on") return { kind: "line", boxes };
   return {
     kind: "point",
     page: box.page,
-    top: anchor.edge === "after" ? box.top + box.height : box.top,
+    top: spot.edge === "after" ? box.top + box.height : box.top,
   };
+}
+
+/** One mark on the pages, for one change or for several at the same spot. */
+export type Mark<Item> = { items: Item[]; place: MarkPlace };
+
+const startOf = (place: MarkPlace) => (place.kind === "line" ? (place.boxes[0] as Box) : place);
+
+const meets = (a: MarkPlace, b: MarkPlace, reach: number) => {
+  const [one, other] = [startOf(a), startOf(b)];
+  if (one.page !== other.page) return false;
+  if ("left" in one && "left" in other) {
+    return (
+      Math.abs(one.top - other.top) < one.height / 2 &&
+      one.left < other.left + other.width &&
+      other.left < one.left + one.width
+    );
+  }
+  return a.kind === b.kind && Math.abs(one.top - other.top) < reach;
+};
+
+/**
+ * The marks down the pages, with those at the same spot joined into one: cuts closer than
+ * `reach`, a fraction of the page, and changes to the same text.
+ */
+export function joinMarks<Item>(
+  placed: readonly { item: Item; place: MarkPlace }[],
+  reach: number
+): Mark<Item>[] {
+  const marks: Mark<Item>[] = [];
+  const down = [...placed].sort((a, b) => {
+    const [one, other] = [startOf(a.place), startOf(b.place)];
+    return one.page - other.page || one.top - other.top;
+  });
+  for (const { item, place } of down) {
+    const mark = marks.find((other) => meets(other.place, place, reach));
+    if (mark) mark.items.push(item);
+    else marks.push({ items: [item], place });
+  }
+  return marks;
 }

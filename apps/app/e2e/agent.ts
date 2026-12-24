@@ -33,6 +33,24 @@ export async function connectAgent(_baseURL: string, name = "Claude"): Promise<A
   return { call: (tool, args) => runCommand(name, tool, args), close: async () => {} };
 }
 
+/** What `tailory help` lists: every command, with the properties its input takes. */
+export async function commandInputs(): Promise<Record<string, string[]>> {
+  const help = async (...args: string[]) =>
+    (await run(process.execPath, [bin, "help", ...args])).stdout;
+  const listed = (await help()).match(/Commands for agents[^\n]*\n\n([\s\S]*?)\n\n/)?.[1] ?? "";
+  const names = [...listed.matchAll(/^ {2}([a-z-]+) /gm)].map((match) => match[1] as string);
+  const inputs = await Promise.all(
+    names.map(async (name) => {
+      const text = await help(name);
+      const { properties } = JSON.parse(
+        text.slice(text.indexOf("\n{\n"), text.lastIndexOf("}") + 1)
+      );
+      return [name, Object.keys(properties)] as const;
+    })
+  );
+  return Object.fromEntries(inputs);
+}
+
 const bullets = (...lines: string[]) => lines;
 
 /** A frontend engineer's career: long enough that tailoring to one page means choosing. */

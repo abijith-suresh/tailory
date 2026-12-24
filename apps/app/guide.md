@@ -99,10 +99,12 @@ kept their data in `database/` or `pglite/`. This one can't read those: it start
 leaves them alone, and says once where they are.
 
 Every write goes through the data layer (`src/server/data`) and logs a change, with the value
-before and after it, in the same transaction. Your own changes are born `kept`. An agent's are
-`pending` until you keep or undo them on the Application page, line by line or all at once
-(`src/server/data/lines.ts`). Undo refuses when a line reads differently since the change, and
-says what it reads now. Nothing in an application changes the profile unless you ask.
+before and after it, in the same transaction. Beside the profile and each application is the version
+you last accepted, for as long as an agent has changed it since. What waits for you is the difference
+between the two, field by field (`src/server/data/edits.ts`). Keep moves an agent's edit into the
+accepted version; Undo puts the accepted value back. Your own edits count as accepted, so undoing an
+agent's change never takes them back. Any logged change can be undone, a Keep or an Undo included,
+and what changed again since stays. Nothing in an application changes the profile unless you ask.
 
 Settings › Data has separate controls to export everything as JSON or erase the data.
 

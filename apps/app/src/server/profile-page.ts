@@ -1,19 +1,17 @@
-import { normalizeResume, profileSectionOrder, type ResumeSchema } from "@tailory/core";
+import { profileSectionOrder, type ResumeSchema } from "@tailory/core";
 
+import { listWords } from "../lib/review";
 import {
-  type ChangeRecord,
   type DataContext,
   DataError,
-  emptyProfile,
   getProfile,
   listChanges,
-  readProfile,
   replaceProfile,
   sameJson,
-  undoChange,
-  writeProfile,
+  updateProfile,
 } from "./data";
-import { transaction } from "./db";
+import { SECTION_NAMES } from "./resume-words";
+import { type ReviewItem, reviewProfile } from "./review";
 
 // What the Profile page reads and writes, on top of the data layer. The "use server" functions in
 // profile-functions.ts check who is calling and hand these a context that acts as that user.
@@ -35,64 +33,24 @@ export const PROFILE_SECTIONS = [
 
 export type ProfileSection = (typeof PROFILE_SECTIONS)[number];
 
-const SECTION_NAMES: Record<ProfileSection | "basics", string> = {
-  basics: "the basics",
-  work: "work",
-  education: "education",
-  projects: "projects",
-  skills: "skills",
-  volunteer: "volunteering",
-  certificates: "certificates",
-  awards: "awards",
-  publications: "publications",
-  languages: "languages",
-  interests: "interests",
-  references: "references",
-};
-
 /** The largest profile a save or import accepts, as JSON. A long career fits in a few dozen KB. */
 export const MAX_PROFILE_BYTES = 1_000_000;
-
-/** A change in the profile's history, without the stored values. */
-export type ChangeView = {
-  id: string;
-  summary: string;
-  /** "You", the agent's client name, or "Your agent". */
-  by: string;
-  byAgent: boolean;
-  createdAt: string;
-  /** This change undid an earlier one, so undoing it redoes that. */
-  isUndo: boolean;
-  /** Only the newest change can be undone; undoing an older one would throw away later edits. */
-  undoable: boolean;
-};
 
 export type ProfileState = {
   resume: ResumeSchema;
   updatedAt: string | null;
-  changes: ChangeView[];
+  /** What agents changed that waits for the person. */
+  review: ReviewItem[];
 };
 
 export type SaveResult =
   | ({ ok: true } & ProfileState)
   | { ok: false; reason: "conflict" | "invalid"; message: string };
 
-/** An import's result, and whether it changed the profile, so there is something to undo. */
+/** An import's result, and the change to undo. Null when the profile was the same already. */
 export type ImportResult =
   | (SaveResult & { ok: false })
-  | (SaveResult & { ok: true; changed: boolean });
-
-const RECENT_CHANGES = 20;
-
-export const toChangeView = (change: ChangeRecord, newest: boolean): ChangeView => ({
-  id: change.id,
-  summary: change.summary,
-  by: change.actor.kind === "user" ? "You" : (change.actor.client ?? "Your agent"),
-  byAgent: change.actor.kind === "agent",
-  createdAt: change.createdAt,
-  isUndo: change.undoes !== null,
-  undoable: newest,
-});
+  | (SaveResult & { ok: true; changeId: string | null });
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -116,9 +74,6 @@ export const toResumeInput = (value: unknown): ResumeSchema => {
   return resume as unknown as ResumeSchema;
 };
 
-const listWords = (words: string[]) =>
-  words.length <= 2 ? words.join(" and ") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
-
 /** A one-line summary of what an edit changed, such as "Edited work and skills". */
 export const describeProfileEdit = (before: ResumeSchema, after: ResumeSchema) => {
   const changed = (["basics", ...PROFILE_SECTIONS] as const).filter(
@@ -130,14 +85,11 @@ export const describeProfileEdit = (before: ResumeSchema, after: ResumeSchema) =
   return `Edited ${listWords(changed.map((key) => SECTION_NAMES[key]))}`;
 };
 
-/** The profile and its recent changes. */
-export const loadProfile = (ctx: DataContext): ProfileState => {
-  const changes = listChanges(ctx, { kind: "profile" }, { limit: RECENT_CHANGES });
-  return {
-    ...getProfile(ctx),
-    changes: changes.map((change, index) => toChangeView(change, index === 0)),
-  };
-};
+/** The profile, and what waits for the person in it. */
+export const loadProfile = (ctx: DataContext): ProfileState => ({
+  ...getProfile(ctx),
+  review: reviewProfile(ctx),
+});
 
 const failure = (error: unknown): SaveResult & { ok: false } => {
   if (error instanceof DataError && (error.code === "conflict" || error.code === "invalid")) {
@@ -153,17 +105,17 @@ const failure = (error: unknown): SaveResult & { ok: false } => {
  */
 export const saveProfile = (ctx: DataContext, base: unknown, next: unknown): SaveResult => {
   try {
-    const resume = normalizeResume(toResumeInput(next));
-    transaction(ctx.db, () => {
-      const row = readProfile(ctx.db);
-      const current = row?.resume ?? emptyProfile();
-      if (!sameJson(current, base)) {
-        throw new DataError("conflict", "The profile changed somewhere else since you opened it");
-      }
-      if (!sameJson(current, resume)) {
-        writeProfile(ctx, row?.resume ?? null, resume, describeProfileEdit(current, resume));
-      }
-    });
+    const resume = toResumeInput(next);
+    updateProfile(
+      ctx,
+      (current) => {
+        if (!sameJson(current, base)) {
+          throw new DataError("conflict", "The profile changed somewhere else since you opened it");
+        }
+        return resume;
+      },
+      describeProfileEdit
+    );
     return { ok: true, ...loadProfile(ctx) };
   } catch (error) {
     return failure(error);
@@ -187,21 +139,8 @@ export const importProfile = (
       toResumeInput(resume),
       `Imported ${fileLabel(fileName)}`
     );
-    return { ok: true, changed, ...loadProfile(ctx) };
-  } catch (error) {
-    return failure(error);
-  }
-};
-
-/** Undoes profile change `changeId`. Refuses changes to anything but the profile. */
-export const undoProfileChange = (ctx: DataContext, changeId: string): SaveResult => {
-  try {
-    const [newest] = listChanges(ctx, { kind: "profile" }, { limit: 1 });
-    if (newest?.id !== changeId) {
-      throw new DataError("conflict", "Only the latest change can be undone");
-    }
-    undoChange(ctx, changeId);
-    return { ok: true, ...loadProfile(ctx) };
+    const [latest] = listChanges(ctx, { kind: "profile" }, { limit: 1 });
+    return { ok: true, changeId: changed ? (latest?.id ?? null) : null, ...loadProfile(ctx) };
   } catch (error) {
     return failure(error);
   }

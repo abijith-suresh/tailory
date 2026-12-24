@@ -383,11 +383,15 @@
     box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 22%, transparent);
   }
 
-  .board-card__agent time {
-    margin-left: auto;
+  .board-card__agent span {
     overflow: hidden;
-    font-weight: 500;
     text-overflow: ellipsis;
+  }
+
+  .board-card__agent time {
+    flex: none;
+    margin-left: auto;
+    font-weight: 500;
   }
 
   /* Above the link's cover, so it opens its own menu. */

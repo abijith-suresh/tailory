@@ -18,8 +18,9 @@ import {
 import { COLUMNS, columnsOf, moveTo, type Preview, type Standing } from "../../lib/board";
 import { flip, play, prefersReducedMotion } from "../../lib/motion";
 import { toast } from "../../lib/toast";
-import { changeApplication, getPageResults, undoApplication } from "../../server/functions";
+import { changeApplication, getPageResults } from "../../server/functions";
 import type { ApplicationRow } from "../../server/pages";
+import { undoLoggedChange } from "../../server/review-functions";
 import { Button } from "../Button";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
@@ -28,7 +29,7 @@ import { NewApplication } from "../NewApplication";
 import { BOARD_STATUS_LABELS, OUTCOME_LABELS, StatusTag } from "../StatusTag";
 import { BoardCard, cardLinkSelector } from "./BoardCard";
 
-type Moved = Standing & Pick<ApplicationRow, "statusChangedAt">;
+type Moved = Standing & Pick<ApplicationRow, "statusChangedAt" | "waiting">;
 
 const OFFLINE = "Tailory didn’t answer.";
 
@@ -139,6 +140,7 @@ export function Board(props: { rows: ApplicationRow[] }) {
       outcome: row.outcome,
       offer: row.offer,
       statusChangedAt: row.statusChangedAt,
+      waiting: row.waiting,
     };
     const next = moveTo(row, status, outcome);
     if (next.status === row.status && next.outcome === row.outcome) {
@@ -174,8 +176,8 @@ export function Board(props: { rows: ApplicationRow[] }) {
       });
       return;
     }
-    patch(id, { statusChangedAt: result.value.statusChangedAt });
-    const changeId = result.value.changeId;
+    const { changeId, statusChangedAt, waiting } = result.value;
+    patch(id, { statusChangedAt, waiting });
     toast(`${name} moved to ${label}`, {
       action: changeId
         ? { label: "Undo", run: () => void undo(id, changeId, before, name) }
@@ -196,7 +198,7 @@ export function Board(props: { rows: ApplicationRow[] }) {
       Object.keys(before).map((key) => [key, row[key as keyof ApplicationRow]])
     ) as Partial<ApplicationRow>;
     await animate(() => patch(id, before));
-    const result = await undoApplication(id, changeId).catch(() => ({
+    const result = await undoLoggedChange(changeId).catch(() => ({
       ok: false as const,
       error: OFFLINE,
     }));
@@ -223,10 +225,12 @@ export function Board(props: { rows: ApplicationRow[] }) {
       });
       return;
     }
-    const changeId = result.value.changeId;
+    const { changeId, waiting } = result.value;
+    const before = { archived: !archived, waiting: row.waiting };
+    patch(id, { waiting });
     toast(archived ? `${name} archived` : `${name} unarchived`, {
       action: changeId
-        ? { label: "Undo", run: () => void undo(id, changeId, { archived: !archived }, name) }
+        ? { label: "Undo", run: () => void undo(id, changeId, before, name) }
         : undefined,
     });
   };

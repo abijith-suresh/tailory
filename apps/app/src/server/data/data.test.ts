@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { freshDatabase } from "../testing/database";
 import {
   type Actor,
-  countPendingChanges,
+  type ChangeTarget,
   createApplication,
   type DataContext,
   deleteApplication,
@@ -13,17 +13,14 @@ import {
   exportEverything,
   getApplication,
   getProfile,
-  keepAllChanges,
-  keepChange,
+  keepEdits,
   listApplications,
   listChanges,
-  listPendingChanges,
-  reopenChanges,
+  listWaiting,
+  readUnaccepted,
   replaceProfile,
-  reviseLines,
-  undoAllChanges,
-  undoAllLines,
   undoChange,
+  undoEdits,
   updateApplication,
   updateProfile,
 } from ".";
@@ -76,10 +73,9 @@ describe("the data layer", () => {
         target: { kind: "profile" },
         actor: { kind: "agent", client: "claude-code" },
         summary: "Replaced the profile",
-        before: null,
         undoes: null,
       });
-      expect(change?.after).toEqual(saved.resume);
+      expect(change?.after?.current).toEqual(saved.resume);
     });
 
     it("changes through an update function, and logs nothing when nothing changes", () => {
@@ -112,8 +108,11 @@ describe("the data layer", () => {
       replaceProfile(you, resume("Alice Smith"));
       const [second, first] = listChanges(you);
 
-      const undo = undoChange(you, second?.id as string);
-      expect(undo).toMatchObject({ undoes: second?.id, summary: "Undid: Replaced the profile" });
+      undoChange(you, second?.id as string);
+      expect(listChanges(you)[0]).toMatchObject({
+        undoes: second?.id,
+        summary: "Undid: Replaced the profile",
+      });
       expect(getProfile(you).resume.basics.name).toBe("Alice");
 
       undoChange(you, first?.id as string);
@@ -301,11 +300,10 @@ describe("the data layer", () => {
       updateApplication(you, created.id, { notes: "First call went well" });
       const [update, create] = listChanges(you);
 
-      const undo = undoChange({ ...you, actor: agent }, update?.id as string);
-      expect(undo.actor).toEqual({ kind: "agent", client: "claude-code" });
+      undoChange(you, update?.id as string);
       expect(getApplication(you, created.id).notes).toBe("");
 
-      undoChange(you, undo.id);
+      undoChange(you, listChanges(you)[0]?.id as string);
       expect(getApplication(you, created.id).notes).toBe("First call went well");
 
       // The create can't be undone while later changes are in place.
@@ -405,255 +403,199 @@ describe("the data layer", () => {
     });
   });
 
-  describe("reviewing the agent's changes", () => {
-    const asAgent = () => ({ ...you, actor: agent });
+  describe("reviewing what agents changed", () => {
+    const profile = { kind: "profile" } as const;
+    const claude = () => ({ ...you, actor: agent });
+    const codex = () => ({ ...you, actor: { kind: "agent", client: "codex" } as const });
+    const waiting = (target: ChangeTarget) =>
+      listWaiting(you.db, target).map((edit) => edit.path.join("/"));
+    const headline = (label: string) => (resume: ResumeSchema) => ({
+      ...resume,
+      basics: { ...resume.basics, label },
+    });
 
     /** A profile with one job of three bullets, and an application for it. */
     const setUp = () => {
       const saved = replaceProfile(you, resume("Alice", ["One", "Two", "Three"]));
-      const job = saved.resume.work?.[0];
-      const [b1, b2, b3] = (job?.highlights ?? []).map((bullet) => bullet.id);
-      const created = createApplication(you, { company: "Stripe", role: "Engineer" });
-      return { id: created.id, jobId: job?.id as string, b1, b2, b3 } as {
+      const [b1, b2, b3] = (saved.resume.work?.[0]?.highlights ?? []).map((bullet) => bullet.id);
+      const { id } = createApplication(you, { company: "Stripe", role: "Engineer" });
+      return { id, target: { kind: "application", id }, b1, b2, b3 } as {
         id: string;
-        jobId: string;
+        target: ChangeTarget;
         b1: string;
         b2: string;
         b3: string;
       };
     };
 
-    it("keeps the user's own changes at once, and holds the agent's", () => {
-      const { id } = setUp();
-      updateApplication(asAgent(), id, { notes: "From the agent" });
-      const [byAgent, byUser] = listChanges(you, { kind: "application", id });
-      expect(byUser).toMatchObject({
-        review: "kept",
-        reviewer: { kind: "user" },
-        reviewedAt: byUser?.createdAt,
+    it("holds each thing an agent changed, and nothing the person did", () => {
+      const { id, target, b1, b2 } = setUp();
+      updateApplication(claude(), id, {
+        excluded: [b2],
+        rewordings: [{ itemId: b1, field: "text", text: "Uno", baseText: "One" }],
+        status: "applied",
       });
-      expect(byAgent).toMatchObject({ review: "pending", reviewer: null, reviewedAt: null });
-      expect(listChanges(you, undefined, { review: "pending" })).toHaveLength(1);
+      updateApplication(you, id, { notes: "Mine" });
+      expect(waiting(target).sort()).toEqual(
+        ["standing", `excluded/${b2}`, `rewordings/${b1}/text`].sort()
+      );
+      expect(readUnaccepted(you.db)).toEqual([id]);
+      expect(waiting(profile)).toEqual([]);
     });
 
-    it("draws each pending change on the page: reworded lines and left-out items", () => {
-      const { id, jobId, b1, b2 } = setUp();
-      updateApplication(asAgent(), id, {
-        excluded: [b2, "contact:phone"],
-        rewordings: [{ itemId: b1, field: "text", text: "Uno", baseText: "One" }],
-      });
-      updateApplication(asAgent(), id, { excluded: [b2, "contact:phone", b1] });
+    it("undoes what an agent changed and keeps what the person changed since", () => {
+      setUp();
+      updateProfile(claude(), headline("Agent headline"));
+      updateProfile(you, (current) => ({
+        ...current,
+        basics: { ...current.basics, email: "alice@example.com" },
+        work: current.work?.map((job) => ({
+          ...job,
+          highlights: job.highlights?.map((line) =>
+            line.text === "Two" ? { ...line, text: "Deux" } : line
+          ),
+        })),
+      }));
 
-      const [second, first] = listPendingChanges(you, id);
-      expect(first).toMatchObject({
-        client: "claude-code",
-        created: false,
-        reworded: [{ itemId: b1, field: "text", oldText: "One", newText: "Uno" }],
-        leftOut: [
-          { id: b2, section: "work", afterId: b1 },
-          { id: "contact:phone", section: "basics", afterId: "contact:email" },
+      const undone = undoEdits(you, profile, listWaiting(you.db, profile));
+      expect(undone).toMatchObject({ changedSince: 0, yours: [] });
+      const { basics, work } = getProfile(you).resume;
+      expect(basics).toMatchObject({ label: "", email: "alice@example.com" });
+      expect(work?.[0]?.highlights?.map((line) => line.text)).toEqual(["One", "Deux", "Three"]);
+      expect(waiting(profile)).toEqual([]);
+    });
+
+    it("lets the person's own edit of the same field win, and says so", () => {
+      setUp();
+      updateProfile(claude(), (current) => ({
+        ...current,
+        basics: { ...current.basics, label: "Agent headline", phone: "555" },
+      }));
+      const shown = listWaiting(you.db, profile);
+      updateProfile(you, headline("My headline"));
+      expect(waiting(profile)).toEqual(["basics/phone"]);
+
+      expect(undoEdits(you, profile, shown)).toMatchObject({
+        changedSince: 0,
+        yours: [["basics", "label"]],
+      });
+      expect(getProfile(you).resume.basics).toMatchObject({ label: "My headline", phone: "" });
+    });
+
+    it("doesn't take the person's Undo and Redo for changes of their own", () => {
+      setUp();
+      updateProfile(claude(), (current) => ({
+        ...current,
+        basics: { ...current.basics, label: "Agent headline", phone: "555" },
+      }));
+      const { changeId } = undoEdits(you, profile, listWaiting(you.db, profile));
+      undoChange(you, changeId as string);
+      for (const edit of listWaiting(you.db, profile)) {
+        expect(undoEdits(you, profile, [edit])).toMatchObject({ changedSince: 0, yours: [] });
+      }
+      expect(waiting(profile)).toEqual([]);
+    });
+
+    it("has nothing left to review once the person replaces the profile", () => {
+      setUp();
+      updateProfile(claude(), headline("Agent headline"));
+      const { basics } = getProfile(you).resume;
+      replaceProfile(you, { ...resume("Alice"), basics: { ...basics, name: "Alice" } });
+      expect(waiting(profile)).toEqual([]);
+      const [replaced] = listChanges(you, profile, { limit: 1 });
+      undoChange(you, replaced?.id as string);
+      expect(waiting(profile)).toEqual(["basics/label"]);
+    });
+
+    it("puts removed entries and lines back where they were, and takes added ones out", () => {
+      setUp();
+      const before = getProfile(you).resume;
+      updateProfile(claude(), (current) => ({
+        ...current,
+        work: [
+          { id: "", name: "Globex", position: "Lead" },
+          ...(current.work ?? []).map((job) => ({
+            ...job,
+            highlights: [
+              ...(job.highlights ?? []).filter((line) => line.text !== "Two").reverse(),
+              { id: "", text: "Four" },
+            ],
+          })),
         ],
-        putBack: [],
-      });
-      // The first bullet sits right after its entry.
-      expect(second?.leftOut).toEqual([{ id: b1, section: "work", afterId: jobId }]);
-      expect(countPendingChanges(you)).toEqual({ [id]: 2 });
+      }));
+      undoEdits(you, profile, listWaiting(you.db, profile));
+      expect(getProfile(you).resume).toEqual(before);
     });
 
-    it("keeps one change, then all of them", () => {
-      const { id, b1, b2 } = setUp();
-      updateApplication(asAgent(), id, { excluded: [b1] });
-      updateApplication(asAgent(), id, { excluded: [b1, b2] });
-      const [newer, older] = listPendingChanges(you, id);
+    it("answers only what the page showed", () => {
+      const { id, target, b1, b2 } = setUp();
+      updateApplication(claude(), id, { excluded: [b1], notes: "One" });
+      const shown = listWaiting(you.db, target);
+      updateApplication(claude(), id, { excluded: [b1, b2], notes: "Two" });
 
-      const kept = keepChange(you, older?.id as string);
-      expect(kept).toMatchObject({ review: "kept", reviewer: { kind: "user" } });
-      expect(kept.reviewedAt).toEqual(expect.any(String));
-      expect(listPendingChanges(you, id).map((change) => change.id)).toEqual([newer?.id]);
-      // Keeping a kept change does nothing.
-      expect(keepChange(you, older?.id as string).reviewedAt).toBe(kept.reviewedAt);
-
-      expect(keepAllChanges(you, { kind: "application", id })).toBe(1);
-      expect(listPendingChanges(you, id)).toEqual([]);
-      expect(getApplication(you, id).excluded).toEqual([b1, b2]);
+      expect(keepEdits(you, target, shown)).toMatchObject({ changedSince: 1, yours: [] });
+      expect(waiting(target).sort()).toEqual([`excluded/${b2}`, "notes"].sort());
+      expect(getApplication(you, id)).toMatchObject({ excluded: [b1, b2], notes: "Two" });
     });
 
-    it("undoes one change and marks it undone; an undone change can't be kept", () => {
-      const { id, b1 } = setUp();
-      updateApplication(asAgent(), id, { excluded: [b1] });
-      const [pending] = listPendingChanges(you, id);
+    it("takes back a Keep, and an Undo", () => {
+      const { id, target, b1 } = setUp();
+      updateApplication(claude(), id, { excluded: [b1] });
+      const kept = keepEdits(you, target, listWaiting(you.db, target));
+      expect(waiting(target)).toEqual([]);
+      undoChange(you, kept.changeId as string);
+      expect(waiting(target)).toEqual([`excluded/${b1}`]);
 
-      const undo = undoChange(you, pending?.id as string);
-      expect(undo).toMatchObject({ undoes: pending?.id, review: "kept" });
+      const undone = undoEdits(you, target, listWaiting(you.db, target));
       expect(getApplication(you, id).excluded).toEqual([]);
-      const [, original] = listChanges(you, { kind: "application", id });
-      expect(original).toMatchObject({ review: "undone", reviewer: { kind: "user" } });
-      expect(() => keepChange(you, pending?.id as string)).toThrow(
-        expect.objectContaining({
-          code: "conflict",
-        })
+      undoChange(you, undone.changeId as string);
+      expect(getApplication(you, id).excluded).toEqual([b1]);
+      expect(waiting(target)).toEqual([`excluded/${b1}`]);
+    });
+
+    it("names every agent that made a change what it is", () => {
+      const { id, target } = setUp();
+      updateApplication(claude(), id, { notes: "One" });
+      updateApplication(codex(), id, { notes: "Two", pageTarget: 1 });
+      const agents = Object.fromEntries(
+        listWaiting(you.db, target).map((edit) => [edit.path[0], edit.agents])
       );
+      expect(agents).toEqual({ notes: ["claude-code", "codex"], pageTarget: ["codex"] });
+
+      // Once kept, only what comes after is named.
+      keepEdits(you, target, listWaiting(you.db, target));
+      updateApplication(codex(), id, { notes: "Three" });
+      expect(listWaiting(you.db, target).map((edit) => edit.agents)).toEqual([["codex"]]);
     });
 
-    it("undoes all pending changes newest first, or none when one is in the way", () => {
-      const { id, b1, b2 } = setUp();
-      updateApplication(asAgent(), id, { excluded: [b1] });
-      updateApplication(asAgent(), id, { excluded: [b1, b2] });
-      const undone = undoAllChanges(you, { kind: "application", id });
-      expect(undone.map((change) => change.summary)).toEqual([
-        expect.stringMatching(/^Undid: /),
-        expect.stringMatching(/^Undid: /),
-      ]);
-      expect(getApplication(you, id).excluded).toEqual([]);
-      expect(listPendingChanges(you, id)).toEqual([]);
+    it("undoes an application an agent added, unless the person has worked on it", () => {
+      const add = () => createApplication(claude(), { company: "Stripe", role: "Engineer" }).id;
+      const one = { kind: "application", id: add() } as const;
+      expect(waiting(one)).toEqual(["id"]);
+      const undone = undoEdits(you, one, listWaiting(you.db, one));
+      expect(undone.removed).toBe(true);
+      expect(listApplications(you)).toEqual([]);
+      undoChange(you, undone.changeId as string);
+      expect(getApplication(you, one.id).company).toBe("Stripe");
+      expect(waiting(one)).toEqual(["id"]);
 
-      // The user's own edit after the agent's is in the way: nothing is undone.
-      updateApplication(asAgent(), id, { excluded: [b1] });
-      updateApplication(you, id, { notes: "Mine" });
-      expect(() => undoAllChanges(you, { kind: "application", id })).toThrow(
-        expect.objectContaining({
-          code: "conflict",
-        })
-      );
-      expect(getApplication(you, id)).toMatchObject({ excluded: [b1], notes: "Mine" });
-      expect(listPendingChanges(you, id)).toHaveLength(1);
+      updateApplication(claude(), one.id, { pageTarget: 1 });
+      updateApplication(you, one.id, { notes: "Mine" });
+      expect(waiting(one)).toEqual(["pageTarget"]);
+      expect(undoEdits(you, one, listWaiting(you.db, one)).removed).toBe(false);
+      expect(getApplication(you, one.id)).toMatchObject({ notes: "Mine", pageTarget: null });
     });
 
-    it("counts the user's edit of every line a change touched as reviewing it", () => {
-      const { id, b1, b2 } = setUp();
-      updateApplication(asAgent(), id, {
-        excluded: [b2],
-        rewordings: [{ itemId: b1, field: "text", text: "Uno", baseText: "One" }],
-      });
-      updateApplication(asAgent(), id, { notes: "Agent notes" });
-
-      // Rewording one of the lines again: the change still shows the other.
-      updateApplication(you, id, {
-        rewordings: [{ itemId: b1, field: "text", text: "Mine", baseText: "One" }],
-      });
-      const [, partly] = listPendingChanges(you, id);
-      expect(partly).toMatchObject({ reworded: [], leftOut: [{ id: b2 }] });
-
-      // Putting the left-out line back too: the change is reviewed. The notes change is not.
-      updateApplication(you, id, { excluded: [] });
-      const pending = listPendingChanges(you, id);
-      expect(pending.map((change) => change.summary)).toEqual([
-        "Changed the notes of Stripe, Engineer",
-      ]);
-      const reviewed = listChanges(you, { kind: "application", id }).find(
-        (change) => change.id === partly?.id
-      );
-      expect(reviewed).toMatchObject({ review: "kept", reviewer: { kind: "user" } });
+    it("takes a whole new profile back to none", () => {
+      replaceProfile(claude(), resume("Alice", ["One"]));
+      undoEdits(you, profile, listWaiting(you.db, profile));
+      expect(getProfile(you).updatedAt).toBeNull();
+      expect(waiting(profile)).toEqual([]);
     });
 
-    it("undoes one line of a change, past later edits, and redoes it", () => {
-      const { id, b1, b2 } = setUp();
-      updateApplication(asAgent(), id, {
-        excluded: [b2],
-        rewordings: [{ itemId: b1, field: "text", text: "Uno", baseText: "One" }],
-      });
-      // A later edit of the user's would stop an undo of the whole change.
-      updateApplication(you, id, { notes: "Mine" });
-      const [change] = listPendingChanges(you, id);
-      const changeId = change?.id as string;
-
-      const reword = { changeId, kind: "reword", itemId: b1, field: "text" } as const;
-      reviseLines(you, id, [reword], "undo");
-      expect(getApplication(you, id)).toMatchObject({
-        rewordings: [],
-        excluded: [b2],
-        notes: "Mine",
-      });
-      // The change still shows its other line, so it waits.
-      const [still] = listPendingChanges(you, id);
-      expect(still).toMatchObject({ id: changeId, reworded: [], leftOut: [{ id: b2 }] });
-
-      reviseLines(you, id, [{ changeId, kind: "leave-out", id: b2 }], "undo");
-      expect(listPendingChanges(you, id)).toEqual([]);
-      const undone = listChanges(you, { kind: "application", id }).find(
-        (entry) => entry.id === changeId
-      );
-      expect(undone).toMatchObject({ review: "undone", reviewer: { kind: "user" } });
-
-      // Redo puts the line back as the change had it, and the change waits again.
-      reviseLines(you, id, [reword], "redo");
-      expect(getApplication(you, id).rewordings).toEqual([
-        expect.objectContaining({ itemId: b1, text: "Uno" }),
-      ]);
-      expect(listPendingChanges(you, id).map((entry) => entry.id)).toEqual([changeId]);
-    });
-
-    it("refuses to undo a line that reads differently since, and says what it reads", () => {
-      const { id, b1 } = setUp();
-      updateApplication(asAgent(), id, {
-        rewordings: [{ itemId: b1, field: "text", text: "Uno", baseText: "One" }],
-      });
-      const [first] = listPendingChanges(you, id);
-      updateApplication(asAgent(), id, {
-        rewordings: [{ itemId: b1, field: "text", text: "Ein", baseText: "One" }],
-      });
-      expect(() =>
-        reviseLines(
-          you,
-          id,
-          [{ changeId: first?.id as string, kind: "reword", itemId: b1, field: "text" }],
-          "undo"
-        )
-      ).toThrow(
-        expect.objectContaining({ code: "conflict", message: expect.stringContaining("“Ein”") })
-      );
-    });
-
-    it("undoes every line on the page at once and keeps the agent's new application", () => {
-      const created = createApplication(asAgent(), { company: "Stripe", role: "Engineer" });
-      const saved = replaceProfile(you, resume("Alice", ["One", "Two"]));
-      const [b1, b2] = (saved.resume.work?.[0]?.highlights ?? []).map((bullet) => bullet.id);
-      const id = created.id;
-      updateApplication(asAgent(), id, {
-        rewordings: [{ itemId: b1 as string, field: "text", text: "Uno", baseText: "One" }],
-      });
-      updateApplication(you, id, { notes: "Mine" });
-      // Two changes to one line: undone back past both.
-      updateApplication(asAgent(), id, {
-        excluded: [b2 as string],
-        rewordings: [{ itemId: b1 as string, field: "text", text: "Ein", baseText: "One" }],
-      });
-
-      const lines = undoAllLines(you, id);
-      expect(lines).toHaveLength(3);
-      expect(getApplication(you, id)).toMatchObject({
-        rewordings: [],
-        excluded: [],
-        notes: "Mine",
-      });
-      expect(listPendingChanges(you, id)).toEqual([]);
-
-      // Redo, oldest first, brings back what the agent left.
-      reviseLines(you, id, [...lines].reverse(), "redo");
-      expect(getApplication(you, id)).toMatchObject({
-        excluded: [b2],
-        rewordings: [expect.objectContaining({ text: "Ein" })],
-      });
-    });
-
-    it("takes back a Keep", () => {
-      const { id, b1 } = setUp();
-      updateApplication(asAgent(), id, { excluded: [b1] });
-      const [change] = listPendingChanges(you, id);
-      keepAllChanges(you, { kind: "application", id });
-      reopenChanges(you, id, [change?.id as string]);
-      expect(listPendingChanges(you, id).map((entry) => entry.id)).toEqual([change?.id]);
-    });
-
-    it("lists an agent's new application as created", () => {
-      const created = createApplication(asAgent(), { company: "Stripe", role: "Engineer" });
-      expect(listPendingChanges(you, created.id)).toEqual([
-        expect.objectContaining({ created: true, reworded: [], leftOut: [] }),
-      ]);
-      expect(() => listPendingChanges(you, "no-such-application")).toThrow(
-        expect.objectContaining({
-          code: "not_found",
-        })
+    it("refuses an application that isn't there", () => {
+      expect(() => keepEdits(you, { kind: "application", id: "nope" }, [])).toThrow(
+        expect.objectContaining({ code: "not_found" })
       );
     });
   });

@@ -7,13 +7,14 @@ import { click, mount, press, type } from "../../testing/dom";
 
 const server = vi.hoisted(() => ({
   changeApplication: vi.fn(),
-  undoApplication: vi.fn(),
+  undoLoggedChange: vi.fn(),
   getPageResults: vi.fn(),
   getCardPdf: vi.fn(),
   newApplication: vi.fn(),
 }));
 
 vi.mock("../../server/functions", () => server);
+vi.mock("../../server/review-functions", () => server);
 // The address's query, as useSearchParams sees it.
 const router = vi.hoisted(() => ({
   params: {} as Record<string, string | undefined>,
@@ -37,7 +38,7 @@ const row = (id: string, company: string, overrides: Partial<ApplicationRow> = {
   archived: false,
   statusChangedAt: new Date(Date.now() - day).toISOString(),
   updatedAt: new Date(Date.now() - day).toISOString(),
-  pending: null,
+  waiting: null,
   ...overrides,
 });
 
@@ -74,9 +75,9 @@ describe("Board", () => {
     server.getCardPdf.mockResolvedValue(null);
     server.changeApplication.mockResolvedValue({
       ok: true,
-      value: { changeId: "change-1", statusChangedAt: new Date().toISOString(), updatedAt: "" },
+      value: { changeId: "change-1", statusChangedAt: new Date().toISOString(), waiting: null },
     });
-    server.undoApplication.mockResolvedValue({ ok: true, value: undefined });
+    server.undoLoggedChange.mockResolvedValue({ ok: true, value: undefined });
   });
 
   afterEach(() => {
@@ -106,7 +107,7 @@ describe("Board", () => {
 
     messages()[0]?.action?.run();
     await settle();
-    expect(server.undoApplication).toHaveBeenCalledWith("orbital", "change-1");
+    expect(server.undoLoggedChange).toHaveBeenCalledWith("change-1");
     expect(columnOf("Orbital Maps")).toBe("drafting");
   });
 
