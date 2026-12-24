@@ -418,7 +418,7 @@ test("an imported street, postcode and skill level survive a save and an export"
   await openSection(page, "Skills");
   await page.getByRole("button", { name: /Tools/ }).click();
   save = saved(page);
-  await page.getByLabel("Skills", { exact: true }).fill("SQL, dbt");
+  await page.locator(".entry-row--open").getByLabel("Skills", { exact: true }).fill("SQL, dbt");
   await page.getByRole("button", { name: "Done" }).click();
   await save;
 
