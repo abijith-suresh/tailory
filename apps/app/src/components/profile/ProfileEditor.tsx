@@ -5,12 +5,14 @@ import {
   createMemo,
   createSignal,
   createStore,
+  flush,
   onSettled,
   Show,
   snapshot,
 } from "solid-js";
 
 import { type AutosaveStatus, createAutosave } from "../../lib/autosave";
+import { carry, diff, type Tree } from "../../lib/edits";
 import type { ImportPreview } from "../../lib/import/import-file";
 import { dismissToast, toast } from "../../lib/toast";
 import {
@@ -130,10 +132,14 @@ export function ProfileEditor(props: { initial: ProfileState }) {
     }
   };
 
+  /** The review under way. A save waits for it, so that it goes on top of what the review left. */
+  let reviewing: Promise<void> | undefined;
+
   const saver = createAutosave({
     delay: SAVE_DELAY_MS,
     onStatus,
     save: async () => {
+      await reviewing;
       const result = await saveProfileEdit(plain(currentBase()), plain(snapshot(resume)));
       if (result.ok) {
         base = result.resume;
@@ -152,7 +158,6 @@ export function ProfileEditor(props: { initial: ProfileState }) {
   const show = (state: ProfileState) => {
     base = state.resume;
     saver.reset();
-    setOpen(null);
     setLoaded(() => state);
     // The store follows `loaded` at the next flush; print what came back.
     void printNow(state.resume);
@@ -215,31 +220,41 @@ export function ProfileEditor(props: { initial: ProfileState }) {
   };
 
   // ── What agents changed ──────────────────────────────────────────────────────────────────
+  /** Shows the profile a write left, with what was typed meanwhile on top, for the next save. */
+  const showUnder = (state: ProfileState) => {
+    if (!saver.pending()) {
+      show(state);
+      return;
+    }
+    const typed = plain(snapshot(resume)) as unknown as Tree;
+    const paths = diff(plain(currentBase()), typed).map((change) => change.path);
+    const next = carry(paths, typed, state.resume as unknown as Tree) as unknown as ResumeSchema;
+    base = state.resume;
+    setLoaded(() => ({ ...state, resume: next }));
+    flush();
+    void printNow(next);
+  };
+
   /** Saves what is typed, runs a write, then shows the profile it left. */
   const run: Run = async (work) => {
     await saver.flush();
-    // An unsaved edit has said so already, and its answer comes first.
-    if (saver.pending()) return null;
+    // A save that failed has said so, and its answer comes first.
+    if (saver.pending() && status() !== "unsaved") return null;
+    const { promise, resolve } = Promise.withResolvers<void>();
+    reviewing = promise;
     setBusy(true);
     try {
       const result = await work();
       if (!result.ok) toast(result.error, { tone: "error" });
-      const state = await getProfileState();
-      if (saver.pending()) {
-        // Typed meanwhile: saving that asks which version to keep.
-      } else if (JSON.stringify(state.resume) === JSON.stringify(currentBase())) {
-        setWaiting(state.review);
-      } else {
-        const at = open();
-        show(state);
-        setOpen(at);
-      }
+      showUnder(await getProfileState());
       return result.ok ? result.value : null;
     } catch {
       toast("Couldn’t reach Tailory. Check that it’s running and try again.", { tone: "error" });
       return null;
     } finally {
       setBusy(false);
+      reviewing = undefined;
+      resolve();
     }
   };
 
@@ -248,6 +263,7 @@ export function ProfileEditor(props: { initial: ProfileState }) {
     items: waiting,
     busy,
     run,
+    home: () => document.getElementById("pane-title"),
   });
   /** The changes in the section on screen, and those the sidebar has no section for. */
   const chips = () =>

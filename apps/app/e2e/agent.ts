@@ -33,7 +33,19 @@ export async function connectAgent(_baseURL: string, name = "Claude"): Promise<A
   return { call: (tool, args) => runCommand(name, tool, args), close: async () => {} };
 }
 
-/** What `tailory help` lists: every command, with the properties its input takes. */
+type Schema = { properties?: Record<string, Schema>; items?: Schema; anyOf?: Schema[] };
+
+/** The fields a schema names, as paths like `basics.location.city`. A list adds nothing. */
+const fields = (schema: Schema, path: string): string[] => {
+  if (schema.properties)
+    return Object.entries(schema.properties).flatMap(([name, part]) =>
+      fields(part, path ? `${path}.${name}` : name)
+    );
+  if (schema.items) return fields(schema.items, path);
+  return schema.anyOf?.flatMap((part) => fields(part, path)) ?? [path];
+};
+
+/** What `tailory help` lists: every command, with the fields its input takes. */
 export async function commandInputs(): Promise<Record<string, string[]>> {
   const help = async (...args: string[]) =>
     (await run(process.execPath, [bin, "help", ...args])).stdout;
@@ -42,10 +54,8 @@ export async function commandInputs(): Promise<Record<string, string[]>> {
   const inputs = await Promise.all(
     names.map(async (name) => {
       const text = await help(name);
-      const { properties } = JSON.parse(
-        text.slice(text.indexOf("\n{\n"), text.lastIndexOf("}") + 1)
-      );
-      return [name, Object.keys(properties)] as const;
+      const schema = JSON.parse(text.slice(text.indexOf("\n{\n"), text.lastIndexOf("}") + 1));
+      return [name, [...new Set(fields(schema, ""))]] satisfies [string, string[]];
     })
   );
   return Object.fromEntries(inputs);

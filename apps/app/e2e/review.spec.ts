@@ -113,8 +113,15 @@ const PROFILE_WRITES: Record<string, Write> = {
         phone: "+351 900 000 000",
         url: "https://maya.example.org",
         summary: "Short.",
-        location: { city: "Porto", countryCode: "PT" },
-        profiles: [{ url: "https://gitlab.com/maya" }],
+        image: "https://maya.example.org/me.jpg",
+        location: {
+          address: "Rua das Flores 1",
+          postalCode: "4050-262",
+          city: "Porto",
+          region: "Norte",
+          countryCode: "ES",
+        },
+        profiles: [{ network: "GitLab", username: "maya", url: "https://gitlab.com/maya" }],
       },
     }),
     says: "changed the basics and the summary",
@@ -233,16 +240,33 @@ test.beforeEach(async () => {
   await claude("update-profile", { replace: PROFILE });
 });
 
-test("every command, and everything a write can change, is checked here", async () => {
+/** The fields an input sets, as the paths `commandInputs` gives. */
+const fieldsSet = (value: unknown, path = ""): string[] => {
+  if (Array.isArray(value)) return value.flatMap((part) => fieldsSet(part, path));
+  if (typeof value !== "object" || value === null) return [path];
+  return Object.entries(value).flatMap(([name, part]) =>
+    fieldsSet(part, path ? `${path}.${name}` : name)
+  );
+};
+
+/**
+ * A new command, or a new field anywhere the help names one, fails here until it is in the table
+ * above. The help doesn't name the fields inside an entry (`replace`, `add.entry` and
+ * `change.fields` take any), so a new one of those passes unnoticed.
+ */
+test("every command, and every field the help names, is checked here", async () => {
   const commands = await commandInputs();
   expect(Object.keys(commands).sort()).toEqual([...Object.keys(WRITES), ...READS].sort());
   const ids = await profileIds(agent);
   for (const [command, inputs] of Object.entries(WRITES)) {
-    const changed = new Set(["id", ...inputs(ids).flatMap(Object.keys)]);
-    expect(
-      commands[command]?.filter((name) => !changed.has(name)),
-      command
-    ).toEqual([]);
+    const set = inputs(ids).flatMap((input) => fieldsSet(input));
+    const missed = commands[command]?.filter(
+      (field) =>
+        // An id says which one, and changes nothing.
+        !/(^|\.)id$/.test(field) &&
+        !set.some((path) => path === field || path.startsWith(`${field}.`))
+    );
+    expect(missed, command).toEqual([]);
   }
 });
 
@@ -459,9 +483,164 @@ test("marks at one spot share a tab, and every mark is in reach", async ({ page 
     await page.keyboard.press("Escape");
     await expect(mark).toBeFocused();
   }
-  // Three rewordings, three lines left out, and the page target before and after.
-  expect(titles.size).toBe(8);
+  // Three rewordings, three lines left out, and the page target.
+  expect(titles.size).toBe(7);
   // The two neighbours left out of Cartwheel share a tab.
   await expect(page.locator(".mark-cut")).toHaveCount(2);
   await expect(page.locator(".mark-cut", { hasText: "2" })).toHaveCount(1);
+});
+
+const openSection = async (page: Page, section: string) => {
+  await page.goto(`/profile?sec=${section}`);
+  await expect(page.locator("#pane-title")).toBeVisible();
+};
+
+test("writing in an agent's new entry keeps those words, and the rest still waits", async ({
+  page,
+}) => {
+  await openProfile(page);
+  if ((await bar(page).count()) > 0) await keepAll(page);
+  await claude("update-profile", {
+    add: [
+      {
+        section: "projects",
+        entry: {
+          name: "Driftwood",
+          url: "https://driftwood.example.org",
+          highlights: ["Buitl the parser.", "Shipped it to 200 teams."],
+        },
+      },
+    ],
+  });
+  await openSection(page, "projects");
+  await expect(marks(page)).toHaveText(["Added Driftwood"]);
+  await page
+    .getByRole("button", { name: /^Driftwood/, expanded: false })
+    .last()
+    .click();
+  await page.getByLabel("Line 1", { exact: true }).fill("Built the parser.");
+
+  await expect(marks(page)).toHaveText(["Driftwood3 changes"]);
+  await expect(bar(page)).toContainText("Claude Code changed projects");
+  await marks(page).click();
+  await expect(popover(page).locator(".change-pop__meta")).toContainText([
+    "Claude Code added this line",
+    "Claude Code added the name of Driftwood",
+    "Claude Code added the link of Driftwood",
+  ]);
+  await page.keyboard.press("Escape");
+
+  await bar(page).getByRole("button", { name: "Undo all" }).click();
+  await expect(toast(page)).toContainText("Your own change");
+  await expect(page.getByLabel("Line 1", { exact: true })).toHaveValue("Built the parser.");
+  const { projects } = (await profile()) as { projects: Record<string, unknown>[] };
+  expect(projects.find(({ name }) => !name)).toMatchObject({
+    highlights: [{ text: "Built the parser." }],
+  });
+});
+
+test("writing in an agent's new application keeps that, and the rest still waits", async ({
+  page,
+}) => {
+  const made = await claude("create-application", CREATE_INPUT);
+  const { id } = made.application as { id: string };
+  await openApplication(page, id);
+  await page.getByRole("textbox", { name: "Notes" }).fill("Met them in May");
+  await expect(bar(page)).toContainText("Claude Code changed 6 details");
+  await openApplication(page, id);
+  await expect(bar(page)).toContainText("Claude Code changed 6 details");
+  await undoOneByOne(page);
+  await expect(page.getByRole("textbox", { name: "Notes" })).toHaveValue("Met them in May");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("No company");
+});
+
+test("typing while an undo runs keeps both the typing and the undo", async ({ page }) => {
+  await openProfile(page);
+  if ((await bar(page).count()) > 0) await keepAll(page);
+  await claude("update-profile", { basics: { phone: "555 0100", label: "Agent headline" } });
+  await openProfile(page);
+  // The undo reaches the server, and its answer waits until something is typed.
+  let answer = () => {};
+  const typed = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route(/_server/, async (route) => {
+    const response = await route.fetch();
+    await typed;
+    await route.fulfill({ response });
+  });
+  await bar(page).getByRole("button", { name: "Undo all" }).click();
+  await page.getByLabel("City").fill("Porto");
+  // Longer than an edit waits before it saves.
+  await page.waitForTimeout(1200);
+  answer();
+
+  await expect(toast(page)).toContainText("Undid Claude Code’s changes");
+  await expect(page.getByLabel("Phone")).toHaveValue(PROFILE.basics.phone);
+  await expect(page.getByLabel("City")).toHaveValue("Porto");
+  const { phone, label, location } = PROFILE.basics;
+  await expect
+    .poll(async () => (await profile()) as object)
+    .toMatchObject({ basics: { phone, label, location: { ...location, city: "Porto" } } });
+  await expect(page.getByRole("dialog", { name: /changed somewhere else/ })).toHaveCount(0);
+  await expect(bar(page)).toHaveCount(0);
+});
+
+test("however many changes wait, what they are in stays in view", async ({ page }, info) => {
+  const ids = await profileIds(agent);
+  await openProfile(page);
+  if ((await bar(page).count()) > 0) await keepAll(page);
+  const lines = ids.profile.work.flatMap((entry) => entry.highlights ?? []);
+  await claude("update-profile", {
+    change: [
+      ...lines.map((line) => ({ id: line.id, fields: { text: `${line.text} More.` } })),
+      ...ids.profile.work.map((entry) => ({ id: entry.id, fields: { location: "Lisbon" } })),
+    ],
+    add: Array.from({ length: 12 }, (_, at) => ({
+      section: "work",
+      entry: { name: `Company ${at}`, position: "Engineer" },
+    })),
+  });
+  await openSection(page, "work");
+  // One for each entry, whatever changed in it.
+  await expect(marks(page)).toHaveCount(ids.profile.work.length + 12);
+  await expect(page.locator("#pane-title")).toBeInViewport();
+  await expect(page.locator(".entry-row").first()).toBeInViewport();
+  const { height } = (await marks(page).first().boundingBox()) as { height: number };
+  expect(height).toBeGreaterThanOrEqual(info.project.use.isMobile ? 44 : 24);
+});
+
+test("answering in a tab that is behind says it was reviewed already", async ({
+  page,
+  context,
+}) => {
+  const id = await newApplication(page, "Tidewater");
+  await claude("update-application", { id, notes: "One", role: "Staff engineer" });
+  await openApplication(page, id);
+  const behind = await context.newPage();
+  await openApplication(behind, id);
+  await bar(page).getByRole("button", { name: "Undo all" }).click();
+  await expect(bar(page)).toHaveCount(0);
+  await bar(behind).getByRole("button", { name: "Keep all" }).click();
+  await expect(toast(behind)).toHaveText(/^Those were already reviewed/);
+  await expect(bar(behind)).toHaveCount(0);
+});
+
+test("focus goes to the heading once nothing is left to review", async ({ page }) => {
+  await openProfile(page);
+  if ((await bar(page).count()) > 0) await keepAll(page);
+  await claude("update-profile", { basics: { phone: "555 0100" } });
+  await openProfile(page);
+  await marks(page).focus();
+  await page.keyboard.press("Enter");
+  await popover(page).getByRole("button", { name: "Undo" }).press("Enter");
+  await expect(bar(page)).toHaveCount(0);
+  await expect(page.locator("#pane-title")).toBeFocused();
+
+  const id = await newApplication(page, "Tidewater");
+  await claude("update-application", { id, notes: "One" });
+  await openApplication(page, id);
+  await bar(page).getByRole("button", { name: "Keep all" }).press("Enter");
+  await expect(bar(page)).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
 });

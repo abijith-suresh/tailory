@@ -40,6 +40,10 @@
     font-weight: 650;
   }
 
+  .page-title:focus {
+    outline: none;
+  }
+
   .page-lede {
     margin-top: var(--space-1);
     max-width: var(--container-measure);

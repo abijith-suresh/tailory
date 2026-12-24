@@ -30,6 +30,7 @@ const reworded = (key: string, who = "Claude"): ReviewItem => ({
   group: "reworded",
   part: null,
   section: null,
+  entry: null,
   wording: { itemId: key, field: "text" },
 });
 
@@ -46,6 +47,7 @@ function Harness() {
     target: () => ({ kind: "profile" }),
     items,
     busy,
+    home: () => null,
     run: async (work) => {
       setBusy(true);
       const result = await work();

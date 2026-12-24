@@ -31,6 +31,8 @@ type Page<Item> = {
   items: () => readonly Item[];
   busy: () => boolean;
   run: Run;
+  /** What the changes are in, which takes focus once none are left to focus. */
+  home: () => HTMLElement | null;
 };
 
 /** "Your own changes to the headline and the notes stay." */
@@ -51,7 +53,7 @@ export function createReview<Item extends ReviewItem>(page: Page<Item>) {
   // Changes someone just answered go at once; the next load has them gone for real.
   const [settling, setSettling] = createSignal<ReadonlySet<string>>(new Set());
   const [open, setOpen] = createSignal<Opened<Item> | null>(null);
-  const focus = createMarkFocus();
+  const focus = createMarkFocus(page.home);
 
   createEffect(page.items, () => {
     setSettling(new Set<string>());
@@ -60,6 +62,7 @@ export function createReview<Item extends ReviewItem>(page: Page<Item>) {
   const items = () => page.items().filter((item) => !settling().has(item.key));
 
   const answer = async (verdict: "keep" | "undo", chosen: readonly Item[], all: boolean) => {
+    if (all) focus.fromBar();
     setOpen(null);
     setSettling(new Set(chosen.map((item) => item.key)));
     const send = verdict === "keep" ? keepChanges : undoChanges;
@@ -83,7 +86,9 @@ export function createReview<Item extends ReviewItem>(page: Page<Item>) {
         : []),
       ...(verdict === "undo" ? staying(stays) : []),
     ];
-    if (said.length === 0) return;
+    // Another tab, or another click, got there first.
+    if (said.length === 0)
+      said.push(all ? "Those were already reviewed" : "That was already reviewed");
     toast(said.length > 1 ? `${said.join(". ")}.` : (said[0] as string), {
       leaves: removed,
       action: changeId

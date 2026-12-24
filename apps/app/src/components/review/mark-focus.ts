@@ -10,10 +10,12 @@ export const markKeys = (items: readonly { key: string }[]) =>
  * Puts focus back on a mark once its popover closes: the mark it opened from, else (when Keep or
  * Undo took that mark away) the next mark on the page, else the one before. The marks are drawn
  * again whenever the view reloads, so it goes by key, and `restore` runs again after each redraw.
- * It only takes focus that nothing else holds, and lets go once the person clicks somewhere.
+ * With no mark left it goes to `home`, so that Tab goes on from there and not from the top. It only
+ * takes focus that nothing else holds, and lets go once the person clicks somewhere.
  */
-export function createMarkFocus() {
-  let tries: string[] = [];
+export function createMarkFocus(home: () => HTMLElement | null) {
+  /** The marks to try, best first. Null while nobody is reviewing. */
+  let tries: string[] | null = null;
   const marks = () =>
     [...document.querySelectorAll<HTMLElement>("button[data-mark]")].map((mark) => ({
       mark,
@@ -22,7 +24,7 @@ export function createMarkFocus() {
 
   if (typeof window !== "undefined") {
     const letGo = () => {
-      tries = [];
+      tries = null;
     };
     document.addEventListener("pointerdown", letGo, true);
     onCleanup(() => document.removeEventListener("pointerdown", letGo, true));
@@ -38,9 +40,13 @@ export function createMarkFocus() {
         ...order.slice(0, Math.max(at, 0)).reverse(),
       ].flatMap(({ keys }) => keys);
     },
+    /** An answer to everything at once, from the bar, which may go. */
+    fromBar() {
+      tries = [];
+    },
     /** Focuses the mark, or its nearest neighbour, if focus is adrift (or still in `within`). */
     restore(within?: Element | null) {
-      if (!focusIsAdrift(within)) return;
+      if (!tries || !focusIsAdrift(within)) return;
       const there = marks();
       for (const key of tries) {
         const found = there.find(({ keys }) => keys.includes(key));
@@ -49,6 +55,7 @@ export function createMarkFocus() {
           return;
         }
       }
+      home()?.focus({ preventScroll: true });
     },
   };
 }

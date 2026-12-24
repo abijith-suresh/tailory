@@ -150,10 +150,10 @@ function ChangeCard<Item extends ReviewItem>(props: {
         fallback={
           <For each={sides()}>
             {(side) => (
-              <Show when={side.text !== null}>
+              <Show when={side.text}>
                 <div class="change-pop__was">
                   <span class="change-pop__was-label">{side.label}</span>
-                  {side.text || "Empty"}
+                  {side.text}
                 </div>
               </Show>
             )}

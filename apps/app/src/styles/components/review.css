@@ -47,31 +47,59 @@
     box-shadow: -3px 0 0 -1px var(--color-primary);
   }
 
+  /* Three rows and a half, then it scrolls: however many wait, what they are about stays in view. */
   .stage-missing {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
-    padding: 0;
+    max-height: 7.75rem;
+    margin: -3px;
+    padding: 3px;
+    overflow-y: auto;
     list-style: none;
   }
 
   .stage-missing li {
     min-width: 0;
+    max-width: 100%;
   }
 
   .stage-missing__item {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
     max-width: 100%;
+    min-height: 1.75rem;
     padding: var(--space-1) var(--space-3);
-    overflow: hidden;
     border: 1px dashed color-mix(in srgb, var(--color-primary) 70%, transparent);
     border-radius: var(--radius-lg);
     background: var(--color-surface);
     color: var(--color-fg-muted);
     font-size: var(--text-xs);
     line-height: var(--text-xs--lh);
-    text-overflow: ellipsis;
     white-space: nowrap;
     cursor: pointer;
+  }
+
+  .stage-missing__item span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .stage-missing__item b {
+    flex: none;
+    color: var(--color-primary);
+    font-weight: 600;
+  }
+
+  @media (pointer: coarse) {
+    .stage-missing {
+      max-height: 8.25rem;
+    }
+
+    .stage-missing__item {
+      min-height: 2.75rem;
+    }
   }
 
   .stage-missing__item:hover {

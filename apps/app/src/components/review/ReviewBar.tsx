@@ -1,8 +1,8 @@
 import type { JSX } from "@solidjs/web";
-import { For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 
 import { timeAgo } from "../../lib/applications";
-import { describeReview, latestOf, reviewers, sentence } from "../../lib/review";
+import { describeReview, latestOf, plural, reviewers, sentence } from "../../lib/review";
 import type { ReviewItem } from "../../server/review";
 import { Button } from "../Button";
 import type { Review } from "./create-review";
@@ -10,7 +10,7 @@ import { markKeys } from "./mark-focus";
 
 /**
  * Who changed what here since the person last looked, with Undo all and Keep all. Under it, a chip
- * for each change the page has no mark for.
+ * for each change the page has no mark for, or one for all those in the same profile entry.
  */
 export function ReviewBar<Item extends ReviewItem>(props: {
   review: Review<Item>;
@@ -21,6 +21,13 @@ export function ReviewBar<Item extends ReviewItem>(props: {
 }) {
   const items = () => props.review.items();
   const opened = () => props.review.open()?.items[0]?.key;
+  const groups = createMemo(() =>
+    [...Map.groupBy(props.chips, (item) => item.entry?.id ?? item.key)].map(([key, items]) => ({
+      key,
+      items,
+      first: items[0] as Item,
+    }))
+  );
   return (
     <>
       <Show when={items().length > 0}>
@@ -53,24 +60,34 @@ export function ReviewBar<Item extends ReviewItem>(props: {
       </Show>
       <Show when={props.chips.length > 0}>
         <ul class="stage-missing" aria-label="Changes to review, one by one">
-          <For each={props.chips} keyed={(item) => item.key}>
-            {(item) => (
+          <For each={groups()} keyed={(group) => group.key}>
+            {(group) => (
               <li>
                 <button
                   type="button"
                   class="stage-missing__item"
-                  data-mark={markKeys([item()])}
+                  data-mark={markKeys(group().items)}
                   aria-haspopup="dialog"
-                  aria-expanded={opened() === item().key ? "true" : "false"}
+                  aria-expanded={opened() === group().first.key ? "true" : "false"}
                   onClick={(event) =>
                     props.review.toggle({
-                      items: [item()],
+                      items: group().items,
                       anchor: event.currentTarget,
                       marked: false,
                     })
                   }
                 >
-                  {sentence(item().label)}
+                  <Show
+                    when={group().items.length > 1 && group().first.entry}
+                    fallback={<span>{sentence(group().first.label)}</span>}
+                  >
+                    {(entry) => (
+                      <>
+                        <span>{entry().name}</span>
+                        <b>{plural(group().items.length, "change")}</b>
+                      </>
+                    )}
+                  </Show>
                 </button>
               </li>
             )}

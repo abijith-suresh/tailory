@@ -147,6 +147,7 @@ function ApplicationScreen(props: {
     items: () => props.view.review,
     busy,
     run,
+    home: () => document.getElementById("application-title"),
   });
 
   const index = createMemo(() => indexRuns(pages().flatMap((page) => page.runs)));
@@ -303,7 +304,9 @@ function ApplicationScreen(props: {
       </a>
       <div class="app-head">
         <div class="app-head__name">
-          <h1 class="page-title">{app().company || "No company"}</h1>
+          <h1 class="page-title" id="application-title" tabindex="-1">
+            {app().company || "No company"}
+          </h1>
           <p class="app-head__role">{app().role}</p>
         </div>
         <div class="app-head__actions">
@@ -451,8 +454,8 @@ function ApplicationScreen(props: {
           saveNotes={async (notes) => {
             try {
               const result = await changeApplication(id(), { type: "details", notes });
-              // Writing over an agent's notes answers its change to them.
-              if (review.items().some((item) => item.key === "notes")) void props.reload();
+              // Writing notes can answer an agent's, or take on an application one added.
+              if (review.items().length > 0) void props.reload();
               return result.ok;
             } catch {
               return false;
