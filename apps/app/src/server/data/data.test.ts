@@ -76,10 +76,11 @@ describe("the data layer", () => {
     });
 
     it("normalizes what it stores and logs the change with its actor", async () => {
-      const saved = await replaceProfile(
+      const { changed, ...saved } = await replaceProfile(
         { ...you, actor: agent },
         resume("  Alice  ", ["Built it"])
       );
+      expect(changed).toBe(true);
       expect(saved.resume.basics.name).toBe("Alice");
       const bullet = saved.resume.work?.[0]?.highlights?.[0];
       expect(bullet?.id).toMatch(/^[0-9a-f-]{36}$/);
@@ -251,7 +252,7 @@ describe("the data layer", () => {
       const updated = await updateApplication(you, created.id, {
         role: "Staff Engineer",
         notes: "Recruiter: Sam",
-        excluded: [bulletId, "not-in-profile"],
+        excluded: [bulletId],
         rewordings: [{ itemId: bulletId, field: "text", text: "Built it fast", baseText: "" }],
         pageTarget: 1,
         templateId: "minimal",

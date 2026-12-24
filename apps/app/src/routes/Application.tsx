@@ -379,7 +379,7 @@ function ApplicationScreen(props: {
         },
       })
     ),
-    ...(app().status === "closed"
+    ...(app().status !== "interviewing"
       ? []
       : ([
           { kind: "separator" },

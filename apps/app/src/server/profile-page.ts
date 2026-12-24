@@ -76,6 +76,11 @@ export type SaveResult =
   | ({ ok: true } & ProfileState)
   | { ok: false; reason: "conflict" | "invalid"; message: string };
 
+/** An import's result, and whether it changed the profile, so there is something to undo. */
+export type ImportResult =
+  | (SaveResult & { ok: false })
+  | (SaveResult & { ok: true; changed: boolean });
+
 const RECENT_CHANGES = 20;
 
 export const toChangeView = (change: ChangeRecord, newest: boolean): ChangeView => ({
@@ -137,7 +142,7 @@ export const loadProfile = async (ctx: DataContext): Promise<ProfileState> => {
   };
 };
 
-const failure = (error: unknown): SaveResult => {
+const failure = (error: unknown): SaveResult & { ok: false } => {
   if (error instanceof DataError && (error.code === "conflict" || error.code === "invalid")) {
     return { ok: false, reason: error.code, message: error.message };
   }
@@ -189,10 +194,14 @@ export const importProfile = async (
   ctx: DataContext,
   resume: unknown,
   fileName: string
-): Promise<SaveResult> => {
+): Promise<ImportResult> => {
   try {
-    await replaceProfile(ctx, toResumeInput(resume), `Imported ${fileLabel(fileName)}`);
-    return { ok: true, ...(await loadProfile(ctx)) };
+    const { changed } = await replaceProfile(
+      ctx,
+      toResumeInput(resume),
+      `Imported ${fileLabel(fileName)}`
+    );
+    return { ok: true, changed, ...(await loadProfile(ctx)) };
   } catch (error) {
     return failure(error);
   }

@@ -56,8 +56,8 @@ export const columnsOf = (
 export type Standing = Pick<ApplicationRow, "status" | "outcome" | "offer">;
 
 /**
- * Where a card stands after moving to `status`: closing needs an outcome and clears the offer;
- * opening again clears the outcome. Mirrors core's moveApplication, for the optimistic update.
+ * Where a card stands after moving to `status`: closing needs an outcome, opening again clears
+ * it, and leaving interviewing clears the offer. Mirrors core's moveApplication, for the optimistic update.
  */
 export const moveTo = (
   from: Standing,
@@ -66,7 +66,7 @@ export const moveTo = (
 ): Standing =>
   status === "closed"
     ? { status, outcome: outcome ?? from.outcome, offer: false }
-    : { status, outcome: null, offer: from.offer };
+    : { status, outcome: null, offer: status === "interviewing" && from.offer };
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 

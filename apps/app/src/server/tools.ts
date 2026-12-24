@@ -34,8 +34,9 @@ import {
   updateProfile,
 } from "./data";
 import { createDownloadLink } from "./downloads";
-import { countItems, editProfile, ProfileEditError } from "./profile-edit";
-import { fitApplicationResult, fitProfileResult } from "./render";
+import { countItems, type EditedProfile, editProfile, ProfileEditError } from "./profile-edit";
+import { basicsInput, either, strict } from "./profile-input";
+import { type FittedResume, fitApplicationResult, fitProfileResult } from "./render";
 import { getDb } from "./runtime";
 
 // The resume tools an agent gets, as `tailory` commands on this computer
@@ -79,7 +80,7 @@ const run = async <T>(work: () => Promise<T>): Promise<T> => {
       throw new ToolError(
         error.code === "not_found"
           ? `${error.message}. Call list_applications for the ids you can use.`
-          : `${error.message}.`
+          : error.message
       );
     }
     if (error instanceof ProfileEditError) throw new ToolError(error.message);
@@ -90,11 +91,30 @@ const run = async <T>(work: () => Promise<T>): Promise<T> => {
 const label = (application: Pick<Application, "company" | "role">) =>
   [application.company, application.role].filter(Boolean).join(", ") || "the application";
 
+/**
+ * How a write prints. The write is saved by now, so a page that can't be measured is a warning:
+ * an error would have the agent do it again.
+ */
+const measure = async <T extends FittedResume>(changed: boolean, print: () => Promise<T>) => {
+  try {
+    const fitted = await print();
+    return { fitted, page: fitted.page };
+  } catch (error) {
+    const saved = changed ? " The change is saved; don't make it again." : "";
+    const warning = `Couldn't measure the page: ${(error as Error).message}.${saved}`;
+    return { fitted: null, page: null, warning };
+  }
+};
+
+const pageMessage = (fitted: FittedResume | null) =>
+  fitted?.page.message ?? "the page couldn't be measured";
+
 const ENTRY_SECTION = z.enum(ENTRY_SECTIONS);
 const STATUS = z.enum(APPLICATION_STATUSES);
 const OUTCOME = z.enum(APPLICATION_OUTCOMES);
 const TEMPLATE = z.enum(TEMPLATE_IDS);
 const PAGE_TARGET = z.number().int().min(1).nullable();
+const NAME = z.string().trim().min(1);
 const DATE = z
   .string()
   .refine((value) => !Number.isNaN(Date.parse(value)), "must be a date such as 2026-11-26")
@@ -130,15 +150,21 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
     url: applicationUrl(application.id),
   });
 
-  /** The answer to every application write: what it is now, and how it prints. */
-  const afterWrite = async (done: string, application: ApplicationRecord) => {
-    const { resume } = await getProfile(await data());
-    const fitted = await fitApplicationResult(resume, application);
+  /**
+   * The answer to every application write: what it is now, whether that is new, and how it prints.
+   */
+  const afterWrite = async (done: string, application: ApplicationRecord, changed = true) => {
+    const { fitted, ...page } = await measure(changed, async () => {
+      const { resume } = await getProfile(await data());
+      return fitApplicationResult(resume, application);
+    });
     const url = applicationUrl(application.id);
-    return reply(`${done}: ${fitted.page.message}. ${url}`, {
+    const said = changed ? done : `Nothing changed in ${label(application)}`;
+    return reply(`${said}: ${pageMessage(fitted)}. ${url}`, {
+      changed,
       application: summary(application),
-      page: fitted.page,
-      staleRewordings: fitted.staleRewordings.length,
+      ...page,
+      staleRewordings: fitted?.staleRewordings.length ?? null,
       url,
     });
   };
@@ -148,7 +174,7 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
     {
       description:
         "The user's profile: their whole career history in JSON Resume shape. Every entry and bullet has an id; use the ids with update_profile and tailor_application.",
-      inputSchema: z.object({}),
+      inputSchema: strict({}),
     },
     () =>
       run(async () => {
@@ -166,52 +192,59 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
     {
       description: [
         "Edits the profile. All edits apply together, in this order, or none do:",
-        "replace: a whole JSON Resume (bullets as strings), e.g. on first import;",
+        "replace: a whole JSON Resume, or the profile as get_profile returns it; what is the same keeps its id, and ignoredFields lists what Tailory doesn't keep;",
         "basics: fields merged into basics (name, label, email, phone, url, summary, location, profiles); a profile link's network is read from its URL;",
         "add: new entries { section, entry } or new bullets { entryId, bullet };",
         "change: { id, fields } merges fields into an entry, or { id, fields: { text } } rewords a bullet;",
         "remove: entry or bullet ids;",
         "sectionOrder: the profile's section order, first to last, which new applications start from.",
-        "Returns the ids of what was added. Applications follow the profile: removed items leave them too.",
+        "Returns the ids of what was added. Applications follow the profile: removed items leave them too. changed is false when nothing did.",
       ].join(" "),
-      inputSchema: z.object({
-        replace: FIELDS.optional().describe("A whole JSON Resume document"),
-        basics: FIELDS.optional(),
-        add: z
-          .array(
-            z.union([
-              z.object({ section: ENTRY_SECTION, entry: FIELDS }),
-              z.object({ entryId: z.string(), bullet: z.string() }),
-            ])
-          )
-          .optional(),
-        change: z.array(z.object({ id: z.string(), fields: FIELDS })).optional(),
-        remove: z.array(z.string()).optional(),
-        sectionOrder: z.array(z.enum(RESUME_SECTION_KEYS)).optional(),
-      }),
+      inputSchema: strict(
+        {
+          replace: FIELDS.optional().describe("A whole JSON Resume document"),
+          basics: basicsInput.optional(),
+          add: z
+            .array(
+              either(
+                strict({ section: ENTRY_SECTION, entry: FIELDS }),
+                strict({ entryId: z.string(), bullet: z.string() })
+              )
+            )
+            .optional(),
+          change: z.array(strict({ id: z.string(), fields: FIELDS })).optional(),
+          remove: z.array(z.string()).optional(),
+          sectionOrder: z.array(z.enum(RESUME_SECTION_KEYS)).optional(),
+        },
+        " A whole JSON Resume goes in replace."
+      ),
     },
     (input) =>
       run(async () => {
-        const ctx = await data();
-        let added: string[] = [];
-        const record = await updateProfile(
-          ctx,
+        let report: Omit<EditedProfile, "resume"> = { added: [], ignoredFields: [] };
+        const { changed, ...record } = await updateProfile(
+          await data(),
           (current) => {
-            const edited = editProfile(current, input);
-            added = edited.added;
-            return edited.resume;
+            const { resume, ...rest } = editProfile(current, input);
+            report = rest;
+            return resume;
           },
           input.replace ? "Replaced the profile" : "Updated the profile"
         );
-        const fitted = await fitProfileResult(record.resume);
+        const { fitted, ...page } = await measure(changed, () => fitProfileResult(record.resume));
         const { entries, bullets } = countItems(record.resume);
+        const said = changed ? "Profile saved" : "Nothing changed in the profile";
+        const ignored = report.ignoredFields.length
+          ? ` Left out, as Tailory doesn't keep them: ${report.ignoredFields.join(", ")}.`
+          : "";
         return reply(
-          `Profile saved, ${entries} entries and ${bullets} bullets: ${fitted.page.message}. ${profileUrl}`,
+          `${said}, ${entries} entries and ${bullets} bullets: ${pageMessage(fitted)}.${ignored} ${profileUrl}`,
           {
-            added,
+            changed,
+            ...report,
             entries,
             bullets,
-            page: fitted.page,
+            ...page,
             updatedAt: record.updatedAt,
             url: profileUrl,
           }
@@ -224,7 +257,7 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
     {
       description:
         "The user's applications, most recently changed first. Archived ones are left out unless archived is include or only.",
-      inputSchema: z.object({
+      inputSchema: strict({
         status: z.array(STATUS).optional().describe("Only these statuses"),
         archived: z.enum(["exclude", "include", "only"]).default("exclude"),
         query: z.string().optional().describe("Text the company or role contains"),
@@ -249,9 +282,9 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
     {
       description:
         "Starts an application for a job, drafting, with a resume that keeps the whole profile. Then cut it down with tailor_application.",
-      inputSchema: z.object({
-        company: z.string().min(1),
-        role: z.string().min(1),
+      inputSchema: strict({
+        company: NAME,
+        role: NAME,
         postingUrl: z.string().url().optional(),
         jobDescription: z
           .string()
@@ -273,7 +306,7 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
     {
       description:
         "One application: the job details, the tailoring, the resume as it will print, rewordings whose profile text changed since, and the page result.",
-      inputSchema: z.object({ id: z.string() }),
+      inputSchema: strict({ id: z.string() }),
     },
     ({ id }) =>
       run(async () => {
@@ -292,12 +325,10 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
               notes: application.notes,
             },
             tailoring: {
-              excluded: application.excluded,
-              rewordings: application.rewordings.map(({ itemId, field, text }) => ({
-                itemId,
-                field,
-                text,
-              })),
+              excluded: application.excluded.filter((id) => isExcludable(items.get(id))),
+              rewordings: application.rewordings
+                .filter(({ itemId, field }) => readProfileText(items, itemId, field) !== null)
+                .map(({ itemId, field, text }) => ({ itemId, field, text })),
               sectionOrder: application.sectionOrder,
               template: application.templateId,
               pageTarget: application.pageTarget,
@@ -330,12 +361,12 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
         "Answers with the page result (pagesNeeded, linesOver, lastPageFill, density): fix overflow by leaving out or shortening lines.",
         "The user reviews each change: it shows as pending until they keep or undo it.",
       ].join(" "),
-      inputSchema: z.object({
+      inputSchema: strict({
         id: z.string(),
         exclude: z.array(z.string()).optional(),
         include: z.array(z.string()).optional(),
         reword: z
-          .array(z.object({ itemId: z.string(), field: z.string(), text: z.string() }))
+          .array(strict({ itemId: z.string(), field: z.string(), text: z.string() }))
           .optional(),
         sectionOrder: z.array(z.enum(RESUME_SECTION_KEYS)).optional(),
         template: TEMPLATE.optional(),
@@ -345,12 +376,13 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
     },
     (input) =>
       run(async () => {
-        const ctx = await data();
-        const current = await getApplication(ctx, input.id);
-        const { resume: profile } = await getProfile(ctx);
-        const changes = tailoringChanges(profile, current, input);
-        const record = await updateApplication(ctx, input.id, changes);
-        return afterWrite(`Tailored ${label(record)}`, record);
+        // Worked out inside the write, so it adds to a tick made in the browser meanwhile.
+        const { changed, ...record } = await updateApplication(
+          await data(),
+          input.id,
+          (current, profile) => ({ changes: tailoringChanges(profile, current, input) })
+        );
+        return afterWrite(`Tailored ${label(record)}`, record, changed);
       })
   );
 
@@ -363,24 +395,29 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
         "An offer waiting on an answer stays interviewing with offer: true; accepting or declining closes it.",
         "Moving status keeps appliedAt and closedAt in step unless you give them.",
       ].join(" "),
-      inputSchema: z.object({
+      inputSchema: strict({
         id: z.string(),
         status: STATUS.optional(),
-        outcome: OUTCOME.optional().describe("How it ended; needed with status closed"),
-        offer: z.boolean().optional().describe("An offer waiting on the user's answer"),
+        outcome: OUTCOME.optional().describe(
+          "How it ended; needed with status closed, and only then"
+        ),
+        offer: z
+          .boolean()
+          .optional()
+          .describe("An offer waiting on the user's answer; only while interviewing"),
         notes: z.string().optional(),
         appliedAt: DATE.optional(),
         closedAt: DATE.optional(),
         archived: z.boolean().optional(),
-        company: z.string().min(1).optional(),
-        role: z.string().min(1).optional(),
+        company: NAME.optional(),
+        role: NAME.optional(),
         postingUrl: z.string().url().nullable().optional(),
         jobDescription: z.string().nullable().optional(),
       }),
     },
     ({ id, ...changes }) =>
       run(async () => {
-        const record = await updateApplication(await data(), id, changes);
+        const { changed, ...record } = await updateApplication(await data(), id, changes);
         const where =
           record.status === "closed"
             ? `closed (${record.outcome})`
@@ -388,7 +425,7 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
               ? `${record.status}, with an offer`
               : record.status;
         const state = record.archived ? `${where}, archived` : where;
-        return afterWrite(`${label(record)} is ${state}`, record);
+        return afterWrite(`${label(record)} is ${state}`, record, changed);
       })
   );
 
@@ -397,7 +434,7 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
     {
       description:
         "A download link for an application's resume, or the profile's when applicationId is left out, as a PDF or a JSON Resume file. The link opens in a browser on this computer for an hour while Tailory runs; give it to the user.",
-      inputSchema: z.object({
+      inputSchema: strict({
         applicationId: z.string().optional(),
         format: z.enum(["pdf", "json"]).default("pdf"),
       }),

@@ -86,7 +86,7 @@ const ensureServer = async (config: Config, options: UiOptions): Promise<Found> 
     if (reply === "here") return { info: existing, started: false };
     if (reply === "stopping") return { error: stoppingError(options.command) };
     return {
-      error: `A Tailory is using ${config.dataDir} but doesn't answer at ${existing.url}. Run ${options.command} ui again in a moment. If no Tailory is running, delete ${lockFile(config.dataDir)}.`,
+      error: `A Tailory (process ${existing.pid}) is using ${config.dataDir} but doesn't answer at ${existing.url}. Run ${options.command} ui again in a moment, and check that nothing blocks connections to 127.0.0.1.`,
     };
   }
 

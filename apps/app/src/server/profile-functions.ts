@@ -6,6 +6,7 @@
 import { normalizeResume } from "@tailory/core";
 
 import {
+  type ImportResult,
   importProfile,
   loadProfile,
   type ProfileState,
@@ -28,7 +29,7 @@ export async function saveProfileEdit(base: unknown, next: unknown): Promise<Sav
 }
 
 /** Replaces the profile with a resume read from a file. */
-export async function importProfileFile(resume: unknown, fileName: string): Promise<SaveResult> {
+export async function importProfileFile(resume: unknown, fileName: string): Promise<ImportResult> {
   return importProfile(await asUser(), resume, typeof fileName === "string" ? fileName : "");
 }
 

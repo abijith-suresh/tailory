@@ -74,7 +74,11 @@ describe("a move", () => {
       outcome: null,
       offer: false,
     });
-    expect(moveTo(offer, "applied")).toEqual({ status: "applied", outcome: null, offer: true });
+    expect(moveTo(offer, "applied")).toEqual({
+      status: "applied",
+      outcome: null,
+      offer: false,
+    });
   });
 });
 
