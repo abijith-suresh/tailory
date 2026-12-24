@@ -26,8 +26,11 @@ them again to update.
 
 ```sh
 npm install -g tailory@dev
-npx skills add abijith-suresh/tailory
+npx skills add -g abijith-suresh/tailory
 ```
+
+The second command asks which of your coding agents get the skill. It is a separate tool that sends
+anonymous usage data to its maker, unless you set `DISABLE_TELEMETRY=1`.
 
 Then start it:
 

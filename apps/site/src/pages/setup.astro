@@ -20,7 +20,11 @@ import MarketingLayout from "@/layouts/MarketingLayout.astro";
         agent skill. Run them again to update.
       </p>
       <Command command="npm install -g tailory@dev" />
-      <Command command="npx skills add abijith-suresh/tailory" class="mt-3" />
+      <Command command="npx skills add -g abijith-suresh/tailory" class="mt-3" />
+      <p>
+        The second command asks which of your coding agents get the skill. It is a separate tool that
+        sends anonymous usage data to its maker, unless you set <code>DISABLE_TELEMETRY=1</code>.
+      </p>
       <p>Then start it:</p>
       <Command command="tailory ui --open" />
       <p>

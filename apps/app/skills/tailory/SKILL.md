@@ -22,7 +22,7 @@ Node.js 24.19 or later. Both commands install Tailory and this skill; run them a
 
 ```sh
 npm install -g tailory@dev
-npx skills add abijith-suresh/tailory
+npx skills add -g abijith-suresh/tailory
 ```
 
 ## Start and stop

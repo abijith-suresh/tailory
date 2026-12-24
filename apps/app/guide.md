@@ -7,8 +7,10 @@ to update.
 
 ```sh
 npm install -g tailory@dev
-npx skills add abijith-suresh/tailory
+npx skills add -g abijith-suresh/tailory
 ```
+
+`-g` installs the skill for every project, not only the current folder.
 
 ```sh
 tailory ui --open   # start in the background and open it in your browser
