@@ -1,8 +1,23 @@
-import { sameJson } from "./context";
-
 // What changed between two versions of a document, field by field, and how to carry one of those
 // changes into another version. Review and undo are both built from these: keeping carries an edit
 // into the version the person accepted, undoing carries the earlier value back.
+
+/** JSON with object keys sorted, so two values compare equal whatever order their keys are in. */
+const canonical = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map((key) => [key, canonical((value as Record<string, unknown>)[key])])
+    );
+  }
+  return value;
+};
+
+/** Whether two JSON values hold the same data. `undefined` and `null` count as the same. */
+export const sameJson = (a: unknown, b: unknown) =>
+  JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null));
 
 export type Tree = Record<string, unknown>;
 
@@ -21,7 +36,7 @@ export const ORDER = "#order";
 const isWhole = ([first, second, third]: Path) =>
   first === "standing" ||
   (first === "rewordings" && second !== undefined) ||
-  (first === "basics" && (second === "location" || (second === "profiles" && third !== undefined)));
+  (first === "basics" && second === "profiles" && third !== undefined);
 
 const isTree = (value: unknown): value is Tree =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -81,22 +96,33 @@ const carryItem = ([id, ...rest]: Path, from: Item[], onto: Item[]): Item[] => {
   if (onto.some((entry) => entry.id === id)) {
     return onto.map((entry) => (entry.id === id ? (carryPath(rest, item, entry) as Item) : entry));
   }
+  const carried = carryPath(rest, item, undefined);
+  if (carried === undefined) return onto;
   // It isn't there yet: it goes after the nearest item before it that is.
   const previous = from
     .slice(0, from.indexOf(item))
     .findLast((entry) => onto.some((other) => other.id === entry.id));
   const at = previous ? onto.findIndex((entry) => entry.id === previous.id) + 1 : 0;
-  return onto.toSpliced(at, 0, item);
+  return onto.toSpliced(at, 0, { ...(carried as Tree), id: item.id });
 };
 
+/**
+ * `onto` with what `from` has at `path`, and only that: where `onto` doesn't have the item a field
+ * is in, it gets the item with that one field. Undefined when there is nothing to put there.
+ */
 const carryPath = (path: Path, from: unknown, onto: unknown): unknown => {
   const [key, ...rest] = path;
-  // Without the item an edit is inside, the whole item comes along.
-  if (key === undefined || onto === undefined) return from;
+  if (key === undefined) return from;
   if (Array.isArray(from) || Array.isArray(onto)) {
-    return carryItem(path, (from ?? []) as Item[], onto as Item[]);
+    const items = carryItem(path, (from ?? []) as Item[], (onto ?? []) as Item[]);
+    return onto === undefined && items.length === 0 ? undefined : items;
   }
-  return { ...(onto as Tree), [key]: carryPath(rest, (from as Tree)[key], (onto as Tree)[key]) };
+  const value = carryPath(
+    rest,
+    (from as Tree | undefined)?.[key],
+    (onto as Tree | undefined)?.[key]
+  );
+  return onto === undefined && isBlank(value) ? undefined : { ...(onto as Tree), [key]: value };
 };
 
 /** `onto`, with what `from` has at each of `paths`. */

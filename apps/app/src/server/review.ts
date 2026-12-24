@@ -16,6 +16,7 @@ import {
 import { z } from "zod";
 
 import { sectionSpec } from "../components/profile/sections";
+import { ORDER, type Path } from "../lib/edits";
 import { plural, preview, quote, sentence } from "../lib/review";
 import {
   type ChangeTarget,
@@ -24,10 +25,8 @@ import {
   getProfile,
   keepEdits,
   listWaiting,
-  ORDER,
-  type Path,
   type Reviewed,
-  readUnaccepted,
+  readPending,
   type ShownEdit,
   type Standing,
   undoChange,
@@ -41,7 +40,6 @@ import {
   entryTitle,
   isEntrySection,
   itemText,
-  joined,
   SECTION_LABELS,
   SECTION_NAMES,
   str,
@@ -65,6 +63,8 @@ type Words = {
   part: string | null;
   /** The section of the profile it is in. */
   section: string | null;
+  /** The profile entry it is in, so that an entry's changes can be shown together. */
+  entry: { id: string; name: string } | null;
   /** The application's own wording of a line, which the person can edit. */
   wording: { itemId: string; field: string } | null;
 };
@@ -90,6 +90,7 @@ const words = (name: string, more: Partial<Words> = {}): Words => ({
   group: null,
   part: null,
   section: null,
+  entry: null,
   wording: null,
   ...more,
 });
@@ -201,7 +202,7 @@ const describeApplicationEdit = (
       });
     default: {
       const { name, text = str } = APPLICATION_FIELDS[key] ?? { name: key };
-      return words(name, { part: name, before: text(before), after: text(after) });
+      return aboutField(name, text(before), text(after), { part: name });
     }
   }
 };
@@ -220,8 +221,17 @@ const BASICS_NAMES: Record<string, string> = {
   email: "the email",
   phone: "the phone",
   url: "the website",
+  image: "the photo",
   summary: "the summary",
   location: "the location",
+};
+
+const LOCATION_NAMES: Record<string, string> = {
+  address: "the address",
+  postalCode: "the postal code",
+  city: "the city",
+  region: "the region",
+  countryCode: "the country",
 };
 
 /** A field as it prints: a date is reformatted, other text is as written. */
@@ -242,6 +252,12 @@ const entryText = (section: Parameters<typeof entryTitle>[0], entry: AnyEntry) =
 const verbFor = (before: unknown, after: unknown) =>
   before ? (after ? "changed" : "removed") : "added";
 
+/** One field: "added the role", with what it said before and says now. */
+const aboutField = (name: string, before: string, after: string, more: Partial<Words>): Words => {
+  const title = `${verbFor(before, after)} ${name}`;
+  return words(name, { title, label: title, before, after, ...more });
+};
+
 const describeBasics = ([, field = "", id]: Path, { before, after }: Change): Words => {
   const section = field === "summary" ? "summary" : "basics";
   const more = { section, part: field === "summary" ? "the summary" : SECTION_NAMES.basics };
@@ -253,15 +269,10 @@ const describeBasics = ([, field = "", id]: Path, { before, after }: Change): Wo
     const url = (side: unknown) => (side ? str((side as typeof link)?.url) : null);
     return words(name, { ...more, title, label: title, before: url(before), after: url(after) });
   }
-  const text = (side: unknown) =>
-    field === "location"
-      ? joined(", ", ...["city", "region", "countryCode"].map((key) => (side as AnyEntry)?.[key]))
-      : str(side);
-  return words(BASICS_NAMES[field] ?? field, {
-    ...more,
-    before: text(before),
-    after: text(after),
-  });
+  if (field === "location" && id) {
+    return aboutField(LOCATION_NAMES[id] ?? id, str(before), str(after), more);
+  }
+  return aboutField(BASICS_NAMES[field] ?? field, str(before), str(after), more);
 };
 
 const describeProfileEdit = (change: Change, resume: ResumeSchema): Words => {
@@ -281,12 +292,26 @@ const describeProfileEdit = (change: Change, resume: ResumeSchema): Words => {
   }
   if (!isEntrySection(section)) return describeBasics(path, change);
 
-  const more = { section, part: SECTION_NAMES[section] };
-  if (id === ORDER) return words(`the order of ${SECTION_NAMES[section]}`, more);
+  const inSection = { section, part: SECTION_NAMES[section] };
+  /** Before and after, for an order: what it orders, a line each. */
+  const orders = (items: { id: string; text: string }[]) => {
+    const text = (ids: unknown) =>
+      (Array.isArray(ids) ? (ids as string[]) : [])
+        .map((itemId) => items.find((item) => item.id === itemId)?.text)
+        .filter(Boolean)
+        .join("\n");
+    return { before: text(before), after: text(after) };
+  };
+  const entries = entriesOf(resume, section);
+  if (id === ORDER) {
+    const items = entries.map((item) => ({ id: item.id, text: entryTitle(section, item) }));
+    return words(`the order of ${SECTION_NAMES[section]}`, { ...inSection, ...orders(items) });
+  }
   const entry =
-    entriesOf(resume, section).find((other) => other.id === id) ??
+    entries.find((other) => other.id === id) ??
     (field ? undefined : ((after ?? before) as AnyEntry | undefined));
   const entryName = (entry && entryTitle(section, entry)) || "an entry";
+  const more = { ...inSection, entry: { id: id ?? "", name: sentence(entryName) } };
   if (!field) {
     const text = (side: unknown) => (side ? entryText(section, side as AnyEntry) : null);
     const title = `${verbFor(before, after)} ${preview(entryName, 60)}`;
@@ -300,22 +325,19 @@ const describeProfileEdit = (change: Change, resume: ResumeSchema): Words => {
   }
   if (field !== "highlights") {
     const label = sectionSpec(section)?.fields.find((spec) => spec.key === field)?.label ?? field;
-    return words(`the ${label.toLowerCase()} of ${entryName}`, {
-      ...more,
-      before: fieldText(before),
-      after: fieldText(after),
-    });
+    const name = `the ${label.toLowerCase()} of ${entryName}`;
+    return aboutField(name, fieldText(before), fieldText(after), more);
   }
-  if (lineId === ORDER) return words(`the order of the lines in ${entryName}`, more);
+  if (lineId === ORDER) {
+    const lines = orders(entry?.highlights ?? []);
+    return words(`the order of the lines in ${entryName}`, { ...more, ...lines });
+  }
   // A whole line that came or went, or new words for one.
   const text = (side: unknown) => (side ? str((side as { text?: string }).text ?? side) : null);
   const [was, now] = [text(before), text(after)];
+  const line = now ?? was ?? entry?.highlights?.find((other) => other.id === lineId)?.text ?? "";
   const verb = path.length > 4 ? "reworded" : verbFor(before, after);
-  return aboutLine(now ?? was ?? "", `${verb} this line`, verb, {
-    ...more,
-    before: was,
-    after: now,
-  });
+  return aboutLine(line, `${verb} this line`, verb, { ...more, before: was, after: now });
 };
 
 // ── What waits ───────────────────────────────────────────────────────────────────────────────
@@ -335,7 +357,8 @@ const reviewItems = (ctx: ReadContext, target: ChangeTarget): ReviewItem[] => {
   const describe = describeEdit(ctx, target);
   return listWaiting(ctx.db, target).flatMap((edit) => {
     const said = describe(edit);
-    if (!said) return [];
+    // Nothing to review where the person would see no difference, such as a status moved back.
+    if (!said || (said.before !== null && said.before === said.after)) return [];
     const { path, version, agents, at } = edit;
     const who = agents.map((name) => name ?? "Your agent");
     return { ...said, key: path.join("/"), path, version, who, at };
@@ -350,7 +373,7 @@ export const reviewApplication = (ctx: ReadContext, id: string) =>
 /** What waits in each application that has something waiting, by its id. */
 export const reviewApplications = (ctx: ReadContext): Record<string, ReviewItem[]> =>
   Object.fromEntries(
-    readUnaccepted(ctx.db)
+    readPending(ctx.db)
       .map((id) => [id, reviewApplication(ctx, id)] as const)
       .filter(([, items]) => items.length > 0)
   );

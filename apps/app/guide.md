@@ -98,13 +98,17 @@ records its schema version, and a Tailory older than the data refuses to open it
 kept their data in `database/` or `pglite/`. This one can't read those: it starts empty beside them,
 leaves them alone, and says once where they are.
 
-Every write goes through the data layer (`src/server/data`) and logs a change, with the value
-before and after it, in the same transaction. Beside the profile and each application is the version
-you last accepted, for as long as an agent has changed it since. What waits for you is the difference
-between the two, field by field (`src/server/data/edits.ts`). Keep moves an agent's edit into the
-accepted version; Undo puts the accepted value back. Your own edits count as accepted, so undoing an
-agent's change never takes them back. Any logged change can be undone, a Keep or an Undo included,
-and what changed again since stays. Nothing in an application changes the profile unless you ask.
+Every write goes through the data layer (`src/server/data`) and logs a change, with what was there
+before it, in the same transaction. The log keeps the last 30 changes; any of them can be undone, a
+Keep or an Undo included, and what changed again since stays.
+
+Beside the profile and each application is the version you last accepted, for as long as an agent
+has changed it since, and which agent changed what. What waits for you is the difference between the
+two versions, field by field (`src/lib/edits.ts`). Keep moves an agent's edit into the accepted
+version; Undo puts the accepted value back. You accept what you write by writing it, and nothing
+beside it: fix one line of an entry an agent added, and the rest of the entry still waits. Undoing
+an agent's change never takes yours back. Nothing in an application changes the profile unless you
+ask.
 
 Settings › Data has separate controls to export everything as JSON or erase the data.
 

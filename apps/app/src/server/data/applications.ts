@@ -14,8 +14,9 @@ import {
   type TemplateId,
 } from "@tailory/core";
 
+import { sameJson } from "../../lib/edits";
 import { transaction } from "../db";
-import { type DataContext, DataError, notFound, sameJson, type Written } from "./context";
+import { type DataContext, DataError, notFound, type Written } from "./context";
 import {
   type ApplicationRecord,
   applicationTree,

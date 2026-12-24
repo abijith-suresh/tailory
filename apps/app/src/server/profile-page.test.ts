@@ -86,7 +86,7 @@ describe("the Profile page's server side", () => {
       replaceProfile(agent, resume("Ada, by the agent"));
       const latest = loadProfile(you);
       expect(latest.review.map(({ who, label }) => [who, label])).toEqual([
-        [["Claude Code"], "changed the name"],
+        [["Claude Code"], "added the name"],
         [["Claude Code"], "added Engineer, Acme"],
       ]);
 

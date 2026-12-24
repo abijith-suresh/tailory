@@ -17,7 +17,7 @@ import {
   listApplications,
   listChanges,
   listWaiting,
-  readUnaccepted,
+  readPending,
   replaceProfile,
   undoChange,
   undoEdits,
@@ -73,9 +73,7 @@ describe("the data layer", () => {
         target: { kind: "profile" },
         actor: { kind: "agent", client: "claude-code" },
         summary: "Replaced the profile",
-        undoes: null,
       });
-      expect(change?.after?.current).toEqual(saved.resume);
     });
 
     it("changes through an update function, and logs nothing when nothing changes", () => {
@@ -109,10 +107,7 @@ describe("the data layer", () => {
       const [second, first] = listChanges(you);
 
       undoChange(you, second?.id as string);
-      expect(listChanges(you)[0]).toMatchObject({
-        undoes: second?.id,
-        summary: "Undid: Replaced the profile",
-      });
+      expect(listChanges(you)[0]?.summary).toBe("Undid: Replaced the profile");
       expect(getProfile(you).resume.basics.name).toBe("Alice");
 
       undoChange(you, first?.id as string);
@@ -139,7 +134,6 @@ describe("the data layer", () => {
       expect(change).toMatchObject({
         summary: "Created Stripe, Engineer",
         actor: { kind: "agent", client: "claude-code" },
-        before: null,
       });
     });
 
@@ -285,7 +279,7 @@ describe("the data layer", () => {
         })
       );
       const [deleted] = listChanges(you, { kind: "application", id: created.id });
-      expect(deleted).toMatchObject({ summary: "Deleted Stripe, Engineer", after: null });
+      expect(deleted?.summary).toBe("Deleted Stripe, Engineer");
 
       undoChange(you, deleted?.id as string);
       expect(getApplication(you, created.id)).toMatchObject({
@@ -439,7 +433,7 @@ describe("the data layer", () => {
       expect(waiting(target).sort()).toEqual(
         ["standing", `excluded/${b2}`, `rewordings/${b1}/text`].sort()
       );
-      expect(readUnaccepted(you.db)).toEqual([id]);
+      expect(readPending(you.db)).toEqual([id]);
       expect(waiting(profile)).toEqual([]);
     });
 
@@ -580,10 +574,98 @@ describe("the data layer", () => {
       expect(waiting(one)).toEqual(["id"]);
 
       updateApplication(claude(), one.id, { pageTarget: 1 });
-      updateApplication(you, one.id, { notes: "Mine" });
-      expect(waiting(one)).toEqual(["pageTarget"]);
-      expect(undoEdits(you, one, listWaiting(you.db, one)).removed).toBe(false);
-      expect(getApplication(you, one.id)).toMatchObject({ notes: "Mine", pageTarget: null });
+      updateApplication(you, one.id, { notes: "Mine", role: "Staff engineer" });
+      // It is the person's now, and what the agent chose for it goes on waiting.
+      expect(waiting(one).sort()).toEqual(["company", "pageTarget"]);
+      expect(listWaiting(you.db, one).map((edit) => edit.agents)).toEqual([
+        ["claude-code"],
+        ["claude-code"],
+      ]);
+      expect(undoEdits(you, one, listWaiting(you.db, one))).toMatchObject({
+        removed: false,
+        yours: [["role"]],
+      });
+      expect(getApplication(you, one.id)).toMatchObject({
+        company: "",
+        role: "Staff engineer",
+        notes: "Mine",
+        pageTarget: null,
+      });
+    });
+
+    it("keeps an agent's new entry waiting when the person edits one line of it", () => {
+      setUp();
+      updateProfile(claude(), (current) => ({
+        ...current,
+        projects: [
+          {
+            id: "",
+            name: "Tidepool",
+            highlights: [
+              { id: "", text: "Buitl it" },
+              { id: "", text: "Shipped it" },
+            ],
+          },
+        ],
+      }));
+      const [added] = getProfile(you).resume.projects ?? [];
+      const [first, second] = added?.highlights ?? [];
+      updateProfile(you, (current) => {
+        const [line] = current.projects?.[0]?.highlights ?? [];
+        if (line) line.text = "Built it";
+        return current;
+      });
+
+      const at = `projects/${added?.id}`;
+      expect(waiting(profile).sort()).toEqual([`${at}/highlights/${second?.id}`, `${at}/name`]);
+      for (const edit of listWaiting(you.db, profile)) expect(edit.agents).toEqual(["claude-code"]);
+
+      const undone = undoEdits(you, profile, listWaiting(you.db, profile));
+      expect(undone.yours).toEqual([["projects", added?.id, "highlights", first?.id, "text"]]);
+      expect(getProfile(you).resume.projects).toMatchObject([
+        { id: added?.id, name: "", highlights: [{ id: first?.id, text: "Built it" }] },
+      ]);
+      expect(waiting(profile)).toEqual([]);
+    });
+
+    it("accepts nothing when the person only takes a line out of an agent's new entry", () => {
+      setUp();
+      updateProfile(claude(), (current) => ({
+        ...current,
+        projects: [{ id: "", name: "Tidepool", highlights: [{ id: "", text: "Shipped it" }] }],
+      }));
+      const whole = waiting(profile);
+      updateProfile(you, (current) => ({
+        ...current,
+        projects: current.projects?.map((project) => ({ ...project, highlights: [] })),
+      }));
+      expect(waiting(profile)).toEqual(whole);
+    });
+
+    it("tells a change that was answered already from one that changed again", () => {
+      const { id, target } = setUp();
+      updateApplication(claude(), id, { notes: "One", pageTarget: 1 });
+      const stale = listWaiting(you.db, target);
+      undoEdits(you, target, stale);
+      expect(keepEdits(you, target, stale)).toMatchObject({ changeId: null, changedSince: 0 });
+      updateApplication(claude(), id, { notes: "Two" });
+      expect(keepEdits(you, target, stale)).toMatchObject({ changeId: null, changedSince: 1 });
+    });
+
+    it("goes on naming the agents once their changes have left the log", () => {
+      setUp();
+      updateProfile(claude(), headline("Agent headline"));
+      const [first] = listChanges(you);
+      for (let count = 0; count < 60; count++) {
+        updateProfile(you, (current) => ({
+          ...current,
+          basics: { ...current.basics, phone: String(count) },
+        }));
+      }
+      const rows = you.db.prepare("SELECT count(*) AS count FROM change").get();
+      expect(rows).toEqual({ count: 30 });
+      expect(listWaiting(you.db, profile).map((edit) => edit.agents)).toEqual([["claude-code"]]);
+      expect(() => undoChange(you, first?.id as string)).toThrow("It’s too late to undo that");
     });
 
     it("takes a whole new profile back to none", () => {

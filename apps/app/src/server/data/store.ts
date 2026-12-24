@@ -1,15 +1,17 @@
 import {
   type Application,
+  type ApplicationDetails,
+  DEFAULT_TEMPLATE_ID,
   EMPTY_RESUME,
   normalizeApplication,
   normalizeResume,
   type ResumeSchema,
 } from "@tailory/core";
 
+import { carry, diff, overlaps, type Path, sameJson, type Tree } from "../../lib/edits";
 import type { Db } from "../db";
-import { type Actor, type DataContext, sameJson } from "./context";
-import { carry, diff, type Tree } from "./edits";
-import { type ChangeRow, type ChangeTarget, recordChange } from "./log";
+import type { DataContext } from "./context";
+import { type ChangeTarget, recordChange } from "./log";
 
 // The profile and the applications as rows, and the one way to write them. Beside each document
 // is the version the person last accepted, while an agent has changed it since. The difference
@@ -32,11 +34,11 @@ type ApplicationRow = {
   createdAt: string;
   updatedAt: string;
   data: string;
-  accepted: string | null;
+  pending: string | null;
 };
 
 const toRecord = (stored: unknown): ApplicationRecord => {
-  const { archived, data, accepted: _, ...row } = stored as ApplicationRow;
+  const { archived, data, pending: _, ...row } = stored as ApplicationRow;
   return { ...JSON.parse(data), ...row, archived: archived === 1 };
 };
 
@@ -106,21 +108,33 @@ const toApplication = (tree: Tree, profile: ResumeSchema): Application => {
 
 export const profileTree = (resume: ResumeSchema): Tree => ({ ...resume });
 
-/** A document, and what the person accepted of it: null when that is all of it. */
-export type Version = { current: Tree; accepted: Tree | null };
+/** Which agent last wrote something that waits. */
+export type Made = { path: Path; client: string | null; at: string };
+
+/** What the person hasn't answered in a document that an agent changed. */
+export type Pending = {
+  /** The document as the person last accepted it. What waits is how the current one differs. */
+  accepted: Tree;
+  made: Made[];
+  /** Where the person has written over an agent's edit, so an Undo can say that it stays. */
+  own: Path[];
+};
+
+/** A document, and what waits in it. */
+export type Version = { current: Tree; pending: Pending | null };
 
 /** What `target` is now. Null for an application that isn't there; the profile always is. */
 export const readVersion = (db: Db, target: ChangeTarget): Version | null => {
   const profile = target.kind === "profile";
   const row = (
     profile
-      ? db.prepare("SELECT accepted FROM profile").get()
+      ? db.prepare("SELECT pending FROM profile").get()
       : db.prepare("SELECT * FROM application WHERE id = ?").get(target.id)
-  ) as { accepted: string | null } | undefined;
+  ) as { pending: string | null } | undefined;
   if (!row && !profile) return null;
   return {
     current: profile ? profileTree(readProfile(db).resume) : applicationTree(record(row)),
-    accepted: row?.accepted ? JSON.parse(row.accepted) : null,
+    pending: row?.pending ? JSON.parse(row.pending) : null,
   };
 };
 
@@ -131,24 +145,24 @@ const record = (row: unknown): Application => {
 };
 
 /** The applications an agent has changed since the person last looked them over. */
-export const readUnaccepted = (db: Db): string[] =>
+export const readPending = (db: Db): string[] =>
   db
-    .prepare("SELECT id FROM application WHERE accepted IS NOT NULL")
+    .prepare("SELECT id FROM application WHERE pending IS NOT NULL")
     .all()
     .map((row) => (row as { id: string }).id);
 
 const store = (db: Db, target: ChangeTarget, version: Version | null, now: string) => {
-  const accepted = version?.accepted ? JSON.stringify(version.accepted) : null;
+  const pending = version?.pending ? JSON.stringify(version.pending) : null;
   if (target.kind === "profile") {
     const resume = version?.current ?? null;
     // An empty profile is no profile, unless its emptying waits for review.
-    if (!accepted && sameJson(resume, emptyProfile())) {
+    if (!pending && sameJson(resume, emptyProfile())) {
       db.exec("DELETE FROM profile");
       return;
     }
     db.prepare(
-      "INSERT OR REPLACE INTO profile (id, updatedAt, resume, accepted) VALUES (1, ?, ?, ?)"
-    ).run(now, JSON.stringify(resume), accepted);
+      "INSERT OR REPLACE INTO profile (id, updatedAt, resume, pending) VALUES (1, ?, ?, ?)"
+    ).run(now, JSON.stringify(resume), pending);
     return;
   }
   if (!version) {
@@ -161,52 +175,53 @@ const store = (db: Db, target: ChangeTarget, version: Version | null, now: strin
   );
   db.prepare(
     `INSERT OR REPLACE INTO application
-       (id, company, role, status, archived, createdAt, updatedAt, data, accepted)
+       (id, company, role, status, archived, createdAt, updatedAt, data, pending)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    id,
-    company,
-    role,
-    status,
-    archived ? 1 : 0,
-    createdAt,
-    now,
-    JSON.stringify(data),
-    accepted
-  );
+  ).run(id, company, role, status, archived ? 1 : 0, createdAt, now, JSON.stringify(data), pending);
 };
 
 /** Stores what only a review changed, so the document keeps its time. */
-const storeAccepted = (db: Db, target: ChangeTarget, accepted: Tree | null) => {
-  const json = accepted && JSON.stringify(accepted);
-  if (target.kind === "profile") db.prepare("UPDATE profile SET accepted = ?").run(json);
-  else db.prepare("UPDATE application SET accepted = ? WHERE id = ?").run(json, target.id);
+const storePending = (db: Db, target: ChangeTarget, pending: Pending | null) => {
+  const json = pending && JSON.stringify(pending);
+  if (target.kind === "profile") db.prepare("UPDATE profile SET pending = ?").run(json);
+  else db.prepare("UPDATE application SET pending = ? WHERE id = ?").run(json, target.id);
+};
+
+/** `pending` without what the person has answered. Null when that is everything. */
+const settle = (pending: Pending | null, current: Tree): Pending | null => {
+  if (!pending) return null;
+  const { accepted, made, own } = pending;
+  const waiting = diff(accepted, current).map((edit) => edit.path);
+  if (waiting.length === 0) return null;
+  const waits = (path: Path) => waiting.some((other) => overlaps(other, path));
+  return {
+    accepted,
+    made: made.filter(({ path }) => waits(path)),
+    own: own.filter((path) => !waits(path)),
+  };
 };
 
 /**
- * Stores `after` as what `target` is, null to remove it, and logs the change. Runs inside the
- * caller's transaction.
+ * Stores `after` as what `target` is, null to remove it, and logs the change, whose id it returns.
+ * Runs inside the caller's transaction.
  */
 export const writeVersion = (
   ctx: DataContext,
   target: ChangeTarget,
   before: Version | null,
   after: Version | null,
-  summary: string,
-  undoes: string | null = null
-): ChangeRow => {
+  summary: string
+): string => {
   const now = new Date().toISOString();
-  const next: Version | null = after && {
-    current: normalize(ctx.db, target, after.current),
-    accepted: after.accepted,
-  };
-  if (next?.accepted && diff(next.accepted, next.current).length === 0) next.accepted = null;
-  if (before && next && sameJson(before.current, next.current)) {
-    storeAccepted(ctx.db, target, next.accepted);
+  if (after) {
+    const current = normalize(ctx.db, target, after.current);
+    const pending = settle(after.pending, current);
+    if (before && sameJson(before.current, current)) storePending(ctx.db, target, pending);
+    else store(ctx.db, target, { current, pending }, now);
   } else {
-    store(ctx.db, target, next, now);
+    store(ctx.db, target, null, now);
   }
-  return recordChange(ctx, target, { summary, before, after: next, undoes }, now);
+  return recordChange(ctx, target, summary, before, now);
 };
 
 const normalize = (db: Db, target: ChangeTarget, tree: Tree): Tree =>
@@ -217,20 +232,62 @@ const normalize = (db: Db, target: ChangeTarget, tree: Tree): Tree =>
 /** An application's own id is an edit like any other: accepting it accepts the application. */
 export const EXISTS = ["id"] as const;
 
-/** What the person has accepted once `actor` has made `next` of `before`. */
-const acceptedAfter = (
-  actor: Actor,
+/** What an application an agent adds starts with that the agent chose, as if it hadn't. */
+const UNCHOSEN: Record<keyof Omit<ApplicationDetails, "sectionOrder">, string | null> = {
+  company: "",
+  role: "",
+  postingUrl: null,
+  jobDescription: null,
+  templateId: DEFAULT_TEMPLATE_ID,
+  pageTarget: null,
+};
+
+/**
+ * An application an agent added waits as one edit. Once the person works on it, it is theirs, and
+ * what the agent chose for it waits on its own.
+ */
+const adopt = ({ accepted, made, own }: Pending, current: Tree): Pending => {
+  const added = made.find(({ path }) => sameJson(path, EXISTS));
+  if (!added) return { accepted, made, own };
+  return {
+    accepted: { ...accepted, ...UNCHOSEN, id: current.id },
+    made: [...Object.keys(UNCHOSEN).map((key) => ({ ...added, path: [key] })), ...made],
+    own,
+  };
+};
+
+export const distinct = (paths: readonly Path[]): Path[] => [
+  ...new Map(paths.map((path) => [JSON.stringify(path), path])).values(),
+];
+
+/** `made`, with the latest of any two by the same agent in the same place. */
+export const latestMade = (made: readonly Made[]) => [
+  ...new Map(made.map((one) => [JSON.stringify([one.path, one.client]), one])).values(),
+];
+
+/** What waits once the caller has made `next` of `before`. */
+const pendingAfter = (
+  { actor }: DataContext,
   before: Version | null,
   next: Tree,
   whole: boolean
-): Tree | null => {
+): Pending | null => {
+  const paths = diff(before?.current ?? {}, next).map((edit) => edit.path);
   if (actor.kind === "agent") {
-    return before ? (before.accepted ?? before.current) : { ...next, id: undefined };
+    const { accepted, made, own } = before?.pending ?? {
+      accepted: before ? before.current : { ...next, id: undefined },
+      made: [],
+      own: [],
+    };
+    const at = new Date().toISOString();
+    const mine = paths.map((path) => ({ path, client: actor.client, at }));
+    return { accepted, made: latestMade([...made, ...mine]), own };
   }
-  if (whole || !before?.accepted) return null;
-  // The person accepts their own edits by making them, and an application by working on it.
-  const own = diff(before.current, next).map((edit) => edit.path);
-  return carry([EXISTS, ...own], next, before.accepted);
+  if (whole || !before?.pending) return null;
+  // The person accepts what they write by writing it, and nothing else.
+  const { accepted, made, own } = adopt(before.pending, before.current);
+  const over = paths.filter((path) => made.some((one) => overlaps(one.path, path)));
+  return { accepted: carry(paths, next, accepted), made, own: distinct([...own, ...over]) };
 };
 
 /** Saves `next` as `target`, as a write by the caller. `whole` when they chose all of it. */
@@ -241,11 +298,11 @@ export const save = (
   next: Tree,
   summary: string,
   whole = false
-): ChangeRow =>
+): string =>
   writeVersion(
     ctx,
     target,
     before,
-    { current: next, accepted: acceptedAfter(ctx.actor, before, next, whole) },
+    { current: next, pending: pendingAfter(ctx, before, next, whole) },
     summary
   );

@@ -1,5 +1,6 @@
 import { profileSectionOrder, type ResumeSchema } from "@tailory/core";
 
+import { sameJson } from "../lib/edits";
 import { listWords } from "../lib/review";
 import {
   type DataContext,
@@ -7,7 +8,6 @@ import {
   getProfile,
   listChanges,
   replaceProfile,
-  sameJson,
   updateProfile,
 } from "./data";
 import { SECTION_NAMES } from "./resume-words";

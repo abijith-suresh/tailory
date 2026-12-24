@@ -1,7 +1,8 @@
 import { normalizeResume, type ResumeSchema, replaceResume } from "@tailory/core";
 
+import { sameJson } from "../../lib/edits";
 import { transaction } from "../db";
-import { type DataContext, sameJson, type Written } from "./context";
+import type { DataContext, Written } from "./context";
 import { type ProfileRecord, profileTree, readProfile, readVersion, save } from "./store";
 
 const PROFILE = { kind: "profile" } as const;
