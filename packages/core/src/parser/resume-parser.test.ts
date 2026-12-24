@@ -641,7 +641,9 @@ Engineer
     ["March 15, 2017 - June 20, 2018", "March 15, 2017", "June 20, 2018"],
     ["Apr 2015 – Till date", "Apr 2015", "Till date"],
     ["Summer 2014", "Summer 2014", ""],
-    ["2012-14", "2012", "14"],
+    ["2012-14", "2012", "2014"],
+    ["1998 – 13", "1998", "2013"],
+    ["1998-02", "1998-02", ""],
   ])("reads “%s” as dates, as written", async (dates, startDate, endDate) => {
     const data = await sectionOf("Experience", `Zenith Labs ${dates}\nAnalyst`);
 
@@ -669,6 +671,18 @@ Engineer
     );
 
     expect(data.work).toMatchObject([{ name: "Acme Corp", position: "Engineer" }]);
+  });
+
+  it("doesn't run a phone number on into the next line", async () => {
+    const { data } = await parseResume(
+      "Asha Rao\n+91 98450 12345\n12 High Street, Leeds\nasha@example.com\n"
+    );
+
+    expect(data.basics).toMatchObject({
+      phone: "+91 98450 12345",
+      location: { address: "12 High Street, Leeds" },
+    });
+    expect(data.basics.summary).toBeUndefined();
   });
 
   it("reads a labelled phone number as the phone, not an address", async () => {

@@ -275,6 +275,14 @@ function parseProfile(url: string): ResumeProfile | null {
   };
 }
 
+/** "14" after "2012" is 2014, and "02" after "1998" is 2002. */
+function fullEndYear(start: string, end: string): string {
+  if (!/^\d{2}$/.test(end)) return end;
+  const from = Number(YEAR_RE.exec(start)?.[0]);
+  const year = from - (from % 100) + Number(end);
+  return String(year < from ? year + 100 : year);
+}
+
 /** A line with its dates taken out, or null when it names none. */
 function takeDates(line: string): { startDate: string; endDate: string; rest: string } | null {
   const range = DATE_RANGE_RE.exec(line);
@@ -287,11 +295,8 @@ function takeDates(line: string): { startDate: string; endDate: string; rest: st
     .replace(/\s+/g, " ")
     .replace(/^[\s|,;:·–—-]+|[\s|,;:·–—-]+$/g, "");
 
-  return {
-    startDate: (range ? range[1] : match[0])?.trim() ?? "",
-    endDate: range?.[2]?.trim() ?? "",
-    rest,
-  };
+  const startDate = (range ? range[1] : match[0])?.trim() ?? "";
+  return { startDate, endDate: fullEndYear(startDate, range?.[2]?.trim() ?? ""), rest };
 }
 
 function isBulletLine(line: string): boolean {
@@ -743,7 +748,8 @@ function parseHeader(text: string): { basics: ResumeBasics; rest: string[] } {
     .filter(Boolean);
   const remaining = lines.join(" ");
   const email = extractEmail(remaining);
-  let phone = extractPhone(remaining);
+  // A line at a time, or a number runs on into the house number under it.
+  let phone = lines.map(extractPhone).find(Boolean) ?? "";
   const urls = extractUrls(remaining);
   const address: string[] = [];
   const numbers: string[] = [];
