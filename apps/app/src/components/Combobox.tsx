@@ -4,7 +4,8 @@ import { countries } from "../lib/countries";
 import { FieldError, FieldHead, fieldIds } from "./Field";
 import { Icon } from "./Icon";
 
-export type ComboboxOption = { value: string; label: string; badge?: string };
+/** `also` is another name the option is found by. */
+export type ComboboxOption = { value: string; label: string; badge?: string; also?: string };
 
 const fold = (text: string) =>
   text
@@ -13,8 +14,8 @@ const fold = (text: string) =>
     .toLowerCase();
 
 /**
- * Options that match what was typed, best first: an exact badge (a country code), then labels
- * whose words start with it, then labels that contain it. Accents don't matter.
+ * Options that match what was typed, best first: an exact badge (a country code), then names
+ * whose words start with it, then names that contain it. Accents don't matter.
  */
 export function filterOptions<T extends ComboboxOption>(options: readonly T[], query: string): T[] {
   const q = fold(query.trim());
@@ -23,10 +24,11 @@ export function filterOptions<T extends ComboboxOption>(options: readonly T[], q
   const starts: T[] = [];
   const contains: T[] = [];
   for (const option of options) {
-    const label = fold(option.label);
+    const names = [fold(option.label), fold(option.also ?? "")];
     if (option.badge && fold(option.badge) === q) exact.push(option);
-    else if (label.split(/[\s,()-]+/).some((word) => word.startsWith(q))) starts.push(option);
-    else if (label.includes(q)) contains.push(option);
+    else if (names.some((name) => name.split(/[\s,()-]+/).some((word) => word.startsWith(q))))
+      starts.push(option);
+    else if (names.some((name) => name.includes(q))) contains.push(option);
   }
   return [...exact, ...starts, ...contains];
 }
@@ -176,8 +178,8 @@ export function Combobox(props: ComboboxProps) {
       if (props.value !== undefined) props.onChange(undefined);
       return;
     }
-    const exact = props.options.find(
-      (option) => fold(option.label) === q || (option.badge && fold(option.badge) === q)
+    const exact = props.options.find((option) =>
+      [option.label, option.also, option.badge].some((name) => name && fold(name) === q)
     );
     choose(exact);
   };
@@ -271,7 +273,12 @@ export function Combobox(props: ComboboxProps) {
 }
 
 const countryOptions = () =>
-  countries().map((country) => ({ value: country.code, label: country.name, badge: country.code }));
+  countries().map(({ code, name, fullName }) => ({
+    value: code,
+    label: name,
+    also: fullName,
+    badge: code,
+  }));
 
 /** The country picker: every country by name, its ISO code on the left. */
 export function CountryPicker(

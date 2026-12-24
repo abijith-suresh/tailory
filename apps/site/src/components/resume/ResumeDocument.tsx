@@ -98,9 +98,9 @@ function renderEntry(
           </For>
         </ul>
       </Show>
-      <Show when={entry.link}>
+      <Show when={entry.address}>
         <p class="resume-document__link mt-0.5 text-xs" style={{ color: accentColor }}>
-          {entry.link}
+          {entry.address?.text}
         </p>
       </Show>
     </div>
@@ -141,14 +141,11 @@ const ResumeDocument: Component<ResumeDocumentProps> = (props) => {
         <Show when={model().header.label}>
           <p class="resume-document__label mt-0.5 text-xs text-gray-500">{model().header.label}</p>
         </Show>
-        <Show when={model().header.contactLine}>
+        <Show when={model().header.contactItems?.length}>
           <p class="resume-document__contact mt-1 text-xs text-gray-500">
-            {model().header.contactLine}
-          </p>
-        </Show>
-        <Show when={model().header.urlLine}>
-          <p class="resume-document__link text-xs" style={{ color: local.design.accentColor }}>
-            {model().header.urlLine}
+            {model()
+              .header.contactItems?.map((item) => item.text)
+              .join(" | ")}
           </p>
         </Show>
         <Show when={model().header.dividerAfter}>

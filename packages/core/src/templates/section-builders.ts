@@ -1,265 +1,159 @@
-import { joinDefined } from "../export/template-helpers.ts";
+import {
+  formatDisplayUrl,
+  formatInterestsText,
+  formatLanguagesText,
+  formatSkillsText,
+  joinDefined,
+  toClickableHref,
+} from "../export/template-helpers.ts";
 import { formatDateRange } from "../resume/dates.ts";
-import type {
-  ResumeAward,
-  ResumeCertificate,
-  ResumeEducation,
-  ResumeProject,
-  ResumePublication,
-  ResumeReference,
-  ResumeVolunteer,
-  ResumeWork,
-} from "../types/resume.ts";
+import type { ResumeSectionKey } from "../types/application.ts";
+import type { ResumeHighlight, ResumeSchema } from "../types/resume.ts";
 
 import type { ResumeEntryModel, ResumeSectionModel } from "./render-model.ts";
 
-type SectionId = ResumeSectionModel["id"];
+// What a resume prints, for every template: the sections, their order, and each field of each
+// entry. A template only says how they look.
 
-type SectionDividerOption = Pick<ResumeSectionModel, "dividerAfter">;
-
-type EntryLayoutOptions = {
-  spacerAfter?: number;
-  subtitleMode?: ResumeEntryModel["subtitleMode"];
+const TITLES: Record<ResumeSectionKey, string> = {
+  summary: "Summary",
+  work: "Experience",
+  volunteer: "Volunteer",
+  education: "Education",
+  awards: "Awards",
+  publications: "Publications",
+  skills: "Skills",
+  languages: "Languages",
+  interests: "Interests",
+  projects: "Projects",
+  references: "References",
+  certificates: "Certifications",
 };
 
-interface TextSectionOptions extends SectionDividerOption {
-  id: Extract<SectionId, "summary" | "skills" | "languages" | "interests">;
-  text: string | undefined;
-  title: string;
+export interface SectionStyle {
+  /** Headings that differ from the usual ones. */
+  titles?: Partial<Record<ResumeSectionKey, string>>;
+  subtitleMode: "inline" | "stacked";
+  /** Space after each entry of a section. */
+  spacerAfter?: Partial<Record<ResumeSectionKey, number>>;
+  /** Rules off every section but the last. */
+  dividers?: boolean;
 }
 
-interface EntrySectionOptions<T> extends EntryLayoutOptions, SectionDividerOption {
-  entries: T[] | undefined;
-  id: Exclude<SectionId, "summary" | "skills" | "languages" | "interests">;
-  mapEntry: (entry: T) => ResumeEntryModel;
-  title: string;
-}
+type Printed = Omit<ResumeEntryModel, "address" | "itemId" | "titleLink"> & {
+  url?: string;
+  /** Prints the address too, for work whose address is worth having on paper. */
+  showUrl?: boolean;
+};
 
-interface RoleSectionOptions extends EntryLayoutOptions, SectionDividerOption {
-  title: string;
-}
-
-interface PublicationSectionOptions extends EntryLayoutOptions, SectionDividerOption {
-  resolveLink?: (url?: string) => string | undefined;
-  title: string;
-}
-
-interface ProjectSectionOptions extends EntryLayoutOptions, SectionDividerOption {
-  resolveLink?: (url?: string) => string | undefined;
-  resolveMeta?: (project: ResumeProject) => string | undefined;
-  title: string;
-}
-
-function hasEntries<T>(entries: T[] | undefined): entries is T[] {
-  return Array.isArray(entries) && entries.length > 0;
-}
-
-function buildEntriesSection<T extends { id?: string }>(
-  options: EntrySectionOptions<T>
-): ResumeSectionModel | null {
-  if (!hasEntries(options.entries)) {
-    return null;
-  }
-
+/**
+ * The title leads to the entry's address. The address prints under the entry when the section asks
+ * for it, or when it would otherwise be lost: no title to sit on, or nothing to click through to.
+ */
+function withLink({ url, showUrl, ...entry }: Printed): ResumeEntryModel {
+  const link = toClickableHref(url);
+  const text = formatDisplayUrl(url);
+  const lost = !link || !entry.title;
   return {
-    id: options.id,
-    kind: "entries",
-    title: options.title,
-    dividerAfter: options.dividerAfter,
-    entries: options.entries.map((entry) => {
-      const model = options.mapEntry(entry);
-      return typeof entry.id === "string" && entry.id ? { ...model, itemId: entry.id } : model;
-    }),
+    ...entry,
+    ...(entry.title && link && { titleLink: link }),
+    ...(text && (showUrl || lost) && { address: { text, ...(link && { link }) } }),
   };
 }
 
-function buildRoleEntriesSection<T extends ResumeWork | ResumeVolunteer>(
-  options: RoleSectionOptions & {
-    entries: T[] | undefined;
-    getTitle: (entry: T) => string;
-    /** Printed beside the role, such as where the job was. */
-    getPlace?: (entry: T) => string | undefined;
-    /** Printed above the summary. */
-    getAbout?: (entry: T) => string | undefined;
-    id: Extract<SectionId, "work" | "volunteer">;
-  }
-): ResumeSectionModel | null {
-  return buildEntriesSection({
-    id: options.id,
-    title: options.title,
-    dividerAfter: options.dividerAfter,
-    entries: options.entries,
-    mapEntry: (entry) => ({
-      title: options.getTitle(entry),
-      subtitle: joinDefined([entry.position, options.getPlace?.(entry)], " · "),
-      subtitleMode: options.subtitleMode,
-      meta: formatDateRange(entry.startDate, entry.endDate),
-      body: joinDefined([options.getAbout?.(entry), entry.summary], "\n"),
-      bullets: entry.highlights?.map((highlight) => highlight.text),
-      spacerAfter: options.spacerAfter,
-    }),
+const bullets = (highlights?: ResumeHighlight[]) => highlights?.map((highlight) => highlight.text);
+
+export function buildSections(resume: ResumeSchema, style: SectionStyle): ResumeSectionModel[] {
+  const { subtitleMode } = style;
+  const heading = (id: ResumeSectionKey) => ({
+    id,
+    title: style.titles?.[id] ?? TITLES[id],
+    dividerAfter: style.dividers && id !== "certificates",
   });
-}
 
-export function buildTextSection(options: TextSectionOptions): ResumeSectionModel | null {
-  if (!options.text) {
-    return null;
-  }
+  const text = (id: ResumeSectionKey, value: string | undefined): ResumeSectionModel | null =>
+    value ? { ...heading(id), kind: "text", text: value } : null;
 
-  return {
-    id: options.id,
-    kind: "text",
-    title: options.title,
-    text: options.text,
-    dividerAfter: options.dividerAfter,
-  };
-}
+  const entries = <T extends { id: string }>(
+    id: ResumeSectionKey,
+    list: T[] | undefined,
+    print: (entry: T) => Printed
+  ): ResumeSectionModel | null =>
+    list?.length
+      ? {
+          ...heading(id),
+          kind: "entries",
+          entries: list.map((entry) => ({
+            ...withLink({ ...print(entry), subtitleMode, spacerAfter: style.spacerAfter?.[id] }),
+            ...(entry.id && { itemId: entry.id }),
+          })),
+        }
+      : null;
 
-export function buildWorkSection(
-  work: ResumeWork[] | undefined,
-  options: RoleSectionOptions
-): ResumeSectionModel | null {
-  return buildRoleEntriesSection({
-    id: "work",
-    entries: work,
-    title: options.title,
-    dividerAfter: options.dividerAfter,
-    subtitleMode: options.subtitleMode,
-    spacerAfter: options.spacerAfter,
-    getTitle: (entry) => entry.name,
-    getPlace: (entry) => entry.location,
-    getAbout: (entry) => entry.description,
-  });
-}
-
-export function buildVolunteerSection(
-  volunteer: ResumeVolunteer[] | undefined,
-  options: RoleSectionOptions
-): ResumeSectionModel | null {
-  return buildRoleEntriesSection({
-    id: "volunteer",
-    entries: volunteer,
-    title: options.title,
-    dividerAfter: options.dividerAfter,
-    subtitleMode: options.subtitleMode,
-    spacerAfter: options.spacerAfter,
-    getTitle: (entry) => entry.organization,
-  });
-}
-
-export function buildEducationSection(
-  education: ResumeEducation[] | undefined,
-  options: RoleSectionOptions
-): ResumeSectionModel | null {
-  return buildEntriesSection({
-    id: "education",
-    title: options.title,
-    dividerAfter: options.dividerAfter,
-    entries: education,
-    mapEntry: (entry) => ({
-      title: entry.institution,
-      subtitle: joinDefined([entry.studyType, entry.area], ", "),
-      subtitleMode: options.subtitleMode,
-      meta: formatDateRange(entry.startDate, entry.endDate),
-      details: entry.score ? [`GPA: ${entry.score}`] : undefined,
-      spacerAfter: options.spacerAfter,
-    }),
-  });
-}
-
-export function buildAwardsSection(
-  awards: ResumeAward[] | undefined,
-  options: RoleSectionOptions
-): ResumeSectionModel | null {
-  return buildEntriesSection({
-    id: "awards",
-    title: options.title,
-    dividerAfter: options.dividerAfter,
-    entries: awards,
-    mapEntry: (entry) => ({
-      title: entry.title,
-      subtitle: entry.awarder,
-      subtitleMode: options.subtitleMode,
-      meta: formatDateRange(entry.date),
-      body: entry.summary,
-      spacerAfter: options.spacerAfter,
-    }),
-  });
-}
-
-export function buildPublicationsSection(
-  publications: ResumePublication[] | undefined,
-  options: PublicationSectionOptions
-): ResumeSectionModel | null {
-  return buildEntriesSection({
-    id: "publications",
-    title: options.title,
-    dividerAfter: options.dividerAfter,
-    entries: publications,
-    mapEntry: (entry) => ({
-      title: entry.name,
-      subtitle: entry.publisher,
-      subtitleMode: options.subtitleMode,
-      meta: formatDateRange(entry.releaseDate),
-      body: entry.summary,
-      link: options.resolveLink?.(entry.url),
-      spacerAfter: options.spacerAfter,
-    }),
-  });
-}
-
-export function buildProjectsSection(
-  projects: ResumeProject[] | undefined,
-  options: ProjectSectionOptions
-): ResumeSectionModel | null {
-  return buildEntriesSection({
-    id: "projects",
-    title: options.title,
-    dividerAfter: options.dividerAfter,
-    entries: projects,
-    mapEntry: (entry) => ({
-      title: entry.name,
-      meta: options.resolveMeta?.(entry),
-      body: entry.description,
-      bullets: entry.highlights?.map((highlight) => highlight.text),
-      link: options.resolveLink?.(entry.url),
-      spacerAfter: options.spacerAfter,
-    }),
-  });
-}
-
-export function buildReferencesSection(
-  references: ResumeReference[] | undefined,
-  options: SectionDividerOption & Pick<EntryLayoutOptions, "spacerAfter"> & { title: string }
-): ResumeSectionModel | null {
-  return buildEntriesSection({
-    id: "references",
-    title: options.title,
-    dividerAfter: options.dividerAfter,
-    entries: references,
-    mapEntry: (entry) => ({
-      title: entry.name,
-      body: entry.reference,
-      spacerAfter: options.spacerAfter,
-    }),
-  });
-}
-
-export function buildCertificatesSection(
-  certificates: ResumeCertificate[] | undefined,
-  options: RoleSectionOptions
-): ResumeSectionModel | null {
-  return buildEntriesSection({
-    id: "certificates",
-    title: options.title,
-    dividerAfter: options.dividerAfter,
-    entries: certificates,
-    mapEntry: (entry) => ({
-      title: entry.name,
-      subtitle: entry.issuer,
-      subtitleMode: options.subtitleMode,
-      meta: formatDateRange(entry.date),
-      spacerAfter: options.spacerAfter,
-    }),
-  });
+  return [
+    text("summary", resume.basics.summary),
+    entries("work", resume.work, (job) => ({
+      title: job.name,
+      url: job.url,
+      subtitle: joinDefined([job.position, job.location], " · "),
+      meta: formatDateRange(job.startDate, job.endDate),
+      body: joinDefined([job.description, job.summary], "\n"),
+      bullets: bullets(job.highlights),
+    })),
+    entries("volunteer", resume.volunteer, (role) => ({
+      title: role.organization,
+      url: role.url,
+      subtitle: role.position,
+      meta: formatDateRange(role.startDate, role.endDate),
+      body: role.summary,
+      bullets: bullets(role.highlights),
+    })),
+    entries("education", resume.education, (school) => ({
+      title: school.institution,
+      url: school.url,
+      subtitle: joinDefined([school.studyType, school.area], ", "),
+      meta: formatDateRange(school.startDate, school.endDate),
+      details: [
+        school.score ? `GPA: ${school.score}` : undefined,
+        school.courses?.length ? `Courses: ${school.courses.join(", ")}` : undefined,
+      ].filter((detail) => detail !== undefined),
+    })),
+    entries("awards", resume.awards, (award) => ({
+      title: award.title,
+      subtitle: award.awarder,
+      meta: formatDateRange(award.date),
+      body: award.summary,
+    })),
+    entries("publications", resume.publications, (publication) => ({
+      title: publication.name,
+      url: publication.url,
+      showUrl: true,
+      subtitle: publication.publisher,
+      meta: formatDateRange(publication.releaseDate),
+      body: publication.summary,
+    })),
+    text("skills", formatSkillsText(resume.skills)),
+    text("languages", formatLanguagesText(resume.languages)),
+    text("interests", formatInterestsText(resume.interests)),
+    entries("projects", resume.projects, (project) => ({
+      title: project.name,
+      url: project.url,
+      showUrl: true,
+      subtitle: joinDefined([project.roles?.join(", "), project.entity, project.type], " · "),
+      meta: formatDateRange(project.startDate, project.endDate),
+      body: project.description,
+      details: project.keywords?.length ? [project.keywords.join(", ")] : [],
+      bullets: bullets(project.highlights),
+    })),
+    entries("references", resume.references, (reference) => ({
+      title: reference.name,
+      body: reference.reference,
+    })),
+    entries("certificates", resume.certificates, (certificate) => ({
+      title: certificate.name,
+      url: certificate.url,
+      subtitle: certificate.issuer,
+      meta: formatDateRange(certificate.date),
+    })),
+  ].filter((section) => section !== null);
 }

@@ -1,29 +1,7 @@
-import { EMPTY_RESUME, type ResumeBasics, type ResumeSectionKey } from "@tailory/core";
+import type { ResumeSectionKey } from "@tailory/core";
 import { describe, expect, it } from "vitest";
 
-import { contactItems, include, isStale, moveSection, placeText, reword } from "./tailoring";
-
-describe("contactItems", () => {
-  it("lists the filled-in contact details by the keys that leave them out", () => {
-    const basics: ResumeBasics = {
-      ...structuredClone(EMPTY_RESUME).basics,
-      email: "maya@example.com",
-      phone: "",
-      url: "https://www.mayaf.dev/",
-      location: { city: "Lisbon", countryCode: "PT" },
-      profiles: [
-        { id: "gh", network: "GitHub", username: "", url: "https://github.com/maya" },
-        { id: "empty", network: "", username: "", url: "" },
-      ],
-    };
-    expect(contactItems(basics)).toEqual([
-      { key: "contact:email", label: "Email", text: "maya@example.com" },
-      { key: "contact:location", label: "Location", text: "Lisbon, Portugal" },
-      { key: "contact:url", label: "Website", text: "mayaf.dev" },
-      { key: "contact:profile:gh", label: "GitHub", text: "github.com/maya" },
-    ]);
-  });
-});
+import { include, isStale, moveSection, placeText, reword } from "./tailoring";
 
 describe("include", () => {
   it("adds and removes an id once", () => {

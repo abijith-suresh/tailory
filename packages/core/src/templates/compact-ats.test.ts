@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { CONTACT_KEYS, contactProfileKey } from "../applications/items.ts";
 import { resolveApplication } from "../applications/resolve.ts";
+import { SEPARATOR } from "../export/template-helpers.ts";
 import { resolveResumeDesignSettings } from "../resume/design.ts";
 import { sampleApplication } from "../test/support.ts";
-
 import { buildCompactAtsRenderModel, compactAtsTemplate } from "./compact-ats.ts";
 import { createTemplateFixture } from "./template-fixtures.ts";
 
@@ -80,27 +80,27 @@ describe("compactAtsTemplate", () => {
       resume,
       resolveResumeDesignSettings({ template: "compact-ats", accentColor: "#1d6648" })
     );
-    expect(model.header.contactLine).toBe(
-      "Senior Frontend Engineer | jane.doe.very.long.email@example.dev | +1 (555) 123-4567 | San Francisco, CA | janedoe.dev | github.com/janedoe | blog.janedoe.dev"
+    expect(model.header.contactItems?.map((item) => item.text).join(" | ")).toBe(
+      "Senior Frontend Engineer | jane.doe.very.long.email@example.dev | +1 (555) 123-4567 | San Francisco, CA, US | janedoe.dev | github.com/janedoe | blog.janedoe.dev"
     );
 
     const doc = compactAtsTemplate(resume);
     const content = doc.content as unknown[];
     expect(content[1]).toMatchObject({
       text: [
-        "Senior Frontend Engineer",
-        " | ",
-        "jane.doe.very.long.email@example.dev",
-        " | ",
-        "+1 (555) 123-4567",
-        " | ",
-        "San Francisco, CA",
-        " | ",
-        { text: "janedoe.dev", link: "https://janedoe.dev/" },
-        " | ",
-        { text: "github.com/janedoe", link: "https://github.com/janedoe/" },
-        " | ",
-        { text: "blog.janedoe.dev", link: "https://www.blog.janedoe.dev/" },
+        { text: "Senior Frontend Engineer", noWrap: true },
+        SEPARATOR,
+        { text: "jane.doe.very.long.email@example.dev", noWrap: true },
+        SEPARATOR,
+        { text: "+1 (555) 123-4567", noWrap: true },
+        SEPARATOR,
+        { text: "San Francisco, CA, US", noWrap: true },
+        SEPARATOR,
+        { text: "janedoe.dev", link: "https://janedoe.dev/", noWrap: true },
+        SEPARATOR,
+        { text: "github.com/janedoe", link: "https://github.com/janedoe/", noWrap: true },
+        SEPARATOR,
+        { text: "blog.janedoe.dev", link: "https://www.blog.janedoe.dev/", noWrap: true },
       ],
       style: "contact",
       margin: [0, 1, 0, 8],
@@ -140,7 +140,15 @@ describe("compactAtsTemplate", () => {
     const content = doc.content as unknown[];
     expect(content[0]).toMatchObject({ text: "Jane Doe", style: "name" });
     expect(content[1]).toMatchObject({
-      text: "Senior Frontend Engineer | jane.doe.very.long.email@example.dev | +1 (555) 123-4567 | San Francisco, CA",
+      text: [
+        { text: "Senior Frontend Engineer", noWrap: true },
+        SEPARATOR,
+        { text: "jane.doe.very.long.email@example.dev", noWrap: true },
+        SEPARATOR,
+        { text: "+1 (555) 123-4567", noWrap: true },
+        SEPARATOR,
+        { text: "San Francisco, CA, US", noWrap: true },
+      ],
       style: "contact",
       margin: [0, 1, 0, 8],
     });
