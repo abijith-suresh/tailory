@@ -124,7 +124,8 @@ function normalizeHighlights(values: unknown): ResumeHighlight[] {
   });
 }
 
-function normalizeUrl(value: unknown): string | undefined {
+/** The web address in `value`, or undefined when there is none Tailory can read. */
+export function normalizeUrl(value: unknown): string | undefined {
   const trimmed = normalizeInlineText(value).replace(/[),.;:!?]+$/g, "");
 
   if (!trimmed) {
