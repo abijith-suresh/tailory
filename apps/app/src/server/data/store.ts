@@ -218,28 +218,34 @@ const normalize = (db: Db, target: ChangeTarget, tree: Tree): Tree =>
 export const EXISTS = ["id"] as const;
 
 /** What the person has accepted once `actor` has made `next` of `before`. */
-const acceptedAfter = (actor: Actor, before: Version | null, next: Tree): Tree | null => {
+const acceptedAfter = (
+  actor: Actor,
+  before: Version | null,
+  next: Tree,
+  whole: boolean
+): Tree | null => {
   if (actor.kind === "agent") {
     return before ? (before.accepted ?? before.current) : { ...next, id: undefined };
   }
-  if (!before?.accepted) return null;
+  if (whole || !before?.accepted) return null;
   // The person accepts their own edits by making them, and an application by working on it.
   const own = diff(before.current, next).map((edit) => edit.path);
   return carry([EXISTS, ...own], next, before.accepted);
 };
 
-/** Saves `next` as `target`, as a write by the caller. */
+/** Saves `next` as `target`, as a write by the caller. `whole` when they chose all of it. */
 export const save = (
   ctx: DataContext,
   target: ChangeTarget,
   before: Version | null,
   next: Tree,
-  summary: string
+  summary: string,
+  whole = false
 ): ChangeRow =>
   writeVersion(
     ctx,
     target,
     before,
-    { current: next, accepted: acceptedAfter(ctx.actor, before, next) },
+    { current: next, accepted: acceptedAfter(ctx.actor, before, next, whole) },
     summary
   );

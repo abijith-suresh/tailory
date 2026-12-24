@@ -496,6 +496,17 @@ describe("the data layer", () => {
       expect(waiting(profile)).toEqual([]);
     });
 
+    it("has nothing left to review once the person replaces the profile", () => {
+      setUp();
+      updateProfile(claude(), headline("Agent headline"));
+      const { basics } = getProfile(you).resume;
+      replaceProfile(you, { ...resume("Alice"), basics: { ...basics, name: "Alice" } });
+      expect(waiting(profile)).toEqual([]);
+      const [replaced] = listChanges(you, profile, { limit: 1 });
+      undoChange(you, replaced?.id as string);
+      expect(waiting(profile)).toEqual(["basics/label"]);
+    });
+
     it("puts removed entries and lines back where they were, and takes added ones out", () => {
       setUp();
       const before = getProfile(you).resume;

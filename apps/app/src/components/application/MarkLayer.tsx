@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 import { type Box, joinMarks, type Mark, type MarkPlace } from "../../lib/pdf-marks";
 import { listWords } from "../../lib/review";
@@ -67,6 +67,14 @@ export function MarkLayer(props: {
       const top = Math.min(...boxes.map((box) => box.top));
       return boxes.length > 0 ? [{ items, boxes, begins: boxes[0] === place.boxes[0], top }] : [];
     })
+  );
+
+  // Every redraw makes new buttons, so focus that was on one finds its way back.
+  createEffect(
+    () => (props.review.open() ? null : here()),
+    (shown) => {
+      if (shown) props.review.focus.restore();
+    }
   );
 
   const active = ({ items }: Pick<Mark<PlacedItem>, "items">) =>

@@ -176,7 +176,7 @@ export function SectionEditor(props: SectionEditorProps) {
                         {section().label}
                         <Show when={section().changed}>
                           <span class="sidenav__changed">
-                            <span class="visually-hidden">changes to review</span>
+                            <span class="visually-hidden"> changes to review</span>
                           </span>
                         </Show>
                       </span>

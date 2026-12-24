@@ -9,6 +9,7 @@ You can keep or undo everything an agent changes.
 - Keep all covers what the page showed. A change made after you opened the page still waits.
 - Every change has its own Keep and Undo, and a Keep can be undone.
 - Lines left out at the same spot share one tab with a count.
+- Importing a resume over your profile leaves nothing to review, since you chose all of it.
 - The board says an application has changes to review only while its page does.
 
 Breaking:
