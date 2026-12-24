@@ -157,18 +157,34 @@ const MONTH_PATTERN =
   "\\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\b\\.?";
 // Plausible years only, so counts like "10000 users" or "2500 dollars" are not dates.
 const YEAR_PATTERN = "\\b(?:19|20)\\d{2}\\b";
-const DATE_TOKEN_PATTERN = `(?:${MONTH_PATTERN}[\\s,]+${YEAR_PATTERN}|\\b(?:0?[1-9]|1[0-2])/${YEAR_PATTERN}|${YEAR_PATTERN}(?:-(?:0[1-9]|1[0-2])(?:-\\d{2})?\\b)?|\\b(?:Present|Current|Now)\\b)`;
+const DAY_PATTERN = "\\b(?:0?[1-9]|[12]\\d|3[01])(?:st|nd|rd|th)?\\b";
+/** A year, or the short '19. */
+const ANY_YEAR_PATTERN = `(?:${YEAR_PATTERN}|['’‘]\\d{2}\\b)`;
+const DATE_TOKEN_PATTERN = `(?:${[
+  // "March 2021", "Jan '19", "15 March 2017"
+  `(?:${DAY_PATTERN}[\\s-]+)?${MONTH_PATTERN}[\\s,]*${ANY_YEAR_PATTERN}`,
+  // "March 15, 2017"
+  `${MONTH_PATTERN}\\s+${DAY_PATTERN},?\\s+${YEAR_PATTERN}`,
+  `\\b(?:Q[1-4]|Spring|Summer|Autumn|Fall|Winter)\\s+${ANY_YEAR_PATTERN}`,
+  `\\b(?:0?[1-9]|1[0-2])/${YEAR_PATTERN}`,
+  `${YEAR_PATTERN}(?:-(?:0[1-9]|1[0-2])(?:-\\d{2})?\\b)?`,
+  "\\b(?:Present|Current|Now|Ongoing|(?:Till|To) (?:date|now))\\b",
+].join("|")})`;
+/** The "14" of "2012-14". "2012-10" is October. */
+const SHORT_END_PATTERN = `(?:(?<=${YEAR_PATTERN}\\s?[-–—]\\s?)(?!0|1[0-2])\\d{2}(?=\\s*(?:$|[|,;)])))`;
 const DATE_RANGE_RE = new RegExp(
-  `(${DATE_TOKEN_PATTERN})\\s*(?:[-–—]|\\bto\\b)\\s*(${DATE_TOKEN_PATTERN})`,
+  `(${DATE_TOKEN_PATTERN})\\s*(?:[-–—]|\\bto\\b)\\s*(${DATE_TOKEN_PATTERN}|${SHORT_END_PATTERN})`,
   "i"
 );
+/** A line that ends with a date set apart from the words before it, such as "…, May 2024". */
+const ENDS_WITH_DATE_RE = new RegExp(`(?:[|,;(–—]|\\s-)\\s*${DATE_TOKEN_PATTERN}\\)?$`, "i");
 // One date counts only where it is set apart: at either end of a line, or beside a separator.
 // "Census 2020 dashboard" is a name.
 const LONE_DATE_RE = new RegExp(
   `(?<=^\\W*|[|,;(–—]\\s*|\\s-\\s)${DATE_TOKEN_PATTERN}|${DATE_TOKEN_PATTERN}(?=\\W*$|\\s*[|,;)–—]|\\s-\\s)`,
   "i"
 );
-const YEAR_RE = new RegExp(YEAR_PATTERN);
+const YEAR_RE = new RegExp(ANY_YEAR_PATTERN);
 const BULLET_RE = /^(?:[•‣◦▪●○■\uf0a7\uf0b7*-]\s*|[–·]\s+)/;
 /** A whole first word in lower case, as a sentence carries on. "iOS" and "eBay" are names. */
 const STARTS_LOWER_RE = /^[a-z]+(?=[\s,.;:!?)]|$)/;
@@ -295,9 +311,13 @@ function urlsOnly(line: string): string[] | null {
 
 const wordCount = (line: string) => line.split(/\s+/).filter(Boolean).length;
 
+/** A line that names something and says when, as against a sentence with a date in it. */
+const isDatedHeading = (line: string) =>
+  !/[.!?]$/.test(line) && (DATE_RANGE_RE.test(line) || ENDS_WITH_DATE_RE.test(line));
+
 /** A sentence or part of a paragraph, as against a line that names something. */
 function isProse(line: string): boolean {
-  if (DATE_RANGE_RE.test(line) && !/[.!?]$/.test(line)) return false;
+  if (isDatedHeading(line)) return false;
   return (
     STARTS_LOWER_RE.test(line) ||
     wordCount(line) >= 10 ||
@@ -453,10 +473,13 @@ function findEducationScore(line: string): string {
 
 function stripEducationScore(text: string): string {
   return EDUCATION_SCORE_PATTERNS.reduce((current, pattern) => {
-    if (!pattern.test(current)) return current;
-    return current
-      .replace(pattern, " ")
-      .replace(/\s+[|,–—-]+\s+/g, " ")
+    const match = pattern.exec(current);
+    if (!match) return current;
+    // Only the separators beside the score go with it, not the dash of a date range.
+    const before = current.slice(0, match.index).replace(/[\s|,;·–—-]+$/, "");
+    const after = current.slice(match.index + match[0].length).replace(/^[\s|,;·–—-]+/, "");
+    return `${before} ${after}`
+      .replace(/\(\s*\)/g, "")
       .replace(/\s{2,}/g, " ")
       .trim();
   }, text);
@@ -493,13 +516,20 @@ function splitEntryBlocks(text: string): string[][] {
   /** Whether the heading lines that begin at `index` name a date. */
   const datedHeading = (index: number) => {
     for (const line of rawLines.slice(index)) {
+      if (isBulletLine(line)) return false;
       if (isDateLine(line)) return true;
       if (!isLikelyEntryTitle(line)) return false;
     }
     return false;
   };
 
+  // Where the dates sit above each title, a line of dates is what starts an entry.
+  const isDateOnly = (line: string) => takeDates(line)?.rest === "";
+  const datesLead = isDateOnly(rawLines.find(Boolean) ?? "");
+
   const shouldStartNewBlock = (line: string, nextLine: string, index: number) => {
+    if (datesLead) return current.length > 0 && isDateOnly(line);
+
     if (!current.length || !isLikelyEntryTitle(line)) {
       return false;
     }
@@ -534,7 +564,7 @@ function splitEntryBlocks(text: string): string[][] {
 
     if (!line) {
       // A gap before a bullet or a paragraph is spacing inside one entry.
-      if (isLikelyEntryTitle(nextLine) && looksWhole()) flush();
+      if (!datesLead && isLikelyEntryTitle(nextLine) && looksWhole()) flush();
       continue;
     }
 
@@ -586,7 +616,7 @@ function readEntry(lines: readonly string[]): Entry {
       continue;
     }
 
-    const dated = DATE_RANGE_RE.test(line) && !/[.!?]$/.test(line);
+    const dated = isDatedHeading(line);
     if (open === "bullet" && !dated && !isLikelyEntryTitle(line) && !LABELLED_RE.test(line)) {
       entry.bullets[entry.bullets.length - 1] += ` ${line}`;
       continue;
@@ -632,9 +662,12 @@ function readRole(headings: readonly string[]) {
     ? [...split, ...others]
     : headings.flatMap((line) => line.split(/\s+\|\s+/));
 
-  // Where the job was follows both names, or stands beside a company alone.
-  const after = combined || parts.length > 2 ? 2 : oneLine ? 1 : parts.length;
-  const at = parts.findIndex((part, index) => index >= after && isLocationLine(part));
+  // Where the job was: beside the company on the first line, or else the last place named. It is
+  // never the first part, and two parts alone on two lines are the two names.
+  const after = combined ? 2 : oneLine || parts.length > 2 ? 1 : parts.length;
+  const isPlace = (part: string, index: number) => index >= after && isLocationLine(part);
+  const beside = combined ? -1 : parts.slice(0, first.split(/\s+\|\s+/).length).findIndex(isPlace);
+  const at = beside < 0 ? parts.findLastIndex(isPlace) : beside;
   const location = at < 0 ? "" : (parts.splice(at, 1)[0] ?? "");
 
   const [one = "", two = "", ...rest] = parts;
@@ -688,6 +721,11 @@ function readCredit(entry: Entry) {
 const HEADER_SPLIT_RE = /\s*[|•·]\s*/;
 const CONTACT_LABEL_RE =
   /^(?:e-?mail|phone|mobile|tel|linkedin|github|website|portfolio|address|location|web)?$/i;
+/** A number alone, whether or not it reads as the phone number. */
+const NUMBER_RE = /^\+?\(?\+?\d[\d\s().-]{5,}\d$/;
+/** A street or a postcode, on a line that has a number. */
+const ADDRESS_RE =
+  /\b(?:street|road|rd\.|avenue|ave\.?|lane|boulevard|blvd\.?|drive|apartment|apt\.?|suite|flat|rua|avenida|calle)\b|stra(?:ß|ss)e\b|\b\d{5}(?:-\d{4})?\b|\b\d{4}-\d{3}\b|\b[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}\b|\b\d{6}\b/i;
 const BARE_URL_RE =
   /^(?:[a-z]+\s*:\s*)?((?:[a-z0-9-]+\.)+(?:com|dev|io|net|org|me|co|app|design|page|site|xyz|in|uk|de)(?:\/\S*)?)$/i;
 
@@ -702,8 +740,10 @@ function parseHeader(text: string): { basics: ResumeBasics; rest: string[] } {
     .filter(Boolean);
   const remaining = lines.join(" ");
   const email = extractEmail(remaining);
-  const phone = extractPhone(remaining);
+  let phone = extractPhone(remaining);
   const urls = extractUrls(remaining);
+  const address: string[] = [];
+  const numbers: string[] = [];
   let location: ResumeLocation | null = null;
 
   // What is left of each line once its contact details are taken out.
@@ -726,7 +766,18 @@ function parseHeader(text: string): { basics: ResumeBasics; rest: string[] } {
         const left = [email, phone, ...extractUrls(fragment)]
           .reduce((value, part) => (part ? value.replace(part, "") : value), fragment)
           .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}.!?)]+$/gu, "");
-        return !CONTACT_LABEL_RE.test(left);
+        if (CONTACT_LABEL_RE.test(left)) return false;
+
+        if (NUMBER_RE.test(fragment)) {
+          if (phone) numbers.push(fragment);
+          else phone = fragment;
+          return false;
+        }
+        if (/\d/.test(fragment) && ADDRESS_RE.test(fragment) && !isProse(fragment)) {
+          address.push(fragment);
+          return false;
+        }
+        return true;
       })
     )
     .filter((group) => group.length > 0);
@@ -755,8 +806,17 @@ function parseHeader(text: string): { basics: ResumeBasics; rest: string[] } {
     .filter((profile): profile is ResumeProfile => Boolean(profile));
 
   return {
-    basics: { name, label, email, phone, url: urls[0] ?? "", location: location ?? {}, profiles },
-    rest: groups.map((group) => group.join(" | ")),
+    basics: {
+      name,
+      label,
+      email,
+      phone,
+      url: urls[0] ?? "",
+      location: { ...(location ?? {}), ...(address.length && { address: address.join(", ") }) },
+      profiles,
+    },
+    // A second number has no field of its own.
+    rest: [...groups.map((group) => group.join(" | ")), ...numbers],
   };
 }
 
@@ -902,11 +962,38 @@ function parseInterests(text: string): ResumeInterest[] {
   return parseSkills(text);
 }
 
-function parseReferences(text: string): ResumeReference[] {
-  return splitEntryBlocks(text).flatMap((block) => {
-    const [firstLine = "", ...lines] = block.map(cleanListValue).filter(Boolean);
-    if (!firstLine) return [];
+const hasContact = (line: string) => EMAIL_RE.test(line) || PHONE_RE.test(line);
 
+/**
+ * Each referee's lines. A new one starts with a name: after a gap, or after the contact details
+ * that end the one before. An address or a number never names anyone.
+ */
+function splitReferences(text: string): string[][] {
+  const blocks: string[][] = [];
+  let gap = false;
+
+  for (const line of text.split("\n").map(cleanListValue)) {
+    if (!line) {
+      gap = true;
+      continue;
+    }
+
+    const current = blocks.at(-1);
+    const [name = ""] = line.split(/\s*[|,]\s*/);
+    const isName = /^\p{Lu}[^@\d:]*$/u.test(name) && wordCount(name) <= 4 && !urlsOnly(line);
+    if (!current || (isName && isLikelyEntryTitle(name) && (gap || current.some(hasContact)))) {
+      blocks.push([line]);
+    } else {
+      current.push(line);
+    }
+    gap = false;
+  }
+
+  return blocks;
+}
+
+function parseReferences(text: string): ResumeReference[] {
+  return splitReferences(text).flatMap(([firstLine = "", ...lines]) => {
     const { primary, secondary } = splitPrimaryAndSecondary(firstLine);
     const reference = [secondary, ...lines].filter(Boolean).join(" ").trim();
 

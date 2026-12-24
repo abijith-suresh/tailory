@@ -82,9 +82,12 @@ export function formatDateRange(start?: string, end?: string): string | undefine
   return from || to || undefined;
 }
 
-/** A number that sorts dates in time order: "Present" last, unreadable dates first. */
+/** A number that sorts dates in time order: what goes on last, unreadable dates first. */
 export function monthRank(value: string | undefined | null): number {
-  if (isPresent(value)) return Number.POSITIVE_INFINITY;
+  // "Till date" and "Ongoing" print as written, and sort as "Present" does.
+  if (isPresent(value) || /^(?:(?:till|to) (?:date|now)|ongoing)$/i.test((value ?? "").trim())) {
+    return Number.POSITIVE_INFINITY;
+  }
   const parsed = parseMonth(value);
   return parsed ? parsed.year * 12 + (parsed.month ?? 0) : Number.NEGATIVE_INFINITY;
 }

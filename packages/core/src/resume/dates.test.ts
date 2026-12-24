@@ -34,6 +34,7 @@ describe("resume dates", () => {
       (a, b) => monthRank(a) - monthRank(b)
     );
     expect(sorted).toEqual(["oops", "2018", "2019-01", "Jun 2019", "Present"]);
+    expect(monthRank("Till date")).toBe(monthRank("Present"));
     expect(isPresent("current")).toBe(true);
   });
 });

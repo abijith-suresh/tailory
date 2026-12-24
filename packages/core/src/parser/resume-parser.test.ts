@@ -614,4 +614,121 @@ Engineer
       { name: "Globex", position: "Engineer" },
     ]);
   });
+
+  const sectionOf = async (heading: string, body: string) =>
+    (await parseResume(`Maya Fernandes\nmaya@example.com\n\n${heading}\n${body}\n`)).data;
+
+  it("keeps a city beside the company out of the role", async () => {
+    const data = await sectionOf(
+      "Experience",
+      "Northwind Analytics | Boston, MA\nSenior Data Analyst | June 2021 – Present\n- Cut churn"
+    );
+
+    expect(data.work).toMatchObject([
+      {
+        name: "Northwind Analytics",
+        position: "Senior Data Analyst",
+        location: "Boston, MA",
+        summary: "",
+      },
+    ]);
+  });
+
+  it.each([
+    ["Q1 2020 – Q3 2021", "Q1 2020", "Q3 2021"],
+    ["Jan '19 – Mar '21", "Jan '19", "Mar '21"],
+    ["15 March 2017 – 20 June 2018", "15 March 2017", "20 June 2018"],
+    ["March 15, 2017 - June 20, 2018", "March 15, 2017", "June 20, 2018"],
+    ["Apr 2015 – Till date", "Apr 2015", "Till date"],
+    ["Summer 2014", "Summer 2014", ""],
+    ["2012-14", "2012", "14"],
+  ])("reads “%s” as dates, as written", async (dates, startDate, endDate) => {
+    const data = await sectionOf("Experience", `Zenith Labs ${dates}\nAnalyst`);
+
+    expect(data.work).toMatchObject([
+      { name: "Zenith Labs", position: "Analyst", startDate, endDate },
+    ]);
+  });
+
+  it("keeps a job headed by day and month dates apart from the bullet above it", async () => {
+    const data = await sectionOf(
+      "Experience",
+      "Acme | 2019 - 2021\nEngineer\n- Built it\nZenith Labs | 15 March 2017 – 20 June 2018\nAnalyst\n- Ran it"
+    );
+
+    expect(data.work).toMatchObject([
+      { name: "Acme", highlights: [{ text: "Built it" }] },
+      { name: "Zenith Labs", position: "Analyst", highlights: [{ text: "Ran it" }] },
+    ]);
+  });
+
+  it("doesn't split a job at a bullet that mentions a year", async () => {
+    const data = await sectionOf(
+      "Experience",
+      "Acme Corp 2019 - 2021\nEngineer\n- Served 2020 - 30 volunteers in one day"
+    );
+
+    expect(data.work).toMatchObject([{ name: "Acme Corp", position: "Engineer" }]);
+  });
+
+  it("takes a GPA off a line without breaking its dates", async () => {
+    const data = await sectionOf(
+      "Education",
+      "University of Porto\nBSc Computer Science, 2014 - 2017, GPA: 3.7"
+    );
+
+    expect(data.education).toMatchObject([
+      { studyType: "BSc Computer Science", startDate: "2014", endDate: "2017", score: "3.7" },
+    ]);
+  });
+
+  it("reads the date at the end of a long degree line", async () => {
+    const degree =
+      "Bachelor of Science in Computer Science and Engineering with a Minor in Applied Mathematics";
+    const data = await sectionOf("Education", `University of Porto\n${degree}, May 2024`);
+
+    expect(data.education).toMatchObject([{ studyType: degree, startDate: "May 2024", area: "" }]);
+  });
+
+  it.each(["\n", "\n\n"])("keeps each referee's contact details with them", async (gap) => {
+    const data = await sectionOf(
+      "References",
+      [
+        "Jane Smith\nEngineering Director, Acme Corp\njane@acme.com\n+351 912 000 111",
+        "Bob Jones\nChief Technology Officer\nbob@globex.com\n+1 555 000 2222",
+      ].join(gap)
+    );
+
+    expect(data.references).toMatchObject([
+      {
+        name: "Jane Smith",
+        reference: "Engineering Director, Acme Corp jane@acme.com +351 912 000 111",
+      },
+      { name: "Bob Jones", reference: "Chief Technology Officer bob@globex.com +1 555 000 2222" },
+    ]);
+  });
+
+  it("keeps dates with the job below them when they sit above the title", async () => {
+    const data = await sectionOf(
+      "Experience",
+      "Mar 2022 - Present\nSenior Engineer\nAcme Corp\nJan 2018 - Mar 2021\nEngineer\nGlobex"
+    );
+
+    expect(data.work).toMatchObject([
+      { name: "Senior Engineer", position: "Acme Corp", startDate: "Mar 2022" },
+      { name: "Engineer", position: "Globex", startDate: "Jan 2018", endDate: "Mar 2021" },
+    ]);
+  });
+
+  it.each([
+    "+91 98765 43210 | 9876543210",
+    "9876543210",
+    "221B Baker Street, London NW1 6XE",
+    "Rua Augusta 12, 1100-053 Lisboa",
+  ])("doesn't make “%s” the headline", async (line) => {
+    const { data } = await parseResume(`Maya Fernandes\n${line}\nmaya@example.com\n`);
+
+    expect(data.basics.label).toBe("");
+    expect(JSON.stringify(data.basics)).toContain(line.split(" | ").at(-1));
+  });
 });
