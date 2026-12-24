@@ -721,11 +721,14 @@ function readCredit(entry: Entry) {
 const HEADER_SPLIT_RE = /\s*[|•·]\s*/;
 const CONTACT_LABEL_RE =
   /^(?:e-?mail|phone|mobile|tel|linkedin|github|website|portfolio|address|location|web)?$/i;
+/** What says which number or address follows, such as "Mobile:" or "(home)". */
+const HEADER_LABEL_RE =
+  /^(?:phone|mobile|tel|cell|ph|contact|address)\s*\.?\s*[:-]\s*|\s*\((?:phone|mobile|home|work|cell)\)$/gi;
 /** A number alone, whether or not it reads as the phone number. */
 const NUMBER_RE = /^\+?\(?\+?\d[\d\s().-]{5,}\d$/;
 /** A street or a postcode, on a line that has a number. */
 const ADDRESS_RE =
-  /\b(?:street|road|rd\.|avenue|ave\.?|lane|boulevard|blvd\.?|drive|apartment|apt\.?|suite|flat|rua|avenida|calle)\b|stra(?:ß|ss)e\b|\b\d{5}(?:-\d{4})?\b|\b\d{4}-\d{3}\b|\b[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}\b|\b\d{6}\b/i;
+  /^\d+[a-z]?,?\s.*\b(?:st|rd|ln|ct|way|place|square|terrace|close|court)\b|\b(?:street|road|rd\.|avenue|ave\.?|lane|boulevard|blvd\.?|drive|apartment|apt\.?|suite|flat|rua|avenida|calle)\b|stra(?:ß|ss)e\b|\b\d{5}(?:-\d{4})?\b|\b\d{4}-\d{3}\b|\b[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}\b|\b\d{6}\b/i;
 const BARE_URL_RE =
   /^(?:[a-z]+\s*:\s*)?((?:[a-z0-9-]+\.)+(?:com|dev|io|net|org|me|co|app|design|page|site|xyz|in|uk|de)(?:\/\S*)?)$/i;
 
@@ -750,10 +753,11 @@ function parseHeader(text: string): { basics: ResumeBasics; rest: string[] } {
   const groups = lines
     .map((line) =>
       line.split(HEADER_SPLIT_RE).filter((fragment) => {
+        const bare = fragment.replace(HEADER_LABEL_RE, "");
         // An address without "https://" or "www." that the search above didn't see.
-        const bare = extractUrls(fragment).length ? "" : BARE_URL_RE.exec(fragment)?.[1];
-        if (bare) {
-          urls.push(bare);
+        const site = extractUrls(fragment).length ? "" : BARE_URL_RE.exec(fragment)?.[1];
+        if (site) {
+          urls.push(site);
           return false;
         }
 
@@ -763,18 +767,18 @@ function parseHeader(text: string): { basics: ResumeBasics; rest: string[] } {
           return false;
         }
 
-        const left = [email, phone, ...extractUrls(fragment)]
-          .reduce((value, part) => (part ? value.replace(part, "") : value), fragment)
+        const left = [email, phone, ...extractUrls(bare)]
+          .reduce((value, part) => (part ? value.replace(part, "") : value), bare)
           .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}.!?)]+$/gu, "");
         if (CONTACT_LABEL_RE.test(left)) return false;
 
-        if (NUMBER_RE.test(fragment)) {
-          if (phone) numbers.push(fragment);
-          else phone = fragment;
+        if (NUMBER_RE.test(bare)) {
+          if (phone) numbers.push(bare);
+          else phone = bare;
           return false;
         }
-        if (/\d/.test(fragment) && ADDRESS_RE.test(fragment) && !isProse(fragment)) {
-          address.push(fragment);
+        if (/\d/.test(left) && ADDRESS_RE.test(left) && !isProse(left)) {
+          address.push(bare);
           return false;
         }
         return true;

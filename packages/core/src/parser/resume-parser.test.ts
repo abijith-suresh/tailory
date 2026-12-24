@@ -671,6 +671,12 @@ Engineer
     expect(data.work).toMatchObject([{ name: "Acme Corp", position: "Engineer" }]);
   });
 
+  it("reads a labelled phone number as the phone, not an address", async () => {
+    const { data } = await parseResume("Maya Fernandes\nContact: +91 98765 43210\n");
+
+    expect(data.basics).toMatchObject({ label: "", phone: "+91 98765 43210", location: {} });
+  });
+
   it("takes a GPA off a line without breaking its dates", async () => {
     const data = await sectionOf(
       "Education",
@@ -723,12 +729,14 @@ Engineer
   it.each([
     "+91 98765 43210 | 9876543210",
     "9876543210",
+    "Mobile: 9876543210",
+    "12 High St, Leeds",
     "221B Baker Street, London NW1 6XE",
     "Rua Augusta 12, 1100-053 Lisboa",
   ])("doesn't make “%s” the headline", async (line) => {
     const { data } = await parseResume(`Maya Fernandes\n${line}\nmaya@example.com\n`);
 
     expect(data.basics.label).toBe("");
-    expect(JSON.stringify(data.basics)).toContain(line.split(" | ").at(-1));
+    expect(JSON.stringify(data.basics)).toContain(line.split(/ \| |: /).at(-1));
   });
 });
