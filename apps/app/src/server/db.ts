@@ -1,23 +1,15 @@
-import { chmodSync, existsSync, mkdirSync } from "node:fs";
-import path from "node:path";
+import { chmodSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+
+import { HOST } from "../protocol.ts";
+import { databaseFile, explainFolderError, Problem, prepareDataDir } from "../shared/runtime.ts";
 
 // One person's data in one SQLite file: a single profile, their applications, and the change log.
 
 export type Db = DatabaseSync;
 
-/** The data folder can't be opened, for a reason the person can act on. */
-export class DatabaseError extends Error {
-  override name = "DatabaseError";
-}
-
-export const databaseFile = (dataDir: string) => path.join(dataDir, "tailory.db");
-
-/** Creates the data folder, and keeps other accounts on this computer out of it. */
-export const prepareDataDir = (dataDir: string) => {
-  mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-  chmodSync(dataDir, 0o700);
-};
+/** Another process has the data folder's database open. */
+export class DataInUse extends Problem {}
 
 /**
  * The schema, as the steps that build it. `user_version` in the file counts the steps it has had.
@@ -67,9 +59,6 @@ const SCHEMA_STEPS = [
   `,
 ];
 
-/** How long to wait for another Tailory to let go, which a command does within a moment. */
-const LOCK_WAIT_MS = 2_000;
-
 // SQLite's result codes: https://www.sqlite.org/rescode.html
 const BUSY = 5;
 const DAMAGED = [11, 26];
@@ -86,37 +75,28 @@ const sqliteCode = (error: unknown) => {
  * What to tell the person about an error from the data folder or its database, or null when it is
  * something else.
  */
-export const explainDataError = (error: unknown, dataDir: string): DatabaseError | null => {
-  if (error instanceof DatabaseError) return error;
-  const sqlite = sqliteCode(error) ?? 0;
-  const system = (error as NodeJS.ErrnoException).code ?? "";
-  if (sqlite === BUSY) {
-    return new DatabaseError(
-      `Another Tailory is using ${dataDir}. Try again in a moment, or stop it first.`
+export const explainDataError = (error: unknown, dataDir: string): Problem | null => {
+  if (error instanceof Problem) return error;
+  const code = sqliteCode(error) ?? 0;
+  if (code === BUSY) {
+    return new DataInUse(
+      `Another Tailory is using ${dataDir}. Try again in a moment, or stop it first. If you run this in a sandbox, it may be blocking connections to ${HOST}: allow them.`
     );
   }
-  if (DAMAGED.includes(sqlite)) {
-    return new DatabaseError(
+  if (DAMAGED.includes(code)) {
+    return new Problem(
       `Tailory can't read ${databaseFile(dataDir)}: the file is damaged. It was left as it is. Put a copy from a backup in its place, or move it out of the folder to start empty.`
     );
   }
-  if (sqlite === FULL || system === "ENOSPC") {
-    return new DatabaseError(
-      `The disk is full, so Tailory can't save to ${dataDir}. Free some space, then try again.`
-    );
-  }
-  if (NOT_ALLOWED.includes(sqlite) || ["EACCES", "EPERM", "EROFS"].includes(system)) {
-    return new DatabaseError(
-      `Tailory isn't allowed to write to ${dataDir}. Check that the folder and the files in it belong to your account and aren't read-only.`
-    );
-  }
-  return null;
+  if (code === FULL) return explainFolderError({ code: "ENOSPC" }, dataDir);
+  if (NOT_ALLOWED.includes(code)) return explainFolderError({ code: "EACCES" }, dataDir);
+  return explainFolderError(error, dataDir);
 };
 
 const updateSchema = (db: Db, file: string) => {
   const { user_version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
   if (user_version > SCHEMA_STEPS.length) {
-    throw new DatabaseError(
+    throw new Problem(
       `${file} was saved by a newer Tailory, and this one can't read it. Update Tailory, then try again.`
     );
   }
@@ -135,7 +115,7 @@ export const openDatabase = (dataDir: string): Db => {
   let db: Db | undefined;
   try {
     prepareDataDir(dataDir);
-    db = new DatabaseSync(file, { timeout: LOCK_WAIT_MS });
+    db = new DatabaseSync(file);
     chmodSync(file, 0o600);
     // A confirmed write must survive a power cut. With synchronous=FULL a commit returns once the
     // journal, the database and the emptied journal are each synced, and fullfsync makes macOS
@@ -162,20 +142,6 @@ export const openDatabase = (dataDir: string): Db => {
   }
 };
 
-/** Whether a running process, this one included, has the data folder's database open. */
-export const isDatabaseOpen = (dataDir: string): boolean => {
-  let db: Db | undefined;
-  try {
-    db = new DatabaseSync(databaseFile(dataDir), { readOnly: true });
-    db.exec("PRAGMA schema_version");
-    return false;
-  } catch (error) {
-    return sqliteCode(error) === BUSY;
-  } finally {
-    db?.close();
-  }
-};
-
 /** Runs `work` as one transaction: all of its writes are saved, or none when it throws. */
 export const transaction = <T>(db: Db, work: () => T): T => {
   db.exec("BEGIN");
@@ -188,18 +154,4 @@ export const transaction = <T>(db: Db, work: () => T): T => {
     if (db.isTransaction) db.exec("ROLLBACK");
     throw error;
   }
-};
-
-/** The folders earlier builds kept their database in. */
-const OLDER_DATA = ["database", "pglite"];
-
-/**
- * What to tell the person when this folder holds an earlier build's data and Tailory is about to
- * start empty beside it. Null once `tailory.db` exists, so they are told once.
- */
-export const olderDataNotice = (dataDir: string): string | null => {
-  if (existsSync(databaseFile(dataDir))) return null;
-  const older = OLDER_DATA.map((name) => path.join(dataDir, name)).filter((dir) => existsSync(dir));
-  if (older.length === 0) return null;
-  return `This Tailory starts empty: it can't read the data an earlier version saved. That data is still in ${older.join(" and ")}, unchanged.`;
 };

@@ -1,7 +1,7 @@
-// Installs the packed app in an empty folder and checks `tailory ui` and `tailory stop` the way a
-// person and an agent use them: start in the background and get the terminal back, find the same
-// Tailory again, stop it, refuse a busy port, stop when idle, and leave a Tailory started in a
-// terminal alone. Every path is a fresh temporary folder: no real data folder or browser.
+// Installs the packed app in an empty folder and checks the one background server the way people
+// and agents use it: any command starts it, commands started together share it, a new version
+// replaces it, and it stops when asked or when nothing uses it. Every path is a fresh temporary
+// folder: no real data folder or browser.
 //
 //   node apps/app/scripts/launch-smoke.mjs [--tarball <absolute path>]
 
@@ -9,10 +9,13 @@ import { execFile, execFileSync, spawn } from "node:child_process";
 import {
   appendFileSync,
   chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -20,7 +23,6 @@ import { request } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { findTarball } from "./pack.mjs";
@@ -29,25 +31,6 @@ const windows = process.platform === "win32";
 
 const check = (condition, message) => {
   if (!condition) throw new Error(`Launch smoke test failed: ${message}`);
-};
-
-/** A request with an explicit Host, which fetch() doesn't let callers set. */
-const send = (url, { method = "GET", headers = {} } = {}) =>
-  new Promise((resolve, reject) => {
-    const req = request(url, { method, headers }, (res) => {
-      res.resume();
-      res.on("end", () => resolve(res.statusCode));
-    });
-    req.on("error", reject);
-    req.end();
-  });
-
-const answers = async (url) => {
-  try {
-    return (await send(`${url}/presence`, { method: "POST" })) === 204;
-  } catch {
-    return false;
-  }
 };
 
 const waitFor = async (condition, ms, message) => {
@@ -59,6 +42,16 @@ const waitFor = async (condition, ms, message) => {
   check(false, message);
 };
 
+/** Holds a free port until told to let go. */
+const holdPort = () =>
+  new Promise((resolve) => {
+    const holder = createServer();
+    holder.listen(0, "127.0.0.1", () => {
+      const { port } = holder.address();
+      resolve({ port, free: () => new Promise((done) => holder.close(done)) });
+    });
+  });
+
 const work = mkdtempSync(path.join(tmpdir(), "tailory-launch-"));
 // Every folder the app could take its data folder from points inside `work`.
 const home = path.join(work, "home");
@@ -69,19 +62,20 @@ const env = {
   XDG_DATA_HOME: path.join(work, "xdg"),
   LOCALAPPDATA: path.join(work, "local"),
 };
-delete env.PORT;
 delete env.npm_command;
-let bin;
+const project = path.join(work, "project");
+const installed = path.join(project, "node_modules", "tailory");
+const cli = path.join(installed, "dist", "cli.js");
 let dataDir;
 
-/** Runs `tailory <args>` to the end and returns what it printed. */
-const tailory = (args, extraEnv = {}) =>
+/** Runs a program to the end, once everything it printed to has closed. */
+const run = (file, args, extraEnv = {}) =>
   new Promise((resolve) => {
     const started = performance.now();
     execFile(
-      process.execPath,
-      [bin, ...args],
-      { env: { ...env, ...extraEnv }, encoding: "utf8", timeout: 90_000 },
+      file,
+      args,
+      { env: { ...env, ...extraEnv }, encoding: "utf8", timeout: 90_000, maxBuffer: 1e8 },
       (error, stdout, stderr) =>
         resolve({
           code: error ? (typeof error.code === "number" ? error.code : -1) : 0,
@@ -91,34 +85,85 @@ const tailory = (args, extraEnv = {}) =>
         })
     );
   });
+const tailory = (args, extraEnv) => run(process.execPath, [cli, ...args], extraEnv);
 
-const urlOf = (output) => output.match(/running at (http:\/\/\S+)/)?.[1];
-const serverJson = () => path.join(dataDir, "server.json");
-/** Whether a process has the data folder's database open. */
-const dataInUse = () => {
-  let db;
-  try {
-    db = new DatabaseSync(path.join(dataDir, "tailory.db"), { readOnly: true });
-    db.exec("PRAGMA schema_version");
-    return false;
-  } catch (error) {
-    if (error.errcode === 5) return true;
-    throw error;
-  } finally {
-    db?.close();
-  }
+/** Runs an agent's command and returns its JSON. */
+const command = async (name, input = {}, extraEnv = {}) => {
+  const result = await tailory([name, "--input", JSON.stringify(input)], extraEnv);
+  check(result.code === 0, `${name} failed: ${result.stderr}`);
+  return JSON.parse(result.stdout.slice(result.stdout.indexOf("\n") + 1));
 };
-const readJson = (file) => {
+
+/** Checks that a command that can't work says why in one plain message. */
+const refuses = async (args, said, extraEnv) => {
+  const { code, stderr } = await tailory(args, extraEnv);
+  const line = `tailory ${args.join(" ")}`;
+  check(code === 1, `${line} exited with ${code}`);
+  check(stderr.includes(said), `${line} said: ${stderr}`);
+  check(stderr.trim().split("\n").length === 1, `${line} said more than one line: ${stderr}`);
+};
+
+const serverFile = () => path.join(dataDir, "server.json");
+const serverInfo = () => {
   try {
-    return JSON.parse(readFileSync(file, "utf8"));
+    return JSON.parse(readFileSync(serverFile(), "utf8"));
   } catch {
     return null;
   }
 };
+const isRunning = (pid) => {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+};
+/** The processes running the installed `tailory`. */
+const processes = () =>
+  execFileSync("ps", ["-A", "-o", "command="], { encoding: "utf8" })
+    .split("\n")
+    .filter((line) => line.includes(cli));
+
+/** A visible tab checking in. */
+const checkIn = async (url) => {
+  try {
+    return (await fetch(`${url}/presence`, { method: "POST" })).status === 204;
+  } catch {
+    return false;
+  }
+};
+
+const stopServer = async () => {
+  const { pid } = serverInfo();
+  const stopped = await tailory(["stop"]);
+  check(stopped.code === 0, `tailory stop exited with ${stopped.code}: ${stopped.stderr}`);
+  check(stopped.stdout.includes("Tailory stopped."), `tailory stop said: ${stopped.stdout}`);
+  await waitFor(() => !isRunning(pid), 5_000, "the server is still running after tailory stop");
+  return stopped;
+};
+
+/** A command the server has taken on and can't finish until the test sends the rest of it. */
+const slowCommand = async ({ url, key }) => {
+  let finish;
+  const answer = new Promise((resolve, reject) => {
+    const req = request(
+      `${url}/cli/create_application`,
+      { method: "POST", headers: { "x-tailory-key": key, expect: "100-continue" } },
+      (res) => {
+        res.resume();
+        res.on("end", () => resolve(res.statusCode));
+      }
+    );
+    req.on("error", reject);
+    finish = () => req.end('{"company":"Slow","role":"Engineer"}');
+    req.on("continue", () => req.write(" "));
+  });
+  await delay(300);
+  return { answer, finish };
+};
 
 try {
   const tarball = findTarball();
-  const project = path.join(work, "project");
   mkdirSync(project);
   mkdirSync(home);
   writeFileSync(path.join(project, "package.json"), '{ "private": true }\n');
@@ -127,204 +172,230 @@ try {
     ["install", "--no-audit", "--no-fund", "--cache", path.join(work, "npm-cache"), tarball],
     { cwd: project, stdio: ["ignore", "ignore", "inherit"], shell: windows }
   );
-  bin = path.join(project, "node_modules", "tailory", "bin", "tailory.mjs");
+  const { port, free } = await holdPort();
+  env.PORT = String(port);
 
-  // Start in the background. The command returns once Tailory answers, with the address.
-  const first = await tailory(["ui", "--port", "0"]);
-  check(first.code === 0, `tailory ui exited with ${first.code}: ${first.stderr}`);
-  const url = urlOf(first.stdout);
-  check(url, `tailory ui printed no address: ${first.stdout}`);
-  dataDir = first.stdout.match(/^Data: (.+)$/m)?.[1]?.trim();
-  check(dataDir?.startsWith(work), `the data folder ${dataDir} is outside the test folder`);
-  check(first.stdout.includes("stop"), "tailory ui doesn't say how to stop it");
-  const info = readJson(serverJson());
-  check(info?.background === true, "server.json doesn't mark the background Tailory");
-  check(!first.stdout.includes(info.key), "tailory ui printed the key");
-  check((await send(url)) === 200, "the background Tailory doesn't serve the app");
+  // Starts that fail together each say why, and leave nothing running.
+  await Promise.all(
+    Array.from({ length: 6 }, () =>
+      refuses(
+        ["get-profile"],
+        `Port ${port} is already in use. To use another, run tailory ui --port <port>.`
+      )
+    )
+  );
+  await free();
+  dataDir = [
+    path.join(env.XDG_DATA_HOME, "tailory"),
+    path.join(env.LOCALAPPDATA, "Tailory"),
+    path.join(home, "Library", "Application Support", "Tailory"),
+  ].find((folder) => existsSync(folder));
+  check(dataDir, "no data folder inside the test folder");
+  check(!serverInfo(), "a failed start left server.json behind");
+  rmSync(dataDir, { recursive: true });
 
-  // The loopback check covers the new paths too.
-  for (const target of ["/presence", "/stop"]) {
-    const status = await send(`${url}${target}`, {
-      method: "POST",
-      headers: { host: "evil.example" },
-    });
-    check(status === 403, `POST ${target} with a foreign Host answered ${status}`);
+  // Twelve commands at once on a new computer: all work, through one server.
+  const twelve = await Promise.all(
+    Array.from({ length: 12 }, (_, index) =>
+      command("create-application", { company: `Company ${index}`, role: "Engineer" })
+    )
+  );
+  check(new Set(twelve.map((made) => made.application.id)).size === 12, "ids repeat");
+  check((await command("list-applications")).applications.length === 12, "not all were saved");
+  if (!windows) {
+    await waitFor(() => processes().length === 1, 25_000, "more than one server is left");
   }
-  check((await send(`${url}/stop`, { method: "POST" })) === 403, "/stop answered without the key");
+  const { url, pid, key } = serverInfo();
+  check(url === `http://127.0.0.1:${port}`, `it runs at ${url}, not on port ${port}`);
 
-  // Again: the same Tailory, at once.
-  const again = await tailory(["ui", "--port", "0"]);
-  check(again.code === 0 && urlOf(again.stdout) === url, `a second tailory ui: ${again.stdout}`);
-  check(readJson(serverJson())?.pid === info.pid, "a second tailory ui started another Tailory");
+  // tailory ui finds the same server.
+  const ui = await tailory(["ui"]);
+  check(ui.code === 0 && ui.stdout.includes(`running at ${url}`), `tailory ui said: ${ui.stdout}`);
+  check(!ui.stdout.includes(key), "tailory ui printed the key");
+  check((await fetch(`${url}/stop`, { method: "POST" })).status === 403, "/stop needs no key");
+  const second = await tailory([]);
+  check(second.stdout.includes(`already running at ${url}`), `a second one said: ${second.stdout}`);
+  check(serverInfo().pid === pid, "another server took over");
 
-  // An agent's commands go to it, downloads included.
-  const run = async (name, input) => {
-    const result = await tailory([name, "--input", JSON.stringify(input)]);
-    check(result.code === 0, `${name} failed: ${result.stderr}`);
-    return JSON.parse(result.stdout.slice(result.stdout.indexOf("\n") + 1));
-  };
-  await run("update-profile", {
-    replace: {
-      basics: { name: "Launch Smoke" },
-      work: [{ name: "Acme", position: "Engineer", highlights: ["Shipped the thing"] }],
-    },
+  // Mistakes and a reader that leaves early.
+  await refuses(["get-profile", "--input", "@missing.json"], "Can't read missing.json");
+  if (!windows) {
+    await command("update-profile", {
+      replace: { basics: { name: "Launch Smoke", summary: "Long. ".repeat(20_000) } },
+    });
+    const head = await run("sh", ["-c", `"${process.execPath}" "${cli}" get-profile | head -n 1`]);
+    check(head.stdout.startsWith("Profile:"), `get-profile | head printed: ${head.stdout}`);
+    check(head.stderr === "", `get-profile | head said: ${head.stderr}`);
+  }
+
+  // The files under a running server go away, as when npm replaces them. The server keeps
+  // working, pages and page fit included, though it has printed nothing yet since it started.
+  await stopServer();
+  await command("get-profile");
+  const old = serverInfo();
+  const away = path.join(work, "away");
+  renameSync(installed, away);
+  const page = await (await fetch(old.url)).text();
+  const script = page.match(/src="(\/assets\/[^"]+\.js)"/)?.[1];
+  check(script && (await fetch(old.url + script)).status === 200, "its pages lost their script");
+  const written = await fetch(`${old.url}/cli/create_application`, {
+    method: "POST",
+    headers: { "x-tailory-key": old.key },
+    body: '{"company":"Replaced","role":"Engineer"}',
   });
-  const created = await run("create-application", { company: "Acme", role: "Engineer" });
-  const exported = await run("export-resume", { applicationId: created.application.id });
-  check((await fetch(exported.url)).status === 200, "the download from the background failed");
+  const { text } = await written.json();
+  check(text?.includes('"pagesNeeded":'), `a write without the package's files answered: ${text}`);
 
-  // Starting in a terminal while it runs points at it.
-  const foregroundToo = await tailory(["--port", "0"]);
-  check(
-    foregroundToo.code === 1,
-    `tailory beside a background Tailory exited ${foregroundToo.code}`
-  );
-  check(foregroundToo.stderr.includes(url), `unexpected message: ${foregroundToo.stderr}`);
+  // Another build in its place: its first commands wait for the old server to finish a command,
+  // then replace it.
+  cpSync(away, installed, { recursive: true });
+  for (const file of readdirSync(path.join(installed, "dist"), { recursive: true })) {
+    if (!file.endsWith(".js")) continue;
+    const full = path.join(installed, "dist", file);
+    const code = readFileSync(full, "utf8");
+    if (code.includes(old.build)) writeFileSync(full, code.replaceAll(old.build, "another-build"));
+  }
+  const slow = await slowCommand(old);
+  const next = Promise.all([1, 2, 3, 4].map(() => command("list-applications")));
+  await delay(1_000);
+  check(serverInfo().pid === old.pid, "the old server was replaced before it finished its work");
+  slow.finish();
+  check((await slow.answer) === 200, "the old server didn't finish the command it had taken on");
+  for (const { applications } of await next) {
+    const companies = applications.map((application) => application.company);
+    check(companies.includes("Slow"), "the new server lost what the old one saved");
+  }
+  check(serverInfo().build === "another-build", "the new version still uses the old server");
+  check(!isRunning(old.pid), "the old server is still running");
 
-  // Stop it.
-  const stopped = await tailory(["stop"]);
-  check(stopped.code === 0, `tailory stop exited with ${stopped.code}: ${stopped.stderr}`);
-  check(stopped.stdout.includes("Tailory stopped."), `tailory stop said: ${stopped.stdout}`);
-  check(!existsSync(serverJson()), "tailory stop left server.json behind");
-  check(!dataInUse(), "Tailory still holds its data after tailory stop");
-  check(!(await answers(url)), "Tailory still answers after tailory stop");
-  const stoppedAgain = await tailory(["stop"]);
-  check(stoppedAgain.code === 0, `a second tailory stop exited with ${stoppedAgain.code}`);
-
-  // With nothing running, commands open the data folder themselves.
-  const offline = await run("get-profile", {});
-  check(offline.profile.basics.name === "Launch Smoke", "the profile didn't survive the stop");
-
-  // A busy port: an error, and nothing left running.
-  const blocker = createServer();
-  await new Promise((resolve) => blocker.listen(0, "127.0.0.1", resolve));
-  const busyPort = blocker.address().port;
-  const busy = await tailory(["ui", "--port", String(busyPort)]);
-  blocker.close();
-  check(busy.code === 1, `tailory ui on a busy port exited with ${busy.code}`);
-  check(busy.stderr.includes(`Port ${busyPort} is already in use`), `said: ${busy.stderr}`);
-  check(!existsSync(serverJson()) && !dataInUse(), "a failed start is still running");
-
-  // Two at once: one Tailory, both get its address.
-  const pair = await Promise.all([tailory(["ui", "--port", "0"]), tailory(["ui", "--port", "0"])]);
-  check(
-    pair.every((result) => result.code === 0),
-    `two tailory ui at once: ${pair.map((result) => result.stderr).join(" | ")}`
-  );
-  check(urlOf(pair[0].stdout) === urlOf(pair[1].stdout), "two tailory ui gave two addresses");
-  check((await tailory(["stop"])).code === 0, "tailory stop after two starts failed");
-
-  // tailory stop never cuts off work under way. An agent command whose body hasn't fully arrived
-  // holds the server, the way a slow save or export would, until the test sends the rest.
-  const busyRun = await tailory(["ui", "--port", "0"]);
-  const busyUrl = urlOf(busyRun.stdout);
-  check(busyRun.code === 0 && busyUrl, `tailory ui for the busy stop: ${busyRun.stderr}`);
-  const { key } = readJson(serverJson());
-  let finishBody;
-  const pending = new Promise((resolve, reject) => {
-    const req = request(
-      `${busyUrl}/cli/get_profile`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json", "content-length": 2, "x-tailory-key": key },
-      },
-      (res) => {
-        let body = "";
-        res.setEncoding("utf8");
-        res.on("data", (chunk) => {
-          body += chunk;
-        });
-        res.on("end", () => resolve({ status: res.statusCode, body }));
-      }
-    );
-    req.on("error", reject);
-    req.write("{");
-    finishBody = () => req.end("}");
-  });
-  await delay(300);
-  const busyStop = await tailory(["stop"]);
-  check(busyStop.code === 0, `tailory stop with work under way exited ${busyStop.code}`);
-  check(busyStop.stdout.includes("under way"), `tailory stop said: ${busyStop.stdout}`);
-  // It returns once Tailory says work is under way, not after waiting for the data folder.
-  check(busyStop.ms < 5_000, `tailory stop with work under way took ${Math.round(busyStop.ms)} ms`);
-  check(dataInUse(), "Tailory let go of its data before the work under way finished");
-  check(
-    (await send(`${busyUrl}/presence`, { method: "POST" })) === 503,
-    "a stopping Tailory took new work"
-  );
-  const whileStopping = await tailory(["ui", "--port", "0"]);
-  check(whileStopping.code === 1, `tailory ui while stopping exited ${whileStopping.code}`);
-  check(whileStopping.stderr.includes("stopping"), `tailory ui said: ${whileStopping.stderr}`);
-  finishBody();
-  const finished = await pending;
-  check(finished.status === 200, `the request under way answered ${finished.status}`);
-  check(finished.body.includes("Launch Smoke"), "the request under way lost its answer");
-  await waitFor(
-    () => !existsSync(serverJson()) && !dataInUse(),
-    15_000,
-    "Tailory didn't stop after the work under way finished"
-  );
-
-  // Killed in the middle of a run of writes, Tailory has everything it confirmed, and the next
-  // command works at once.
-  const doomed = await tailory(["ui", "--port", "0"]);
-  check(doomed.code === 0, `tailory ui before the kill: ${doomed.stderr}`);
-  const victim = readJson(serverJson());
+  // Killed in the middle of a run of writes, it has everything it confirmed, and the next command
+  // works at once.
+  const victim = serverInfo();
   const confirmed = [];
   try {
     for (let count = 1; ; count++) {
-      const company = `Company ${count}`;
       const response = await fetch(`${victim.url}/cli/create_application`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-tailory-key": victim.key },
-        body: JSON.stringify({ company, role: "Engineer" }),
+        headers: { "x-tailory-key": victim.key },
+        body: JSON.stringify({ company: `Write ${count}`, role: "Engineer" }),
       });
       if (!response.ok) throw new Error(`create_application answered ${response.status}`);
-      confirmed.push(company);
+      confirmed.push(`Write ${count}`);
       // Not waited for, so it lands while a later write is under way.
       if (count === 5) setTimeout(() => process.kill(victim.pid, "SIGKILL"), 50);
     }
   } catch (error) {
     check(confirmed.length >= 5, `the writes before the kill failed: ${error}`);
   }
-  const survived = await run("list-applications", {});
-  const companies = survived.applications.map((application) => application.company);
-  const lost = confirmed.filter((company) => !companies.includes(company));
+  const survived = (await command("list-applications")).applications.map((made) => made.company);
+  const lost = confirmed.filter((company) => !survived.includes(company));
   check(lost.length === 0, `kill -9 lost confirmed writes: ${lost.join(", ")}`);
+  const stopped = await stopServer();
+  check((await tailory(["stop"])).stdout.includes("isn't running"), "a second stop found it");
 
-  // A data file that can't be read is named and left alone, from a start and from a command.
+  // From PowerShell, with its output piped: the pipe closes when the command ends, not when the
+  // server it started does.
+  if (windows) {
+    const shell = await run(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", "& $env:NODE_EXE $env:CLI get-profile"],
+      { NODE_EXE: process.execPath, CLI: cli }
+    );
+    check(shell.code === 0 && shell.stdout.startsWith("Profile:"), `PowerShell: ${shell.stderr}`);
+    check(shell.ms < 60_000, `PowerShell waited ${Math.round(shell.ms)} ms`);
+    check(isRunning(serverInfo()?.pid), "the server ended with the command that started it");
+    await stopServer();
+  }
+
+  // A data file that can't be read is named and left alone.
   const dataFile = path.join(dataDir, "tailory.db");
   const intact = readFileSync(dataFile);
   const damaged = intact.subarray(0, 5_000);
   writeFileSync(dataFile, damaged);
-  for (const args of [["ui", "--port", "0"], ["get-profile"]]) {
-    const result = await tailory(args);
-    check(result.code === 1, `tailory ${args[0]} on a damaged file exited ${result.code}`);
-    check(
-      result.stderr.includes(`can't read ${dataFile}`) && !result.stderr.includes("    at "),
-      `tailory ${args[0]} on a damaged file said: ${result.stderr}`
-    );
-  }
+  await refuses(["get-profile"], `can't read ${dataFile}`);
   check(readFileSync(dataFile).equals(damaged), "Tailory changed a data file it can't read");
   writeFileSync(dataFile, intact);
 
-  // Idle: an open tab keeps it running; with nothing using it, it stops by itself.
-  const idle = await tailory(["ui", "--port", "0"], { TAILORY_IDLE_MS: "3000" });
-  const idleUrl = urlOf(idle.stdout);
-  check(idle.code === 0 && idleUrl, `tailory ui for the idle check: ${idle.stderr}`);
-  for (let second = 0; second < 8; second++) {
-    check(await answers(idleUrl), "the background Tailory stopped while a tab was checking in");
-    await delay(1_000);
-  }
-  await waitFor(
-    () => !existsSync(serverJson()) && !dataInUse(),
-    20_000,
-    "the background Tailory didn't stop when idle"
+  // A sandbox that blocks loopback, first when listening and then when connecting.
+  const blocked = path.join(work, "blocked.cjs");
+  writeFileSync(
+    blocked,
+    `const net = require("node:net");
+    const deny = (syscall) => function () {
+      const error = Object.assign(new Error("denied"), { code: "EPERM", syscall });
+      process.nextTick(() => (this.destroy ? this.destroy(error) : this.emit("error", error)));
+      return this;
+    };
+    net.Server.prototype.listen = deny("listen");
+    net.Socket.prototype.connect = deny("connect");`
   );
-  check(!(await answers(idleUrl)), "the idle Tailory still answers");
+  const sandbox = { NODE_OPTIONS: `--require "${blocked.replaceAll("\\", "/")}"` };
+  await refuses(["get-profile"], "Allow it to listen and connect on 127.0.0.1", sandbox);
+  await command("get-profile");
+  await refuses(["get-profile"], "Allow it to listen and connect on 127.0.0.1", sandbox);
+  await stopServer();
+
+  // A data folder that was used before and is read-only now, as on a read-only disk.
+  const readOnly = path.join(work, "read-only.cjs");
+  writeFileSync(
+    readOnly,
+    `const fs = require("node:fs");
+    for (const name of ["chmodSync", "openSync", "writeFileSync"]) {
+      const real = fs[name];
+      fs[name] = (file, ...rest) => {
+        if (!String(file).startsWith(${JSON.stringify(dataDir)})) return real(file, ...rest);
+        throw Object.assign(new Error("read-only"), { code: "EROFS" });
+      };
+    }
+    require("node:module").syncBuiltinESMExports();`
+  );
+  await refuses(["get-profile"], `isn't allowed to write to ${dataDir}`, {
+    NODE_OPTIONS: `--require "${readOnly.replaceAll("\\", "/")}"`,
+  });
+
+  // Windows has no such mode, and root may write anywhere.
+  if (!windows && process.getuid() !== 0) {
+    const locked = path.join(work, "locked");
+    mkdirSync(locked, { mode: 0o500 });
+    const lockedEnv = { XDG_DATA_HOME: locked, HOME: locked };
+    await refuses(["get-profile"], "isn't allowed to write to", lockedEnv);
+  }
+
+  // Beside an earlier version's data it starts empty, and says once where that data is.
+  const older = path.join(work, "older", path.relative(work, dataDir));
+  mkdirSync(path.join(older, "database"), { recursive: true });
+  const olderHome = Object.fromEntries(
+    ["HOME", "XDG_DATA_HOME", "LOCALAPPDATA"].map((name) => [
+      name,
+      path.join(work, "older", path.relative(work, env[name])),
+    ])
+  );
+  olderHome.USERPROFILE = olderHome.HOME;
+  const told = await tailory(["get-profile"], olderHome);
+  check(told.stderr.includes(path.join(older, "database")), `it said: ${told.stderr}`);
+  const again = await tailory(["get-profile"], olderHome);
+  check(again.code === 0 && again.stderr === "", `it said again: ${again.stderr}`);
+  await tailory(["stop"], olderHome);
+
+  // Idle: a visible tab keeps it running, also across the computer's sleep. Without one it stops.
+  await command("get-profile", {}, { TAILORY_IDLE_MS: "2000" });
+  const idle = serverInfo();
+  for (let count = 0; count < 8; count++) {
+    check(await checkIn(idle.url), "it stopped while a tab was checking in");
+    await delay(400);
+  }
+  if (!windows) {
+    process.kill(idle.pid, "SIGSTOP");
+    await delay(3_000);
+    process.kill(idle.pid, "SIGCONT");
+    await delay(400);
+    check(await checkIn(idle.url), "it stopped on waking, before the tab could check in");
+  }
+  await waitFor(() => !isRunning(idle.pid), 20_000, "it didn't stop when idle");
+  check(!existsSync(serverFile()), "the idle server left server.json behind");
 
   // --open asks the system opener, and a missing opener is no failure. Windows' opener would
-  // start a real browser, so the unit tests cover it there.
+  // start a real browser.
   if (!windows) {
     const fakeBin = path.join(work, "fake-bin");
     const opened = path.join(work, "opened.txt");
@@ -332,46 +403,42 @@ try {
     const opener = path.join(fakeBin, process.platform === "darwin" ? "open" : "xdg-open");
     writeFileSync(opener, `#!/bin/sh\nprintf '%s' "$1" > "${opened}"\n`);
     chmodSync(opener, 0o755);
-    const withOpen = await tailory(["ui", "--open", "--port", "0"], { PATH: fakeBin });
+    const withOpen = await tailory(["ui", "--open"], { PATH: fakeBin });
     check(withOpen.code === 0, `tailory ui --open exited with ${withOpen.code}`);
-    await waitFor(() => existsSync(opened), 5_000, "tailory ui --open ran no opener");
-    check(readFileSync(opened, "utf8") === urlOf(withOpen.stdout), "--open opened another URL");
-
+    check(readFileSync(opened, "utf8") === url, "--open opened another address");
     const noOpener = await tailory(["ui", "--open"], { PATH: path.join(work, "empty") });
     check(noOpener.code === 0, `tailory ui --open without an opener exited ${noOpener.code}`);
     check(noOpener.stderr.includes("Couldn't open a browser"), `said: ${noOpener.stderr}`);
-    check((await tailory(["stop"])).code === 0, "tailory stop after --open failed");
+    await stopServer();
   }
 
-  // A Tailory in a terminal: tailory ui finds it, tailory stop leaves it to Ctrl+C.
-  const foreground = spawn(process.execPath, [bin, "--port", "0"], {
-    env,
+  // In a terminal it is the same server, but doesn't stop when idle. Commands find it, and it says
+  // so when tailory stop ends it.
+  const terminal = spawn(process.execPath, [cli], {
+    env: { ...env, TAILORY_IDLE_MS: "300" },
     stdio: ["ignore", "pipe", "inherit"],
   });
-  let foregroundOut = "";
-  foreground.stdout.on("data", (chunk) => {
-    foregroundOut += chunk;
+  let printed = "";
+  terminal.stdout.on("data", (chunk) => {
+    printed += chunk;
   });
-  await waitFor(() => urlOf(foregroundOut), 60_000, "tailory in a terminal didn't start");
+  const ended = new Promise((resolve) => terminal.once("exit", resolve));
+  await waitFor(() => printed.includes("Ready in"), 60_000, "tailory in a terminal didn't start");
+  await delay(1_000);
   const found = await tailory(["ui"]);
-  check(found.code === 0 && urlOf(found.stdout) === urlOf(foregroundOut), "ui missed it");
-  check(found.stdout.includes("Ctrl+C"), `tailory ui said: ${found.stdout}`);
-  const refused = await tailory(["stop"]);
-  check(refused.code === 1, `tailory stop on a terminal Tailory exited ${refused.code}`);
-  check(await answers(urlOf(foregroundOut)), "tailory stop stopped a Tailory in a terminal");
-  foreground.kill();
-  await new Promise((resolve) => foreground.once("exit", resolve));
+  check(found.stdout.includes(`running at ${url}`), `tailory ui said: ${found.stdout}`);
+  await stopServer();
+  check((await ended) === 0, "tailory in a terminal didn't exit with 0");
+  check(printed.includes("another tailory command asked"), `it ended without a word: ${printed}`);
 
-  const s = (ms) => `${(ms / 1000).toFixed(1)} s`;
   const summary = [
-    `### tailory ui on ${process.platform}`,
+    `### One background server on ${process.platform}`,
     "",
     "| Step | Time |",
     "| --- | --- |",
-    `| tailory ui, first start (creates the database) | ${s(first.ms)} |`,
-    `| tailory ui, already running | ${s(again.ms)} |`,
-    `| tailory stop | ${s(stopped.ms)} |`,
-    `| tailory stop with a request under way | ${s(busyStop.ms)} |`,
+    `| A command, server running | ${Math.round(again.ms)} ms |`,
+    `| A command that starts the server | ${Math.round(told.ms)} ms |`,
+    `| tailory stop | ${Math.round(stopped.ms)} ms |`,
     "",
   ].join("\n");
   console.log(summary);
@@ -379,12 +446,8 @@ try {
   console.log("Launch smoke test passed.");
 } finally {
   // Whatever is still running from this test goes.
-  const pid = dataDir && readJson(serverJson())?.pid;
-  if (pid) {
-    try {
-      process.kill(pid);
-    } catch {}
-  }
+  const left = dataDir && serverInfo()?.pid;
+  if (left && isRunning(left)) process.kill(left);
   await delay(500);
   rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
 }

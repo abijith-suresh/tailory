@@ -1,0 +1,52 @@
+import type { ServerResponse } from "node:http";
+import { setTimeout as delay } from "node:timers/promises";
+import { expect, it, onTestFinished, vi } from "vitest";
+
+import { startTestServer, tailory } from "./testing/server";
+
+// Stopping: the requests under way finish first, within a limit. A page that answers when the
+// test says so stands for a save.
+
+const start = async (stopLimitMs?: number) => {
+  const saves: ServerResponse[] = [];
+  const server = await startTestServer({
+    app: async (_req, res) => void saves.push(res),
+    stopLimitMs,
+  });
+  onTestFinished(() => server.close());
+  const save = fetch(`${server.url}/save`).then((response) => response.text());
+  save.catch(() => {});
+  await vi.waitFor(() => expect(saves).toHaveLength(1));
+  return { server, save, finish: () => saves[0]?.end("saved") };
+};
+
+it("finishes a save before it stops, and takes no new work meanwhile", async () => {
+  const { server, save, finish } = await start();
+  const stopped = tailory(["stop"]);
+  await vi.waitFor(async () => expect((await fetch(`${server.url}/`)).status).toBe(503));
+  expect(server.db.isOpen).toBe(true);
+
+  finish();
+  expect(await save).toBe("saved");
+  expect((await stopped).out).toBe("Tailory stopped.");
+  expect(server.db.isOpen).toBe(false);
+});
+
+it("stops in the end when a request never finishes, and says so", async () => {
+  const { server, save } = await start(200);
+  expect((await tailory(["stop"])).out).toContain("1 request(s) took too long");
+  await expect(save).rejects.toThrow();
+  expect(server.db.isOpen).toBe(false);
+});
+
+it("stops once nothing has used it for a while, and not before", async () => {
+  const server = await startTestServer({ idleMs: 900 });
+  onTestFinished(() => server.close());
+  for (let count = 0; count < 6; count++) {
+    expect((await tailory(["ui"])).out).toContain(`running at ${server.url}`);
+    await delay(200);
+  }
+  expect(server.db.isOpen).toBe(true);
+  await vi.waitFor(() => expect(server.db.isOpen).toBe(false), 3_000);
+  expect((await tailory(["stop"])).out).toBe("Tailory isn't running.");
+});

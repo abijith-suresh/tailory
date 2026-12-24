@@ -7,13 +7,14 @@ Exact flags and inputs for every `tailory` command. This is the contract: `tailo
 ```sh
 tailory [--port <port>]            # run in this terminal (default port 4413, env PORT); Ctrl+C stops
 tailory ui [--open] [--port <p>]   # start in the background, or find the running one; print address + data folder
-tailory stop                       # stop a background Tailory; no-op (exit 0) when none runs
+tailory stop                       # stop Tailory; no-op (exit 0) when it isn't running
 tailory --help | -h
 tailory --version | -v
 ```
 
-- `ui` returns once Tailory answers. With `--open` it asks the system opener (`open`, `xdg-open`, `rundll32`); if that fails it says so and Tailory keeps running. A background Tailory stops on `tailory stop` or by itself after 30 minutes idle (an open tab checks in every minute; agent commands count as use).
-- `stop` refuses a terminal Tailory with exit 1 ("Press Ctrl+C there"). Stopping always finishes requests under way (a save or export) first; new requests get 503 meanwhile.
+- `ui` returns once Tailory answers. With `--open` it asks the system opener (`open`, `xdg-open`, `rundll32`); if that fails it says so and Tailory keeps running. Tailory stops on `tailory stop`, and in the background also by itself after 30 minutes idle (a visible tab checks in every minute; agent commands count as use).
+- `stop` also stops a Tailory running in a terminal. Stopping finishes requests under way (a save or export) first, for up to 15 seconds.
+- After an update, the first command replaces the Tailory of the earlier version once that one has finished its work.
 - Tailory binds `127.0.0.1` only, has no sign-in, and refuses non-loopback `Host`/`Origin`.
 
 ## Skill and update
@@ -26,12 +27,12 @@ tailory update [--channel dev|stable] [--check] [--json]
 ```
 
 - `skill install` runs the Vercel Skills CLI at the pinned version with the single base argument set `add <bundled skill dir> -g --skill '*' --copy --no-telemetry`, so the skill always matches the installed CLI version. Interactive runs (stdin+stdout TTYs) add no `--agent`/`-y`: the Skills CLI shows its own picker; cancelling it fails the install and stores nothing, and a changed pick is read back from its lock into the preference. Non-interactive runs are always bounded — `--agent <stored agents plus universal> -y`, or with no stored pick just `--agent universal` (plus the host agent when the environment shows one) — never a bare `-y` and never every agent. The preference `{ "skill": { "choice": "installed" | "declined", "version": "<cli version>", "at": "<ISO>", "agents": [...] } }` is stored in `preferences.json` in the data folder. `skill status` reports the stored agents and whether the canonical copy (`~/.agents/skills/tailory`) matches the bundled skill.
-- `update` channel defaults from the installed version: a `-dev.` prerelease means `dev` (npm tag `dev`); otherwise `stable` (npm tag `latest`). `--check` is read-only and works from any install: it reports `{ from, to, channel, updateAvailable, installMethod }` plus `note`/`code` when an actual update would be refused, exiting 0 unless the lookup fails. One JSON object with `--json` for an update: `{ ok, channel, from, to, updated, skillRefreshed, code? }`. Codes: `no-stable-release` (stable target is still a `0.0.0…` placeholder), `downgrade` (target older than installed, allowed only with an explicit `--channel`), `unsupported-install` (not a global npm install — prints the exact `npm install -g tailory@…` command), `foreground-running` (a terminal Tailory must be stopped with Ctrl+C first), `install-failed`, `verify-failed`, `npm-error`, `stop-failed`, `usage`. After a failed install/verify, update restarts the previous background Tailory when its binary still answers and prints the exact recovery command either way.
+- `update` channel defaults from the installed version: a `-dev.` prerelease means `dev` (npm tag `dev`); otherwise `stable` (npm tag `latest`). `--check` is read-only and works from any install: it reports `{ from, to, channel, updateAvailable, installMethod }` plus `note`/`code` when an actual update would be refused, exiting 0 unless the lookup fails. One JSON object with `--json` for an update: `{ ok, channel, from, to, updated, skillRefreshed, code? }`. Codes: `no-stable-release` (stable target is still a `0.0.0…` placeholder), `downgrade` (target older than installed, allowed only with an explicit `--channel`), `unsupported-install` (not a global npm install — prints the exact `npm install -g tailory@…` command), `install-failed`, `verify-failed`, `npm-error`, `stop-failed`, `usage`. After a failed install/verify, update restarts the previous Tailory when its binary still answers and prints the exact recovery command either way.
 - `update` only proceeds for a global npm install (the package realpath must sit under `npm root -g`). For npx, a local checkout, pnpm, bun, or yarn it exits 1. It never uses sudo. Ask the user before running it.
 
 ## Agent commands
 
-Form: `tailory <command> [--input <json> | --input @<file> | --input -]`. Dashes/underscores interchangeable. Exit 0 = line + JSON result on stdout. Exit 1 = what to fix on stderr, and nothing was changed. Exit 2 = usage mistake.
+Form: `tailory <command> [--input <json> | --input @<file> | --input -]`. Dashes/underscores interchangeable. Exit 0 = line + JSON result on stdout. Exit 1 = what to fix on stderr, and nothing was changed, except after "Tailory stopped before it answered": check whether that change was saved. Exit 2 = usage mistake.
 
 An unknown or wrongly typed field is refused by name, with the valid ones. Every write answers with `changed`; when it is `false`, nothing was different and nothing was logged. If the page can't be measured after a save, the command still succeeds, with `page: null` and a `warning`: don't run it again.
 
@@ -78,7 +79,7 @@ Statuses: `drafting | applied | interviewing | closed`. Closing requires `outcom
 
 ### `export-resume` — input `{ applicationId?, format? }`
 
-`format`: `pdf` (default) | `json`. Without `applicationId`, exports the profile. Returns `{ url, token?, expiresAt?, format, applicationId }` — a loopback download link, valid one hour, only while Tailory runs. Give the link to the user; do not fetch it yourself as a substitute. With nothing running this command errors and tells you to start `tailory ui` first.
+`format`: `pdf` (default) | `json`. Without `applicationId`, exports the profile. Returns `{ url, token?, expiresAt?, format, applicationId }` — a loopback download link, valid one hour, only while Tailory runs. Give the link to the user; do not fetch it yourself as a substitute.
 
 ## Environment
 

@@ -1,11 +1,6 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { exportJsonResumeString, parseJsonResumeString } from "@tailory/core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { announceServer, runAgentCommand, runTool } from "./agent-cli";
-import { standardDataDir } from "./config";
 import {
   type DataContext,
   eraseEverything,
@@ -14,54 +9,26 @@ import {
   listChanges,
   undoChange,
 } from "./data";
-import { type Db, openDatabase } from "./db";
 import { editApplication } from "./pages";
 import { importProfile } from "./profile-page";
-import { setAgentKey } from "./runtime";
-import { startTestServer, type TestServer } from "./testing/server";
+import { tailory as run, startTestServer, type TestServer } from "./testing/server";
+import { runTool } from "./tools";
 
 // What an agent sends either happens or is refused. Driven through `tailory <command>` against a
 // running server, beside the person's own edits in the browser.
 
-const KEY = "test-key-test-key-test-key";
-const home = mkdtempSync(path.join(tmpdir(), "tailory-input-"));
-const env = { XDG_DATA_HOME: home, TAILORY_AGENT: "Claude Code" };
 let server: TestServer;
-let held: Db;
-let forget: () => void;
 let you: DataContext;
 
 beforeAll(async () => {
   server = await startTestServer();
-  setAgentKey(KEY);
-  const dataDir = standardDataDir(process.platform, env, "/nowhere");
-  held = openDatabase(dataDir);
-  forget = announceServer(dataDir, server.url, KEY);
   you = { db: server.db, actor: { kind: "user" } };
 });
 
-afterAll(async () => {
-  forget();
-  held.close();
-  await server.close();
-  rmSync(home, { recursive: true, force: true });
-});
+afterAll(() => server.close());
 
-const tailory = async (command: string, input: object = {}) => {
-  let out = "";
-  let err = "";
-  const code = await runAgentCommand([command, "--input", JSON.stringify(input)], env, {
-    out: (text) => {
-      out += text;
-    },
-    err: (text) => {
-      err += text;
-    },
-    stdin: async () => "",
-  });
-  const data = code === 0 ? JSON.parse(out.slice(out.indexOf("\n") + 1)) : null;
-  return { code, out, err, data };
-};
+const tailory = (command: string, input: object = {}) =>
+  run([command, "--input", JSON.stringify(input)]);
 
 const RESUME = {
   basics: {
@@ -208,8 +175,8 @@ describe("input a command doesn't take", () => {
 
   it.each(cases)("%s refuses %s", async (command, _, input, says) => {
     const before = await stored();
-    const { code, out, err } = await tailory(command, input());
-    expect({ code, out }).toEqual({ code: 1, out: "" });
+    const { ok, out, err } = await tailory(command, input());
+    expect({ ok, out }).toEqual({ ok: false, out: "" });
     for (const text of says) expect(err).toContain(text);
     expect(await stored()).toEqual(before);
   });
@@ -225,8 +192,8 @@ describe("a call that changes nothing", () => {
       ["tailor-application", { id: app, include: [ran] }],
       ["update-application", { id: app, status: "drafting" }],
     ] as const) {
-      const { code, out, data } = await tailory(command, input);
-      expect({ code, changed: data.changed }).toEqual({ code: 0, changed: false });
+      const { ok, out, data } = await tailory(command, input);
+      expect({ ok, changed: data.changed }).toEqual({ ok: true, changed: false });
       expect(out).toMatch(/^Nothing changed/);
     }
     expect(await stored()).toEqual(before);
@@ -258,8 +225,8 @@ describe("replacing the profile", () => {
       [link, { replace: { ...RESUME, basics: { ...RESUME.basics, profiles } } }],
       [link, { basics: { profiles } }],
     ] as const) {
-      const { code, err } = await tailory("update-profile", input);
-      expect(code).toBe(1);
+      const { ok, err } = await tailory("update-profile", input);
+      expect(ok).toBe(false);
       expect(err).toContain(`Two items have the id "${id}"`);
     }
     expect(await stored()).toEqual(before);

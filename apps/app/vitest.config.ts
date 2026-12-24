@@ -7,6 +7,7 @@ const DOM_TESTS = "src/**/*.dom.test.tsx";
 
 export default defineConfig({
   plugins: [solid({ ssr: true })],
+  define: { __TAILORY_VERSION__: '"0.0.0"', __TAILORY_BUILD__: '"test"' },
   test: {
     // Locally, at most 4 workers, so a run leaves a laptop usable. CI runners have few cores and keep
     // Vitest's default.
@@ -35,7 +36,7 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text", "json-summary"],
       reportsDirectory: "./coverage",
-      include: ["src/server/**/*.ts", "src/middleware.ts"],
+      include: ["src/server/**/*.ts", "src/client/**/*.ts", "src/shared/**/*.ts"],
       // Test helpers.
       exclude: ["**/*.test.ts", "src/server/testing/**"],
       thresholds: {

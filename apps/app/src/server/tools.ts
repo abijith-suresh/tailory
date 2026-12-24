@@ -20,6 +20,7 @@ import {
 } from "@tailory/core";
 import { z } from "zod";
 
+import type { Operation } from "../protocol";
 import {
   type ApplicationChanges,
   type ApplicationRecord,
@@ -33,14 +34,15 @@ import {
   updateApplication,
   updateProfile,
 } from "./data";
+import { explainDataError } from "./db";
 import { createDownloadLink } from "./downloads";
 import { countItems, type EditedProfile, editProfile, ProfileEditError } from "./profile-edit";
 import { basicsInput, either, strict } from "./profile-input";
 import { type FittedResume, fitApplicationResult, fitProfileResult } from "./render";
-import { getDb } from "./runtime";
+import { getConfig, getDb } from "./state";
 
 // The resume tools an agent gets, as `tailory` commands on this computer
-// (src/server/agent-cli.ts). Every write acts as the agent, is logged with its name, waits in the
+// (src/client/commands.ts). Every write acts as the agent, is logged with its name, waits in the
 // change log for the person to keep or undo it, and answers with the page result and the link to
 // open in the web app.
 
@@ -62,8 +64,8 @@ export type ToolSpec = {
 };
 
 /** Takes each tool as it is defined. */
-export type RegisterTool = (
-  name: string,
+type RegisterTool = (
+  name: Operation,
   spec: ToolSpec,
   // biome-ignore lint/suspicious/noExplicitAny: each tool's handler takes its own schema's shape
   handler: (input: any) => Promise<string>
@@ -124,7 +126,7 @@ const FIELDS = z.record(z.string(), z.unknown());
 const describeItemFields = (kind: ItemKind) =>
   (REWORDABLE_FIELDS[kind] as readonly string[]).join(", ");
 
-export const registerResumeTools = (register: RegisterTool, tool: ToolContext) => {
+const registerResumeTools = (register: RegisterTool, tool: ToolContext) => {
   const data = (): DataContext => ({
     db: getDb(),
     actor: { kind: "agent", client: tool.agent },
@@ -460,6 +462,37 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
         });
       })
   );
+};
+
+type Tool = { spec: ToolSpec; handler: (input: unknown) => Promise<string> };
+
+/** The tools, in the order help lists them. */
+export const resumeTools = (context: ToolContext): Map<string, Tool> => {
+  const tools = new Map<string, Tool>();
+  registerResumeTools((name, spec, handler) => tools.set(name, { spec, handler }), context);
+  return tools;
+};
+
+/** get_profile is typed as get-profile on the command line. */
+export const commandName = (tool: string) => tool.replaceAll("_", "-");
+
+/** Runs one tool as the agent. Throws ToolError for anything the agent or the person can fix. */
+export const runTool = async (name: string, input: unknown, context: ToolContext) => {
+  const tool = resumeTools(context).get(name);
+  if (!tool) throw new ToolError(`There is no command ${commandName(name)}. Run tailory help.`);
+  const parsed = tool.spec.inputSchema.safeParse(input ?? {});
+  if (!parsed.success) {
+    throw new ToolError(
+      `The input for ${commandName(name)} doesn't fit:\n${z.prettifyError(parsed.error)}\nRun tailory help ${commandName(name)} for its input.`
+    );
+  }
+  try {
+    return await tool.handler(parsed.data);
+  } catch (error) {
+    // Such as a full disk.
+    const problem = explainDataError(error, getConfig().dataDir);
+    throw problem ? new ToolError(problem.message) : error;
+  }
 };
 
 type TailorInput = {

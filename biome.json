@@ -59,6 +59,38 @@
       "linter": { "domains": { "playwright": "none" } }
     },
     {
+      "includes": [
+        "apps/app/src/client/**",
+        "apps/app/src/shared/**",
+        "apps/app/src/protocol.ts",
+        "!**/*.test.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**",
+                      "!node:*",
+                      "!node:*/*",
+                      "!./*",
+                      "!../protocol*",
+                      "!../shared/*"
+                    ],
+                    "message": "The client uses only Node built-ins, src/shared and src/protocol.ts."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["apps/*/scripts/**"],
       "linter": { "rules": { "suspicious": { "noConsole": "off" } } }
     }

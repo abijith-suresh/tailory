@@ -11,7 +11,7 @@ updates:
       timezone: "Asia/Kolkata"
     open-pull-requests-limit: 10
     ignore:
-      # Must equal SKILLS_CLI_VERSION in apps/app/src/server/skill.ts, so bump both by hand.
+      # Must equal SKILLS_CLI_VERSION in apps/app/src/client/skill.ts, so bump both by hand.
       - dependency-name: "skills"
         update-types:
           - "version-update:semver-major"

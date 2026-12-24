@@ -10,7 +10,7 @@ import {
   reviseChangeLines,
   undoEveryLine,
 } from "./application-page";
-import { asUser } from "./runtime";
+import { asUser } from "./state";
 
 /** The page: the printed resume, its fit, the job, and the agent's changes as marks. */
 export async function getApplicationPageView(id: string) {

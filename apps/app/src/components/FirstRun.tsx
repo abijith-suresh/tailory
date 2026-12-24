@@ -1,8 +1,7 @@
 import { Title } from "@solidjs/meta";
 import { createMemo, For, Loading } from "solid-js";
-
-import { agentPrompt } from "../server/connect";
 import { getAgentPrompt } from "../server/settings-functions";
+import { agentPrompt } from "../shared/agent-prompt";
 import { CodeBlock } from "./CopyButton";
 
 /** The board's columns, faint behind the cards, so you can see where applications will land. */

@@ -4,9 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  bundledSkillDir,
   hostAgentFromEnv,
-  installedSkillDir,
   installSkill,
   isInsideAgent,
   maybePromptForSkillInstall,
@@ -213,13 +211,6 @@ describe("skillStatus", () => {
       matchesCli: false,
     });
     expect(skillMatchesBundled(installed, bundled)).toBe(false);
-  });
-
-  it("ships the bundled skill inside the package", () => {
-    expect(readFileSync(path.join(bundledSkillDir(), "SKILL.md"), "utf8")).toContain(
-      "name: tailory"
-    );
-    expect(installedSkillDir("/home/ada")).toBe("/home/ada/.agents/skills/tailory");
   });
 });
 

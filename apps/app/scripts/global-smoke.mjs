@@ -6,7 +6,7 @@
 //
 // The publish workflow runs this in the job that packs the published file, so the Skills CLI comes
 // from the lockfile: the root dev dependency `skills` must match SKILLS_CLI_VERSION in
-// src/server/skill.ts, or `skill install` fails here.
+// src/client/skill.ts, or `skill install` fails here.
 //
 //   node apps/app/scripts/global-smoke.mjs [--tarball <absolute path>]
 
@@ -96,8 +96,8 @@ try {
     shell: windows,
   });
 
-  check(existsSync(path.join(pkgDir, "bin", "tailory.mjs")), "the package has no bin");
-  check(existsSync(path.join(pkgDir, "dist", "server", "main.js")), "the package has no dist");
+  check(existsSync(path.join(pkgDir, "dist", "cli.js")), "the package has no command");
+  check(existsSync(path.join(pkgDir, "dist", "server", "main.js")), "the package has no server");
   check(
     existsSync(path.join(pkgDir, "skills", "tailory", "SKILL.md")),
     "the package has no bundled skill"
@@ -216,7 +216,7 @@ try {
   const updated = await new Promise((resolve) => {
     execFile(
       fakeNode,
-      [path.join(pkgDir, "bin", "tailory.mjs"), "update", "--channel", "dev", "--json"],
+      [path.join(pkgDir, "dist", "cli.js"), "update", "--channel", "dev", "--json"],
       { env: stubEnv, encoding: "utf8", timeout: 120_000, shell: false },
       (error, stdout, stderr) =>
         resolve({

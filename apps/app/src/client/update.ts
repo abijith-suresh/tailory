@@ -4,11 +4,10 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-import { runningServer } from "./agent-cli";
-import { type Config, DEFAULT_PORT, standardDataDir } from "./config";
-import { isDatabaseOpen } from "./db";
+import { DEFAULT_PORT } from "../protocol";
+import { type Config, readServer, standardDataDir } from "../shared/runtime";
+import { launch, stopServer } from "./connect";
 import { readSkillPreference, spawnTimed, toolInvocation } from "./skill";
-import { launchBackground, runStop } from "./ui";
 
 // `tailory update [--channel dev|stable] [--check] [--json]`.
 //
@@ -33,7 +32,6 @@ export type UpdateCode =
   | "verify-failed"
   | "npm-error"
   | "stop-failed"
-  | "foreground-running"
   | "usage";
 
 export type InstallMethod = "global-npm" | "unsupported";
@@ -164,7 +162,7 @@ export const isGlobalNpmInstall = (
 };
 
 /** The installed package's root: dist/server is two folders below it. */
-export const packageRoot = () => fileURLToPath(new URL("../../", import.meta.url));
+export const packageRoot = () => fileURLToPath(new URL("../", import.meta.url));
 
 type CaptureRunner = (
   command: string,
@@ -222,8 +220,8 @@ export type UpdateDeps = {
   packageRootPath: string;
   npmRootGlobal: () => Promise<string>;
   npmViewVersion: (channel: Channel) => Promise<string>;
-  /** Stops a running background Tailory; "foreground" when one runs in a terminal (left alone). */
-  stopRunning: (io: Io) => Promise<"stopped" | "not-running" | "foreground" | "failed">;
+  /** Stops the running Tailory. */
+  stopRunning: (io: Io) => Promise<"stopped" | "not-running" | "failed">;
   /** `npm install -g <pkg>@<exact version>`; resolves with its exit code. */
   installGlobal: (exactVersion: string) => Promise<number>;
   /** Runs the newly installed shim's --version in a new process. */
@@ -473,11 +471,6 @@ export const runUpdate = async (argv: string[], deps: UpdateDeps): Promise<numbe
     ]);
   }
   if (stopped === "stopped") progress.out("Stopped the running Tailory.");
-  if (stopped === "foreground") {
-    return fail("foreground-running", target, [
-      `Tailory is running in a terminal, so the update stops here without replacing files under it. Stop it with Ctrl+C there, then run ${PACKAGE_NAME} update again.`,
-    ]);
-  }
 
   // After a failed install or verify, never leave a stopped Tailory silently down: restart the
   // previous background Tailory when its binary still answers, and say how to recover either way.
@@ -583,24 +576,16 @@ const inherit = async (
   return code;
 };
 
-/**
- * Stops a background Tailory through `tailory stop`'s own path and waits until it lets go of the
- * data folder, so the package files are free before npm replaces them.
- */
-export const stopRunningForUpdate =
-  (config: Config, timeoutMs = 60_000) =>
-  async (io: Io): Promise<"stopped" | "not-running" | "foreground" | "failed"> => {
-    const info = runningServer(config.dataDir);
-    if (!info) return "not-running";
-    if (!info.background) return "foreground";
-    if ((await runStop(config, io)) !== 0) return "failed";
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-      if (!isDatabaseOpen(config.dataDir)) return "stopped";
-      await delay(100);
-    }
+/** Stops the running Tailory, so the package files are free before npm replaces them. */
+const stopRunningForUpdate = async (
+  config: Config
+): Promise<"stopped" | "not-running" | "failed"> => {
+  try {
+    return (await stopServer(config)) ? "stopped" : "not-running";
+  } catch {
     return "failed";
-  };
+  }
+};
 
 /**
  * Runs the new binary's `skill install` for the refresh: stdin ignored and stdout piped, so the
@@ -672,8 +657,8 @@ export const runUpdateCommand = (
   let rootGlobal: string | undefined;
   let stoppedPort: number | undefined;
   const newBin = () =>
-    path.join(rootGlobal ?? path.join(root, "node_modules"), PACKAGE_NAME, "bin", "tailory.mjs");
-  const oldBin = path.join(root, "bin", "tailory.mjs");
+    path.join(rootGlobal ?? path.join(root, "node_modules"), PACKAGE_NAME, "dist", "cli.js");
+  const oldBin = path.join(root, "dist", "cli.js");
   const deps: UpdateDeps = {
     installedVersion: options.installedVersion,
     packageRootPath: root,
@@ -682,11 +667,11 @@ export const runUpdateCommand = (
       return rootGlobal;
     },
     npmViewVersion: (channel) => npmViewVersion(channel, env),
-    stopRunning: async (io) => {
+    stopRunning: async () => {
       // Remember the stopped server's actual port (from server.json) for a possible relaunch.
-      const info = runningServer(config.dataDir);
-      if (info?.background) stoppedPort = portOfServerUrl(info.url);
-      return stopRunningForUpdate(config)(io);
+      const info = readServer(config.dataDir);
+      if (info) stoppedPort = portOfServerUrl(info.url);
+      return stopRunningForUpdate(config);
     },
     installGlobal: (exactVersion) =>
       inherit("npm", ["install", "-g", `${PACKAGE_NAME}@${exactVersion}`], env, json),
@@ -710,15 +695,10 @@ export const runUpdateCommand = (
     },
     relaunchBackground: async () => {
       try {
-        const child = launchBackground(
-          oldBin,
-          { ...config, port: stoppedPort ?? config.port },
-          env
-        );
-        child.unref();
+        launch({ ...config, port: stoppedPort ?? config.port }, oldBin);
         const deadline = Date.now() + 15_000;
         while (Date.now() < deadline) {
-          if (runningServer(config.dataDir)) return true;
+          if (readServer(config.dataDir)) return true;
           await delay(100);
         }
         return false;

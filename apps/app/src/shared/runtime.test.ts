@@ -1,7 +1,12 @@
-import { homedir } from "node:os";
-import { describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import path from "node:path";
+import { describe, expect, it, onTestFinished } from "vitest";
 
-import { ConfigError, DEFAULT_PORT, parseCommand, resolveConfig, standardDataDir } from "./config";
+import { DEFAULT_PORT } from "../protocol";
+
+import { readServer, resolveConfig, serverFile, standardDataDir, UsageProblem } from "./runtime";
 
 describe("standardDataDir", () => {
   it("uses XDG_DATA_HOME/tailory on Linux and other Unix when set to an absolute path", () => {
@@ -62,67 +67,31 @@ describe("resolveConfig", () => {
 
   it("refuses a port that isn't one", () => {
     for (const port of ["nope", "-1", "65536", "80.5"]) {
-      expect(() => resolveConfig({ PORT: port }), port).toThrow(ConfigError);
+      expect(() => resolveConfig({ PORT: port }), port).toThrow(UsageProblem);
     }
   });
 });
 
-describe("parseCommand", () => {
-  it("runs with the parsed config by default", () => {
-    expect(parseCommand(["--port", "4500"], {})).toMatchObject({
-      kind: "run",
-      config: {
-        port: 4500,
-        dataDir: standardDataDir(process.platform, {}, homedir()),
-      },
-    });
-  });
-
-  it("accepts short flags", () => {
-    expect(parseCommand(["-p", "4501"], {})).toMatchObject({
-      config: { port: 4501 },
-    });
-  });
-
-  it("answers --help and --version before validating settings", () => {
-    expect(parseCommand(["--help"], { PORT: "nope" })).toEqual({ kind: "help" });
-    expect(parseCommand(["-v"], { PORT: "nope" })).toEqual({ kind: "version" });
-  });
-
-  it("rejects unknown flags and positional arguments", () => {
-    expect(() => parseCommand(["--open"], {})).toThrow(ConfigError);
-    expect(() => parseCommand(["serve"], {})).toThrow(ConfigError);
-    expect(() => parseCommand(["ui", "now"], {})).toThrow(ConfigError);
-  });
-
-  it("parses ui with --open and --port", () => {
-    expect(parseCommand(["ui"], {})).toMatchObject({ kind: "ui", open: false });
-    expect(parseCommand(["ui", "--open", "-p", "4502"], {})).toMatchObject({
-      kind: "ui",
-      open: true,
-      config: { port: 4502 },
-    });
-    expect(parseCommand(["--port", "4503", "ui"], {})).toMatchObject({
-      kind: "ui",
-      config: { port: 4503 },
-    });
-  });
-
-  it("hands skill and update their raw remaining arguments", () => {
-    expect(parseCommand(["skill", "install"], {})).toEqual({ kind: "skill", args: ["install"] });
-    expect(parseCommand(["skill", "status", "--json"], {})).toEqual({
-      kind: "skill",
-      args: ["status", "--json"],
-    });
-    expect(parseCommand(["update", "--channel", "dev", "--check"], {})).toEqual({
-      kind: "update",
-      args: ["--channel", "dev", "--check"],
-    });
-  });
-
-  it("parses stop, which takes no port or --open", () => {
-    expect(parseCommand(["stop"], {})).toMatchObject({ kind: "stop" });
-    expect(() => parseCommand(["stop", "--port", "4504"], {})).toThrow(ConfigError);
-    expect(() => parseCommand(["stop", "--open"], {})).toThrow(ConfigError);
+describe("readServer", () => {
+  it("trusts only a running process at this computer's own address", () => {
+    const dataDir = mkdtempSync(path.join(tmpdir(), "tailory-runtime-"));
+    onTestFinished(() => rmSync(dataDir, { recursive: true, force: true }));
+    const good = { pid: process.pid, url: "http://127.0.0.1:4413", key: "key", build: "build" };
+    const read = (text: string) => {
+      writeFileSync(serverFile(dataDir), text);
+      return readServer(dataDir);
+    };
+    expect(readServer(dataDir)).toBeNull();
+    expect(read(JSON.stringify(good))).toEqual(good);
+    for (const url of [
+      "http://evil.example:4413",
+      "http://127.0.0.1:4413@evil.example",
+      "http://127.0.0.1:4413/elsewhere",
+    ]) {
+      expect(read(JSON.stringify({ ...good, url })), url).toBeNull();
+    }
+    const gone = spawnSync(process.execPath, ["-v"]).pid;
+    expect(read(JSON.stringify({ ...good, pid: gone }))).toBeNull();
+    expect(read('{"pid"')).toBeNull();
   });
 });

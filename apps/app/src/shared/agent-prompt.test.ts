@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { agentPrompt, localCommand } from "./connect";
+import { agentPrompt, localCommand } from "./agent-prompt";
 
 describe("localCommand", () => {
   it("pins the running version when npx started Tailory", () => {

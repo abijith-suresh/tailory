@@ -23,12 +23,12 @@ Tailory keeps one career profile and tailors a separate resume for each job appl
 npm install -g tailory@dev   # once, if `tailory` is not found
 tailory ui                   # start in the background; prints the address and data folder
 tailory ui --open            # same, and open it in the browser
-tailory stop                 # stop a background Tailory (waits for saves/exports under way)
+tailory stop                 # stop Tailory (waits for saves/exports under way)
 tailory                      # alternatively run in a terminal; Ctrl+C stops it
 tailory --version
 ```
 
-`tailory ui` is idempotent: if Tailory already serves the data folder it prints that address instead of starting another. A background Tailory also stops itself after 30 minutes with no tab open and no agent using it. `tailory stop` never stops a Tailory running in a terminal — that one stops with Ctrl+C in its own terminal.
+One background Tailory does all the work, and every command starts it when it isn't running, so you never need to start it first. `tailory ui` prints its address. In the background it stops itself after 30 minutes with no visible tab and no agent using it.
 
 ## Where data lives
 
@@ -38,11 +38,11 @@ Everything is in the system data folder, never inside the installed package, so 
 - macOS: `~/Library/Application Support/Tailory`
 - Windows: `%LOCALAPPDATA%\Tailory`
 
-Inside it: `tailory.db` (SQLite; one process has it open at a time), `server.json` (pid, address, key while running), `tailory.log` (last background start's output), and `preferences.json` (the skill-install preference). Export or erase everything from Settings › Data in the UI.
+Inside it: `tailory.db` (SQLite; only the running Tailory opens it), `server.json` (pid, address, key while running), `tailory.log` (what the last background Tailory printed), and `preferences.json` (the skill-install preference). Export or erase everything from Settings › Data in the UI.
 
 ## The agent commands
 
-`tailory <command> [--input <json>]`. Input is a JSON object inline, via `--input @<file>`, or via `--input -` on stdin. Dashes and underscores both work (`get-profile` = `get_profile`). A command prints one human line, then its result as JSON, and exits 0; it prints what to fix and exits 1 (2 for a usage mistake). If Tailory is running, commands go to it over loopback and the UI updates at once; otherwise a command opens the data folder itself. Full inputs and outputs: [references/commands.md](references/commands.md).
+`tailory <command> [--input <json>]`. Input is a JSON object inline, via `--input @<file>`, or via `--input -` on stdin. Dashes and underscores both work (`get-profile` = `get_profile`). A command prints one human line, then its result as JSON, and exits 0; it prints what to fix and exits 1 (2 for a usage mistake). Commands reach Tailory over loopback, starting it in the background if needed. Full inputs and outputs: [references/commands.md](references/commands.md).
 
 | Command              | What it does                                                             |
 | -------------------- | ------------------------------------------------------------------------ |
@@ -63,7 +63,7 @@ Workflows end to end: [references/workflows.md](references/workflows.md). Recove
 2. `list-applications` with the company as `query` and `archived: "include"`. Match role and posting link. If the match is unclear or archived, ask. Use `get-application` for a match; `create-application` only for a genuinely new job.
 3. `tailor-application`: exclude what does not help this job, reword bullets toward the posting using only profile-supported wording, set `pageTarget` (and `autoFit` if the user wants Tailory to tighten spacing), then read the returned page result (`pagesNeeded`, `linesOver`, `lastPageFill`, `density`). Fix overflow by leaving out or shortening lines, and re-run.
 4. Tell the user what changed and whether it fits, and give them the application `url`. Each change waits there for them to keep or undo.
-5. When the user asks, record progress with `update-application`, and use `export-resume` for a download. `export-resume` needs Tailory running (`tailory ui`); links last one hour and die when Tailory stops.
+5. When the user asks, record progress with `update-application`, and use `export-resume` for a download. Links last one hour and die when Tailory stops.
 
 ## Managing Tailory itself
 
@@ -74,4 +74,4 @@ tailory skill remove           # remove it and record "declined" (ask the user f
 tailory update [--check] [--json] [--channel dev|stable]
 ```
 
-In a terminal, `skill install` shows the Skills CLI's own agent picker; non-interactive installs reuse the stored pick, so ask the user before `update` or `skill remove`. `update` works only for a global npm install; it stops a background Tailory gracefully first, then verifies the new binary (`--check` is read-only and works from any install). On first run in an interactive terminal Tailory may offer to install the skill once; agents and scripts (no TTY, or agent-detected environments) are never prompted. Set `TAILORY_NO_SKILL_PROMPT=1` to suppress the offer.
+In a terminal, `skill install` shows the Skills CLI's own agent picker; non-interactive installs reuse the stored pick, so ask the user before `update` or `skill remove`. `update` works only for a global npm install; it stops Tailory gracefully first, then verifies the new binary (`--check` is read-only and works from any install). On first run in an interactive terminal Tailory may offer to install the skill once; agents and scripts (no TTY, or agent-detected environments) are never prompted. Set `TAILORY_NO_SKILL_PROMPT=1` to suppress the offer.
