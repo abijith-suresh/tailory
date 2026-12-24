@@ -1,7 +1,9 @@
 /**
- * Countries and territories for the country picker: ISO 3166-1 alpha-2 codes, named in English by
- * the runtime's own Intl data, so there is no name list to keep up to date.
+ * Countries and territories for the country picker: ISO 3166-1 alpha-2 codes, named as the resume
+ * prints them.
  */
+
+import { countryName } from "@tailory/core";
 
 const CODES =
   "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR " +
@@ -14,20 +16,17 @@ const CODES =
   "TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA " +
   "ZM ZW";
 
-export type Country = { code: string; name: string };
+/** `fullName` is there to search by, where the printed name is short: "United Kingdom" for "UK". */
+export type Country = { code: string; name: string; fullName: string };
 
 let cached: Country[] | undefined;
 
 /** Every country, sorted by name. */
 export function countries(): Country[] {
   if (cached) return cached;
-  const names = new Intl.DisplayNames(["en"], { type: "region", fallback: "code" });
+  const full = new Intl.DisplayNames(["en"], { type: "region", fallback: "code" });
   cached = CODES.split(" ")
-    .map((code) => ({ code, name: names.of(code) ?? code }))
+    .map((code) => ({ code, name: countryName(code), fullName: full.of(code) ?? code }))
     .sort((a, b) => a.name.localeCompare(b.name, "en"));
   return cached;
 }
-
-/** The country for a code, any case. */
-export const countryByCode = (code: string | undefined) =>
-  code ? countries().find((country) => country.code === code.toUpperCase()) : undefined;

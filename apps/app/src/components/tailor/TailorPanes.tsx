@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import type { ResumeSchema } from "@tailory/core";
+import { contactItems, type ResumeSchema } from "@tailory/core";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 
 import { Checkbox } from "../Checkbox";
@@ -8,7 +8,7 @@ import { Icon } from "../Icon";
 import { LinkField } from "../LinkField";
 import { PaneHead, type SectionMoves } from "../profile/ProfilePanes";
 import { type Entry, type SectionSpec, sortEntries } from "../profile/sections";
-import { contactItems, findWording, isStale, SUMMARY_KEY, type Tailoring } from "./tailoring";
+import { findWording, isStale, SUMMARY_KEY, type Tailoring } from "./tailoring";
 
 // The middle pane of Tailor, one component per kind of section. They show the profile through
 // the application's tailoring and change it only through the actions the editor passes down,

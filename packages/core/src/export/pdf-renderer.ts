@@ -42,7 +42,7 @@ function renderEntryBody(
       (detail) => ({ text: detail, style: bodyStyle }) satisfies Content
     ),
     ...renderBulletLines(entry.bullets, { marker: "-", style: bulletStyle }),
-    ...(entry.link ? [{ text: entry.link, style: "link" } satisfies Content] : []),
+    ...(entry.address ? [{ ...entry.address, style: "link" } satisfies Content] : []),
     ...(entry.spacerAfter
       ? [{ text: "", margin: spacing.after(entry.spacerAfter) } satisfies Content]
       : []),
@@ -64,6 +64,7 @@ function renderMinimalSection(section: ResumeSectionModel, model: ResumeRenderMo
                 subtitle: entry.subtitle,
                 subtitleMode: entry.subtitleMode ?? "stacked",
                 title: entry.title,
+                titleLink: entry.titleLink,
                 titleStyle: "entryTitle",
               }),
               ...renderEntryBody(entry, "body", "body"),
@@ -115,6 +116,7 @@ function renderModernSection(section: ResumeSectionModel, model: ResumeRenderMod
                 subtitleMode: entry.subtitleMode ?? "stacked",
                 subtitleStyle: "entrySubtitle",
                 title: entry.title,
+                titleLink: entry.titleLink,
                 titleStyle: "entryTitle",
               }),
               ...renderEntryBody(entry, "bullet", "body"),
@@ -142,7 +144,9 @@ function renderCompactSection(section: ResumeSectionModel, model: ResumeRenderMo
                 subtitleMode: entry.subtitleMode ?? "stacked",
                 subtitleStyle: "role",
                 title: entry.title,
-                titleStyle: entry.subtitle ? "company" : "body",
+                titleLink: entry.titleLink,
+                // A project's name stays bold with or without roles beside it.
+                titleStyle: entry.subtitle || section.id === "projects" ? "company" : "body",
               }),
               ...renderEntryBody(entry, "body", "body"),
             ],
@@ -177,29 +181,17 @@ function renderContactLine(
   margin?: Margins
 ): Content | null {
   const items = header.contactItems;
-  if (items && items.length > 0) {
-    const separator = header.contactSeparator ?? " | ";
-    const hasLinks = items.some((item) => Boolean(item.link));
-    const text: Content = hasLinks
-      ? items.flatMap((item, index) => {
-          const part: Content = item.link ? { text: item.text, link: item.link } : item.text;
-          return index === 0 ? [part] : [separator, part];
-        })
-      : (header.contactLine ?? items.map((item) => item.text).join(separator));
+  if (!items?.length) return null;
 
-    return {
-      text,
-      style,
-      ...(margin ? { margin } : {}),
-    } satisfies Content;
-  }
+  const separator = " | ";
+  const text: Content = items.some((item) => item.link)
+    ? items.flatMap((item, index) => {
+        const part: Content = item.link ? { text: item.text, link: item.link } : item.text;
+        return index === 0 ? [part] : [separator, part];
+      })
+    : items.map((item) => item.text).join(separator);
 
-  if (!header.contactLine) return null;
-  return {
-    text: header.contactLine,
-    style,
-    ...(margin ? { margin } : {}),
-  } satisfies Content;
+  return { text, style, ...(margin ? { margin } : {}) } satisfies Content;
 }
 
 export function renderPdfResumeModel(model: ResumeRenderModel): TDocumentDefinitions {
@@ -212,7 +204,6 @@ export function renderPdfResumeModel(model: ResumeRenderModel): TDocumentDefinit
             { text: model.header.name, style: "name" },
             model.header.label ? { text: model.header.label, style: "label" } : null,
             renderContactLine(model.header, "contactLine"),
-            model.header.urlLine ? { text: model.header.urlLine, style: "contactLine" } : null,
           ].filter(Boolean) as Content[],
           margin: spacing.after(16),
         } as Content,
@@ -292,7 +283,6 @@ export function renderPdfResumeModel(model: ResumeRenderModel): TDocumentDefinit
           { text: model.header.name, style: "name" },
           model.header.label ? { text: model.header.label, style: "label" } : null,
           renderContactLine(model.header, "contact"),
-          model.header.urlLine ? { text: model.header.urlLine, style: "contact" } : null,
         ].filter(Boolean) as Content[],
         margin: spacing.after(20),
       } as Content,

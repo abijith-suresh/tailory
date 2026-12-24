@@ -102,9 +102,8 @@ describe("minimalTemplate", () => {
       resume,
       resolveResumeDesignSettings({ template: "minimal", accentColor: "#1d6648" })
     );
-    expect(model.header.urlLine).toBeUndefined();
-    expect(model.header.contactLine).toBe(
-      "jane.doe.very.long.email@example.dev | +1 (555) 123-4567 | janedoe.dev | github.com/janedoe | linkedin.com/in/jane-doe"
+    expect(model.header.contactItems?.map((item) => item.text).join(" | ")).toBe(
+      "jane.doe.very.long.email@example.dev | +1 (555) 123-4567 | San Francisco, CA, US | janedoe.dev | github.com/janedoe | linkedin.com/in/jane-doe"
     );
 
     const doc = minimalTemplate(resume);
@@ -115,6 +114,8 @@ describe("minimalTemplate", () => {
         "jane.doe.very.long.email@example.dev",
         " | ",
         "+1 (555) 123-4567",
+        " | ",
+        "San Francisco, CA, US",
         " | ",
         { text: "janedoe.dev", link: "https://janedoe.dev/" },
         " | ",
@@ -171,7 +172,7 @@ describe("minimalTemplate", () => {
       { text: "Jane Doe", style: "name" },
       { text: "Senior Frontend Engineer", style: "label" },
       {
-        text: "jane.doe.very.long.email@example.dev | +1 (555) 123-4567",
+        text: "jane.doe.very.long.email@example.dev | +1 (555) 123-4567 | San Francisco, CA, US",
         style: "contact",
       },
     ]);

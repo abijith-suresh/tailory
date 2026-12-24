@@ -80,8 +80,8 @@ describe("compactAtsTemplate", () => {
       resume,
       resolveResumeDesignSettings({ template: "compact-ats", accentColor: "#1d6648" })
     );
-    expect(model.header.contactLine).toBe(
-      "Senior Frontend Engineer | jane.doe.very.long.email@example.dev | +1 (555) 123-4567 | San Francisco, CA | janedoe.dev | github.com/janedoe | blog.janedoe.dev"
+    expect(model.header.contactItems?.map((item) => item.text).join(" | ")).toBe(
+      "Senior Frontend Engineer | jane.doe.very.long.email@example.dev | +1 (555) 123-4567 | San Francisco, CA, US | janedoe.dev | github.com/janedoe | blog.janedoe.dev"
     );
 
     const doc = compactAtsTemplate(resume);
@@ -94,7 +94,7 @@ describe("compactAtsTemplate", () => {
         " | ",
         "+1 (555) 123-4567",
         " | ",
-        "San Francisco, CA",
+        "San Francisco, CA, US",
         " | ",
         { text: "janedoe.dev", link: "https://janedoe.dev/" },
         " | ",
@@ -140,7 +140,7 @@ describe("compactAtsTemplate", () => {
     const content = doc.content as unknown[];
     expect(content[0]).toMatchObject({ text: "Jane Doe", style: "name" });
     expect(content[1]).toMatchObject({
-      text: "Senior Frontend Engineer | jane.doe.very.long.email@example.dev | +1 (555) 123-4567 | San Francisco, CA",
+      text: "Senior Frontend Engineer | jane.doe.very.long.email@example.dev | +1 (555) 123-4567 | San Francisco, CA, US",
       style: "contact",
       margin: [0, 1, 0, 8],
     });

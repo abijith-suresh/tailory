@@ -6,6 +6,7 @@ import {
   type Application,
   buildResumeRenderModel,
   CONTACT_KEYS,
+  contactItems,
   contactProfileKey,
   ENTRY_SECTIONS,
   type EntrySection,
@@ -99,22 +100,14 @@ const str = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 
 type Placed = { id: string; text: string | null; start: boolean };
 
-const CONTACTS = (profile: ResumeSchema) => [
-  { key: CONTACT_KEYS.email, text: str(profile.basics.email) },
-  { key: CONTACT_KEYS.phone, text: str(profile.basics.phone) },
-  {
-    key: CONTACT_KEYS.location,
-    text: [profile.basics.location?.city, profile.basics.location?.region]
-      .map(str)
-      .filter(Boolean)
-      .join(", "),
-  },
-  { key: CONTACT_KEYS.url, text: str(profile.basics.url) },
-  ...(profile.basics.profiles ?? []).map((link) => ({
-    key: contactProfileKey(link.id),
-    text: str(link.url) || str(link.username),
-  })),
-];
+/** Every key that leaves a contact detail out, with the text that detail prints. */
+const CONTACTS = (profile: ResumeSchema) => {
+  const printed = contactItems(profile.basics);
+  return [
+    ...Object.values(CONTACT_KEYS),
+    ...(profile.basics.profiles ?? []).map((link) => contactProfileKey(link.id)),
+  ].map((key) => ({ key, text: printed.find((item) => item.key === key)?.text ?? "" }));
+};
 
 /**
  * Every item that can be left out, in the order the page prints it, with the text each prints

@@ -1,16 +1,10 @@
 import {
-  CONTACT_KEYS,
-  contactProfileKey,
-  type ResumeBasics,
   type ResumeSchema,
   type ResumeSectionKey,
   type Rewording,
   SUMMARY_KEY,
   sameText,
 } from "@tailory/core";
-
-import { countryByCode } from "../../lib/countries";
-import { siteFromUrl } from "../../lib/link-site";
 
 // One application's tailoring as the Tailor page holds it, and the pure steps that change it. The
 // page applies each step at once and sends the same edit to the server (see TailorEditor).
@@ -28,45 +22,7 @@ export type Tailoring = {
   autoFit: boolean;
 };
 
-/** One contact detail the resume prints, with the key that leaves it out. */
-export type ContactItem = { key: string; label: string; text: string };
-
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
-
-/** The contact details the profile has, in the order they print: each can be left out. */
-export function contactItems(basics: ResumeBasics): ContactItem[] {
-  const items: ContactItem[] = [];
-  if (text(basics.email))
-    items.push({ key: CONTACT_KEYS.email, label: "Email", text: text(basics.email) });
-  if (text(basics.phone))
-    items.push({ key: CONTACT_KEYS.phone, label: "Phone", text: text(basics.phone) });
-  const city = text(basics.location?.city);
-  const country = text(basics.location?.countryCode);
-  const place = [city, country ? (countryByCode(country)?.name ?? country) : ""]
-    .filter(Boolean)
-    .join(", ");
-  if (place) items.push({ key: CONTACT_KEYS.location, label: "Location", text: place });
-  if (text(basics.url)) {
-    items.push({ key: CONTACT_KEYS.url, label: "Website", text: shortUrl(text(basics.url)) });
-  }
-  for (const link of basics.profiles ?? []) {
-    const url = text(link.url);
-    if (!link.id || !url) continue;
-    items.push({
-      key: contactProfileKey(link.id),
-      label: siteFromUrl(url)?.label ?? (text(link.network) || "Link"),
-      text: shortUrl(url),
-    });
-  }
-  return items;
-}
-
-/** An address as people read it: no scheme, no "www.", no trailing slash. */
-export const shortUrl = (url: string) =>
-  url
-    .replace(/^https?:\/\//i, "")
-    .replace(/^www\./i, "")
-    .replace(/\/$/, "");
 
 /** The left-out list with `id` kept (included) or left out. */
 export function include(excluded: readonly string[], id: string, included: boolean): string[] {

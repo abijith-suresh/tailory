@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { expect, type Page, test } from "@playwright/test";
@@ -390,4 +391,45 @@ test("leaving and coming back leaves nothing behind", async ({ page }) => {
   await expect(page.locator(".pane-head__title")).toHaveText("Work");
   await expect(page.locator(".entry-row--open")).toHaveCount(0);
   expect((await leftovers()).popovers).toBe(0);
+});
+
+test("an imported street, postcode and skill level survive a save and an export", async ({
+  page,
+}, testInfo) => {
+  const location = { address: "12 Harbour Row", postalCode: "BS1 5TY", city: "Bristol" };
+  const resume = {
+    basics: { name: "Sam Okafor", location },
+    skills: [{ name: "Tools", level: "Expert", keywords: ["SQL"] }],
+  };
+  await page.getByRole("button", { name: "Import a resume" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Import a resume" });
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: "sam.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(resume)),
+  });
+  await dialog.getByRole("button", { name: "Replace my profile" }).click();
+  await expect(dialog).toBeHidden();
+
+  // Change the basics and the skill group beside what the editor doesn't show.
+  let save = saved(page);
+  await page.getByLabel("City").fill("Bath");
+  await save;
+  await openSection(page, "Skills");
+  await page.getByRole("button", { name: /Tools/ }).click();
+  save = saved(page);
+  await page.getByLabel("Skills", { exact: true }).fill("SQL, dbt");
+  await page.getByRole("button", { name: "Done" }).click();
+  await save;
+
+  await page.goto("/settings/data");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export" }).click();
+  // CI connects to a remote browser, where a download has no path().
+  const file = testInfo.outputPath("export.json");
+  await (await download).saveAs(file);
+  const text = await readFile(file, "utf8");
+  for (const value of ["12 Harbour Row", "BS1 5TY", "Bath", "Expert", "dbt"]) {
+    expect(text).toContain(value);
+  }
 });

@@ -41,9 +41,11 @@ describe("modernTemplate", () => {
       resolveResumeDesignSettings({ template: "modern", accentColor: "#1d6648" })
     );
 
-    expect(model.header.contactLine).toContain("jane.doe.very.long.email@example.dev");
+    expect(model.header.contactItems?.map((item) => item.text)).toContain(
+      "jane.doe.very.long.email@example.dev"
+    );
     expect(
-      model.sections.find((section) => section.id === "projects")?.entries?.[0]?.link
+      model.sections.find((section) => section.id === "projects")?.entries?.[0]?.address?.text
     ).toContain("github.com/janedoe/template-export-hardening-suite");
   });
 
@@ -83,7 +85,7 @@ describe("modernTemplate", () => {
       "certificates",
     ]);
     expect(
-      model.sections.find((section) => section.id === "publications")?.entries?.[0]?.link
+      model.sections.find((section) => section.id === "publications")?.entries?.[0]?.address?.text
     ).toBe("example.com/imports");
   });
 
@@ -105,18 +107,14 @@ describe("modernTemplate", () => {
       resume,
       resolveResumeDesignSettings({ template: "modern", accentColor: "#1d6648" })
     );
-    expect(model.header.urlLine).toBeUndefined();
-    expect(model.header.contactLine).toBe(
-      "jane.doe.very.long.email@example.dev | +1 (555) 123-4567 | San Francisco, CA | janedoe.dev | github.com/janedoe | linkedin.com/in/jane-doe | blog.janedoe.dev"
-    );
-    expect(model.header.contactItems).toEqual([
-      { text: "jane.doe.very.long.email@example.dev" },
-      { text: "+1 (555) 123-4567" },
-      { text: "San Francisco, CA" },
-      { text: "janedoe.dev", link: "https://www.janedoe.dev/" },
-      { text: "github.com/janedoe", link: "https://github.com/janedoe/" },
-      { text: "linkedin.com/in/jane-doe", link: "https://www.linkedin.com/in/jane-doe/" },
-      { text: "blog.janedoe.dev", link: "https://blog.janedoe.dev" },
+    expect(model.header.contactItems?.map(({ text, link }) => [text, link])).toEqual([
+      ["jane.doe.very.long.email@example.dev", undefined],
+      ["+1 (555) 123-4567", undefined],
+      ["San Francisco, CA, US", undefined],
+      ["janedoe.dev", "https://www.janedoe.dev/"],
+      ["github.com/janedoe", "https://github.com/janedoe/"],
+      ["linkedin.com/in/jane-doe", "https://www.linkedin.com/in/jane-doe/"],
+      ["blog.janedoe.dev", "https://blog.janedoe.dev"],
     ]);
 
     const doc = modernTemplate(resume);
@@ -128,7 +126,7 @@ describe("modernTemplate", () => {
         " | ",
         "+1 (555) 123-4567",
         " | ",
-        "San Francisco, CA",
+        "San Francisco, CA, US",
         " | ",
         { text: "janedoe.dev", link: "https://www.janedoe.dev/" },
         " | ",
@@ -183,16 +181,11 @@ describe("modernTemplate", () => {
       resume,
       resolveResumeDesignSettings({ template: "modern", accentColor: "#1d6648" })
     );
-    expect(model.header).toEqual({
-      name: "Jane Doe",
-      label: "Senior Frontend Engineer",
-      contactItems: [
-        { text: "jane.doe.very.long.email@example.dev" },
-        { text: "+1 (555) 123-4567" },
-        { text: "San Francisco, CA" },
-      ],
-      contactLine: "jane.doe.very.long.email@example.dev | +1 (555) 123-4567 | San Francisco, CA",
-    });
+    expect(model.header.contactItems?.map((item) => item.link)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
 
     const doc = modernTemplate(resume);
     const headerStack = (doc.content as Array<{ stack?: unknown[] }>)[0]?.stack ?? [];
@@ -200,7 +193,7 @@ describe("modernTemplate", () => {
       { text: "Jane Doe", style: "name" },
       { text: "Senior Frontend Engineer", style: "label" },
       {
-        text: "jane.doe.very.long.email@example.dev | +1 (555) 123-4567 | San Francisco, CA",
+        text: "jane.doe.very.long.email@example.dev | +1 (555) 123-4567 | San Francisco, CA, US",
         style: "contactLine",
       },
     ]);
