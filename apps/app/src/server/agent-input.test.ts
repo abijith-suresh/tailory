@@ -4,7 +4,7 @@ import path from "node:path";
 import { exportJsonResumeString, parseJsonResumeString } from "@tailory/core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { announceServer, runAgentCommand } from "./agent-cli";
+import { announceServer, runAgentCommand, runTool } from "./agent-cli";
 import { standardDataDir } from "./config";
 import {
   type DataContext,
@@ -305,13 +305,18 @@ describe("replacing the profile", () => {
   });
 });
 
-it("keeps a tick made in the browser while an agent tailors", async () => {
+it("keeps the ticks made in the browser while an agent tailors", async () => {
+  const ticks = [built, "contact:email", "contact:location", "basics:summary"];
+  const tick = async () => {
+    for (const itemId of ticks) {
+      await editApplication(you, app, { type: "include", itemId, included: false });
+    }
+  };
+  // Called directly: over HTTP in one process, the database is done before the next request.
   await Promise.all([
-    tailory("tailor-application", { id: app, exclude: [ran] }),
-    ...[built, "contact:email", "basics:summary"].map((itemId) =>
-      editApplication(you, app, { type: "include", itemId, included: false })
-    ),
+    runTool("tailor_application", { id: app, exclude: [ran] }, { origin: "", agent: "Codex" }),
+    tick(),
   ]);
   const { excluded } = await getApplication(you, app);
-  expect([...excluded].sort()).toEqual([ran, built, "contact:email", "basics:summary"].sort());
+  expect([...excluded].sort()).toEqual([ran, ...ticks].sort());
 });

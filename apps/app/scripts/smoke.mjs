@@ -10,6 +10,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -311,6 +312,18 @@ try {
     offline.profile.basics.name === "Smoke Test",
     "a command without the server lost the profile"
   );
+
+  // A saved change is a success even when the page can't be measured, here for want of pdfmake.
+  const assets = path.join(modules, "tailory", "dist", "server", "assets");
+  const pdfmake = readdirSync(assets).find((name) => name.startsWith("pdfmake"));
+  check(pdfmake, "the package has no pdfmake chunk");
+  renameSync(path.join(assets, pdfmake), path.join(work, pdfmake));
+  const unmeasured = await call("create_application", { company: "Unmeasured", role: "Engineer" });
+  check(
+    unmeasured.page === null && unmeasured.warning.includes("saved"),
+    `a page that can't be measured answered ${JSON.stringify(unmeasured)}`
+  );
+  renameSync(path.join(work, pdfmake), path.join(assets, pdfmake));
 
   const warm = await start(bin, args, env);
   await stop(warm.child);
