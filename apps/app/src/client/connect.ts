@@ -40,12 +40,12 @@ const WINDOWS_START = [
 ].join("; ");
 
 /** Starts a background server from this file, which is the whole `tailory` command. */
-export const launch = (config: Config, cli = fileURLToPath(import.meta.url)) => {
+const launch = (config: Config) => {
   // One file for each start, so it can't show another start's reason. It isn't in the data folder,
   // which may be what the server can't write to.
   const reasonFile = path.join(tmpdir(), `tailory-${crypto.randomUUID()}.txt`);
   const { spawn } = process.getBuiltinModule("node:child_process");
-  const args = [cli, "--port", String(config.port)];
+  const args = [fileURLToPath(import.meta.url), "--port", String(config.port)];
   const env = { ...process.env, [BACKGROUND_ENV]: reasonFile };
   // The server outlives this command, so it mustn't keep the caller's folder in use.
   const options = {

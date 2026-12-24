@@ -18,6 +18,6 @@ Breaking:
 
 - A command leaves Tailory running in the background. It stops by itself after 30 minutes, or with `tailory stop`.
 - Commands need to listen and connect on `127.0.0.1`, and a free port (4413, or the one in `PORT`). They used to open the data themselves. In a sandbox that blocks this, allow it.
-- `tailory stop`, `tailory update` and the first command after an update also stop a Tailory running in a terminal. It says so there.
+- `tailory stop` and the first command after an update also stop a Tailory running in a terminal. It says so there.
 - `tailory` beside a running Tailory prints its address and exits with 0, instead of failing.
 - The package's command is `dist/cli.js`. `bin/tailory.mjs` is gone.

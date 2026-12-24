@@ -2,17 +2,21 @@
 
 ## Run it
 
+You need Node.js 24.19 or later. Both of these install Tailory and its agent skill; run them again
+to update.
+
 ```sh
-npm install -g tailory@dev   # install it (Node 24.19+)
-tailory ui --open            # start in the background and open it in your browser
-tailory stop                 # stop it
-tailory                      # or run it in this terminal; Ctrl+C stops it
+npm install -g tailory@dev
+npx skills add abijith-suresh/tailory
 ```
 
-On first run in an interactive terminal, Tailory offers once to install the agent skill (or run
-`tailory skill install`). Update a global install with `tailory update`. `npx tailory@dev` still
-works for trying Tailory without installing, but `update` refuses npx runs and prints the install
-command instead.
+```sh
+tailory ui --open   # start in the background and open it in your browser
+tailory stop        # stop it
+tailory             # or run it in this terminal; Ctrl+C stops it
+```
+
+`npx tailory@dev ui` tries Tailory without installing it.
 
 Every push to `main` with a pending changeset publishes a dev build to npm under `dev`, versioned
 `<next version>-dev.<UTC YYYYMMDD>.<run number>`. Until the first stable release, `latest` points
@@ -24,30 +28,6 @@ at it too. Pin one with `tailory@<that version>`.
 -h, --help         Show the help
 -v, --version      Show the version
 ```
-
-`tailory skill install|remove|status [--json]` manages the agent skill bundled in this package
-(`skills/tailory`) through the pinned Vercel Skills CLI. In a terminal, install shows the Skills
-CLI's own agent picker and the skill is installed for the agents the user picks (cancelling the
-picker fails the install and stores nothing); non-interactive installs reuse the stored pick, or a
-bounded fallback of the universal target plus the host agent — never every agent. The choice is
-recorded in `preferences.json` in the data folder as
-`{ "skill": { "choice": "installed" | "declined", "version": "<cli version>", "at": "<ISO>", "agents": [...] } }`;
-`remove` records `declined` and clears `agents`. The first-run offer appears only with no stored
-preference, on a TTY stdin and stdout, with `CI` unset and not inside a coding agent, after a
-successful command other than `stop`, and never for `--json`, `--help`, `--version`, `skill`,
-`update`, or the background entry point; it waits at most 60 seconds, and EOF/timeout store no
-answer. `TAILORY_NO_SKILL_PROMPT=1` (also `true`/`yes`) suppresses it.
-
-`tailory update [--channel dev|stable] [--check] [--json]` updates a global npm install and
-refuses every other install method. The channel defaults from the installed version (`-dev.`
-means `dev`, else `stable` maps to npm `latest`). It looks the target up with `npm view`
-(strictly validated), refuses a placeholder (`0.0.0…`) stable target (`no-stable-release`) or a
-silent downgrade (`downgrade`, allowed with an explicit `--channel`), stops a running Tailory
-through the `tailory stop` path, installs the exact target with `npm install -g`, verifies the
-installed shim's `--version`, refreshes the skill when the preference is `installed`, and prints `old → new` with the channel. `--check` is
-read-only, works from any install, and reports `{ from, to, channel, updateAvailable,
-installMethod }` plus a refusal note. `--json` prints one object:
-`{ ok, channel, from, to, updated, skillRefreshed, code? }`.
 
 One server does all the work: it has the data open, and serves the web app and the agent's commands.
 The first command that needs it starts it in the background, or says why it can't. `tailory` runs the
@@ -81,12 +61,11 @@ DNS rebinding or a cross-site request.
 Everything lives in the data folder: `$XDG_DATA_HOME/tailory` or `~/.local/share/tailory` on
 Linux, `~/Library/Application Support/Tailory` on macOS, `%LOCALAPPDATA%\Tailory` on Windows.
 
-| Path               | What it is                                                            |
-| ------------------ | --------------------------------------------------------------------- |
-| `tailory.db`       | SQLite. Only the server opens it, and one server at a time            |
-| `server.json`      | While the server runs: its pid, address, build and a random key       |
-| `tailory.log`      | What the last background server printed, once it had the data open    |
-| `preferences.json` | The skill preference (`installed`/`declined`, CLI version, timestamp) |
+| Path          | What it is                                                         |
+| ------------- | ------------------------------------------------------------------ |
+| `tailory.db`  | SQLite. Only the server opens it, and one server at a time         |
+| `server.json` | While the server runs: its pid, address, build and a random key    |
+| `tailory.log` | What the last background server printed, once it had the data open |
 
 The folder and its files are readable by your account only. The lock on `tailory.db` is the operating
 system's, so it goes when the process does, even after a crash. A saved change is on the disk before
@@ -141,14 +120,14 @@ npm run test:e2e --workspace tailory     # the built app in Chromium; npm run bu
 npm run pack:check                       # pack once, then run the three tests below on that file
 npm run test:smoke --workspace tailory   # pack, install in an empty folder, start, drive it
 npm run test:smoke:launch --workspace tailory  # pack, then check the background server
-npm run test:smoke:global --workspace tailory  # pack, install -g into a temp prefix, check the bin
+npm run test:smoke:global --workspace tailory  # pack, install -g into a temp prefix, then over it
 ```
 
 The code:
 
 - `src/client` is the `tailory` command, built into the one file `dist/cli.js`. It uses Node's own
   modules only, which a lint rule checks, and never opens the data. `connect.ts` finds, starts,
-  replaces and stops the server; `skill.ts` and `update.ts` run `tailory skill` and `tailory update`.
+  replaces and stops the server.
 - `src/protocol.ts` is what the command and the server agree on. `src/shared` is code both use.
 - `src/server/main.ts` starts the server. `src/server/http.ts` holds the loopback check, the
   browser's files, `/cli/`, `/presence`, and stopping. `src/middleware.ts` answers `/download/`.

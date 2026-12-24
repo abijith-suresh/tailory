@@ -2,7 +2,7 @@
 
 ## Tailor a resume for a posting (the main job)
 
-1. Ensure the `tailory` command exists (`tailory --version`). If not, the user installs it: `npm install -g tailory@dev` (Node 24.19+ required).
+1. Ensure the `tailory` command exists (`tailory --version`). If not, ask the user to run the two commands under Install or update in [SKILL.md](../SKILL.md).
 2. `tailory get-profile`. Empty profile (no name, no entries): stop, explain the user can import a PDF/DOCX/JSON Resume in the UI or approve you building the profile with `update-profile`. Never invent a career.
 3. Read the posting the user pasted. `tailory list-applications --input '{"query":"<company>","archived":"include"}'`, match on role and `postingUrl`:
    - Match found → `get-application` and tailor that application.
@@ -26,10 +26,3 @@ Only when the user asks and approves the content: import their file in the UI is
 ## Export for sending
 
 `export-resume` (application or profile, `format` pdf/json) returns a loopback link. Give the user the link, and warn it expires in an hour or when Tailory stops. The PDF preview in the UI is the same render as the download.
-
-## Update Tailory or its skill
-
-Ask the user before either of these: `update` replaces the global binary, and `skill remove` records a permanent decline.
-
-- `tailory update --check` to see installed/target/channel without changing anything (read-only; works from any install and notes when an update would be refused). `tailory update` stops Tailory gracefully (finishing saves/exports), installs the exact new version globally, verifies the installed shim's `--version`, refreshes the skill if the preference is `installed`, and prints `old → new`; on failure it relaunches the previous Tailory when it still answers. Dev installs (only builds that exist so far) track the `dev` channel; there is no stable release yet, so `--channel stable` reports `no-stable-release`.
-- `tailory skill status --json` before touching the skill. `tailory skill install` reinstalls the bundled copy for the agents the user picks (their stored pick when non-interactive); `tailory skill remove` removes it and records the decline so the one-time prompt never repeats.

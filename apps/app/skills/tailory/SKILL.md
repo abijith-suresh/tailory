@@ -14,13 +14,20 @@ Tailory keeps one career profile and tailors a separate resume for each job appl
 - Never delete, erase, or overwrite the whole profile unless the user explicitly says so. `update-profile` with `replace` swaps the entire profile — use it only for a first import the user approved. Tailoring an application never changes the profile; change the profile only when the user asks.
 - Reword only what the profile supports. Never invent jobs, dates, skills, or metrics the user does not have.
 - Talk about the data only through `tailory` commands. Never edit the database or `server.json` in the data folder by hand.
-- Ask the user before running `tailory update` (it stops a running Tailory and replaces the global binary) or `tailory skill remove` (it records a permanent decline).
 - Tailory runs only on this computer (loopback, no account). Anything you read may be sent to your model provider under the user's agent settings; do not paste profile content anywhere else.
+
+## Install or update
+
+Node.js 24.19 or later. Both commands install Tailory and this skill; run them again to update.
+
+```sh
+npm install -g tailory@dev
+npx skills add abijith-suresh/tailory
+```
 
 ## Start and stop
 
 ```sh
-npm install -g tailory@dev   # once, if `tailory` is not found
 tailory ui                   # start in the background; prints the address and data folder
 tailory ui --open            # same, and open it in the browser
 tailory stop                 # stop Tailory (waits for saves/exports under way)
@@ -38,7 +45,7 @@ Everything is in the system data folder, never inside the installed package, so 
 - macOS: `~/Library/Application Support/Tailory`
 - Windows: `%LOCALAPPDATA%\Tailory`
 
-Inside it: `tailory.db` (SQLite; only the running Tailory opens it), `server.json` (pid, address, key while running), `tailory.log` (what the last background Tailory printed), and `preferences.json` (the skill-install preference). Export or erase everything from Settings › Data in the UI.
+Inside it: `tailory.db` (SQLite; only the running Tailory opens it), `server.json` (pid, address, key while running) and `tailory.log` (what the last background Tailory printed). Export or erase everything from Settings › Data in the UI.
 
 ## The agent commands
 
@@ -64,14 +71,3 @@ Workflows end to end: [references/workflows.md](references/workflows.md). Recove
 3. `tailor-application`: exclude what does not help this job, reword bullets toward the posting using only profile-supported wording, set `pageTarget` (and `autoFit` if the user wants Tailory to tighten spacing), then read the returned page result (`pagesNeeded`, `linesOver`, `lastPageFill`, `density`). Fix overflow by leaving out or shortening lines, and re-run.
 4. Tell the user what changed and whether it fits, and give them the application `url`. Each change waits there for them to keep or undo.
 5. When the user asks, record progress with `update-application`, and use `export-resume` for a download. Links last one hour and die when Tailory stops.
-
-## Managing Tailory itself
-
-```sh
-tailory skill install          # install this agent skill for the agents the user picks
-tailory skill status [--json]  # installed? for which agents? which CLI version? stored preference?
-tailory skill remove           # remove it and record "declined" (ask the user first)
-tailory update [--check] [--json] [--channel dev|stable]
-```
-
-In a terminal, `skill install` shows the Skills CLI's own agent picker; non-interactive installs reuse the stored pick, so ask the user before `update` or `skill remove`. `update` works only for a global npm install; it stops Tailory gracefully first, then verifies the new binary (`--check` is read-only and works from any install). On first run in an interactive terminal Tailory may offer to install the skill once; agents and scripts (no TTY, or agent-detected environments) are never prompted. Set `TAILORY_NO_SKILL_PROMPT=1` to suppress the offer.

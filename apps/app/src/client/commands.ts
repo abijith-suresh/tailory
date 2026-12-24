@@ -1,5 +1,4 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { parseArgs } from "node:util";
 
 import {
@@ -20,28 +19,21 @@ import {
   Problem,
   readServer,
   resolveConfig,
-  standardDataDir,
   UsageProblem,
   version,
 } from "../shared/runtime";
 import { BACKGROUND_ENV, call, stopServer, system32 } from "./connect";
-import { offerSkillInstall, runSkillCommand } from "./skill";
-import { runUpdateCommand } from "./update";
 
 // What each `tailory` command does. Agents' commands are sent to the server as they are.
 
 const USAGE = `Usage: tailory [options]
        tailory ui [--open] [options]
        tailory stop
-       tailory skill install|remove|status [--json]
-       tailory update [--channel dev|stable] [--check] [--json]
        tailory <command> [--input <json>]
 
 tailory starts Tailory on this computer, in this terminal, and prints its address.
 tailory ui starts it in the background, or finds the one already running, prints its address and
 returns. --open also opens it in your browser. tailory stop stops it.
-tailory skill installs the agent skill bundled with this package. tailory update updates a global
-npm install of Tailory.
 Agents on this computer use the commands below, which start Tailory in the background if needed.
 
 Options:
@@ -261,27 +253,11 @@ const runOwnCommand = async (argv: string[], env: Env, output: Output) => {
     : runServer(config, env, output);
 };
 
-/** Runs one command line. Resolves with the exit code; anything it can't do is a thrown error. */
-export const main = async (argv: string[], env: Env, output: Output): Promise<number> => {
+/** Runs one command line. Anything it can't do is a thrown error. */
+export const main = async (argv: string[], env: Env, output: Output): Promise<void> => {
   const [command, ...args] = argv;
-  if (command === "skill") {
-    return runSkillCommand(args, {
-      cliVersion: version,
-      dataDir: standardDataDir(process.platform, env, homedir()),
-      home: homedir(),
-      env,
-      stdinIsTTY: process.stdin.isTTY,
-      stdoutIsTTY: process.stdout.isTTY,
-      io: output,
-    });
-  }
-  if (command === "update") {
-    return runUpdateCommand(args, { env, installedVersion: version, io: output });
-  }
   if (command === "help") await runHelp(args[0], output);
   else if (!command || command.startsWith("-") || command === "ui" || command === "stop") {
     await runOwnCommand(argv, env, output);
   } else output.out(await runOperation(command, args, env, output));
-  await offerSkillInstall(argv, env, output);
-  return 0;
 };
