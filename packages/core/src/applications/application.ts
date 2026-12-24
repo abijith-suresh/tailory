@@ -127,12 +127,12 @@ export function moveApplication(
   }
   if (!closed && move.outcome) {
     throw new ApplicationStatusError(
-      `The outcome "${move.outcome}" needs the status closed; this application would be ${status}.`
+      "Only a closed application has an outcome. Set the status to closed too, or leave it out."
     );
   }
   if (move.offer && status !== "interviewing") {
     throw new ApplicationStatusError(
-      `An offer needs the status interviewing; this application would be ${status}.`
+      "Only an application that is interviewing has an offer. Set that status too, or leave it out."
     );
   }
   const moved = status !== application.status || outcome !== application.outcome;
