@@ -3,7 +3,7 @@
 // web page on another site can't reach it through DNS rebinding or a cross-site request.
 
 /** True for `localhost`, the 127.0.0.0/8 range, and `::1` (with or without brackets). */
-export const isLoopbackHostname = (hostname: string): boolean => {
+const isLoopbackHostname = (hostname: string): boolean => {
   const name = hostname.toLowerCase().replace(/^\[(.*)\]$/, "$1");
   if (name === "localhost" || name === "::1") return true;
   const octets = name.split(".");

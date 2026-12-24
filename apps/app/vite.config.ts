@@ -26,6 +26,8 @@ const serverEntry = (): Plugin => ({
   enforce: "post",
   configEnvironment(name, config) {
     if (name !== "ssr" || !config.build?.rollupOptions) return;
+    // The server reads public files from dist/client.
+    config.build.copyPublicDir = false;
     const options = config.build.rollupOptions;
     options.input = {
       ...(options.input as Record<string, string>),
