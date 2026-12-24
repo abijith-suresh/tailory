@@ -101,7 +101,8 @@ function renderModernSection(section: ResumeSectionModel, model: ResumeRenderMod
 
   const body =
     section.kind === "text"
-      ? mark([{ text: section.text ?? "", style: "body", margin: spacing.after(12) }], section.id)
+      ? // The same gap under the rule as above a section's first entry.
+        mark([{ text: section.text ?? "", style: "body", margin: spacing.y(6, 6) }], section.id)
       : (section.entries ?? []).flatMap((entry) =>
           mark(
             [

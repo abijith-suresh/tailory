@@ -1,4 +1,5 @@
-import { formatDateRange, joinDefined } from "../export/template-helpers.ts";
+import { joinDefined } from "../export/template-helpers.ts";
+import { formatDateRange } from "../resume/dates.ts";
 import type {
   ResumeAward,
   ResumeCertificate,
@@ -76,6 +77,10 @@ function buildRoleEntriesSection<T extends ResumeWork | ResumeVolunteer>(
   options: RoleSectionOptions & {
     entries: T[] | undefined;
     getTitle: (entry: T) => string;
+    /** Printed beside the role, such as where the job was. */
+    getPlace?: (entry: T) => string | undefined;
+    /** Printed above the summary. */
+    getAbout?: (entry: T) => string | undefined;
     id: Extract<SectionId, "work" | "volunteer">;
   }
 ): ResumeSectionModel | null {
@@ -86,10 +91,10 @@ function buildRoleEntriesSection<T extends ResumeWork | ResumeVolunteer>(
     entries: options.entries,
     mapEntry: (entry) => ({
       title: options.getTitle(entry),
-      subtitle: entry.position,
+      subtitle: joinDefined([entry.position, options.getPlace?.(entry)], " · "),
       subtitleMode: options.subtitleMode,
       meta: formatDateRange(entry.startDate, entry.endDate),
-      body: entry.summary,
+      body: joinDefined([options.getAbout?.(entry), entry.summary], "\n"),
       bullets: entry.highlights?.map((highlight) => highlight.text),
       spacerAfter: options.spacerAfter,
     }),
@@ -122,6 +127,8 @@ export function buildWorkSection(
     subtitleMode: options.subtitleMode,
     spacerAfter: options.spacerAfter,
     getTitle: (entry) => entry.name,
+    getPlace: (entry) => entry.location,
+    getAbout: (entry) => entry.description,
   });
 }
 
@@ -173,7 +180,7 @@ export function buildAwardsSection(
       title: entry.title,
       subtitle: entry.awarder,
       subtitleMode: options.subtitleMode,
-      meta: entry.date,
+      meta: formatDateRange(entry.date),
       body: entry.summary,
       spacerAfter: options.spacerAfter,
     }),
@@ -193,7 +200,7 @@ export function buildPublicationsSection(
       title: entry.name,
       subtitle: entry.publisher,
       subtitleMode: options.subtitleMode,
-      meta: entry.releaseDate,
+      meta: formatDateRange(entry.releaseDate),
       body: entry.summary,
       link: options.resolveLink?.(entry.url),
       spacerAfter: options.spacerAfter,
@@ -251,7 +258,7 @@ export function buildCertificatesSection(
       title: entry.name,
       subtitle: entry.issuer,
       subtitleMode: options.subtitleMode,
-      meta: entry.date,
+      meta: formatDateRange(entry.date),
       spacerAfter: options.spacerAfter,
     }),
   });

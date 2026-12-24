@@ -18,40 +18,11 @@ import {
   type ResumeVolunteer,
   type ResumeWork,
 } from "../types/resume.ts";
+import { formatMonth, isPresent, PRESENT, parseMonth } from "./dates.ts";
 import { createId } from "./ids.ts";
 import { inferProfileLink, WEBSITE_NETWORK } from "./links.ts";
 
-const MONTH_ABBREVIATIONS: Record<string, string> = {
-  jan: "Jan",
-  january: "Jan",
-  feb: "Feb",
-  february: "Feb",
-  mar: "Mar",
-  march: "Mar",
-  apr: "Apr",
-  april: "Apr",
-  may: "May",
-  jun: "Jun",
-  june: "Jun",
-  jul: "Jul",
-  july: "Jul",
-  aug: "Aug",
-  august: "Aug",
-  sep: "Sep",
-  sept: "Sep",
-  september: "Sep",
-  oct: "Oct",
-  october: "Oct",
-  nov: "Nov",
-  november: "Nov",
-  dec: "Dec",
-  december: "Dec",
-};
-
 const URL_LIKE_RE = /^(?:www\.|[a-z0-9.-]+\.[a-z]{2,})(?:\/[^\s]*)?$/i;
-const PRESENT_RE = /^(present|current|now)$/i;
-const YEAR_RE = /^\d{4}$/;
-const MONTH_YEAR_RE = /^([a-z]+)\.?\s*,?\s*(\d{4})$/i;
 
 export class ResumeExportValidationError extends Error {
   constructor(message: string) {
@@ -171,6 +142,7 @@ export function normalizeUrl(value: unknown): string | undefined {
   }
 }
 
+/** Month names are stored short ("Mar 2021") and "Present" as such. Anything else stays. */
 function normalizeDate(value: unknown): string | undefined {
   const trimmed = normalizeInlineText(value).replace(/[.,]+$/g, "");
 
@@ -178,27 +150,12 @@ function normalizeDate(value: unknown): string | undefined {
     return undefined;
   }
 
-  if (PRESENT_RE.test(trimmed)) {
-    return "Present";
+  if (isPresent(trimmed)) {
+    return PRESENT;
   }
 
-  if (YEAR_RE.test(trimmed)) {
-    return trimmed;
-  }
-
-  const monthYearMatch = trimmed.match(MONTH_YEAR_RE);
-  if (!monthYearMatch) {
-    return trimmed;
-  }
-
-  const month = MONTH_ABBREVIATIONS[monthYearMatch[1]?.toLowerCase() ?? ""];
-  const year = monthYearMatch[2];
-
-  if (!month || !year) {
-    return trimmed;
-  }
-
-  return `${month} ${year}`;
+  const named = /^[a-z]/i.test(trimmed) ? parseMonth(trimmed) : null;
+  return named ? formatMonth(named) : trimmed;
 }
 
 function hasLocationContent(location: ResumeLocation): boolean {
@@ -282,6 +239,8 @@ function normalizeWorkEntry(entry: unknown): ResumeWork | undefined {
     id: ensureId(source.id),
     name: normalizeInlineText(source.name),
     position: normalizeInlineText(source.position),
+    location: normalizeInlineText(source.location),
+    description: normalizeMultilineText(source.description),
     url: normalizeUrl(source.url),
     startDate: normalizeDate(source.startDate),
     endDate: normalizeDate(source.endDate),
@@ -292,6 +251,8 @@ function normalizeWorkEntry(entry: unknown): ResumeWork | undefined {
 
   if (
     !normalized.name &&
+    !normalized.location &&
+    !normalized.description &&
     !normalized.position &&
     !normalized.url &&
     !normalized.startDate &&

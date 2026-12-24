@@ -15,6 +15,7 @@ export * from "./export/template-types.ts";
 export * from "./fit/fit.ts";
 export * from "./fit/measure.ts";
 export * from "./fit/steps.ts";
+export * from "./resume/dates.ts";
 export * from "./resume/design.ts";
 export * from "./resume/ids.ts";
 export * from "./resume/json.ts";

@@ -1,5 +1,5 @@
-// pdf.js, loaded on first use by the screens that draw PDFs: the Application preview and the
-// board's thumbnails. One worker serves every drawing; a task destroyed after drawing leaves a
+// pdf.js, loaded on first use: by the screens that draw PDFs (the Application preview and the
+// board's thumbnails) and by PDF import. One worker serves every drawing; a task destroyed after drawing leaves a
 // shared worker running.
 
 type PdfJs = typeof import("pdfjs-dist");
@@ -7,6 +7,8 @@ type PdfJs = typeof import("pdfjs-dist");
 let pdfjs: Promise<{ module: PdfJs; worker: InstanceType<PdfJs["PDFWorker"]> }> | null = null;
 
 export const loadPdfJs = () => {
+  // Only the browser reads and draws PDFs. This also keeps pdf.js out of the server build.
+  if (import.meta.env.SSR) return Promise.reject(new Error("pdf.js runs in the browser only"));
   pdfjs ??= Promise.all([
     import("pdfjs-dist"),
     import("pdfjs-dist/build/pdf.worker.min.mjs?url"),

@@ -9,6 +9,7 @@ import {
   contactProfileKey,
   ENTRY_SECTIONS,
   type EntrySection,
+  formatDateRange,
   indexProfileItems,
   ResumeExportValidationError,
   type ResumeSchema,
@@ -236,6 +237,8 @@ export const buildMarks = (
         changeLines,
         line: { changeId: change.id, kind: "reword", itemId: line.itemId, field: line.field },
         ...line,
+        // The mark finds this text on the page, where a date prints reformatted.
+        ...(/date$/i.test(line.field) ? { newText: formatDateRange(line.newText) ?? "" } : {}),
       });
     }
     for (const item of change.leftOut) {

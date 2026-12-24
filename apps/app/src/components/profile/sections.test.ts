@@ -122,7 +122,7 @@ describe("the profile's sections", () => {
   });
 
   it("shows dates the way a row does", () => {
-    expect(entryWhen(work, job("x", "Mar 2022", "Present"))).toBe("Mar 2022 – Now");
+    expect(entryWhen(work, job("x", "Mar 2022", "Present"))).toBe("Mar 2022 – Present");
     expect(entryWhen(skills, { id: "s" })).toBe("");
   });
 });
