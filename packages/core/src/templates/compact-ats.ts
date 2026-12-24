@@ -36,7 +36,6 @@ export function buildCompactAtsRenderModel(
         skills: "Technical Skills",
       },
       subtitleMode: "stacked",
-      groupSeparator: " | ",
       dividers: true,
     }),
   };

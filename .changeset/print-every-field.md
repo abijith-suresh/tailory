@@ -13,3 +13,5 @@ Changes in behaviour:
 - A project's roles, place and type print under its name. Its dates print alone in the date column.
 - The editor has no Level field for a skill group. Skill level, street and postcode still import and export.
 - An application can no longer reword a skill level, which never printed.
+- Every template separates skill groups, languages and interests with a bar, and breaks the contact line only between items.
+- The gap after an entry in Modern no longer opens the next page, and tightens like other gaps.
