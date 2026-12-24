@@ -4,6 +4,10 @@
 // `tailory update` against a stubbed npm. The data folder must stay under the test folder, never
 // inside the package directory. No real registry update is run.
 //
+// The publish workflow runs this in the job that packs the published file, so the Skills CLI comes
+// from the lockfile: the root dev dependency `skills` must match SKILLS_CLI_VERSION in
+// src/server/skill.ts, or `skill install` fails here.
+//
 //   node apps/app/scripts/global-smoke.mjs [--tarball <absolute path>]
 
 import { execFile, execFileSync } from "node:child_process";
@@ -19,6 +23,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 
 import { findTarball } from "./pack.mjs";
 
@@ -50,13 +55,21 @@ const pkgDir = windows
   : path.join(prefix, "lib", "node_modules", "tailory");
 const shim = windows ? path.join(prefix, "tailory.cmd") : path.join(prefix, "bin", "tailory");
 
+// For the commands that run `npx skills@<pinned>`: from inside the repository npx finds the
+// installed copy, and offline it cannot download another one.
+const lockedSkills = {
+  cwd: fileURLToPath(new URL("..", import.meta.url)),
+  env: { ...env, npm_config_offline: "true" },
+  timeout: 300_000,
+};
+
 /** Runs the global bin shim to the end and returns what it printed. */
-const tailory = (args, timeoutMs = 90_000) =>
+const tailory = (args, options = {}) =>
   new Promise((resolve) => {
     execFile(
       shim,
       args,
-      { env, encoding: "utf8", timeout: timeoutMs, shell: windows },
+      { env, encoding: "utf8", timeout: 90_000, shell: windows, ...options },
       (error, stdout, stderr) =>
         resolve({
           code: error ? (typeof error.code === "number" ? error.code : -1) : 0,
@@ -133,7 +146,7 @@ try {
       },
     })}\n`
   );
-  const skillInstall = await tailory(["skill", "install"], 300_000);
+  const skillInstall = await tailory(["skill", "install"], lockedSkills);
   check(
     skillInstall.code === 0,
     `tailory skill install exited with ${skillInstall.code}: ${skillInstall.stderr}`
@@ -152,7 +165,7 @@ try {
   );
   check(skillJson.matchesCli === true, "the installed skill differs from the bundled one");
 
-  const skillRemove = await tailory(["skill", "remove"], 300_000);
+  const skillRemove = await tailory(["skill", "remove"], lockedSkills);
   check(
     skillRemove.code === 0,
     `tailory skill remove exited with ${skillRemove.code}: ${skillRemove.stderr}`

@@ -41,7 +41,7 @@
     "test:smoke:global": "node scripts/global-smoke.mjs",
     "pack:check": "node scripts/pack-check.mjs",
     "prepack": "npm run build",
-    "prepublishOnly": "node -e \"console.error('tailory is published by the Dev build workflow, not from a checkout.'); process.exit(1)\"",
+    "prepublishOnly": "node -e \"console.error('tailory is published by the Publish workflow, not from a checkout.'); process.exit(1)\"",
     "db:generate": "drizzle-kit generate",
     "test:e2e": "playwright test"
   },
