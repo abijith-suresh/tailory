@@ -62,8 +62,12 @@ describe("openDatabase", () => {
     const lines = inAnotherProcess(HOLD);
     expect((await lines.next()).value).toBe("open");
     expect(isDatabaseOpen(dataDir)).toBe(true);
-    expect(() => openDatabase(dataDir)).toThrow(DatabaseError);
-    expect(() => openDatabase(dataDir)).toThrow(`Another Tailory is using ${dataDir}`);
+    expect(() => openDatabase(dataDir)).toThrow(
+      expect.objectContaining({
+        name: "DatabaseError",
+        message: expect.stringContaining(`Another Tailory is using ${dataDir}`),
+      })
+    );
 
     await kill();
     expect(isDatabaseOpen(dataDir)).toBe(false);

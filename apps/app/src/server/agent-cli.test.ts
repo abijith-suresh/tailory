@@ -71,7 +71,10 @@ describe("a running server", () => {
       body: JSON.stringify(input),
     });
 
-  it("drives the whole resume flow as the agent that ran the commands", async () => {
+  // It draws several PDFs, which takes seconds on a busy computer.
+  it("drives the whole resume flow as the agent that ran the commands", {
+    timeout: 30_000,
+  }, async () => {
     const call = async (name: string, args: Record<string, unknown> = {}): Promise<ToolAnswer> => {
       const response = await send(name, args);
       const body = (await response.json()) as { text?: string; error?: string };
