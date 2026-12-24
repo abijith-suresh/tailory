@@ -1,4 +1,4 @@
-import { type Db, schema } from "../db";
+import { type Db, transaction } from "../db";
 import { type ApplicationRecord, listApplications } from "./applications";
 import type { DataContext } from "./context";
 import { getProfile, type ProfileRecord } from "./profile";
@@ -13,28 +13,25 @@ export type DataExport = {
 };
 
 /** The profile and every application, archived ones too. */
-export const exportEverything = async (
-  ctx: Pick<DataContext, "db">,
-  now = new Date()
-): Promise<DataExport> => {
-  const [profile, applications] = await Promise.all([getProfile(ctx), listApplications(ctx)]);
-  return {
-    format: "tailory-export",
-    version: 1,
-    exportedAt: now.toISOString(),
-    profile,
-    applications,
-  };
-};
+export const exportEverything = (ctx: Pick<DataContext, "db">, now = new Date()): DataExport => ({
+  format: "tailory-export",
+  version: 1,
+  exportedAt: now.toISOString(),
+  profile: getProfile(ctx),
+  applications: listApplications(ctx),
+});
 
 /**
  * Erases everything Tailory keeps: the profile, applications and the change log. Returns how many
  * applications went.
  */
-export const eraseEverything = async (db: Db): Promise<{ applications: number }> =>
-  db.transaction(async (tx) => {
-    const removed = await tx.delete(schema.application).returning({ id: schema.application.id });
-    await tx.delete(schema.profile);
-    await tx.delete(schema.change);
-    return { applications: removed.length };
+export const eraseEverything = (db: Db): { applications: number } => {
+  const applications = transaction(db, () => {
+    const { changes } = db.prepare("DELETE FROM application").run();
+    db.exec("DELETE FROM profile; DELETE FROM change");
+    return Number(changes);
   });
+  // SQLite keeps deleted text in the file's free pages until the file is rebuilt.
+  db.exec("VACUUM");
+  return { applications };
+};

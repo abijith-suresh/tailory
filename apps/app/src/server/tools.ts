@@ -125,8 +125,8 @@ const describeItemFields = (kind: ItemKind) =>
   (REWORDABLE_FIELDS[kind] as readonly string[]).join(", ");
 
 export const registerResumeTools = (register: RegisterTool, tool: ToolContext) => {
-  const data = async (): Promise<DataContext> => ({
-    db: await getDb(),
+  const data = (): DataContext => ({
+    db: getDb(),
     actor: { kind: "agent", client: tool.agent },
   });
 
@@ -155,7 +155,7 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
    */
   const afterWrite = async (done: string, application: ApplicationRecord, changed = true) => {
     const { fitted, ...page } = await measure(changed, async () => {
-      const { resume } = await getProfile(await data());
+      const { resume } = getProfile(data());
       return fitApplicationResult(resume, application);
     });
     const url = applicationUrl(application.id);
@@ -178,7 +178,7 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
     },
     () =>
       run(async () => {
-        const { resume, updatedAt } = await getProfile(await data());
+        const { resume, updatedAt } = getProfile(data());
         const { entries, bullets } = countItems(resume);
         return reply(`Profile: ${entries} entries, ${bullets} bullets.`, {
           profile: resume,
@@ -222,8 +222,8 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
     (input) =>
       run(async () => {
         let report: Omit<EditedProfile, "resume"> = { added: [], ignoredFields: [] };
-        const { changed, ...record } = await updateProfile(
-          await data(),
+        const { changed, ...record } = updateProfile(
+          data(),
           (current) => {
             const { resume, ...rest } = editProfile(current, input);
             report = rest;
@@ -265,7 +265,7 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
     },
     ({ status, archived, query }) =>
       run(async () => {
-        const applications = await listApplications(await data(), {
+        const applications = listApplications(data(), {
           status,
           archived: archived === "include" ? undefined : archived === "only",
           search: query,
@@ -296,7 +296,7 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
     },
     ({ template, ...details }) =>
       run(async () => {
-        const record = await createApplication(await data(), { ...details, templateId: template });
+        const record = createApplication(data(), { ...details, templateId: template });
         return afterWrite(`Created ${label(record)} (${record.id})`, record);
       })
   );
@@ -310,9 +310,9 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
     },
     ({ id }) =>
       run(async () => {
-        const ctx = await data();
-        const application = await getApplication(ctx, id);
-        const { resume: profile } = await getProfile(ctx);
+        const ctx = data();
+        const application = getApplication(ctx, id);
+        const { resume: profile } = getProfile(ctx);
         const fitted = await fitApplicationResult(profile, application);
         const items = indexProfileItems(profile);
         const url = applicationUrl(id);
@@ -342,7 +342,7 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
               profileText: readProfileText(items, rewording.itemId, rewording.field),
             })),
             page: fitted.page,
-            pendingChanges: (await listPendingChanges(ctx, id)).length,
+            pendingChanges: listPendingChanges(ctx, id).length,
             url,
           }
         );
@@ -377,11 +377,9 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
     (input) =>
       run(async () => {
         // Worked out inside the write, so it adds to a tick made in the browser meanwhile.
-        const { changed, ...record } = await updateApplication(
-          await data(),
-          input.id,
-          (current, profile) => ({ changes: tailoringChanges(profile, current, input) })
-        );
+        const { changed, ...record } = updateApplication(data(), input.id, (current, profile) => ({
+          changes: tailoringChanges(profile, current, input),
+        }));
         return afterWrite(`Tailored ${label(record)}`, record, changed);
       })
   );
@@ -417,7 +415,7 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
     },
     ({ id, ...changes }) =>
       run(async () => {
-        const { changed, ...record } = await updateApplication(await data(), id, changes);
+        const { changed, ...record } = updateApplication(data(), id, changes);
         const where =
           record.status === "closed"
             ? `closed (${record.outcome})`
@@ -441,9 +439,9 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
     },
     ({ applicationId, format }) =>
       run(async () => {
-        const ctx = await data();
-        const application = applicationId ? await getApplication(ctx, applicationId) : null;
-        const { resume: profile } = await getProfile(ctx);
+        const ctx = data();
+        const application = applicationId ? getApplication(ctx, applicationId) : null;
+        const { resume: profile } = getProfile(ctx);
         const printed = resolveApplication(
           profile,
           application ?? { excluded: [], rewordings: [] }

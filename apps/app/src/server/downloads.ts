@@ -106,16 +106,16 @@ export const handleDownload = async (request: Request): Promise<Response> => {
       "This download link is invalid or has expired. Ask your agent for a new one."
     );
   }
-  const ctx = { db: await getDb() };
+  const ctx = { db: getDb() };
 
   let application = null;
   try {
-    application = claims.applicationId ? await getApplication(ctx, claims.applicationId) : null;
+    application = claims.applicationId ? getApplication(ctx, claims.applicationId) : null;
   } catch (error) {
     if (error instanceof DataError) return plain(404, "This application no longer exists.");
     throw error;
   }
-  const { resume: profile } = await getProfile(ctx);
+  const { resume: profile } = getProfile(ctx);
   const name = slug(profile.basics.name, application?.company, application?.role);
   const headers = {
     "cache-control": "private, no-store",

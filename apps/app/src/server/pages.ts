@@ -63,17 +63,15 @@ export type ApplicationRow = Pick<
 };
 
 /** The rows of the home screen, most recently changed first. Archived ones only when asked. */
-export const listApplicationRows = async (
+export const listApplicationRows = (
   ctx: ReadContext,
   options: { search?: string; showArchived?: boolean } = {}
-): Promise<ApplicationRow[]> => {
-  const [applications, pending] = await Promise.all([
-    listApplications(ctx, {
-      search: options.search?.slice(0, 200),
-      archived: options.showArchived ? undefined : false,
-    }),
-    summarizePendingChanges(ctx),
-  ]);
+): ApplicationRow[] => {
+  const applications = listApplications(ctx, {
+    search: options.search?.slice(0, 200),
+    archived: options.showArchived ? undefined : false,
+  });
+  const pending = summarizePendingChanges(ctx);
   return applications.map(
     ({ id, company, role, status, outcome, offer, archived, statusChangedAt, updatedAt }) => ({
       id,
@@ -94,8 +92,8 @@ export const listApplicationRows = async (
  * The board: every application, archived ones too, most recently moved first. The page filters
  * by search and archive itself, so typing and the View menu answer at once.
  */
-export const getBoardView = async (ctx: ReadContext) => {
-  const rows = await listApplicationRows(ctx, { showArchived: true });
+export const getBoardView = (ctx: ReadContext) => {
+  const rows = listApplicationRows(ctx, { showArchived: true });
   rows.sort(
     (a, b) =>
       Date.parse(b.statusChangedAt) - Date.parse(a.statusChangedAt) ||
@@ -136,7 +134,8 @@ export const listPageResults = async (
 ): Promise<Record<string, PageResult>> => {
   const wanted = new Set(ids.slice(0, 500));
   if (wanted.size === 0) return {};
-  const [profile, applications] = await Promise.all([getProfile(ctx), listApplications(ctx)]);
+  const profile = getProfile(ctx);
+  const applications = listApplications(ctx);
   const results: Record<string, PageResult> = {};
   for (const application of applications) {
     if (wanted.has(application.id))
@@ -157,12 +156,12 @@ const pdfCache = new Map<string, string>();
 export const getApplicationPdf = async (ctx: ReadContext, id: string): Promise<string | null> => {
   let application: ApplicationRecord;
   try {
-    application = await getApplication(ctx, id);
+    application = getApplication(ctx, id);
   } catch (error) {
     if (error instanceof DataError) return null;
     throw error;
   }
-  const profile = await getProfile(ctx);
+  const profile = getProfile(ctx);
   const key = `${application.id}|${application.updatedAt}|${profile.updatedAt ?? ""}`;
   const hit = pdfCache.get(key);
   if (hit) {
@@ -377,15 +376,13 @@ export const getApplicationView = async (
 ): Promise<ApplicationView | null> => {
   let application: ApplicationRecord;
   try {
-    application = await getApplication(ctx, id);
+    application = getApplication(ctx, id);
   } catch (error) {
     if (error instanceof DataError) return null;
     throw error;
   }
-  const [{ resume: profile, updatedAt }, changes] = await Promise.all([
-    getProfile(ctx),
-    listChanges(ctx, { kind: "application", id }, { limit: 50 }),
-  ]);
+  const { resume: profile, updatedAt } = getProfile(ctx);
+  const changes = listChanges(ctx, { kind: "application", id }, { limit: 50 });
   let fitted: Awaited<ReturnType<typeof fitApplicationResult>>;
   let pdf: string | null = null;
   let printError: string | null = null;
@@ -618,10 +615,10 @@ const failure = (error: unknown): { ok: false; error: string } => {
   throw error;
 };
 
-export const createApplicationFromForm = async (
+export const createApplicationFromForm = (
   ctx: DataContext,
   input: unknown
-): Promise<WriteResult<{ id: string }>> => {
+): WriteResult<{ id: string }> => {
   const parsed = newApplicationInput.safeParse(input);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
@@ -633,7 +630,7 @@ export const createApplicationFromForm = async (
     };
   }
   const { company, role, postingUrl, jobDescription } = parsed.data;
-  const record = await createApplication(ctx, {
+  const record = createApplication(ctx, {
     company,
     role,
     postingUrl: postingUrl || null,
@@ -649,18 +646,18 @@ export type EditOutcome = {
   updatedAt: string;
 };
 
-export const editApplication = async (
+export const editApplication = (
   ctx: DataContext,
   id: string,
   input: unknown
-): Promise<WriteResult<EditOutcome>> => {
+): WriteResult<EditOutcome> => {
   const parsed = applicationEditInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "That change isn't valid." };
   try {
-    const record = await updateApplication(ctx, id, editToChanges(parsed.data));
+    const record = updateApplication(ctx, id, editToChanges(parsed.data));
     let changeId: string | null = null;
     if (record.changed) {
-      const [latest] = await listChanges(ctx, { kind: "application", id }, { limit: 1 });
+      const [latest] = listChanges(ctx, { kind: "application", id }, { limit: 1 });
       changeId = latest?.id ?? null;
     }
     return {
@@ -673,17 +670,17 @@ export const editApplication = async (
 };
 
 /** Undoes one of this application's changes. */
-export const undoApplicationChange = async (
+export const undoApplicationChange = (
   ctx: DataContext,
   applicationId: string,
   changeId: string
-): Promise<WriteResult> => {
-  const [change] = (await listChanges(ctx, { kind: "application", id: applicationId })).filter(
+): WriteResult => {
+  const [change] = listChanges(ctx, { kind: "application", id: applicationId }).filter(
     (entry) => entry.id === changeId
   );
   if (!change) return { ok: false, error: "That change is no longer in this application's log." };
   try {
-    await undoChange(ctx, changeId);
+    undoChange(ctx, changeId);
     return { ok: true, value: undefined };
   } catch (error) {
     return failure(error);

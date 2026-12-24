@@ -98,7 +98,6 @@ try {
 
   check(existsSync(path.join(pkgDir, "bin", "tailory.mjs")), "the package has no bin");
   check(existsSync(path.join(pkgDir, "dist", "server", "main.js")), "the package has no dist");
-  check(existsSync(path.join(pkgDir, "drizzle")), "the package has no drizzle migrations");
   check(
     existsSync(path.join(pkgDir, "skills", "tailory", "SKILL.md")),
     "the package has no bundled skill"
@@ -129,7 +128,7 @@ try {
   const stopped = await tailory(["stop"]);
   check(stopped.code === 0, `tailory stop exited with ${stopped.code}: ${stopped.stderr}`);
   check(stopped.stdout.includes("Tailory stopped."), `tailory stop said: ${stopped.stdout}`);
-  check(existsSync(path.join(dataDir, "database")), "tailory stop lost the database it created");
+  check(existsSync(path.join(dataDir, "tailory.db")), "tailory stop lost the database it created");
 
   // The real pinned Skills CLI, non-interactively, for one picked agent (codex reads the
   // canonical ~/.agents/skills). The stored pick is seeded the way a terminal install leaves it,

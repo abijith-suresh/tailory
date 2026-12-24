@@ -1,5 +1,5 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { hostname, tmpdir } from "node:os";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { exportJsonResumeString, parseJsonResumeString } from "@tailory/core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -14,7 +14,7 @@ import {
   listChanges,
   undoChange,
 } from "./data";
-import { lockFile } from "./db";
+import { type Db, openDatabase } from "./db";
 import { editApplication } from "./pages";
 import { importProfile } from "./profile-page";
 import { setAgentKey } from "./runtime";
@@ -27,6 +27,7 @@ const KEY = "test-key-test-key-test-key";
 const home = mkdtempSync(path.join(tmpdir(), "tailory-input-"));
 const env = { XDG_DATA_HOME: home, TAILORY_AGENT: "Claude Code" };
 let server: TestServer;
+let held: Db;
 let forget: () => void;
 let you: DataContext;
 
@@ -34,13 +35,14 @@ beforeAll(async () => {
   server = await startTestServer();
   setAgentKey(KEY);
   const dataDir = standardDataDir(process.platform, env, "/nowhere");
+  held = openDatabase(dataDir);
   forget = announceServer(dataDir, server.url, KEY);
-  writeFileSync(lockFile(dataDir), JSON.stringify({ pid: process.pid, hostname: hostname() }));
-  you = { db: server.database.db, actor: { kind: "user" } };
+  you = { db: server.db, actor: { kind: "user" } };
 });
 
 afterAll(async () => {
   forget();
+  held.close();
   await server.close();
   rmSync(home, { recursive: true, force: true });
 });
@@ -87,7 +89,7 @@ let ran: string;
 let link: string;
 
 beforeEach(async () => {
-  await eraseEverything(you.db);
+  eraseEverything(you.db);
   await tailory("update-profile", { replace: RESUME });
   const { profile } = (await tailory("get-profile")).data;
   work = profile.work[0];
@@ -99,9 +101,9 @@ beforeEach(async () => {
 
 /** Everything stored, to show a refused command changed none of it. */
 const stored = async () => ({
-  profile: await getProfile(you),
-  application: await getApplication(you, app),
-  changes: await listChanges(you),
+  profile: getProfile(you),
+  application: getApplication(you, app),
+  changes: listChanges(you),
 });
 
 describe("input a command doesn't take", () => {
@@ -280,7 +282,7 @@ describe("replacing the profile", () => {
       "work.team",
     ]);
     expect(out).toContain("work.team");
-    expect((await getProfile(you)).resume.work?.[0]).toMatchObject({ id: work.id, name: "Acme" });
+    expect(getProfile(you).resume.work?.[0]).toMatchObject({ id: work.id, name: "Acme" });
   });
 
   /** Leaves out a bullet and a link, and rewords the other bullet. */
@@ -295,8 +297,8 @@ describe("replacing the profile", () => {
 
   it("keeps what applications print when the person imports the profile's own export", async () => {
     const printed = await tailored();
-    const file = exportJsonResumeString((await getProfile(you)).resume);
-    const imported = await importProfile(you, parseJsonResumeString(file), "maya.json");
+    const file = exportJsonResumeString(getProfile(you).resume);
+    const imported = importProfile(you, parseJsonResumeString(file), "maya.json");
     expect(imported).toMatchObject({ ok: true, changed: false });
     expect((await tailory("get-application", { id: app })).data.resume).toEqual(printed);
   });
@@ -314,8 +316,8 @@ describe("replacing the profile", () => {
   it("brings an application's wording back with the bullet", async () => {
     const printed = await tailored();
     await tailory("update-profile", { remove: [built, ran] });
-    const [removal] = await listChanges(you, { kind: "profile" }, { limit: 1 });
-    await editApplication(you, app, { type: "details", notes: "Called back" });
+    const [removal] = listChanges(you, { kind: "profile" }, { limit: 1 });
+    editApplication(you, app, { type: "details", notes: "Called back" });
     const without = (await tailory("get-application", { id: app })).data;
     expect(without.resume.work[0].highlights).toEqual([]);
     expect(without.tailoring).toMatchObject({
@@ -323,16 +325,16 @@ describe("replacing the profile", () => {
       rewordings: [],
     });
 
-    await undoChange(you, removal?.id as string);
+    undoChange(you, removal?.id as string);
     expect((await tailory("get-application", { id: app })).data.resume).toEqual(printed);
   });
 });
 
 it("keeps the ticks made in the browser while an agent tailors", async () => {
   const ticks = [built, "contact:email", "contact:location", "basics:summary"];
-  const tick = async () => {
+  const tick = () => {
     for (const itemId of ticks) {
-      await editApplication(you, app, { type: "include", itemId, included: false });
+      editApplication(you, app, { type: "include", itemId, included: false });
     }
   };
   // Called directly: over HTTP in one process, the database is done before the next request.
@@ -340,6 +342,6 @@ it("keeps the ticks made in the browser while an agent tailors", async () => {
     runTool("tailor_application", { id: app, exclude: [ran] }, { origin: "", agent: "Codex" }),
     tick(),
   ]);
-  const { excluded } = await getApplication(you, app);
+  const { excluded } = getApplication(you, app);
   expect([...excluded].sort()).toEqual([ran, ...ticks].sort());
 });

@@ -266,15 +266,13 @@ export const getApplicationPage = async (
 ): Promise<ApplicationPage | null> => {
   let application: ApplicationRecord;
   try {
-    application = await getApplication(ctx, id);
+    application = getApplication(ctx, id);
   } catch (error) {
     if (error instanceof DataError) return null;
     throw error;
   }
-  const [{ resume: profile, updatedAt }, pending] = await Promise.all([
-    getProfile(ctx),
-    listPendingChanges(ctx, id),
-  ]);
+  const { resume: profile, updatedAt } = getProfile(ctx);
+  const pending = listPendingChanges(ctx, id);
 
   let fitted: Awaited<ReturnType<typeof fitApplicationResult>>;
   let pdf: string | null = null;
@@ -343,16 +341,16 @@ const failure = (error: unknown): { ok: false; error: string } => {
 };
 
 /** Undoes or redoes single lines of the agent's changes, all or none. */
-export const reviseChangeLines = async (
+export const reviseChangeLines = (
   ctx: DataContext,
   applicationId: string,
   input: unknown,
   direction: "undo" | "redo"
-): Promise<WriteResult<{ lines: ChangeLine[] }>> => {
+): WriteResult<{ lines: ChangeLine[] }> => {
   const parsed = changeLines.safeParse(input);
   if (!parsed.success) return { ok: false, error: "That change isn't valid." };
   try {
-    await reviseLines(ctx, applicationId, parsed.data, direction);
+    reviseLines(ctx, applicationId, parsed.data, direction);
     return { ok: true, value: { lines: parsed.data } };
   } catch (error) {
     return failure(error);
@@ -360,25 +358,25 @@ export const reviseChangeLines = async (
 };
 
 /** Undo all: every line the agent's pending changes show, all or none. */
-export const undoEveryLine = async (
+export const undoEveryLine = (
   ctx: DataContext,
   applicationId: string
-): Promise<WriteResult<{ lines: ChangeLine[] }>> => {
+): WriteResult<{ lines: ChangeLine[] }> => {
   try {
-    return { ok: true, value: { lines: await undoAllLines(ctx, applicationId) } };
+    return { ok: true, value: { lines: undoAllLines(ctx, applicationId) } };
   } catch (error) {
     return failure(error);
   }
 };
 
 /** Keep all: every pending change to the application. Answers with their ids, for Undo. */
-export const keepEveryChange = async (
+export const keepEveryChange = (
   ctx: DataContext,
   applicationId: string
-): Promise<WriteResult<{ ids: string[] }>> => {
+): WriteResult<{ ids: string[] }> => {
   try {
-    const pending = await listPendingChanges(ctx, applicationId);
-    await keepAllChanges(ctx, { kind: "application", id: applicationId });
+    const pending = listPendingChanges(ctx, applicationId);
+    keepAllChanges(ctx, { kind: "application", id: applicationId });
     return { ok: true, value: { ids: pending.map((change) => change.id) } };
   } catch (error) {
     return failure(error);
@@ -386,15 +384,11 @@ export const keepEveryChange = async (
 };
 
 /** Takes back a Keep: the changes wait for review again. */
-export const reopenKept = async (
-  ctx: DataContext,
-  applicationId: string,
-  ids: unknown
-): Promise<WriteResult> => {
+export const reopenKept = (ctx: DataContext, applicationId: string, ids: unknown): WriteResult => {
   const parsed = z.array(z.string().max(100)).max(500).safeParse(ids);
   if (!parsed.success) return { ok: false, error: "That change isn't valid." };
   try {
-    await reopenChanges(ctx, applicationId, parsed.data);
+    reopenChanges(ctx, applicationId, parsed.data);
     return { ok: true, value: undefined };
   } catch (error) {
     return failure(error);
@@ -402,9 +396,9 @@ export const reopenKept = async (
 };
 
 /** Deletes the application. Its change log stays. */
-export const removeApplication = async (ctx: DataContext, id: string): Promise<WriteResult> => {
+export const removeApplication = (ctx: DataContext, id: string): WriteResult => {
   try {
-    await deleteApplication(ctx, id);
+    deleteApplication(ctx, id);
     return { ok: true, value: undefined };
   } catch (error) {
     return failure(error);

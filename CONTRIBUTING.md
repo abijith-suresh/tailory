@@ -89,7 +89,7 @@ none. Do not edit versions by hand.
   loopback. Keep it that way.
 - Agents use the command line (`apps/app/src/server/agent-cli.ts`). Do not add an MCP endpoint or
   any other way in from outside the computer.
-- One data folder serves one process at a time (`apps/app/src/server/lock.ts`).
+- One data folder serves one process at a time (`apps/app/src/server/db.ts`).
 - Agent writes are pending until the person keeps or undoes them. The web app and the agent's
   commands both write through the data layer in `apps/app/src/server/data`, which logs every
   change in the same transaction.
@@ -99,8 +99,9 @@ none. Do not edit versions by hand.
   change affects both.
 - `apps/app` uses Solid 2. `apps/site` is static Astro and uses Solid only to draw the sample
   resume at build time. Do not add React or Vue.
-- The schema starts from one migration in `apps/app/drizzle`. After editing
-  `apps/app/src/server/db/schema.ts`, run `npm run db:generate --workspace tailory`.
+- To change the schema, add a step to `SCHEMA_STEPS` in `apps/app/src/server/db.ts`. Never edit a
+  step that has shipped.
+- Writes to the database are synchronous. Never render or await anything inside a transaction.
 
 ## Code style
 

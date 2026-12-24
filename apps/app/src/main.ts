@@ -21,9 +21,8 @@ import {
   USAGE,
 } from "./server/config";
 import { localCommand } from "./server/connect";
-import { type Database, openDatabase } from "./server/db";
+import { DatabaseError, type Db, olderDataNotice, openDatabase } from "./server/db";
 import { createTailoryServer, IDLE_EXIT_MS, type Requests, watchIdle } from "./server/lifecycle";
-import { LockError } from "./server/lock";
 import { setAgentKey, setRuntime } from "./server/runtime";
 import {
   installSkill,
@@ -65,7 +64,7 @@ const describeStartupError = (error: unknown, config: Config): string => {
   if (code === "EACCES" || code === "EPERM") {
     return `Not allowed to listen on ${HOST}:${config.port}. Pick another port with --port.`;
   }
-  if (error instanceof LockError) return error.message;
+  if (error instanceof DatabaseError) return error.message;
   return `Tailory could not start: ${(error as Error).stack ?? String(error)}`;
 };
 
@@ -186,7 +185,7 @@ export const main = async (argv: string[], env = process.env): Promise<number | 
   // nothing uses it.
   const background = env[BACKGROUND_ENV] === "1";
   const started = performance.now();
-  let database: Database | undefined;
+  let db: Db | undefined;
   try {
     const running = runningServer(config.dataDir);
     if (running?.background) {
@@ -195,8 +194,12 @@ export const main = async (argv: string[], env = process.env): Promise<number | 
       );
       return 1;
     }
-    database = await openDatabase(config.dataDir);
-    setRuntime(config, database);
+    const notice = olderDataNotice(config.dataDir);
+    const open = openDatabase(config.dataDir);
+    db = open;
+    // Before anything else can fail: once the new database exists, it isn't said again.
+    if (notice) say(notice);
+    setRuntime(config, open);
     const nodeEntry = new URL("./node.js", import.meta.url).href;
     const { createListener } = (await import(/* @vite-ignore */ nodeEntry)) as NodeEntry;
     let stop: (() => void) | undefined;
@@ -216,7 +219,6 @@ export const main = async (argv: string[], env = process.env): Promise<number | 
       `Ready in ${Math.round(performance.now() - started)} ms.${background ? "" : " Press Ctrl+C to stop."}`
     );
 
-    const open = database;
     // Finishes the requests under way, a save or an export, before closing the database. New
     // ones get 503 meanwhile. In a terminal, a second Ctrl+C ends Tailory at once.
     stop = () => {
@@ -229,7 +231,7 @@ export const main = async (argv: string[], env = process.env): Promise<number | 
           forget();
           server.close();
           server.closeAllConnections();
-          await open.close();
+          open.close();
         })
         .finally(() => process.exit(0));
     };
@@ -247,7 +249,7 @@ export const main = async (argv: string[], env = process.env): Promise<number | 
     await offerSkillInstall(argv, env);
     return undefined;
   } catch (error) {
-    await database?.close().catch(() => {});
+    db?.close();
     fail(describeStartupError(error, config));
     return 1;
   }

@@ -12,7 +12,7 @@
   "homepage": "https://github.com/abijith-suresh/tailory/tree/main/apps/app#readme",
   "bugs": "https://github.com/abijith-suresh/tailory/issues",
   "engines": {
-    "node": ">=24.0.0"
+    "node": ">=24.19.0"
   },
   "bin": {
     "tailory": "bin/tailory.mjs"
@@ -20,7 +20,6 @@
   "files": [
     "bin",
     "dist",
-    "drizzle",
     "skills"
   ],
   "publishConfig": {
@@ -42,11 +41,7 @@
     "pack:check": "node scripts/pack-check.mjs",
     "prepack": "npm run build",
     "prepublishOnly": "node -e \"console.error('tailory is published by the Publish workflow, not from a checkout.'); process.exit(1)\"",
-    "db:generate": "drizzle-kit generate",
     "test:e2e": "playwright test"
-  },
-  "dependencies": {
-    "@electric-sql/pglite": "^0.6.3"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
@@ -59,8 +54,6 @@
     "@types/node": "^26.6.12",
     "@types/pdfmake": "^0.3.6",
     "@vitest/coverage-v8": "5.1.2",
-    "drizzle-kit": "^0.31.11",
-    "drizzle-orm": "^0.45.4",
     "jsdom": "^31.2.0",
     "mammoth": "^1.13.1",
     "pdfjs-dist": "^6.5.438",

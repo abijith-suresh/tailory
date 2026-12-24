@@ -15,7 +15,7 @@ import {
 
 /** The application and the profile it takes from; null for an id the caller doesn't have. */
 export async function getTailorState(id: string): Promise<TailorState | null> {
-  return loadTailor(await asUser(), String(id));
+  return loadTailor(asUser(), String(id));
 }
 
 /**
@@ -27,10 +27,10 @@ export async function previewTailored(
   draft: unknown,
   trail = false
 ): Promise<TailorPreview | null> {
-  return previewTailor(await asUser(), String(id), draft, { trail: trail === true });
+  return previewTailor(asUser(), String(id), draft, { trail: trail === true });
 }
 
 /** Rewords a line in the profile too, and drops the application's own wording of it. */
 export async function saveRewordToProfile(id: string, input: unknown) {
-  return rewordInProfile(await asUser(), String(id), input);
+  return rewordInProfile(asUser(), String(id), input);
 }

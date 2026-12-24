@@ -1,17 +1,18 @@
-// A stand-in for a background Tailory, for src/server/ui.test.ts: it takes the data folder's lock,
-// announces itself in server.json and answers /presence and /stop the way the real one does,
-// without opening a database. `tailory ui` starts it in the data folder; FAKE_TAILORY picks how
+// A stand-in for a background Tailory, for src/server/ui.test.ts: it opens the data folder's
+// database, announces itself in server.json and answers /presence and /stop the way the real one
+// does, without serving any data. `tailory ui` starts it in the data folder; FAKE_TAILORY picks how
 // it behaves: serve (default), foreground, fail, or hang. FAKE_WAITING is how many requests it
 // says are under way when asked to stop.
 
-import { closeSync, openSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
+import { unlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { hostname } from "node:os";
 import path from "node:path";
 
+import { openDatabase } from "../db.ts";
+
 const dataDir = process.cwd();
 const behaviour = process.env.FAKE_TAILORY ?? "serve";
-const lockPath = path.join(dataDir, "tailory.lock");
 const serverPath = path.join(dataDir, "server.json");
 const key = "fake-key-fake-key-fake-key-fake-k";
 
@@ -23,14 +24,8 @@ if (behaviour === "fail") {
   process.exit(1);
 }
 
-const fd = openSync(lockPath, "wx");
-writeSync(fd, JSON.stringify({ pid: process.pid, hostname: hostname(), startedAt: "" }));
-closeSync(fd);
-process.on("exit", () => {
-  try {
-    unlinkSync(lockPath);
-  } catch {}
-});
+const db = openDatabase(dataDir);
+process.on("exit", () => db.close());
 
 if (behaviour !== "hang") {
   const server = createServer((req, res) => {

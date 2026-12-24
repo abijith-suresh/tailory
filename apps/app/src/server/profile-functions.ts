@@ -20,22 +20,22 @@ import { asUser } from "./runtime";
 
 /** The profile and its recent changes. */
 export async function getProfileState(): Promise<ProfileState> {
-  return loadProfile(await asUser());
+  return loadProfile(asUser());
 }
 
 /** Saves an edit made from `base`, the profile the page last had. */
 export async function saveProfileEdit(base: unknown, next: unknown): Promise<SaveResult> {
-  return saveProfile(await asUser(), base, next);
+  return saveProfile(asUser(), base, next);
 }
 
 /** Replaces the profile with a resume read from a file. */
 export async function importProfileFile(resume: unknown, fileName: string): Promise<ImportResult> {
-  return importProfile(await asUser(), resume, typeof fileName === "string" ? fileName : "");
+  return importProfile(asUser(), resume, typeof fileName === "string" ? fileName : "");
 }
 
 /** Undoes the newest change to the profile. */
 export async function undoProfileEdit(changeId: string): Promise<SaveResult> {
-  return undoProfileChange(await asUser(), String(changeId));
+  return undoProfileChange(asUser(), String(changeId));
 }
 
 /**

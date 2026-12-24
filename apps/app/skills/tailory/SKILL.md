@@ -38,7 +38,7 @@ Everything is in the system data folder, never inside the installed package, so 
 - macOS: `~/Library/Application Support/Tailory`
 - Windows: `%LOCALAPPDATA%\Tailory`
 
-Inside it: `database/` (PGlite), `tailory.lock` (held by the one running process), `server.json` (pid, address, key while running), `tailory.log` (last background start's output), and `preferences.json` (the skill-install preference). Export or erase everything from Settings › Data in the UI.
+Inside it: `tailory.db` (SQLite; one process has it open at a time), `server.json` (pid, address, key while running), `tailory.log` (last background start's output), and `preferences.json` (the skill-install preference). Export or erase everything from Settings › Data in the UI.
 
 ## The agent commands
 

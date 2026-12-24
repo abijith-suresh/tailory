@@ -1,7 +1,6 @@
-import { desc } from "drizzle-orm";
 import { expect } from "vitest";
 
-import { schema } from "../db";
+import { listChanges } from "../data";
 import type { TestServer } from "./server";
 
 // The whole flow, driven the way an agent would through the command line: set up the profile,
@@ -279,16 +278,11 @@ export const driveResumeFlow = async (callTool: CallTool, server: TestServer, op
   expect(missing.text).toContain("list-applications");
 
   // Every write was logged as the agent, by its name, waiting for the person's review.
-  const changes = await server.database.db
-    .select({
-      kind: schema.change.actorKind,
-      client: schema.change.actorClient,
-      review: schema.change.review,
-    })
-    .from(schema.change)
-    .orderBy(desc(schema.change.seq))
-    .limit(1);
-  expect(changes[0]).toEqual({ kind: "agent", client: options.actorClient, review: "pending" });
+  const [latest] = listChanges({ db: server.db }, undefined, { limit: 1 });
+  expect(latest).toMatchObject({
+    actor: { kind: "agent", client: options.actorClient },
+    review: "pending",
+  });
 
   return { applicationId: id, downloadUrl: pdfLink.data.url as string };
 };

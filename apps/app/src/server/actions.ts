@@ -35,12 +35,12 @@ const reviewFailure = (error: unknown): { ok: false; error: string } => {
 };
 
 /** An application's pending agent changes, as the page marks them. Null for an unknown id. */
-export const pendingChangesView = async (
+export const pendingChangesView = (
   ctx: ReadContext,
   applicationId: string
-): Promise<PendingChange[] | null> => {
+): PendingChange[] | null => {
   try {
-    return await listPendingChanges(ctx, applicationId);
+    return listPendingChanges(ctx, applicationId);
   } catch (error) {
     if (error instanceof DataError && error.code === "not_found") return null;
     throw error;
@@ -48,9 +48,9 @@ export const pendingChangesView = async (
 };
 
 /** Keeps one of the agent's changes. */
-export const keepOne = async (ctx: DataContext, changeId: string): Promise<WriteResult> => {
+export const keepOne = (ctx: DataContext, changeId: string): WriteResult => {
   try {
-    await keepChange(ctx, changeId);
+    keepChange(ctx, changeId);
     return { ok: true, value: undefined };
   } catch (error) {
     return reviewFailure(error);
@@ -58,9 +58,9 @@ export const keepOne = async (ctx: DataContext, changeId: string): Promise<Write
 };
 
 /** Undoes one change and marks it undone. */
-export const undoOne = async (ctx: DataContext, changeId: string): Promise<WriteResult> => {
+export const undoOne = (ctx: DataContext, changeId: string): WriteResult => {
   try {
-    await undoChange(ctx, changeId);
+    undoChange(ctx, changeId);
     return { ok: true, value: undefined };
   } catch (error) {
     return reviewFailure(error);
@@ -68,12 +68,12 @@ export const undoOne = async (ctx: DataContext, changeId: string): Promise<Write
 };
 
 /** Keeps every pending change to an application. Answers with how many. */
-export const keepAll = async (
+export const keepAll = (
   ctx: DataContext,
   applicationId: string
-): Promise<WriteResult<{ count: number }>> => {
+): WriteResult<{ count: number }> => {
   try {
-    const count = await keepAllChanges(ctx, { kind: "application", id: applicationId });
+    const count = keepAllChanges(ctx, { kind: "application", id: applicationId });
     return { ok: true, value: { count } };
   } catch (error) {
     return reviewFailure(error);
@@ -81,12 +81,12 @@ export const keepAll = async (
 };
 
 /** Undoes every pending change to an application, all or none. Answers with how many. */
-export const undoAll = async (
+export const undoAll = (
   ctx: DataContext,
   applicationId: string
-): Promise<WriteResult<{ count: number }>> => {
+): WriteResult<{ count: number }> => {
   try {
-    const undone = await undoAllChanges(ctx, { kind: "application", id: applicationId });
+    const undone = undoAllChanges(ctx, { kind: "application", id: applicationId });
     return { ok: true, value: { count: undone.length } };
   } catch (error) {
     return reviewFailure(error);
@@ -94,18 +94,16 @@ export const undoAll = async (
 };
 
 /** Everything Tailory keeps as one JSON file: its name and its value. */
-export const exportFile = async (
+export const exportFile = (
   ctx: ReadContext,
   now = new Date()
-): Promise<{ fileName: string; data: DataExport }> => ({
+): { fileName: string; data: DataExport } => ({
   fileName: `tailory-export-${now.toISOString().slice(0, 10)}.json`,
-  data: await exportEverything(ctx, now),
+  data: exportEverything(ctx, now),
 });
 
 /** Erases the profile, every application and the change log. */
-export const eraseData = async (
-  ctx: ReadContext
-): Promise<{ erased: true; applications: number }> => {
-  const { applications } = await eraseEverything(ctx.db);
+export const eraseData = (ctx: ReadContext): { erased: true; applications: number } => {
+  const { applications } = eraseEverything(ctx.db);
   return { erased: true, applications };
 };

@@ -2,9 +2,17 @@
 
 Work from the error text first — Tailory's errors name the fix. Escalate to file surgery only where this page says so.
 
-## "Another Tailory" / lock errors
+## "Another Tailory is using ..."
 
-One process owns the data folder (`tailory.lock`). A second start refuses. Run `tailory ui`: it finds and prints the running Tailory's address instead of starting another. If a command says the folder is locked but nothing answers, another `tailory` (terminal or background) is using it — `tailory ui` prints where. Never delete `tailory.lock` or any lock file by hand: a lock left by a crashed process is stale and the next start recovers it automatically, so just retry the start. Only ever delete the exact file an error message names (for example a `tailory.lock.recover` file after a start was interrupted), and only after confirming the pid it names is not a running process. Never delete the `database/` folder to "fix" a lock.
+One process has the data open at a time, and a second one refuses. Run `tailory ui`: it finds the running Tailory and prints its address instead of starting another. If nothing answers there, another `tailory` command is at work: wait a moment and retry. A process that ends lets go of the data however it ends, so there is never a file to delete.
+
+## "saved by a newer Tailory"
+
+The data was last opened by a newer version than this one. Nothing was changed. Ask the user to update Tailory, then retry.
+
+## "This Tailory starts empty"
+
+An earlier version kept its data in a format this one can't read. The message names the folder it is still in, and appears once. Tell the user, and leave that folder alone. They can import a resume to start again.
 
 ## Server named in server.json doesn't answer
 

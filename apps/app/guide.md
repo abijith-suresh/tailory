@@ -3,7 +3,7 @@
 ## Run it
 
 ```sh
-npm install -g tailory@dev   # install it (Node 24+)
+npm install -g tailory@dev   # install it (Node 24.19+)
 tailory ui --open            # start in the background and open it in your browser
 tailory stop                 # stop it
 tailory                      # or run it in this terminal; Ctrl+C stops it
@@ -66,7 +66,7 @@ However it stops, Tailory first finishes the requests under way, such as a save 
 answers new ones 503 meanwhile. In a terminal, a second Ctrl+C stops it at once.
 
 `tailory ui`, `tailory stop` and the agent's commands trust `server.json` only when it names
-`http://127.0.0.1:<port>` and the process holding `tailory.lock`. `tailory ui` and `tailory stop`
+`http://127.0.0.1:<port>` and a running process, and some process has the data open. `tailory ui` and `tailory stop`
 also check that the process answers to its key with its own pid, and no request follows a
 redirect.
 
@@ -81,14 +81,19 @@ Linux, `~/Library/Application Support/Tailory` on macOS, `%LOCALAPPDATA%\Tailory
 
 | Path               | What it is                                                                                   |
 | ------------------ | -------------------------------------------------------------------------------------------- |
-| `database/`        | PGlite. `drizzle/` migrations run at start-up                                                |
-| `tailory.lock`     | Held by the one process using the folder; a second `tailory` refuses to start                |
+| `tailory.db`       | SQLite. One process has it open at a time; a second `tailory` refuses to start               |
 | `server.json`      | While Tailory runs: pid, address, a random key, and if it runs in the background. Yours only |
 | `tailory.log`      | What the last background Tailory printed, such as why it couldn't start                      |
 | `preferences.json` | The skill preference (`installed`/`declined`, CLI version, timestamp)                        |
 
-The schema (`src/server/db/schema.ts`) is one profile row, the applications, and the change log.
-Earlier dev builds kept a different schema in `pglite/`; this build doesn't read it.
+The folder and its files are readable by your account only. The lock on `tailory.db` is the operating
+system's, so it goes when the process does, even after a crash. A saved change is on the disk before
+Tailory confirms it. A `tailory.db-journal` file beside it is part of the database while Tailory runs.
+
+The schema (`src/server/db.ts`) is one profile row, the applications, and the change log. The database
+records its schema version, and a Tailory older than the data refuses to open it. Earlier dev builds
+kept their data in `database/` or `pglite/`. This one can't read those: it starts empty beside them,
+leaves them alone, and says once where they are.
 
 Every write goes through the data layer (`src/server/data`) and logs a change, with the value
 before and after it, in the same transaction. Your own changes are born `kept`. An agent's are
@@ -112,7 +117,7 @@ the versioned command from Settings › Agents wherever this guide says `tailory
 
 While Tailory runs, a command reads `server.json` and POSTs to `/cli/<command>` with the key, so
 the web app shows the change at once. Without the key the server answers 403. With no Tailory
-running, the command opens the data folder itself, taking the lock, and lets it go when done.
+running, the command opens the data folder itself and lets it go when done.
 Each write returns the page fit and a link to the profile or application you changed.
 Agent edits wait for the person to review them.
 
@@ -134,7 +139,6 @@ npm run pack:check                       # pack once, then run the three tests b
 npm run test:smoke --workspace tailory   # pack, install in an empty folder, start, drive it
 npm run test:smoke:launch --workspace tailory  # pack, then check tailory ui and tailory stop
 npm run test:smoke:global --workspace tailory  # pack, install -g into a temp prefix, check the bin
-npm run db:generate --workspace tailory  # after editing src/server/db/schema.ts
 ```
 
 The code:
@@ -149,7 +153,7 @@ The code:
   background Tailory nothing uses. `src/server/skill.ts` runs `tailory skill` and the first-run
   offer; `src/server/update.ts` runs `tailory update`.
 - `src/server/render.ts` fits, prints and exports resumes with pdfmake, bundled into the build.
-  The installed package depends on PGlite alone.
+  The installed package has no dependencies.
 - Profile and Tailor share one section editor (`src/components/editor/SectionEditor.tsx`). The
   preview is the same PDF a download gives, drawn with pdf.js.
 

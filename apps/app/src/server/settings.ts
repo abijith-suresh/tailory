@@ -20,8 +20,8 @@ export const hasContent = (resume: ResumeSchema) => {
  * A fresh start: no applications, and a profile that was never saved or holds nothing. The home
  * screen then shows the first-run screen instead of the board.
  */
-export const isEmptyInstall = async (ctx: Pick<DataContext, "db">) => {
-  const [profile, applications] = await Promise.all([getProfile(ctx), listApplications(ctx)]);
-  if (applications.length > 0) return false;
+export const isEmptyInstall = (ctx: Pick<DataContext, "db">) => {
+  if (listApplications(ctx).length > 0) return false;
+  const profile = getProfile(ctx);
   return profile.updatedAt === null || !hasContent(profile.resume);
 };

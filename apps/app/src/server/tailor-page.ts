@@ -37,15 +37,15 @@ export type TailorState = {
 };
 
 /** The application and the profile, or null when the user has no application `id`. */
-export const loadTailor = async (ctx: ReadContext, id: string): Promise<TailorState | null> => {
+export const loadTailor = (ctx: ReadContext, id: string): TailorState | null => {
   let application: ApplicationRecord;
   try {
-    application = await getApplication(ctx, id);
+    application = getApplication(ctx, id);
   } catch (error) {
     if (error instanceof DataError) return null;
     throw error;
   }
-  const { resume } = await getProfile(ctx);
+  const { resume } = getProfile(ctx);
   return { application, profile: resume };
 };
 
@@ -85,7 +85,7 @@ export const previewTailor = async (
 ): Promise<TailorPreview | null> => {
   const parsed = tailorDraftInput.safeParse(draft);
   if (!parsed.success) return null;
-  const state = await loadTailor(ctx, id);
+  const state = loadTailor(ctx, id);
   if (!state) return null;
   const application: Application = normalizeApplication(
     { ...state.application, ...parsed.data },
@@ -114,11 +114,11 @@ const quote = (value: string) => {
  * the profile, logged as the user's change to the profile, and drops this application's own
  * wording of it, which the profile now has. Other applications keep theirs, now stale.
  */
-export const rewordInProfile = async (
+export const rewordInProfile = (
   ctx: DataContext,
   applicationId: string,
   input: unknown
-): Promise<WriteResult> => {
+): WriteResult => {
   const parsed = z
     .object({ itemId: z.string().max(200), field: z.string().max(40), text: z.string().max(2_000) })
     .safeParse(input);
@@ -127,7 +127,7 @@ export const rewordInProfile = async (
   const text = parsed.data.text.trim();
   if (!text) return { ok: false, error: "A line can't be empty in the profile." };
 
-  const state = await loadTailor(ctx, applicationId);
+  const state = loadTailor(ctx, applicationId);
   if (!state) return { ok: false, error: "This application no longer exists." };
   const item = indexProfileItems(state.profile).get(itemId);
   if (!item || !PROFILE_FIELDS[item.kind]?.includes(field)) {
@@ -136,7 +136,7 @@ export const rewordInProfile = async (
 
   const before = (item.values as Record<string, unknown>)[field];
   if (typeof before !== "string" || !sameText(before, text)) {
-    await updateProfile(
+    updateProfile(
       ctx,
       (profile) => {
         if (itemId === BASICS_ITEM_ID) {
@@ -157,7 +157,7 @@ export const rewordInProfile = async (
     );
   }
   // The profile has these words now, so the application's own wording of the line goes.
-  const dropped = await editApplication(ctx, applicationId, {
+  const dropped = editApplication(ctx, applicationId, {
     type: "reword",
     itemId,
     field,

@@ -2,7 +2,7 @@
 
 ## Tailor a resume for a posting (the main job)
 
-1. Ensure the `tailory` command exists (`tailory --version`). If not, the user installs it: `npm install -g tailory@dev` (Node 24+ required).
+1. Ensure the `tailory` command exists (`tailory --version`). If not, the user installs it: `npm install -g tailory@dev` (Node 24.19+ required).
 2. `tailory get-profile`. Empty profile (no name, no entries): stop, explain the user can import a PDF/DOCX/JSON Resume in the UI or approve you building the profile with `update-profile`. Never invent a career.
 3. Read the posting the user pasted. `tailory list-applications --input '{"query":"<company>","archived":"include"}'`, match on role and `postingUrl`:
    - Match found → `get-application` and tailor that application.
