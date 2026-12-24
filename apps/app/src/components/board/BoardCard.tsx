@@ -31,6 +31,12 @@ export type BoardCardProps = {
   onArchive: (archived: boolean) => void;
 };
 
+/** Whose changes wait, in words that fit a card. The application names them all. */
+const changesFrom = (who: readonly string[]) =>
+  who.length === 1
+    ? `${possessive(who[0] as string)} changes to review`
+    : `Changes from ${who.length} agents`;
+
 export const cardLinkSelector = (id: string) => `[data-flip-key="${id}"] .board-card__link`;
 
 /**
@@ -99,7 +105,7 @@ export function BoardCard(props: BoardCardProps) {
       <Show when={props.row.waiting}>
         {(waiting) => (
           <p class="board-card__agent">
-            <span>{`${possessive(waiting().who)} changes to review`}</span>
+            <span>{changesFrom(waiting().who)}</span>
             <span class="visually-hidden"> · </span>
             <time datetime={waiting().at} title={fullTime(waiting().at)}>
               {timeAgo(waiting().at)}

@@ -17,7 +17,7 @@ import {
   TEMPLATE_OPTIONS,
 } from "@tailory/core";
 import { z } from "zod";
-import { latestOf, quote, reviewers } from "../lib/review";
+import { agentsOf, latestOf, quote } from "../lib/review";
 import {
   type ApplicationChanges,
   type ApplicationEdit,
@@ -40,10 +40,10 @@ type ReadContext = Pick<DataContext, "db">;
 // ── The list ─────────────────────────────────────────────────────────────────────────────────
 
 /** Whose changes to an application wait for the person to keep or undo, and since when. */
-export type Waiting = { who: string; at: string };
+export type Waiting = { who: string[]; at: string };
 
 const waitingOf = (items: readonly ReviewItem[] = []): Waiting | null =>
-  items.length > 0 ? { who: reviewers(items), at: latestOf(items) } : null;
+  items.length > 0 ? { who: agentsOf(items), at: latestOf(items) } : null;
 
 export type ApplicationRow = Pick<
   ApplicationRecord,

@@ -20,9 +20,13 @@ export const quote = (text: string) => `“${preview(text, 48)}”`;
 /** "Changed the notes", from "changed the notes". */
 export const sentence = (text: string) => `${text[0]?.toUpperCase() ?? ""}${text.slice(1)}`;
 
-/** The agents that made `items`: "Claude Code", or "Claude Code and Codex". */
-export const reviewers = (items: readonly Pick<ReviewItem, "who">[]) =>
-  listWords([...new Set(items.flatMap((item) => item.who))]);
+/** The agents that made `items`, each once. */
+export const agentsOf = (items: readonly Pick<ReviewItem, "who">[]) => [
+  ...new Set(items.flatMap((item) => item.who)),
+];
+
+/** The same in words: "Claude Code", or "Claude Code and Codex". */
+export const reviewers = (items: readonly Pick<ReviewItem, "who">[]) => listWords(agentsOf(items));
 
 export const possessive = (who: string) => `${who}${who.endsWith("s") ? "’" : "’s"}`;
 

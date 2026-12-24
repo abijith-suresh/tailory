@@ -127,7 +127,7 @@ describe("the Applications screens' server side", () => {
       updateApplication(as("Claude"), id, { notes: "One" });
       updateApplication(as("Codex"), id, { pageTarget: 1 });
       const [latest] = listChanges(ada, { kind: "application", id }, { limit: 1 });
-      expect(waiting()).toEqual({ who: "Claude and Codex", at: latest?.createdAt });
+      expect(waiting()).toEqual({ who: ["Claude", "Codex"], at: latest?.createdAt });
 
       // The person's own edits answer them, one by one.
       editApplication(ada, id, { type: "details", notes: "Mine" });

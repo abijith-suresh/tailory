@@ -358,7 +358,7 @@ test("the board says an application waits only while its page has something to r
   await claude("update-application", { id, notes: "Ask about the team." });
   await runCommand("Codex", "tailor-application", { id, pageTarget: 2 });
   await page.goto("/");
-  await expect(waiting).toContainText("Claude Code and Codex’s changes to review");
+  await expect(waiting).toContainText("Changes from 2 agents");
   await openApplication(page, id);
   await expect(bar(page)).toContainText(
     "Claude Code and Codex changed the notes and the page target"

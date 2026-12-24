@@ -74,10 +74,10 @@ describe("BoardCard", () => {
 
   it("names the agents whose changes wait for review", () => {
     const doc = card({
-      waiting: { who: "Claude and Codex", at: new Date(Date.now() - 5 * 60_000).toISOString() },
+      waiting: { who: ["Claude", "Codex"], at: new Date(Date.now() - 5 * 60_000).toISOString() },
     });
     expect(doc.querySelector(".board-card__agent")?.textContent).toBe(
-      "Claude and Codex’s changes to review · 5 minutes ago"
+      "Changes from 2 agents · 5 minutes ago"
     );
   });
 
