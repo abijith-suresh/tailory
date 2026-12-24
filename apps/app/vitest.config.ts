@@ -12,6 +12,8 @@ export default defineConfig({
     // Locally, at most 4 workers, so a run leaves a laptop usable. CI runners have few cores and keep
     // Vitest's default.
     maxWorkers: process.env.CI ? undefined : 4,
+    // Tests that draw PDFs take a second or two here, and over 5 s, the default, on a busy CI runner.
+    testTimeout: 30_000,
     projects: [
       {
         extends: true,
