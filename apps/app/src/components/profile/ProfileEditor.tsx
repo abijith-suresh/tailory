@@ -1,6 +1,14 @@
 import { useSearchParams } from "@solidjs/router";
 import { profileSectionOrder, type ResumeSchema, type ResumeSectionKey } from "@tailory/core";
-import { createMemo, createSignal, createStore, onSettled, Show, snapshot } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createStore,
+  onSettled,
+  Show,
+  snapshot,
+} from "solid-js";
 
 import { type AutosaveStatus, createAutosave } from "../../lib/autosave";
 import type { ImportPreview } from "../../lib/import/import-file";
@@ -10,16 +18,19 @@ import {
   importProfileFile,
   previewProfile,
   saveProfileEdit,
-  undoProfileEdit,
 } from "../../server/profile-functions";
 import type { ProfileState } from "../../server/profile-page";
 import type { PrintedPreview } from "../../server/render";
+import { undoLoggedChange } from "../../server/review-functions";
 import { Button } from "../Button";
 import { CopyButton } from "../CopyButton";
 import { Dialog } from "../Dialog";
 import { ResumePreview } from "../editor/ResumePreview";
 import { type EditorSection, flipSections, SectionEditor } from "../editor/SectionEditor";
 import { Icon } from "../Icon";
+import { ChangePopover } from "../review/ChangePopover";
+import { createReview, type Run } from "../review/create-review";
+import { ReviewBar } from "../review/ReviewBar";
 import { ImportDialog } from "./ImportDialog";
 import { BasicsPane, type Edit, ListPane, type SectionMoves, SummaryPane } from "./ProfilePanes";
 import { isProfileSection, OPTIONAL_SECTIONS, SECTIONS, sectionSpec } from "./sections";
@@ -65,6 +76,7 @@ export function ProfileEditor(props: { initial: ProfileState }) {
   // replaced (import, undo, reload); saves don't touch it, so typing is never overwritten.
   const [loaded, setLoaded] = createSignal(() => props.initial);
   const [resume, setResume] = createStore(() => structuredClone(loaded().resume));
+  const [waiting, setWaiting] = createSignal(() => loaded().review);
   const [status, setStatus] = createSignal<AutosaveStatus>("saved");
   const [busy, setBusy] = createSignal(false);
   const [importing, setImporting] = createSignal(false);
@@ -125,6 +137,8 @@ export function ProfileEditor(props: { initial: ProfileState }) {
       const result = await saveProfileEdit(plain(currentBase()), plain(snapshot(resume)));
       if (result.ok) {
         base = result.resume;
+        // Writing over an agent's change answers it.
+        setWaiting(result.review);
         return "saved";
       }
       if (result.reason === "invalid") {
@@ -200,6 +214,53 @@ export function ProfileEditor(props: { initial: ProfileState }) {
     }
   };
 
+  // ── What agents changed ──────────────────────────────────────────────────────────────────
+  /** Saves what is typed, runs a write, then shows the profile it left. */
+  const run: Run = async (work) => {
+    await saver.flush();
+    // An unsaved edit has said so already, and its answer comes first.
+    if (saver.pending()) return null;
+    setBusy(true);
+    try {
+      const result = await work();
+      if (!result.ok) toast(result.error, { tone: "error" });
+      const state = await getProfileState();
+      if (saver.pending()) {
+        // Typed meanwhile: saving that asks which version to keep.
+      } else if (JSON.stringify(state.resume) === JSON.stringify(currentBase())) {
+        setWaiting(state.review);
+      } else {
+        const at = open();
+        show(state);
+        setOpen(at);
+      }
+      return result.ok ? result.value : null;
+    } catch {
+      toast("Couldn’t reach Tailory. Check that it’s running and try again.", { tone: "error" });
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const review = createReview({
+    target: () => ({ kind: "profile" }),
+    items: waiting,
+    busy,
+    run,
+  });
+  /** The changes in the section on screen, and those the sidebar has no section for. */
+  const chips = () =>
+    review.items().filter(({ section }) => section === current() || !listed(section));
+
+  // The chips are drawn anew when one goes: focus that was on it finds its way back.
+  createEffect(
+    () => (review.open() ? null : chips()),
+    (shown) => {
+      if (shown) review.focus.restore();
+    }
+  );
+
   // ── Import ───────────────────────────────────────────────────────────────────────────────
   const confirmImport = async (preview: ImportPreview) => {
     try {
@@ -211,28 +272,13 @@ export function ProfileEditor(props: { initial: ProfileState }) {
       }
       show(result);
       setByHand(false);
-      if (!result.changed) {
+      const { changeId } = result;
+      if (!changeId) {
         toast(`Your profile already matches ${preview.fileName}`);
         return true;
       }
-      const changeId = result.changes[0]?.id;
       toast(`Replaced your profile with ${preview.fileName}`, {
-        action: changeId
-          ? {
-              label: "Undo",
-              run: () => {
-                void (async () => {
-                  await saver.flush();
-                  const undone = await undoProfileEdit(changeId).catch(() => null);
-                  if (undone?.ok) show(undone);
-                  else
-                    toast(undone?.message ?? "Couldn’t undo the import.", {
-                      tone: "error",
-                    });
-                })();
-              },
-            }
-          : undefined,
+        action: { label: "Undo", run: () => void run(() => undoLoggedChange(changeId)) },
       });
       return true;
     } catch {
@@ -243,6 +289,8 @@ export function ProfileEditor(props: { initial: ProfileState }) {
 
   // ── Sections ─────────────────────────────────────────────────────────────────────────────
   const order = createMemo(() => sidebarSections(resume));
+  const listed = (key: string | null) =>
+    key === "basics" || order().some((section) => section === key);
   const current = () => {
     const key = params.sec;
     if (key === "basics" || key === "summary") return key;
@@ -257,13 +305,15 @@ export function ProfileEditor(props: { initial: ProfileState }) {
     });
   };
 
+  const changed = (key: string) => review.items().some((item) => item.section === key);
   const sections = createMemo((): EditorSection[] => [
-    { key: "basics", label: "Basics" },
+    { key: "basics", label: "Basics", changed: changed("basics") },
     ...order().map((key) => {
-      if (key === "summary") return { key, label: "Summary" };
+      if (key === "summary") return { key, label: "Summary", changed: changed(key) };
       const spec = sectionSpec(key);
       return {
         key,
+        changed: changed(key),
         label: spec?.title ?? key,
         count: (resume[key as keyof ResumeSchema] as unknown[] | undefined)?.length ?? 0,
       };
@@ -304,7 +354,7 @@ export function ProfileEditor(props: { initial: ProfileState }) {
   return (
     <>
       <Show
-        when={!isEmptyProfile(resume) || byHand()}
+        when={!isEmptyProfile(resume) || byHand() || waiting().length > 0}
         fallback={
           <div class="profile-start">
             <h1 class="profile-start__title">Start your profile</h1>
@@ -357,6 +407,9 @@ export function ProfileEditor(props: { initial: ProfileState }) {
             />
           }
         >
+          <div class="profile-review">
+            <ReviewBar review={review} chips={chips()} />
+          </div>
           <Show when={current() === "basics"}>
             <BasicsPane resume={resume} edit={edit} />
           </Show>
@@ -378,6 +431,8 @@ export function ProfileEditor(props: { initial: ProfileState }) {
           </Show>
         </SectionEditor>
       </Show>
+
+      <ChangePopover review={review} />
 
       <ImportDialog
         open={importing()}

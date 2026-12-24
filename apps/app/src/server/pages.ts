@@ -5,11 +5,6 @@
 import {
   APPLICATION_OUTCOMES,
   APPLICATION_STATUSES,
-  type Application,
-  BASICS_ITEM_ID,
-  ENTRY_SECTIONS,
-  type EntrySection,
-  findRewording,
   indexProfileItems,
   isExcludable,
   RESUME_SECTION_KEYS,
@@ -22,12 +17,11 @@ import {
   TEMPLATE_OPTIONS,
 } from "@tailory/core";
 import { z } from "zod";
-
+import { latestOf, quote, reviewers } from "../lib/review";
 import {
   type ApplicationChanges,
   type ApplicationEdit,
   type ApplicationRecord,
-  type ChangeRecord,
   createApplication,
   type DataContext,
   DataError,
@@ -35,16 +29,21 @@ import {
   getProfile,
   listApplications,
   listChanges,
-  type PendingSummary,
-  summarizePendingChanges,
-  undoChange,
   updateApplication,
 } from "./data";
 import { fitApplicationResult, type PageResult, printApplication } from "./render";
+import { itemText, SECTION_LABELS, str } from "./resume-words";
+import { type ReviewItem, reviewApplication, reviewApplications } from "./review";
 
 type ReadContext = Pick<DataContext, "db">;
 
 // ── The list ─────────────────────────────────────────────────────────────────────────────────
+
+/** Whose changes to an application wait for the person to keep or undo, and since when. */
+export type Waiting = { who: string; at: string };
+
+const waitingOf = (items: readonly ReviewItem[] = []): Waiting | null =>
+  items.length > 0 ? { who: reviewers(items), at: latestOf(items) } : null;
 
 export type ApplicationRow = Pick<
   ApplicationRecord,
@@ -58,8 +57,7 @@ export type ApplicationRow = Pick<
   | "statusChangedAt"
   | "updatedAt"
 > & {
-  /** The agent's changes waiting for the user to keep or undo; null when there are none. */
-  pending: PendingSummary | null;
+  waiting: Waiting | null;
 };
 
 /** The rows of the home screen, most recently changed first. Archived ones only when asked. */
@@ -71,7 +69,7 @@ export const listApplicationRows = (
     search: options.search?.slice(0, 200),
     archived: options.showArchived ? undefined : false,
   });
-  const pending = summarizePendingChanges(ctx);
+  const waiting = reviewApplications(ctx);
   return applications.map(
     ({ id, company, role, status, outcome, offer, archived, statusChangedAt, updatedAt }) => ({
       id,
@@ -83,7 +81,7 @@ export const listApplicationRows = (
       archived,
       statusChangedAt,
       updatedAt,
-      pending: pending[id] ?? null,
+      waiting: waitingOf(waiting[id]),
     })
   );
 };
@@ -183,242 +181,6 @@ export const getApplicationPdf = async (ctx: ReadContext, id: string): Promise<s
   return pdf;
 };
 
-// ── One application ──────────────────────────────────────────────────────────────────────────
-
-export const SECTION_LABELS: Record<ResumeSectionKey, string> = {
-  summary: "Summary",
-  work: "Experience",
-  volunteer: "Volunteering",
-  education: "Education",
-  awards: "Awards",
-  publications: "Publications",
-  skills: "Skills",
-  languages: "Languages",
-  interests: "Interests",
-  projects: "Projects",
-  references: "References",
-  certificates: "Certificates",
-};
-
-/** One line of text the application can reword. */
-export type LineView = {
-  itemId: string;
-  field: string;
-  /** What prints: the application's wording, or the profile's. */
-  text: string;
-  /** The profile's text now. */
-  profileText: string;
-  /** The profile text the rewording was based on, when there is one. */
-  baseText: string | null;
-  /** The profile text has changed since the rewording was made. */
-  stale: boolean;
-};
-
-export type BulletView = LineView & { id: string; included: boolean };
-
-export type EntryView = {
-  id: string;
-  title: string;
-  /** Dates or other detail under the title; may be empty. */
-  detail: string;
-  included: boolean;
-  /** Text fields of the entry itself that print as running text, such as a summary. */
-  lines: LineView[];
-  bullets: BulletView[];
-};
-
-export type SectionView = {
-  /** The section key, under the name lists key rows by. */
-  id: ResumeSectionKey;
-  key: ResumeSectionKey;
-  label: string;
-  entries: EntryView[];
-  /** Lines that belong to the section rather than an entry: the headline and summary. */
-  lines: LineView[];
-};
-
-export type ChangeView = {
-  id: string;
-  /** "You", or the agent's name. */
-  who: string;
-  byAgent: boolean;
-  summary: string;
-  /** False for the change that created the application: undoing it would delete it. */
-  undoable: boolean;
-  createdAt: string;
-};
-
-export type ApplicationView = {
-  application: ApplicationRecord;
-  page: PageResult | null;
-  /** The resume as it prints, base64, or null when there is nothing to print. */
-  pdf: string | null;
-  /** Why there is no PDF, in words. */
-  printError: string | null;
-  staleCount: number;
-  sections: SectionView[];
-  /** Sections with something to print, in the application's order. */
-  order: { id: ResumeSectionKey; key: ResumeSectionKey; label: string }[];
-  templates: { id: string; label: string; description: string }[];
-  changes: ChangeView[];
-  profileEmpty: boolean;
-};
-
-type AnyEntry = Record<string, unknown> & {
-  id: string;
-  highlights?: { id: string; text: string }[];
-};
-
-const entriesOf = (profile: ResumeSchema, section: EntrySection) =>
-  (profile[section] ?? []) as unknown as AnyEntry[];
-
-const str = (value: unknown) => (typeof value === "string" ? value.trim() : "");
-
-const joined = (separator: string, ...parts: unknown[]) =>
-  parts.map(str).filter(Boolean).join(separator);
-
-export const entryTitle = (section: EntrySection, entry: AnyEntry) => {
-  switch (section) {
-    case "work":
-      return joined(", ", entry.position, entry.name);
-    case "volunteer":
-      return joined(", ", entry.position, entry.organization);
-    case "education":
-      return joined(", ", joined(" in ", entry.studyType, entry.area), entry.institution);
-    case "awards":
-      return str(entry.title);
-    case "languages":
-      return joined(", ", entry.language, entry.fluency);
-    case "skills":
-    case "interests":
-      return joined(": ", entry.name, (entry.keywords as string[] | undefined)?.join(", "));
-    default:
-      return str(entry.name);
-  }
-};
-
-const entryDetail = (entry: AnyEntry) =>
-  joined(" – ", entry.startDate, entry.endDate) ||
-  str(entry.date) ||
-  str(entry.releaseDate) ||
-  str(entry.issuer) ||
-  str(entry.publisher);
-
-const lineOf = (
-  application: Application,
-  itemId: string,
-  field: string,
-  profileText: string
-): LineView => {
-  const rewording = findRewording(application, itemId, field);
-  return {
-    itemId,
-    field,
-    text: rewording?.text ?? profileText,
-    profileText,
-    baseText: rewording?.baseText ?? null,
-    stale: rewording ? !sameText(profileText, rewording.baseText) : false,
-  };
-};
-
-/** The profile as a tree of what this application keeps and how it words it. */
-export const buildSections = (profile: ResumeSchema, application: Application): SectionView[] => {
-  const excluded = new Set(application.excluded);
-  const sections: SectionView[] = [];
-  for (const key of application.sectionOrder) {
-    if (key === "summary") {
-      const lines = (["label", "summary"] as const)
-        .filter((field) => str(profile.basics[field]))
-        .map((field) => lineOf(application, BASICS_ITEM_ID, field, profile.basics[field] ?? ""));
-      if (lines.length > 0)
-        sections.push({ id: key, key, label: SECTION_LABELS[key], entries: [], lines });
-      continue;
-    }
-    const entries = entriesOf(profile, key);
-    if (entries.length === 0) continue;
-    sections.push({
-      id: key,
-      key,
-      label: SECTION_LABELS[key],
-      lines: [],
-      entries: entries.map((entry) => ({
-        id: entry.id,
-        title: entryTitle(key, entry) || "Untitled",
-        detail: entryDetail(entry),
-        included: !excluded.has(entry.id),
-        lines: str(entry.summary)
-          ? [lineOf(application, entry.id, "summary", String(entry.summary))]
-          : [],
-        bullets: (entry.highlights ?? []).map((highlight) => ({
-          ...lineOf(application, highlight.id, "text", highlight.text),
-          id: highlight.id,
-          included: !excluded.has(highlight.id),
-        })),
-      })),
-    });
-  }
-  return sections;
-};
-
-const toChangeView = (change: ChangeRecord): ChangeView => ({
-  id: change.id,
-  who: change.actor.kind === "user" ? "You" : (change.actor.client ?? "An agent"),
-  byAgent: change.actor.kind === "agent",
-  summary: change.summary,
-  undoable: change.before !== null,
-  createdAt: change.createdAt,
-});
-
-/** Everything the Application screen shows. Null when the user has no application `id`. */
-export const getApplicationView = async (
-  ctx: ReadContext,
-  id: string
-): Promise<ApplicationView | null> => {
-  let application: ApplicationRecord;
-  try {
-    application = getApplication(ctx, id);
-  } catch (error) {
-    if (error instanceof DataError) return null;
-    throw error;
-  }
-  const { resume: profile, updatedAt } = getProfile(ctx);
-  const changes = listChanges(ctx, { kind: "application", id }, { limit: 50 });
-  let fitted: Awaited<ReturnType<typeof fitApplicationResult>>;
-  let pdf: string | null = null;
-  let printError: string | null = null;
-  try {
-    const printed = await printApplication(profile, application);
-    fitted = printed;
-    pdf = Buffer.from(printed.pdf).toString("base64");
-  } catch (error) {
-    if (!(error instanceof ResumeExportValidationError)) throw error;
-    printError = error.message;
-    fitted = await fitApplicationResult(profile, application);
-  }
-  const sections = buildSections(profile, application);
-  const printed = new Set(
-    sections
-      .filter(
-        (section) => section.lines.length > 0 || section.entries.some((entry) => entry.included)
-      )
-      .map((section) => section.key)
-  );
-  return {
-    application,
-    page: pdf ? fitted.page : null,
-    pdf,
-    printError,
-    staleCount: fitted.staleRewordings.length,
-    sections,
-    order: application.sectionOrder
-      .filter((key) => printed.has(key))
-      .map((key) => ({ id: key, key, label: SECTION_LABELS[key] })),
-    templates: TEMPLATE_OPTIONS.map(({ id, label, description }) => ({ id, label, description })),
-    changes: changes.map(toChangeView),
-    profileEmpty: updatedAt === null,
-  };
-};
-
 // ── Writes ───────────────────────────────────────────────────────────────────────────────────
 
 const text = (max: number) => z.string().max(max);
@@ -480,22 +242,6 @@ export type WriteResult<T = undefined> =
   | { ok: true; value: T }
   | { ok: false; error: string; field?: string };
 
-const quote = (value: string) => {
-  const flat = value.replace(/\s+/g, " ").trim();
-  return `“${flat.length > 48 ? `${flat.slice(0, 47)}…` : flat}”`;
-};
-
-const itemName = (profile: ResumeSchema, itemId: string) => {
-  for (const section of ENTRY_SECTIONS) {
-    for (const entry of entriesOf(profile, section)) {
-      if (entry.id === itemId) return quote(entryTitle(section, entry) || "Untitled");
-      const bullet = entry.highlights?.find((highlight) => highlight.id === itemId);
-      if (bullet) return quote(bullet.text);
-    }
-  }
-  return "an item";
-};
-
 /**
  * Turns one edit into the changes to make to the application as it is in the write, with a
  * summary for the change log.
@@ -521,7 +267,7 @@ export const editToChanges =
         if (!isExcludable(items.get(edit.itemId))) return { changes: {} };
         const excluded = current.excluded.filter((id) => id !== edit.itemId);
         if (!edit.included) excluded.push(edit.itemId);
-        const name = itemName(profile, edit.itemId);
+        const name = quote(itemText(profile, edit.itemId) ?? "");
         return {
           changes: { excluded },
           summary: edit.included ? `Put back ${name}` : `Left out ${name}`,
@@ -605,12 +351,10 @@ export const editToChanges =
 
 const failure = (error: unknown): { ok: false; error: string } => {
   if (error instanceof DataError) {
-    const messages: Record<DataError["code"], string> = {
-      conflict: "Can't undo this: it was changed again since. Undo the later changes first.",
-      not_found: "This application no longer exists.",
-      invalid: `${error.message}`,
+    return {
+      ok: false,
+      error: error.code === "not_found" ? "This application no longer exists." : error.message,
     };
-    return { ok: false, error: messages[error.code] };
   }
   throw error;
 };
@@ -643,7 +387,7 @@ export const createApplicationFromForm = (
 export type EditOutcome = {
   changeId: string | null;
   statusChangedAt: string;
-  updatedAt: string;
+  waiting: Waiting | null;
 };
 
 export const editApplication = (
@@ -662,26 +406,12 @@ export const editApplication = (
     }
     return {
       ok: true,
-      value: { changeId, statusChangedAt: record.statusChangedAt, updatedAt: record.updatedAt },
+      value: {
+        changeId,
+        statusChangedAt: record.statusChangedAt,
+        waiting: waitingOf(reviewApplication(ctx, id)),
+      },
     };
-  } catch (error) {
-    return failure(error);
-  }
-};
-
-/** Undoes one of this application's changes. */
-export const undoApplicationChange = (
-  ctx: DataContext,
-  applicationId: string,
-  changeId: string
-): WriteResult => {
-  const [change] = listChanges(ctx, { kind: "application", id: applicationId }).filter(
-    (entry) => entry.id === changeId
-  );
-  if (!change) return { ok: false, error: "That change is no longer in this application's log." };
-  try {
-    undoChange(ctx, changeId);
-    return { ok: true, value: undefined };
   } catch (error) {
     return failure(error);
   }

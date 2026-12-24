@@ -1,22 +1,8 @@
 import { EMPTY_RESUME, type ResumeSchema } from "@tailory/core";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import {
-  getApplicationPage,
-  keepEveryChange,
-  removeApplication,
-  reopenKept,
-  reviseChangeLines,
-  undoEveryLine,
-} from "./application-page";
-import {
-  createApplication,
-  type DataContext,
-  getApplication,
-  listPendingChanges,
-  replaceProfile,
-  updateApplication,
-} from "./data";
+import { getApplicationPage, removeApplication } from "./application-page";
+import { createApplication, type DataContext, replaceProfile, updateApplication } from "./data";
 import { freshDatabase } from "./testing/database";
 
 const LINE = "Led a cross-team migration of the billing pipeline to an event-driven design";
@@ -89,23 +75,24 @@ describe("the Application page's server side", () => {
     const id = withChanges();
     const page = await getApplicationPage(ada, id);
     expect(page?.pdf).toEqual(expect.any(String));
-    expect(page?.otherPending).toBe(0);
-    expect(page?.marks).toEqual([
-      expect.objectContaining({
-        kind: "leave-out",
-        who: "Claude",
-        what: "Line",
-        text: "Wrote the first program",
-        // The reworded line before it is what prints there now.
-        anchor: { text: "Shipped the engine", edge: "after", start: false },
-      }),
-      expect.objectContaining({
-        kind: "reword",
-        oldText: "Shipped the analytical engine",
-        newText: "Shipped the engine",
-        changeLines: 1,
-      }),
-    ]);
+    expect(page?.review).toHaveLength(2);
+    expect(page?.review).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          who: ["Claude"],
+          label: "left out: Wrote the first program",
+          before: "Wrote the first program",
+          // The reworded line before it is what prints there now.
+          spot: { text: "Shipped the engine", edge: "after", start: false },
+        }),
+        expect.objectContaining({
+          label: "reworded: Shipped the engine",
+          before: "Shipped the analytical engine",
+          after: "Shipped the engine",
+          spot: { text: "Shipped the engine", edge: "on", start: false },
+        }),
+      ])
+    );
     expect(await getApplicationPage(ada, "missing")).toBeNull();
   });
 
@@ -113,11 +100,24 @@ describe("the Application page's server side", () => {
     const { id } = createApplication(ada, { company: "Stripe", role: "Engineer" });
     updateApplication(agent, id, { excluded: [ids.b1, ids.work] });
     const page = await getApplicationPage(ada, id);
-    const anchors = page?.marks.map((mark) => (mark.kind === "leave-out" ? mark.anchor : null));
-    expect(anchors).toEqual([
+    expect(page?.review.map((item) => item.spot)).toEqual([
       // Acme is the first entry: back past it to the summary, else the name.
       { text: "Ada Lovelace", edge: "after", start: true },
       { text: "Ada Lovelace", edge: "after", start: true },
+    ]);
+  });
+
+  it("marks a line put back where it prints", async () => {
+    const { id } = createApplication(ada, { company: "Stripe", role: "Engineer" });
+    updateApplication(ada, id, { excluded: [ids.b2, ids.work] });
+    updateApplication(agent, id, { excluded: [] });
+    const page = await getApplicationPage(ada, id);
+    expect(page?.review.map(({ label, spot }) => [label, spot])).toEqual([
+      [
+        "put back: Wrote the first program",
+        { text: "Wrote the first program", edge: "on", start: false },
+      ],
+      ["put back: Engineer, Acme", { text: "Acme", edge: "on", start: true }],
     ]);
   });
 
@@ -129,58 +129,10 @@ describe("the Application page's server side", () => {
     expect(page?.tightenFits).toEqual(expect.any(Boolean));
   });
 
-  it("undoes a line, redoes it, and explains a conflict", async () => {
+  it("deletes, and says when it was gone already", async () => {
     const id = withChanges();
-    const page = await getApplicationPage(ada, id);
-    const reword = page?.marks.find((mark) => mark.kind === "reword");
-    const undone = reviseChangeLines(ada, id, [reword?.line], "undo");
-    expect(undone).toMatchObject({ ok: true });
-    expect(getApplication(ada, id).rewordings).toEqual([]);
-
-    expect(reviseChangeLines(ada, id, [reword?.line], "redo")).toMatchObject({ ok: true });
-    // The agent rewords it again; the page's old mark can't undo it.
-    updateApplication(agent, id, {
-      rewordings: [
-        {
-          itemId: ids.b1,
-          field: "text",
-          text: "Built it",
-          baseText: "Shipped the analytical engine",
-        },
-      ],
-    });
-    const before = await getApplicationPage(ada, id);
-    updateApplication(agent, id, {
-      rewordings: [
-        {
-          itemId: ids.b1,
-          field: "text",
-          text: "Built it twice",
-          baseText: "Shipped the analytical engine",
-        },
-      ],
-    });
-    const stale = before?.marks.find((mark) => mark.kind === "reword");
-    expect(reviseChangeLines(ada, id, [stale?.line], "undo")).toEqual({
-      ok: false,
-      error: "This line was changed again since. It now reads “Built it twice”.",
-    });
-    expect(reviseChangeLines(ada, id, "nonsense", "undo")).toMatchObject({ ok: false });
-  });
-
-  it("keeps all and takes it back; undoes all; deletes", async () => {
-    const id = withChanges();
-    const kept = keepEveryChange(ada, id);
-    expect(kept.ok && kept.value.ids).toHaveLength(2);
-    expect(listPendingChanges(ada, id)).toEqual([]);
-    reopenKept(ada, id, kept.ok ? kept.value.ids : []);
-    expect(listPendingChanges(ada, id)).toHaveLength(2);
-
-    const undone = undoEveryLine(ada, id);
-    expect(undone.ok && undone.value.lines).toHaveLength(2);
-    expect(getApplication(ada, id)).toMatchObject({ rewordings: [], excluded: [] });
-
     expect(removeApplication(ada, id)).toEqual({ ok: true, value: undefined });
     expect(await getApplicationPage(ada, id)).toBeNull();
+    expect(removeApplication(ada, id)).toEqual({ ok: false, error: "It was deleted already." });
   });
 });

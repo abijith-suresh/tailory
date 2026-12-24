@@ -10,8 +10,8 @@ import {
   type SaveResult,
   saveProfile,
   toResumeInput,
-  undoProfileChange,
 } from "./profile-page";
+import { takeBackChange } from "./review";
 import { freshDatabase } from "./testing/database";
 
 const resume = (name: string, bullets: string[] = []): ResumeSchema => ({
@@ -30,14 +30,15 @@ const resume = (name: string, bullets: string[] = []): ResumeSchema => ({
 /** A copy as the browser sends it: plain JSON. */
 const json = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
-const ok = (result: SaveResult) => {
+const ok = <T extends SaveResult>(result: T) => {
   if (!result.ok) throw new Error(`expected ok, got ${result.reason}: ${result.message}`);
-  return result;
+  return result as T & { ok: true };
 };
 
 describe("the Profile page's server side", () => {
   let you: DataContext;
   let agent: DataContext;
+  const summaries = () => listChanges(you).map((change) => change.summary);
 
   beforeEach(() => {
     const db = freshDatabase();
@@ -53,33 +54,23 @@ describe("the Profile page's server side", () => {
       expect(saved.resume.basics.name).toBe("Ada");
       expect(saved.resume.work?.[0]?.highlights).toEqual([{ id: "b0", text: "Built" }]);
       expect(getProfile(you).resume).toEqual(saved.resume);
-      expect(saved.changes).toHaveLength(1);
-      expect(saved.changes[0]).toMatchObject({
-        summary: "Edited the basics and work",
-        by: "You",
-        byAgent: false,
-        isUndo: false,
-        undoable: true,
-      });
+      expect(summaries()).toEqual(["Edited the basics and work"]);
+      expect(saved.review).toEqual([]);
     });
 
-    it("logs each save separately, and only the newest can be undone", () => {
+    it("logs each save separately", () => {
       let base = loadProfile(you).resume;
       base = ok(saveProfile(you, json(base), json(resume("Ada")))).resume;
       const next = json(base);
       next.work?.[0]?.highlights?.push({ id: "new", text: "Shipped" });
-      const saved = ok(saveProfile(you, json(base), next));
-
-      expect(saved.changes.map((change) => [change.summary, change.undoable])).toEqual([
-        ["Edited work", true],
-        ["Edited the basics and work", false],
-      ]);
+      ok(saveProfile(you, json(base), next));
+      expect(summaries()).toEqual(["Edited work", "Edited the basics and work"]);
     });
 
     it("writes and logs nothing when an edit changes nothing", () => {
       const base = ok(saveProfile(you, json(loadProfile(you).resume), resume("Ada")));
-      const again = ok(saveProfile(you, json(base.resume), json(base.resume)));
-      expect(again.changes).toHaveLength(1);
+      ok(saveProfile(you, json(base.resume), json(base.resume)));
+      expect(summaries()).toHaveLength(1);
     });
 
     it("refuses to overwrite a change made somewhere else since the page loaded", () => {
@@ -94,10 +85,14 @@ describe("the Profile page's server side", () => {
     it("saves on top of the latest profile once the page has it", () => {
       replaceProfile(agent, resume("Ada, by the agent"));
       const latest = loadProfile(you);
-      expect(latest.changes[0]).toMatchObject({ by: "Claude Code", byAgent: true });
+      expect(latest.review.map(({ who, label }) => [who, label])).toEqual([
+        [["Claude Code"], "changed the name"],
+        [["Claude Code"], "added Engineer, Acme"],
+      ]);
 
       const saved = ok(saveProfile(you, json(latest.resume), json(resume("Ada, by you"))));
       expect(saved.resume.basics.name).toBe("Ada, by you");
+      expect(saved.review.map(({ label }) => label)).toEqual(["added Engineer, Acme"]);
     });
 
     it("rejects what isn't a resume, or is too large", () => {
@@ -115,33 +110,16 @@ describe("the Profile page's server side", () => {
 
       const imported = ok(importProfile(you, json(resume("Grace", ["COBOL"])), "grace.pdf"));
       expect(imported.resume.basics.name).toBe("Grace");
-      expect(imported.changes[0]).toMatchObject({ summary: "Imported grace.pdf", undoable: true });
-      expect(imported.changes[1]?.undoable).toBe(false);
+      expect(summaries()[0]).toBe("Imported grace.pdf");
 
-      const undone = ok(undoProfileChange(you, imported.changes[0]?.id as string));
-      expect(undone.resume).toEqual(before.resume);
-      expect(undone.changes[0]).toMatchObject({
-        summary: "Undid: Imported grace.pdf",
-        isUndo: true,
-        undoable: true,
-      });
-
-      // Undoing the undo puts the import back.
-      const redone = ok(undoProfileChange(you, undone.changes[0]?.id as string));
-      expect(redone.resume.basics.name).toBe("Grace");
-    });
-
-    it("refuses to undo anything but the newest change", () => {
-      const first = ok(importProfile(you, resume("Grace"), "a.json"));
-      importProfile(you, resume("Hedy"), "b.json");
-      const result = undoProfileChange(you, first.changes[0]?.id as string);
-      expect(result).toMatchObject({ ok: false, reason: "conflict" });
-      expect(getProfile(you).resume.basics.name).toBe("Hedy");
+      expect(takeBackChange(you, imported.changeId as string).ok).toBe(true);
+      expect(getProfile(you).resume).toEqual(before.resume);
+      expect(summaries()[0]).toBe("Undid: Imported grace.pdf");
     });
 
     it("keeps file names short and on one line in the log", () => {
-      const saved = ok(importProfile(you, resume("Ada"), `cv\n${"x".repeat(200)}.pdf`));
-      const summary = saved.changes[0]?.summary ?? "";
+      importProfile(you, resume("Ada"), `cv\n${"x".repeat(200)}.pdf`);
+      const summary = summaries()[0] ?? "";
       expect(summary).not.toContain("\n");
       expect(summary.length).toBeLessThanOrEqual("Imported ".length + 80);
     });

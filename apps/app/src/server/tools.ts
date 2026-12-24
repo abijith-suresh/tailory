@@ -29,7 +29,6 @@ import {
   getApplication,
   getProfile,
   listApplications,
-  listPendingChanges,
   updateApplication,
   updateProfile,
 } from "./data";
@@ -37,6 +36,7 @@ import { createDownloadLink } from "./downloads";
 import { countItems, type EditedProfile, editProfile, ProfileEditError } from "./profile-edit";
 import { basicsInput, either, strict } from "./profile-input";
 import { type FittedResume, fitApplicationResult, fitProfileResult } from "./render";
+import { reviewApplication } from "./review";
 import { getDb } from "./runtime";
 
 // The resume tools an agent gets, as `tailory` commands on this computer
@@ -342,7 +342,7 @@ export const registerResumeTools = (register: RegisterTool, tool: ToolContext) =
               profileText: readProfileText(items, rewording.itemId, rewording.field),
             })),
             page: fitted.page,
-            pendingChanges: listPendingChanges(ctx, id).length,
+            pendingChanges: reviewApplication(ctx, id).length,
             url,
           }
         );

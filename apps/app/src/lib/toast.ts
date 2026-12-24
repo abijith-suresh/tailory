@@ -16,6 +16,8 @@ export type ToastOptions = {
   action?: ToastAction;
   /** Errors stay until dismissed or acted on, and are announced at once. */
   tone?: "neutral" | "error";
+  /** It is about leaving this page, so it shows on the next one. */
+  leaves?: boolean;
   /** How long it stays, in ms. Default 6 s with an action, 4 s without; errors stay. */
   duration?: number;
 };
@@ -25,6 +27,7 @@ export type ToastItem = {
   message: string;
   action?: ToastAction;
   tone: "neutral" | "error";
+  leaves: boolean;
   leaving: boolean;
 };
 
@@ -63,7 +66,8 @@ export function toast(message: string, options: ToastOptions = {}): number {
   for (const item of current) if (!item.leaving) dismissToast(item.id);
   const id = nextId++;
   const tone = options.tone ?? "neutral";
-  commit([...current, { id, message, action: options.action, tone, leaving: false }]);
+  const { action, leaves = false } = options;
+  commit([...current, { id, message, action, tone, leaves, leaving: false }]);
   const life = options.duration ?? (tone === "error" ? 0 : options.action ? 6000 : 4000);
   if (life > 0) {
     timers.set(id, { remaining: life, started: 0 });
@@ -94,9 +98,16 @@ export function actOnToast(id: number) {
 export const pauseToast = stopTimer;
 export const resumeToast = startTimer;
 
-/** Removes every toast at once, without an exit. The shell calls this on navigation. */
+/**
+ * Removes the page's toasts at once, without an exit, but for one about leaving it. The shell
+ * calls this on navigation.
+ */
 export function clearToasts() {
-  for (const timer of timers.values()) clearTimeout(timer.handle);
-  timers.clear();
-  if (current.length > 0) commit([]);
+  const stay = current.filter((toast) => toast.leaves && !toast.leaving);
+  for (const { id } of current) {
+    if (stay.some((toast) => toast.id === id)) continue;
+    clearTimeout(timers.get(id)?.handle);
+    timers.delete(id);
+  }
+  if (current.length > 0) commit(stay.map((toast) => ({ ...toast, leaves: false })));
 }

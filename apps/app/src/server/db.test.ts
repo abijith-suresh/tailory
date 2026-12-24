@@ -89,10 +89,10 @@ describe("openDatabase", () => {
 
   it("loses no confirmed write, and keeps none by half, when killed while writing", async () => {
     const lines = inAnotherProcess(`
-      const profile = db.prepare("INSERT OR REPLACE INTO profile VALUES (1, ?, ?)");
+      const profile = db.prepare("INSERT OR REPLACE INTO profile (id, updatedAt, resume) VALUES (1, ?, ?)");
       const change = db.prepare(
-        "INSERT INTO change (id, targetKind, targetId, actorKind, summary, createdAt, review) " +
-          "VALUES (?, 'profile', 'profile', 'user', '', '', 'kept')"
+        "INSERT INTO change (id, targetKind, targetId, actorKind, summary, createdAt) " +
+          "VALUES (?, 'profile', 'profile', 'user', '', '')"
       );
       for (let count = 1; ; count++) {
         transaction(db, () => {
@@ -141,7 +141,9 @@ describe("openDatabase", () => {
     let failed: unknown;
     try {
       transaction(db, () =>
-        db.prepare("INSERT INTO profile VALUES (1, '', ?)").run("x".repeat(1e5))
+        db
+          .prepare("INSERT INTO profile (id, updatedAt, resume) VALUES (1, '', ?)")
+          .run("x".repeat(1e5))
       );
     } catch (error) {
       failed = error;
@@ -158,7 +160,7 @@ describe("openDatabase", () => {
     chmodSync(dataDir, 0o775);
     const db = openDatabase(dataDir);
     // A write, so the journal beside the database is there too.
-    db.exec("INSERT INTO profile VALUES (1, '', '{}')");
+    db.exec("INSERT INTO profile (id, updatedAt, resume) VALUES (1, '', '{}')");
     const mode = (file: string) => statSync(file).mode & 0o777;
     expect(mode(dataDir)).toBe(0o700);
     db.close();

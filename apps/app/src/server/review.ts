@@ -1,0 +1,411 @@
+// What agents changed in the profile or an application that waits for the person, in words, and
+// the person's answers to it. The Profile page, the Application page and the board all show what
+// comes from here, so they can't disagree about whether something waits.
+
+import {
+  type ApplicationOutcome,
+  formatDateRange,
+  indexProfileItems,
+  profileSectionOrder,
+  type ResumeSchema,
+  type ResumeSectionKey,
+  type Rewording,
+  readProfileText,
+  TEMPLATE_OPTIONS,
+} from "@tailory/core";
+import { z } from "zod";
+
+import { sectionSpec } from "../components/profile/sections";
+import { plural, preview, quote, sentence } from "../lib/review";
+import {
+  type ChangeTarget,
+  type DataContext,
+  DataError,
+  getProfile,
+  keepEdits,
+  listWaiting,
+  ORDER,
+  type Path,
+  type Reviewed,
+  readUnaccepted,
+  type ShownEdit,
+  type Standing,
+  undoChange,
+  undoEdits,
+  type WaitingEdit,
+} from "./data";
+import type { WriteResult } from "./pages";
+import {
+  type AnyEntry,
+  entriesOf,
+  entryTitle,
+  isEntrySection,
+  itemText,
+  joined,
+  SECTION_LABELS,
+  SECTION_NAMES,
+  str,
+} from "./resume-words";
+
+type ReadContext = Pick<DataContext, "db">;
+
+type Words = {
+  /** What it changed: "the notes", "Engineer, Acme", or the line itself in quotes. */
+  name: string;
+  /** What the agent did, after its name: "changed the notes", "reworded this". */
+  title: string;
+  /** The same where the page doesn't show the line beside it: "reworded: Led the…". */
+  label: string;
+  /** What it said before and says now. Null for a side with nothing to say, as in an order. */
+  before: string | null;
+  after: string | null;
+  /** What the bar counts it under. */
+  group: "reworded" | "left out" | "put back" | null;
+  /** What the bar says was changed, once for all of its edits: "the notes", "work". */
+  part: string | null;
+  /** The section of the profile it is in. */
+  section: string | null;
+  /** The application's own wording of a line, which the person can edit. */
+  wording: { itemId: string; field: string } | null;
+};
+
+/** One thing an agent changed, for the person to keep or undo. */
+export type ReviewItem = Words &
+  ShownEdit & {
+    /** Unique in its review. */
+    key: string;
+    /** The agents that made it what it is, oldest first. */
+    who: string[];
+    at: string;
+  };
+
+type Change = Pick<WaitingEdit, "path" | "before" | "after">;
+
+const words = (name: string, more: Partial<Words> = {}): Words => ({
+  name,
+  title: `changed ${name}`,
+  label: `changed ${name}`,
+  before: null,
+  after: null,
+  group: null,
+  part: null,
+  section: null,
+  wording: null,
+  ...more,
+});
+
+const aboutLine = (text: string, title: string, verb: string, more: Partial<Words>): Words =>
+  words(quote(text), { title, label: `${verb}: ${preview(text, 80)}`, ...more });
+
+const orderText = (order: unknown, profile: ResumeSchema) =>
+  (order as ResumeSectionKey[])
+    .filter((key) => (key === "summary" ? profile.basics.summary : profile[key]?.length))
+    .map((key) => SECTION_LABELS[key])
+    .join(", ");
+
+// ── An application ───────────────────────────────────────────────────────────────────────────
+
+const day = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+const statusText = (status: string, outcome: ApplicationOutcome | null) =>
+  outcome ? `${sentence(status)}, ${outcome}` : sentence(status);
+
+const standingText = (standing: Standing) =>
+  [
+    statusText(standing.status, standing.outcome),
+    standing.offer && "offer",
+    standing.appliedAt && `applied ${day(standing.appliedAt)}`,
+    standing.closedAt && `closed ${day(standing.closedAt)}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+const describeStanding = (was: Standing, now: Standing): Words => {
+  const moved = was.status !== now.status || was.outcome !== now.outcome;
+  const title = moved
+    ? `moved it to ${statusText(now.status, now.outcome)}`
+    : was.offer !== now.offer
+      ? now.offer
+        ? "marked an offer"
+        : "cleared the offer"
+      : "changed its dates";
+  return words("the status", {
+    title,
+    label: title,
+    before: standingText(was),
+    after: standingText(now),
+  });
+};
+
+const APPLICATION_FIELDS: Record<string, { name: string; text?: (value: unknown) => string }> = {
+  company: { name: "the company" },
+  role: { name: "the role" },
+  postingUrl: { name: "the posting link" },
+  jobDescription: { name: "the job description" },
+  notes: { name: "the notes" },
+  templateId: {
+    name: "the template",
+    text: (id) => TEMPLATE_OPTIONS.find((template) => template.id === id)?.label ?? String(id),
+  },
+  pageTarget: {
+    name: "the page target",
+    text: (pages) => (typeof pages === "number" ? plural(pages, "page") : ""),
+  },
+};
+
+/** An application's edit in words. Null when it is about an item the profile no longer has. */
+const describeApplicationEdit = (
+  { path, before, after }: Change,
+  profile: ResumeSchema
+): Words | null => {
+  const [key = "", inner = ""] = path;
+  const own = (name: string, title: string) => words(name, { title, label: title });
+  switch (key) {
+    case "id":
+      return own("the application", "added this application");
+    case "archived":
+      return own("the archive", after ? "archived it" : "put it back on the board");
+    case "autoFit":
+      return own("tightening", after ? "turned tightening on" : "turned tightening off");
+    case "standing":
+      return before && after
+        ? describeStanding(before as Standing, after as Standing)
+        : words("the status");
+    case "excluded": {
+      const text = itemText(profile, inner);
+      if (text === null) return null;
+      return after
+        ? aboutLine(text, "left this out", "left out", { before: text, group: "left out" })
+        : aboutLine(text, "put this back", "put back", { after: text, group: "put back" });
+    }
+    case "rewordings": {
+      const { itemId, field } = (after ?? before ?? splitWording(inner)) as Rewording;
+      const own = readProfileText(indexProfileItems(profile), itemId, field);
+      if (own === null) return null;
+      const [was, now] = [before, after].map(
+        (side) => (side as Rewording | undefined)?.text ?? own
+      );
+      return aboutLine(now as string, "reworded this", "reworded", {
+        before: was as string,
+        after: now as string,
+        group: "reworded",
+        wording: { itemId, field },
+      });
+    }
+    case "sectionOrder":
+      return words("the section order", {
+        part: "the section order",
+        before: before ? orderText(before, profile) : null,
+        after: after ? orderText(after, profile) : null,
+      });
+    default: {
+      const { name, text = str } = APPLICATION_FIELDS[key] ?? { name: key };
+      return words(name, { part: name, before: text(before), after: text(after) });
+    }
+  }
+};
+
+/** The item and field of a rewording, from its key. */
+const splitWording = (key: string) => {
+  const at = key.lastIndexOf("/");
+  return { itemId: key.slice(0, at), field: key.slice(at + 1) };
+};
+
+// ── The profile ──────────────────────────────────────────────────────────────────────────────
+
+const BASICS_NAMES: Record<string, string> = {
+  name: "the name",
+  label: "the headline",
+  email: "the email",
+  phone: "the phone",
+  url: "the website",
+  summary: "the summary",
+  location: "the location",
+};
+
+/** A field as it prints: a date is reformatted, other text is as written. */
+const fieldText = (value: unknown): string =>
+  Array.isArray(value) ? value.join(", ") : (formatDateRange(str(value)) ?? "");
+
+/** An entry with all it says, a line each. */
+const entryText = (section: Parameters<typeof entryTitle>[0], entry: AnyEntry) =>
+  [
+    entryTitle(section, entry),
+    formatDateRange(str(entry.startDate), str(entry.endDate)),
+    ...[entry.summary, entry.description, entry.reference].map(str),
+    ...(entry.highlights ?? []).map((line) => `• ${line.text}`),
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+const verbFor = (before: unknown, after: unknown) =>
+  before ? (after ? "changed" : "removed") : "added";
+
+const describeBasics = ([, field = "", id]: Path, { before, after }: Change): Words => {
+  const section = field === "summary" ? "summary" : "basics";
+  const more = { section, part: field === "summary" ? "the summary" : SECTION_NAMES.basics };
+  if (field === "profiles") {
+    if (id === ORDER) return words("the order of the links", more);
+    const link = (after ?? before) as { network: string; url: string } | undefined;
+    const name = link?.network ? `the ${link.network} link` : "a link";
+    const title = `${verbFor(before, after)} ${name}`;
+    const url = (side: unknown) => (side ? str((side as typeof link)?.url) : null);
+    return words(name, { ...more, title, label: title, before: url(before), after: url(after) });
+  }
+  const text = (side: unknown) =>
+    field === "location"
+      ? joined(", ", ...["city", "region", "countryCode"].map((key) => (side as AnyEntry)?.[key]))
+      : str(side);
+  return words(BASICS_NAMES[field] ?? field, {
+    ...more,
+    before: text(before),
+    after: text(after),
+  });
+};
+
+const describeProfileEdit = (change: Change, resume: ResumeSchema): Words => {
+  const { path, before, after } = change;
+  const [section = "", id, field, lineId] = path;
+  if (section === "sectionOrder") {
+    const text = (order: unknown) =>
+      orderText(
+        profileSectionOrder({ ...resume, sectionOrder: order as ResumeSectionKey[] }),
+        resume
+      );
+    return words("the section order", {
+      part: "the section order",
+      before: text(before),
+      after: text(after),
+    });
+  }
+  if (!isEntrySection(section)) return describeBasics(path, change);
+
+  const more = { section, part: SECTION_NAMES[section] };
+  if (id === ORDER) return words(`the order of ${SECTION_NAMES[section]}`, more);
+  const entry =
+    entriesOf(resume, section).find((other) => other.id === id) ??
+    (field ? undefined : ((after ?? before) as AnyEntry | undefined));
+  const entryName = (entry && entryTitle(section, entry)) || "an entry";
+  if (!field) {
+    const text = (side: unknown) => (side ? entryText(section, side as AnyEntry) : null);
+    const title = `${verbFor(before, after)} ${preview(entryName, 60)}`;
+    return words(entryName, {
+      ...more,
+      title,
+      label: title,
+      before: text(before),
+      after: text(after),
+    });
+  }
+  if (field !== "highlights") {
+    const label = sectionSpec(section)?.fields.find((spec) => spec.key === field)?.label ?? field;
+    return words(`the ${label.toLowerCase()} of ${entryName}`, {
+      ...more,
+      before: fieldText(before),
+      after: fieldText(after),
+    });
+  }
+  if (lineId === ORDER) return words(`the order of the lines in ${entryName}`, more);
+  // A whole line that came or went, or new words for one.
+  const text = (side: unknown) => (side ? str((side as { text?: string }).text ?? side) : null);
+  const [was, now] = [text(before), text(after)];
+  const verb = path.length > 4 ? "reworded" : verbFor(before, after);
+  return aboutLine(now ?? was ?? "", `${verb} this line`, verb, {
+    ...more,
+    before: was,
+    after: now,
+  });
+};
+
+// ── What waits ───────────────────────────────────────────────────────────────────────────────
+
+const PROFILE = { kind: "profile" } as const;
+
+const describeEdit = (ctx: ReadContext, target: ChangeTarget) => {
+  const { resume } = getProfile(ctx);
+  return (change: Change) =>
+    target.kind === "profile"
+      ? describeProfileEdit(change, resume)
+      : describeApplicationEdit(change, resume);
+};
+
+/** What agents changed in `target` that the person hasn't kept or undone. */
+const reviewItems = (ctx: ReadContext, target: ChangeTarget): ReviewItem[] => {
+  const describe = describeEdit(ctx, target);
+  return listWaiting(ctx.db, target).flatMap((edit) => {
+    const said = describe(edit);
+    if (!said) return [];
+    const { path, version, agents, at } = edit;
+    const who = agents.map((name) => name ?? "Your agent");
+    return { ...said, key: path.join("/"), path, version, who, at };
+  });
+};
+
+export const reviewProfile = (ctx: ReadContext) => reviewItems(ctx, PROFILE);
+
+export const reviewApplication = (ctx: ReadContext, id: string) =>
+  reviewItems(ctx, { kind: "application", id });
+
+/** What waits in each application that has something waiting, by its id. */
+export const reviewApplications = (ctx: ReadContext): Record<string, ReviewItem[]> =>
+  Object.fromEntries(
+    readUnaccepted(ctx.db)
+      .map((id) => [id, reviewApplication(ctx, id)] as const)
+      .filter(([, items]) => items.length > 0)
+  );
+
+// ── The person's answers ─────────────────────────────────────────────────────────────────────
+
+const answerInput = z.object({
+  target: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("profile") }),
+    z.object({ kind: z.literal("application"), id: z.string().max(100) }),
+  ]),
+  items: z
+    .array(z.object({ path: z.array(z.string()).min(1).max(10), version: z.string() }))
+    .min(1),
+});
+
+type Answered = Omit<Reviewed, "yours"> & {
+  /** What the person has changed themselves since, which stays: "the headline". */
+  stays: string[];
+};
+
+/** What went wrong with a review, for the page to say. */
+const failure = (error: unknown): { ok: false; error: string } => {
+  if (error instanceof DataError) return { ok: false, error: `${error.message}.` };
+  throw error;
+};
+
+/** Keeps or undoes the edits the page showed, as they were when it showed them. */
+export const answerReview = (
+  ctx: DataContext,
+  verdict: "keep" | "undo",
+  input: unknown
+): WriteResult<Answered> => {
+  const parsed = answerInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "That change isn't valid." };
+  const { target, items } = parsed.data;
+  try {
+    const answer = verdict === "keep" ? keepEdits : undoEdits;
+    const { yours, ...reviewed } = answer(ctx, target, items);
+    const describe = describeEdit(ctx, target);
+    const stays = yours.flatMap(
+      (path) => describe({ path, before: undefined, after: undefined })?.name ?? []
+    );
+    return { ok: true, value: { ...reviewed, stays: [...new Set(stays)] } };
+  } catch (error) {
+    return failure(error);
+  }
+};
+
+/** Takes back a logged change: an answer, an import, a move on the board, or another undo. */
+export const takeBackChange = (ctx: DataContext, changeId: string): WriteResult => {
+  try {
+    undoChange(ctx, changeId);
+    return { ok: true, value: undefined };
+  } catch (error) {
+    return failure(error);
+  }
+};

@@ -299,7 +299,7 @@ describe("replacing the profile", () => {
     const printed = await tailored();
     const file = exportJsonResumeString(getProfile(you).resume);
     const imported = importProfile(you, parseJsonResumeString(file), "maya.json");
-    expect(imported).toMatchObject({ ok: true, changed: false });
+    expect(imported).toMatchObject({ ok: true, changeId: null });
     expect((await tailory("get-application", { id: app })).data.resume).toEqual(printed);
   });
 

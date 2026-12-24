@@ -2,7 +2,8 @@ import type { ApplicationStatus } from "@tailory/core";
 import { Loading, Show } from "solid-js";
 
 import { fullTime, timeAgo } from "../../lib/applications";
-import { agentText, type CardPage, COLUMNS } from "../../lib/board";
+import { type CardPage, COLUMNS } from "../../lib/board";
+import { possessive } from "../../lib/review";
 import type { ApplicationRow } from "../../server/pages";
 import { Icon } from "../Icon";
 import { Menu } from "../Menu";
@@ -95,13 +96,13 @@ export function BoardCard(props: BoardCardProps) {
           </time>
         </p>
       </div>
-      <Show when={props.row.pending}>
-        {(pending) => (
+      <Show when={props.row.waiting}>
+        {(waiting) => (
           <p class="board-card__agent">
-            <span>{agentText(pending())}</span>
+            <span>{`${possessive(waiting().who)} changes to review`}</span>
             <span class="visually-hidden"> · </span>
-            <time datetime={pending().latestAt} title={fullTime(pending().latestAt)}>
-              {timeAgo(pending().latestAt)}
+            <time datetime={waiting().at} title={fullTime(waiting().at)}>
+              {timeAgo(waiting().at)}
             </time>
           </p>
         )}

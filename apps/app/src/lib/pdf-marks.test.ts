@@ -6,8 +6,8 @@ import {
   boxesFor,
   findText,
   indexRuns,
-  placeLine,
-  placePoint,
+  joinMarks,
+  placeSpot,
   type TextRun,
   textLeft,
 } from "./pdf-marks";
@@ -59,18 +59,48 @@ describe("finding text in a PDF's runs", () => {
 
   it("places a cut mark just after or just before its anchor, on the right page", () => {
     const index = indexRuns([run("First", 0, 0.9), run("Second", 1, 0.1)]);
-    expect(placePoint(index, { text: "First", edge: "after", start: false })).toEqual({
+    expect(placeSpot(index, { text: "First", edge: "after", start: false })).toEqual({
       kind: "point",
       page: 0,
       top: 0.915,
     });
-    expect(placePoint(index, { text: "Second", edge: "before", start: false })).toEqual({
+    expect(placeSpot(index, { text: "Second", edge: "before", start: false })).toEqual({
       kind: "point",
       page: 1,
       top: 0.1,
     });
-    expect(placeLine(index, "Not on the page")).toBeNull();
+    expect(placeSpot(index, { text: "Not on the page", edge: "on", start: false })).toBeNull();
     expect(textLeft([run("a", 0, 0, 0.3), run(" ", 0, 0, 0.01), run("b", 1, 0, 0.12)])).toBe(0.12);
+  });
+});
+
+describe("joining marks at the same spot", () => {
+  const cut = (item: string, page: number, top: number) => ({
+    item,
+    place: { kind: "point" as const, page, top },
+  });
+  const line = (item: string, top: number, left: number, width: number) => ({
+    item,
+    place: { kind: "line" as const, boxes: [{ page: 0, left, top, width, height: 0.02 }] },
+  });
+  const joined = (...marks: Parameters<typeof joinMarks<string>>[0]) =>
+    joinMarks(marks, 0.05).map((mark) => mark.items);
+
+  it("gives cuts too close to tap apart one tab, down the pages", () => {
+    expect(
+      joined(cut("d", 1, 0.1), cut("c", 0, 0.16), cut("b", 0, 0.13), cut("a", 0, 0.1))
+    ).toEqual([["a", "b"], ["c"], ["d"]]);
+  });
+
+  it("joins changes to the same text, not to other text on its line", () => {
+    expect(
+      joined(line("a", 0.1, 0.1, 0.2), line("b", 0.1, 0.1, 0.5), line("c", 0.1, 0.7, 0.2))
+    ).toEqual([["a", "b"], ["c"]]);
+    expect(joined(line("a", 0.1, 0.1, 0.5), line("b", 0.12, 0.1, 0.5), cut("c", 0, 0.12))).toEqual([
+      ["a"],
+      ["b"],
+      ["c"],
+    ]);
   });
 });
 
@@ -130,7 +160,7 @@ describe("marks on a printed resume", () => {
     const runs = await readRuns(await renderPdf(profile, null));
     const index = indexRuns(runs);
 
-    const line = placeLine(index, LONG);
+    const line = placeSpot(index, { text: LONG, edge: "on", start: false });
     expect(line?.kind).toBe("line");
     const boxes = line?.kind === "line" ? line.boxes : [];
     // A long bullet wraps onto a second line, just under the first.
@@ -139,7 +169,7 @@ describe("marks on a printed resume", () => {
     expect((boxes[1]?.top ?? 0) - (boxes[0]?.top ?? 0)).toBeLessThan(0.03);
 
     // The bullet before it ends just above where it starts.
-    const point = placePoint(index, {
+    const point = placeSpot(index, {
       text: "Introduced visual regression testing with Playwright.",
       edge: "after",
       start: false,
@@ -149,6 +179,6 @@ describe("marks on a printed resume", () => {
     expect(Math.abs(after - (boxes[0]?.top ?? 0))).toBeLessThan(0.01);
 
     // The entry's title starts a run of its own.
-    expect(placePoint(index, { text: "Cartwheel", edge: "after", start: true })).not.toBeNull();
+    expect(placeSpot(index, { text: "Cartwheel", edge: "after", start: true })).not.toBeNull();
   });
 });

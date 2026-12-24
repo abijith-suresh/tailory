@@ -1,143 +1,167 @@
-import {
-  type Application,
-  CONTACT_KEYS,
-  contactProfileKey,
-  ENTRY_SECTIONS,
-  findRewording,
-  indexProfileItems,
-  type ResumeSchema,
-  type ResumeSectionKey,
-  readProfileText,
-  SUMMARY_KEY,
-} from "@tailory/core";
+import { createHash } from "node:crypto";
 
-// What one change to an application did to the printed page, line by line, so the web app can
-// mark an agent's edits where they sit until the user keeps or undoes them.
+import { type Db, transaction } from "../db";
+import { type DataContext, DataError, notFound, sameJson } from "./context";
+import { carry, diff, type Edit, overlaps, type Path, takeBack } from "./edits";
+import { type ChangeTarget, readChange, readChanges } from "./log";
+import { EXISTS, readVersion, writeVersion } from "./store";
 
-/** A line the change reworded: what printed before and what prints after. */
-export type RewordedLine = {
-  itemId: string;
-  field: string;
-  oldText: string;
-  newText: string;
+/** An edit an agent made that the person hasn't kept or undone. */
+export type WaitingEdit = Edit & {
+  /** Changes when the edit does, so a review can tell what the page showed from what is there. */
+  version: string;
+  /** The names of the agents that made it what it is, oldest first. Null for one without a name. */
+  agents: (string | null)[];
+  /** When the latest of them did. */
+  at: string;
 };
+
+const versionOf = ({ before, after }: Edit) =>
+  createHash("sha256")
+    .update(JSON.stringify([before, after]))
+    .digest("base64url")
+    .slice(0, 16);
 
 /**
- * An entry, bullet, contact detail or the summary the change left out. `afterId` is the item just
- * before it on the page, for placing a mark in the margin: the bullet before a bullet (or its
- * entry, for the first), the entry before an entry, the contact detail before a contact detail.
- * Null when it was first in its section.
+ * What agents changed in `target` that waits for the person. Two agents' edits to one field are
+ * one edit, from what the person last accepted to what it is now.
  */
-export type LeftOutItem = {
-  id: string;
-  section: ResumeSectionKey | "basics";
-  afterId: string | null;
-};
-
-export type LineEffects = {
-  reworded: RewordedLine[];
-  leftOut: LeftOutItem[];
-  /** Ids the change put back. */
-  putBack: string[];
-};
-
-type Placed = { section: ResumeSectionKey | "basics"; afterId: string | null };
-
-/** Where every excludable item sits in the profile: its section and the item before it. */
-const placeItems = (profile: ResumeSchema): Map<string, Placed> => {
-  const placed = new Map<string, Placed>();
-  const contacts = [
-    ...Object.values(CONTACT_KEYS),
-    ...(profile.basics.profiles ?? []).map((link) => contactProfileKey(link.id)),
-  ];
-  contacts.forEach((key, index) => {
-    placed.set(key, { section: "basics", afterId: contacts[index - 1] ?? null });
-  });
-  placed.set(SUMMARY_KEY, { section: "summary", afterId: null });
-  for (const section of ENTRY_SECTIONS) {
-    const entries = (profile[section] ?? []) as {
-      id: string;
-      highlights?: { id: string }[];
-    }[];
-    entries.forEach((entry, index) => {
-      placed.set(entry.id, { section, afterId: entries[index - 1]?.id ?? null });
-      (entry.highlights ?? []).forEach((bullet, at) => {
-        placed.set(bullet.id, { section, afterId: entry.highlights?.[at - 1]?.id ?? entry.id });
-      });
+export const listWaiting = (db: Db, target: ChangeTarget): WaitingEdit[] => {
+  const version = readVersion(db, target);
+  const { accepted, current } = version ?? {};
+  if (!accepted || !current) return [];
+  const waiting = diff(accepted, current).map(
+    (edit): WaitingEdit => ({
+      ...edit,
+      version: versionOf(edit),
+      agents: [],
+      at: "",
+    })
+  );
+  // Back through the log, until each edit is what the person had accepted.
+  let open = waiting;
+  for (const change of readChanges(db, target)) {
+    if (open.length === 0) break;
+    if (change.actor.kind === "user" || !change.after) continue;
+    const { client } = change.actor;
+    const { before, after } = change;
+    const made = diff(before?.current ?? {}, after.current);
+    const earlier = before && diff(accepted, before.current);
+    open = open.filter((edit) => {
+      if (!made.some((part) => overlaps(part.path, edit.path))) return true;
+      if (!edit.agents.includes(client)) edit.agents.unshift(client);
+      edit.at ||= change.createdAt;
+      return earlier?.some((part) => overlaps(part.path, edit.path)) ?? false;
     });
   }
-  return placed;
+  return waiting;
 };
 
-/** What an application prints for a field: its wording or the profile's, null without the item. */
-export const printedText = (
-  application: Pick<Application, "rewordings">,
-  items: ReturnType<typeof indexProfileItems>,
-  itemId: string,
-  field: string
-) => {
-  const profileText = readProfileText(items, itemId, field);
-  return profileText === null
-    ? null
-    : (findRewording(application, itemId, field)?.text ?? profileText);
+/** An edit as the page showed it. */
+export type ShownEdit = Pick<WaitingEdit, "path" | "version">;
+
+export type Reviewed = {
+  /** The logged change, which `undoChange` takes back. Null when nothing was left to review. */
+  changeId: string | null;
+  /** How many of the shown edits had changed again, so they were left alone. */
+  changedSince: number;
+  /** Undoing took away the application itself, which an agent had added. */
+  removed: boolean;
+  /** Where the person has changed an agent's edit themselves; what they wrote stays. */
+  yours: Path[];
 };
 
-const rewordingKey = (itemId: string, field: string) => `${itemId}\u0000${field}`;
+/** The person's own edits to what an agent had changed, since the agents' first waiting change. */
+const ownEdits = (db: Db, target: ChangeTarget): Path[] => {
+  const own: Path[] = [];
+  const kept = new Set<Path>();
+  for (const { actor, before, after, undoes } of readChanges(db, target)) {
+    if (!before || !after) break;
+    const paths = diff(before.current, after.current).map((edit) => edit.path);
+    if (actor.kind === "agent") {
+      for (const path of own) if (paths.some((made) => overlaps(made, path))) kept.add(path);
+      if (!before.accepted) break;
+    } else if (!undoes && before.accepted) {
+      // Undoing an agent's edit changes the document but not what the person accepted.
+      const accepted = diff(before.accepted, after.accepted ?? after.current);
+      if (accepted.length > 0) own.push(...paths);
+    }
+  }
+  return [...kept];
+};
+
+const review = (
+  ctx: DataContext,
+  target: ChangeTarget,
+  shown: readonly ShownEdit[],
+  verdict: "keep" | "undo"
+): Reviewed =>
+  transaction(ctx.db, () => {
+    const before = readVersion(ctx.db, target);
+    if (!before) throw notFound("Application");
+    const waiting = before.accepted ? diff(before.accepted, before.current) : [];
+    const found = waiting.filter((edit) =>
+      shown.some((item) => sameJson(item.path, edit.path) && item.version === versionOf(edit))
+    );
+    const paths = found.map((edit) => edit.path);
+    const own = ownEdits(ctx.db, target);
+    const missed = shown.filter(({ path }) => !paths.some((other) => sameJson(other, path)));
+    const result = {
+      changedSince: missed.filter(({ path }) => !own.some((mine) => overlaps(mine, path))).length,
+      yours: own.filter((mine) => !paths.some((path) => sameJson(path, mine))),
+    };
+    if (!before.accepted || paths.length === 0)
+      return { changeId: null, removed: false, ...result };
+
+    const { current, accepted } = before;
+    const count = `${paths.length} agent ${paths.length === 1 ? "edit" : "edits"}`;
+    if (verdict === "keep") {
+      const after = { current, accepted: carry([EXISTS, ...paths], current, accepted) };
+      const { id } = writeVersion(ctx, target, before, after, `Kept ${count}`);
+      return { changeId: id, removed: false, ...result };
+    }
+    const removed = paths.some((path) => sameJson(path, EXISTS));
+    const after = removed ? null : { current: carry(paths, accepted, current), accepted };
+    const { id } = writeVersion(ctx, target, before, after, `Undid ${count}`);
+    return { changeId: id, removed, ...result };
+  });
+
+/** Keeps the agents' edits the page showed. One that has changed since goes on waiting. */
+export const keepEdits = (ctx: DataContext, target: ChangeTarget, shown: readonly ShownEdit[]) =>
+  review(ctx, target, shown, "keep");
+
+/** Puts back what the person had accepted before the agents' edits the page showed. */
+export const undoEdits = (ctx: DataContext, target: ChangeTarget, shown: readonly ShownEdit[]) =>
+  review(ctx, target, shown, "undo");
 
 /**
- * What a change from `before` to `after` did to the page, read against the current profile.
- * Items the profile no longer has are left out of the answer.
+ * Takes back any logged change, a review or another undo included, as a change of its own. What
+ * changed again since stays; `conflict` when that is all of it.
  */
-export const lineEffects = (
-  before: Application,
-  after: Application,
-  profile: ResumeSchema
-): LineEffects => {
-  const items = indexProfileItems(profile);
-  const placed = placeItems(profile);
+export const undoChange = (ctx: DataContext, id: string): ChangeTarget =>
+  transaction(ctx.db, () => {
+    const change = readChange(ctx.db, id);
+    if (!change) throw notFound("Change");
+    const { target, before: was, after: became } = change;
+    const now = readVersion(ctx.db, target);
+    const conflict = () => new DataError("conflict", "It was changed again since");
+    const summary = `Undid: ${change.summary}`;
 
-  const keys = new Map<string, { itemId: string; field: string }>();
-  for (const { itemId, field } of [...before.rewordings, ...after.rewordings]) {
-    keys.set(rewordingKey(itemId, field), { itemId, field });
-  }
-  const reworded: RewordedLine[] = [];
-  for (const { itemId, field } of keys.values()) {
-    const oldText = printedText(before, items, itemId, field);
-    const newText = printedText(after, items, itemId, field);
-    if (oldText === null || newText === null || oldText === newText) continue;
-    reworded.push({ itemId, field, oldText, newText });
-  }
-
-  const was = new Set(before.excluded);
-  const now = new Set(after.excluded);
-  const leftOut: LeftOutItem[] = [];
-  for (const id of after.excluded) {
-    const place = placed.get(id);
-    if (!was.has(id) && place) leftOut.push({ id, ...place });
-  }
-  const putBack = before.excluded.filter((id) => !now.has(id) && placed.has(id));
-  return { reworded, leftOut, putBack };
-};
-
-export const hasLineEffects = (effects: LineEffects) =>
-  effects.reworded.length + effects.leftOut.length + effects.putBack.length > 0;
-
-/**
- * The effects `current` still shows: a line reworded since, or an item put back or left out
- * again, no longer shows the change.
- */
-export const effectsStillShowing = (
-  effects: LineEffects,
-  current: Application,
-  profile: ResumeSchema
-): LineEffects => {
-  const items = indexProfileItems(profile);
-  const excluded = new Set(current.excluded);
-  return {
-    reworded: effects.reworded.filter(
-      (line) => printedText(current, items, line.itemId, line.field) === line.newText
-    ),
-    leftOut: effects.leftOut.filter((item) => excluded.has(item.id)),
-    putBack: effects.putBack.filter((id) => !excluded.has(id)),
-  };
-};
+    if (!was || !became) {
+      // It created or deleted the application, so there are no fields to go by.
+      if (!sameJson(now?.current, became?.current)) throw conflict();
+      writeVersion(ctx, target, now, was, summary, id);
+      return target;
+    }
+    if (!now) throw notFound("Application");
+    const current = takeBack(was.current, became.current, now.current);
+    const accepted = takeBack(
+      was.accepted ?? was.current,
+      became.accepted ?? became.current,
+      now.accepted ?? now.current
+    );
+    const next = { current, accepted };
+    if (sameJson(next, { ...now, accepted: now.accepted ?? now.current })) throw conflict();
+    writeVersion(ctx, target, now, next, summary, id);
+    return target;
+  });

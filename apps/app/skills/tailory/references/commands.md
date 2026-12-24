@@ -48,7 +48,7 @@ Returns `{ profile, updatedAt }`; the profile is JSON Resume shape (`basics`, `w
 - `remove`: `[ "<entry or bullet id>" ]`. Removing profile items removes them from applications too; an application's wording for one returns if the removal is undone.
 - `sectionOrder`: profile section order, first to last. Keys: `summary`, `work`, `projects`, `education`, `volunteer`, `awards`, `certificates`, `skills`, `languages`, `publications`, `interests`, `references`.
 
-Returns `{ changed, added, ignoredFields, entries, bullets, page, updatedAt, url }` where `added` lists new ids and `url` is the profile page. These writes are logged as the agent and normally wait for the user to keep or undo them — except profile edits the user asked for in the UI, which are born kept. Never use `replace` to "fix" a profile the user already maintains by hand without asking.
+Returns `{ changed, added, ignoredFields, entries, bullets, page, updatedAt, url }` where `added` lists new ids and `url` is the profile page. These writes wait on the Profile page for the user to keep or undo them. Never use `replace` to "fix" a profile the user already maintains by hand without asking.
 
 ### `list-applications` — input `{ status?, archived?, query? }`
 

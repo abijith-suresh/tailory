@@ -28,7 +28,7 @@ test.afterAll(async () => {
   await agent?.close();
 });
 
-const bar = (page: Page) => page.locator(".stage-bar").filter({ hasText: "Claude" });
+const bar = (page: Page) => page.getByRole("group", { name: "Changes to review" });
 const toast = (page: Page) => page.locator(".toast:not([data-leaving])");
 const popover = (page: Page) => page.locator(".change-pop:popover-open");
 
@@ -77,37 +77,38 @@ test("marks the agent's changes on the printed lines and reviews them one by one
   await expect(popover(page)).toContainText("Claude reworded this");
   await expect(popover(page)).toContainText("Lead the web platform team of six");
   await popover(page).getByRole("button", { name: "Undo" }).click();
-  await expect(toast(page)).toContainText("Back to the earlier wording");
+  await expect(toast(page)).toContainText("Undone");
   await expect(bar(page)).toContainText("reworded 2 lines and left out 2");
   await toast(page).getByRole("button", { name: "Redo" }).click();
   await expect(bar(page)).toContainText("reworded 3 lines and left out 2");
 
-  // Put one left-out line back.
+  // Undo one left-out line.
   await mark(page, "Built an interactive route map").click();
   await expect(popover(page)).toContainText("Claude left this out");
-  await popover(page).getByRole("button", { name: "Put it back" }).click();
-  await expect(toast(page)).toContainText("Put back");
+  await popover(page).getByRole("button", { name: "Undo" }).click();
   await expect(bar(page)).toContainText("reworded 3 lines and left out 1");
 
-  // Keep keeps the whole change: all three reworded lines.
+  // Keep one reworded line, and take that back.
   await mark(page, REWORDS.booking).click();
-  await popover(page).getByRole("button", { name: "Keep all 3" }).click();
-  await expect(bar(page)).toContainText("Claude left out 1");
-  await expect(page.locator("button.mark-line[data-mark]")).toHaveCount(0);
+  await popover(page).getByRole("button", { name: "Keep" }).click();
+  await expect(toast(page)).toContainText("Kept");
+  await expect(bar(page)).toContainText("reworded 2 lines and left out 1");
+  await toast(page).getByRole("button", { name: "Undo" }).click();
+  await expect(bar(page)).toContainText("reworded 3 lines and left out 1");
 
   // Undo all, then redo.
   await page.getByRole("button", { name: "Undo all" }).click();
-  await expect(toast(page)).toContainText("Undid 1 change by Claude");
+  await expect(toast(page)).toContainText("Undid Claude’s changes");
   await expect(bar(page)).toHaveCount(0);
   await toast(page).getByRole("button", { name: "Redo" }).click();
-  await expect(bar(page)).toContainText("Claude left out 1");
+  await expect(bar(page)).toContainText("reworded 3 lines and left out 1");
 
   // Keep all, and take it back.
   await page.getByRole("button", { name: "Keep all" }).click();
-  await expect(toast(page)).toContainText("Kept 1 change");
+  await expect(toast(page)).toContainText("Kept Claude’s changes");
   await expect(bar(page)).toHaveCount(0);
   await toast(page).getByRole("button", { name: "Undo" }).click();
-  await expect(bar(page)).toContainText("Claude left out 1");
+  await expect(bar(page)).toContainText("reworded 3 lines and left out 1");
 });
 
 test("the popover gives focus back to its mark, or the next one once it's gone", async ({
@@ -134,16 +135,16 @@ test("the popover gives focus back to its mark, or the next one once it's gone",
   await page.keyboard.press("Escape");
   await expect(mark(page, REWORDS.lead)).toBeFocused();
 
-  // Put it back takes the mark away: focus lands on another mark, and stays once it reloads.
+  // Undo takes the mark away: focus lands on another mark, and stays once it reloads.
   await mark(page, "Built an interactive route map").focus();
   await page.keyboard.press("Enter");
-  await popover(page).getByRole("button", { name: "Put it back" }).press("Enter");
-  await expect(toast(page)).toContainText("Put back");
+  await popover(page).getByRole("button", { name: "Undo" }).press("Enter");
+  await expect(toast(page)).toContainText("Undone");
   await expect(mark(page, "Built an interactive route map")).toHaveCount(0);
   await expect.poll(focusedMark).not.toBeNull();
 });
 
-test("explains why an undo can't happen when the line changed again", async ({ page }) => {
+test("leaves a line alone when it changed again since, and says so", async ({ page }) => {
   const id = await seed(page);
   await mark(page, REWORDS.lead).click();
   await expect(popover(page)).toBeVisible();
@@ -160,9 +161,7 @@ test("explains why an undo can't happen when the line changed again", async ({ p
     ],
   });
   await popover(page).getByRole("button", { name: "Undo" }).click();
-  await expect(page.locator(".toast--error")).toContainText(
-    "This line was changed again since. It now reads “Lead checkout's web platform team of six.”"
-  );
+  await expect(toast(page)).toHaveText(/^It changed again since you opened this page/);
   // The page now shows the newer change.
   await expect(mark(page, "Lead checkout's web platform")).toHaveCount(1);
 });
@@ -250,7 +249,7 @@ test("leaves nothing behind when you go away and come back", async ({ page }) =>
   await expect(popover(page)).toBeVisible();
   await page.keyboard.press("Escape");
   await mark(page, "Built an interactive route map").click();
-  await popover(page).getByRole("button", { name: "Put it back" }).click();
+  await popover(page).getByRole("button", { name: "Undo" }).click();
   await expect(toast(page)).toBeVisible();
   await mark(page, REWORDS.bundle).click();
   await expect(popover(page)).toBeVisible();
@@ -263,7 +262,7 @@ test("leaves nothing behind when you go away and come back", async ({ page }) =>
   const left = await page.evaluate(() => ({
     popovers: document.querySelectorAll(":popover-open").length,
     toasts: document.querySelectorAll(".toast").length,
-    marks: document.querySelectorAll(".marks, .stage-bar").length,
+    marks: document.querySelectorAll(".marks").length,
   }));
   expect(left).toEqual({ popovers: 0, toasts: 0, marks: 0 });
 

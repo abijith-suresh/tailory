@@ -5,7 +5,6 @@ import {
   createApplication,
   type DataContext,
   getApplication,
-  getProfile,
   listChanges,
   replaceProfile,
   updateApplication,
@@ -15,12 +14,11 @@ import {
   createApplicationFromForm,
   editApplication,
   getApplicationPdf,
-  getApplicationView,
   getBoardView,
   listApplicationRows,
   listPageResults,
-  undoApplicationChange,
 } from "./pages";
+import { takeBackChange } from "./review";
 import { freshDatabase } from "./testing/database";
 
 const profile = (): ResumeSchema => ({
@@ -95,7 +93,7 @@ describe("the Applications screens' server side", () => {
         archived: false,
         statusChangedAt: expect.any(String),
         updatedAt: expect.any(String),
-        pending: null,
+        waiting: null,
       });
     });
 
@@ -122,15 +120,27 @@ describe("the Applications screens' server side", () => {
       expect(rows.find((row) => row.id === third)?.archived).toBe(true);
     });
 
-    it("sums up the agent's pending changes: how many, who, and when", async () => {
+    it("says whose changes wait, and since when, while the page has some to review", async () => {
       const id = await make("Stripe", "Engineer");
-      const agent: DataContext = { ...ada, actor: { kind: "agent", client: "Claude" } };
-      updateApplication(agent, id, { notes: "One" });
-      updateApplication(agent, id, { notes: "Two" });
-      const [row] = getBoardView(ada).rows;
-      expect(row?.pending).toEqual({ count: 2, client: "Claude", latestAt: expect.any(String) });
+      const waiting = () => getBoardView(ada).rows[0]?.waiting;
+      const as = (client: string): DataContext => ({ ...ada, actor: { kind: "agent", client } });
+      updateApplication(as("Claude"), id, { notes: "One" });
+      updateApplication(as("Codex"), id, { pageTarget: 1 });
       const [latest] = listChanges(ada, { kind: "application", id }, { limit: 1 });
-      expect(row?.pending?.latestAt).toBe(latest?.createdAt);
+      expect(waiting()).toEqual({ who: "Claude and Codex", at: latest?.createdAt });
+
+      // The person's own edits answer them, one by one.
+      editApplication(ada, id, { type: "details", notes: "Mine" });
+      expect(waiting()?.who).toBe("Codex");
+      const last = editApplication(ada, id, { type: "fit", pageTarget: 2 });
+      expect(last).toMatchObject({ ok: true, value: { waiting: null } });
+      expect(waiting()).toBeNull();
+
+      // Leaving out a line the profile no longer has shows nothing on the page.
+      updateApplication(as("Claude"), id, { excluded: [bullets[0]?.id ?? ""] });
+      expect(waiting()?.who).toBe("Claude");
+      updateProfile(ada, (resume) => ({ ...resume, work: [] }));
+      expect(waiting()).toBeNull();
     });
 
     it("moves a card, says which change to undo, and the undo puts it back", async () => {
@@ -149,7 +159,7 @@ describe("the Applications screens' server side", () => {
       });
 
       const changeId = moved.value.changeId ?? "";
-      expect(undoApplicationChange(ada, id, changeId)).toEqual({
+      expect(takeBackChange(ada, changeId)).toEqual({
         ok: true,
         value: undefined,
       });
@@ -180,50 +190,6 @@ describe("the Applications screens' server side", () => {
       expect(await getApplicationPdf(ada, "someone-elses")).toBeNull();
       replaceProfile(ada, structuredClone(EMPTY_RESUME));
       expect(await getApplicationPdf(ada, id)).toBeNull();
-    });
-  });
-
-  describe("the application", () => {
-    it("is null for an id the user doesn't have", async () => {
-      expect(await getApplicationView(ada, "nope")).toBeNull();
-    });
-
-    it("shows the printed PDF, the page result, the tree, and the changes", async () => {
-      const id = await make("Stripe", "Engineer");
-      const view = await getApplicationView(ada, id);
-      expect(view?.page?.message).toBe("1 page");
-      expect(
-        Buffer.from(view?.pdf ?? "", "base64")
-          .subarray(0, 5)
-          .toString()
-      ).toBe("%PDF-");
-      expect(view?.sections.map((section) => section.label)).toEqual([
-        "Summary",
-        "Experience",
-        "Skills",
-      ]);
-      expect(view?.sections[1]?.entries[0]).toMatchObject({
-        id: workId,
-        title: "Engineer, Acme",
-        detail: "2020",
-        included: true,
-      });
-      expect(view?.order.map((section) => section.key)).toEqual(["summary", "work", "skills"]);
-      expect(view?.changes).toEqual([
-        expect.objectContaining({
-          who: "You",
-          summary: "Created Stripe, Engineer",
-          undoable: false,
-        }),
-      ]);
-    });
-
-    it("says why there is nothing to print", async () => {
-      replaceProfile(ada, structuredClone(EMPTY_RESUME));
-      const view = await getApplicationView(ada, await make("Stripe", "Engineer"));
-      expect(view?.pdf).toBeNull();
-      expect(view?.page).toBeNull();
-      expect(view?.printError).toBeTruthy();
     });
   });
 
@@ -261,9 +227,7 @@ describe("the Applications screens' server side", () => {
       ).toMatchObject({ ok: true, value: { changeId: expect.any(String) } });
       expect(getApplication(ada, id).excluded).toEqual([bullet]);
 
-      const view = await getApplicationView(ada, id);
-      expect(view?.sections[1]?.entries[0]?.bullets.map((b) => b.included)).toEqual([false, true]);
-      expect(view?.changes[0]?.summary).toBe("Left out “Shipped the analytical engine”");
+      expect(listChanges(ada)[0]?.summary).toBe("Left out “Shipped the analytical engine”");
 
       editApplication(ada, id, { type: "include", itemId: workId, included: false });
       editApplication(ada, id, { type: "include", itemId: bullet, included: true });
@@ -273,49 +237,31 @@ describe("the Applications screens' server side", () => {
       );
     });
 
-    it("rewords a line, flags it when the profile moves on, and goes back to the profile", async () => {
+    it("rewords a line, and goes back to the profile when its words are typed back", async () => {
       const id = await make("Stripe", "Engineer");
-      const bullet = bullets[1]?.id ?? "";
-      editApplication(ada, id, {
-        type: "reword",
-        itemId: bullet,
-        field: "text",
-        text: "Wrote the first published algorithm",
-      });
-      let line = (await getApplicationView(ada, id))?.sections[1]?.entries[0]?.bullets[1];
-      expect(line).toMatchObject({
-        text: "Wrote the first published algorithm",
-        profileText: "Wrote the first program",
-        baseText: "Wrote the first program",
-        stale: false,
-      });
-
-      updateProfile(ada, (resume) => {
-        const highlight = resume.work?.[0]?.highlights?.[1];
-        if (highlight) highlight.text = "Wrote the first computer program";
-        return resume;
-      });
-      const view = await getApplicationView(ada, id);
-      line = view?.sections[1]?.entries[0]?.bullets[1];
-      expect(line).toMatchObject({ stale: true, profileText: "Wrote the first computer program" });
-      expect(view?.staleCount).toBe(1);
-
-      // Typing the profile's words back drops the rewording.
-      editApplication(ada, id, {
-        type: "reword",
-        itemId: bullet,
-        field: "text",
-        text: "Wrote the first computer program ",
-      });
+      const reword = (text: string) =>
+        editApplication(ada, id, {
+          type: "reword",
+          itemId: bullets[1]?.id ?? "",
+          field: "text",
+          text,
+        });
+      reword("Wrote the first published algorithm");
+      expect(getApplication(ada, id).rewordings).toMatchObject([
+        { text: "Wrote the first published algorithm", baseText: "Wrote the first program" },
+      ]);
+      reword("Wrote the first program ");
       expect(getApplication(ada, id).rewordings).toEqual([]);
     });
 
     it("moves sections past empty ones, and sets the template and page target", async () => {
       const id = await make("Stripe", "Engineer");
       editApplication(ada, id, { type: "move-section", section: "skills", direction: -1 });
-      const view = await getApplicationView(ada, id);
-      expect(view?.order.map((section) => section.key)).toEqual(["summary", "skills", "work"]);
-      expect(view?.changes[0]?.summary).toBe("Moved Skills up");
+      const printed = getApplication(ada, id).sectionOrder.filter((key) =>
+        ["summary", "skills", "work"].includes(key)
+      );
+      expect(printed).toEqual(["summary", "skills", "work"]);
+      expect(listChanges(ada)[0]?.summary).toBe("Moved Skills up");
 
       editApplication(ada, id, { type: "template", templateId: "minimal" });
       editApplication(ada, id, { type: "fit", pageTarget: 1, autoFit: false });
@@ -376,36 +322,22 @@ describe("the Applications screens' server side", () => {
     });
   });
 
-  describe("undo", () => {
-    it("puts the application back, and refuses clearly when a later change is in the way", async () => {
-      const id = await make("Stripe", "Engineer");
-      const bullet = bullets[0]?.id ?? "";
-      editApplication(ada, id, { type: "include", itemId: bullet, included: false });
-      editApplication(ada, id, { type: "status", status: "applied" });
-      const [statusChange, leftOut] = listChanges(ada, { kind: "application", id });
+  it("undoes a change past later ones, and refuses when it was changed again", async () => {
+    const id = await make("Stripe", "Engineer");
+    const edit = (input: unknown) => {
+      const done = editApplication(ada, id, input);
+      return (done.ok && done.value.changeId) || "";
+    };
+    const leftOut = edit({ type: "include", itemId: bullets[0]?.id, included: false });
+    const applied = edit({ type: "status", status: "applied" });
+    expect(takeBackChange(ada, leftOut).ok).toBe(true);
+    expect(getApplication(ada, id)).toMatchObject({ status: "applied", excluded: [] });
 
-      expect(undoApplicationChange(ada, id, leftOut?.id ?? "")).toEqual({
-        ok: false,
-        error: "Can't undo this: it was changed again since. Undo the later changes first.",
-      });
-
-      expect(undoApplicationChange(ada, id, statusChange?.id ?? "").ok).toBe(true);
-      expect(undoApplicationChange(ada, id, leftOut?.id ?? "").ok).toBe(true);
-      const after = getApplication(ada, id);
-      expect(after).toMatchObject({ status: "drafting", excluded: [] });
-      expect((await getApplicationView(ada, id))?.changes[0]?.summary).toBe(
-        "Undid: Left out “Shipped the analytical engine”"
-      );
+    edit({ type: "status", status: "interviewing" });
+    expect(takeBackChange(ada, applied)).toEqual({
+      ok: false,
+      error: "It was changed again since.",
     });
-
-    it("only undoes changes to this application", async () => {
-      const id = await make("Stripe", "Engineer");
-      const [profileChange] = listChanges(ada, { kind: "profile" });
-      expect(undoApplicationChange(ada, id, profileChange?.id ?? "")).toEqual({
-        ok: false,
-        error: "That change is no longer in this application's log.",
-      });
-      expect(getProfile(ada).updatedAt).not.toBeNull();
-    });
+    expect(getApplication(ada, id).status).toBe("interviewing");
   });
 });

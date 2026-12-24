@@ -1,7 +1,8 @@
 import { type Db, transaction } from "../db";
-import { type ApplicationRecord, listApplications } from "./applications";
+import { listApplications } from "./applications";
 import type { DataContext } from "./context";
-import { getProfile, type ProfileRecord } from "./profile";
+import { getProfile } from "./profile";
+import type { ApplicationRecord, ProfileRecord } from "./store";
 
 /** Everything Tailory keeps, in one JSON value: the profile and every application. */
 export type DataExport = {

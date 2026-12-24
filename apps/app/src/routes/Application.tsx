@@ -5,27 +5,23 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  For,
   isPending,
   Loading,
   refresh,
   Show,
 } from "solid-js";
 
-import {
-  ChangePopover,
-  createMarkFocus,
-  MarkLayer,
-  markLabel,
-  type PlacedMark,
-} from "../components/application/ChangeMarks";
 import { JobDetails, type StatusMove } from "../components/application/JobDetails";
+import { MarkLayer, type PlacedMark } from "../components/application/MarkLayer";
 import { ResumeSheets } from "../components/application/ResumeSheets";
 import { Button, LinkButton } from "../components/Button";
 import { Dialog } from "../components/Dialog";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
 import { Menu, type MenuEntry } from "../components/Menu";
+import { ChangePopover } from "../components/review/ChangePopover";
+import { createReview, type Run } from "../components/review/create-review";
+import { ReviewBar } from "../components/review/ReviewBar";
 import { ApplicationSkeleton } from "../components/Skeleton";
 import {
   BOARD_STATUS_LABELS,
@@ -35,23 +31,14 @@ import {
   OutcomeTag,
   StatusTag,
 } from "../components/StatusTag";
-import { timeAgo } from "../lib/applications";
-import { indexRuns, placeLine, placePoint, textLeft } from "../lib/pdf-marks";
+import { indexRuns, placeSpot, textLeft } from "../lib/pdf-marks";
 import { type DrawnPage, drawPdf } from "../lib/pdf-pages";
 import { toast } from "../lib/toast";
-import {
-  deleteApplicationById,
-  getApplicationPageView,
-  keepAllChanges,
-  redoChangeLines,
-  reopenChanges,
-  undoAllChangeLines,
-  undoChangeLines,
-} from "../server/application-functions";
-import type { ApplicationPage, ChangeMark } from "../server/application-page";
-import type { ChangeLine } from "../server/data";
-import { changeApplication, getDownloadUrl, keepAgentChange } from "../server/functions";
-import type { WriteResult } from "../server/pages";
+import { deleteApplicationById, getApplicationPageView } from "../server/application-functions";
+import type { ApplicationPage, PlacedItem } from "../server/application-page";
+import { changeApplication, getDownloadUrl } from "../server/functions";
+import type { ReviewItem } from "../server/review";
+import { undoLoggedChange } from "../server/review-functions";
 
 export default function Application() {
   const params = useParams<{ id: string }>();
@@ -133,87 +120,19 @@ function ApplicationScreen(props: {
     }
   );
 
-  // ── The agent's marks ──────────────────────────────────────────────────────────────────────
-  const [settling, setSettling] = createSignal<ReadonlySet<string>>(new Set());
-  const [marksHidden, setMarksHidden] = createSignal(false);
-  const [open, setOpen] = createSignal<{ mark: ChangeMark; anchor: HTMLElement } | null>(null);
   const [busy, setBusy] = createSignal(false);
-  const [announcement, setAnnouncement] = createSignal("");
-  const markFocus = createMarkFocus();
 
-  // Marks someone just acted on fade at once; the next view has them gone for real.
-  createEffect(
-    () => props.view,
-    () => {
-      setSettling(new Set<string>());
-    }
-  );
-
-  const marks = () => props.view.marks.filter((mark) => !settling().has(mark.key));
-  const index = createMemo(() => indexRuns(pages().flatMap((page) => page.runs)));
-  const left = createMemo(() => textLeft(pages().flatMap((page) => page.runs)));
-  const placed = createMemo(() => {
-    const found: PlacedMark[] = [];
-    const missing: ChangeMark[] = [];
-    if (pages().length === 0) return { found, missing };
-    for (const mark of marks()) {
-      const place =
-        mark.kind === "reword"
-          ? placeLine(index(), mark.newText)
-          : placePoint(index(), mark.anchor);
-      if (place) found.push({ mark, place });
-      else missing.push(mark);
-    }
-    return { found, missing };
-  });
-
-  // The marks are drawn anew when one settles and when the view reloads: focus that was on one
-  // (or in its popover) finds its way back.
-  createEffect(
-    () => (open() ? null : placed()),
-    (shown) => {
-      if (shown) markFocus.restore();
-    }
-  );
-
-  const counts = () => ({
-    reworded: marks().filter((mark) => mark.kind === "reword").length,
-    leftOut: marks().filter((mark) => mark.kind === "leave-out").length,
-  });
-  const agentLine = () => {
-    const { reworded, leftOut } = counts();
-    const what = [
-      reworded > 0 && `reworded ${plural(reworded, "line")}`,
-      leftOut > 0 && `left out ${leftOut}`,
-    ]
-      .filter(Boolean)
-      .join(" and ");
-    return what;
-  };
-  const who = () => marks()[0]?.who ?? "Your agent";
-  const newest = () =>
-    marks()
-      .map((mark) => mark.at)
-      .sort()
-      .at(-1) ?? "";
-
-  const settle = (keys: string[]) => setSettling(new Set([...settling(), ...keys]));
-
-  /** Runs a write, then reloads. Speaks only when it fails. */
-  const run = async <T,>(work: () => Promise<WriteResult<T>>): Promise<T | null> => {
+  /** Runs a write, then reloads or moves on. Speaks only when it fails. */
+  const run: Run = async (work, next) => {
     setBusy(true);
     try {
       const result = await work();
-      if (!result.ok) {
-        setSettling(new Set<string>());
-        toast(result.error, { tone: "error" });
-        await props.reload();
-        return null;
-      }
-      await props.reload();
-      return result.value;
+      if (!result.ok) toast(result.error, { tone: "error" });
+      const path = result.ok ? next?.(result.value) : null;
+      if (path) navigate(path);
+      else await props.reload();
+      return result.ok ? result.value : null;
     } catch {
-      setSettling(new Set<string>());
       toast("Couldn’t reach Tailory. Check that it’s running and try again.", { tone: "error" });
       return null;
     } finally {
@@ -221,59 +140,41 @@ function ApplicationScreen(props: {
     }
   };
 
-  const redo = async (lines: ChangeLine[]) => {
-    // Undone newest first, so done again oldest first.
-    await run(() => redoChangeLines(id(), [...lines].reverse()));
-  };
+  // ── What agents changed ────────────────────────────────────────────────────────────────────
+  const [marksHidden, setMarksHidden] = createSignal(false);
+  const review = createReview<PlacedItem>({
+    target: () => ({ kind: "application", id: id() }),
+    items: () => props.view.review,
+    busy,
+    run,
+  });
 
-  const undoMark = async (mark: ChangeMark) => {
-    setOpen(null);
-    settle([mark.key]);
-    const done = await run(() => undoChangeLines(id(), [mark.line]));
-    if (!done) return;
-    toast(mark.kind === "reword" ? "Back to the earlier wording" : "Put back", {
-      action: { label: "Redo", run: () => void redo(done.lines) },
-    });
-  };
-
-  const keepMark = async (mark: ChangeMark) => {
-    setOpen(null);
-    settle(props.view.marks.filter((other) => other.changeId === mark.changeId).map((m) => m.key));
-    if (await run(() => keepAgentChange(mark.changeId))) {
-      setAnnouncement(mark.changeLines > 1 ? `Kept ${mark.changeLines} lines.` : "Kept.");
+  const index = createMemo(() => indexRuns(pages().flatMap((page) => page.runs)));
+  const left = createMemo(() => textLeft(pages().flatMap((page) => page.runs)));
+  // Each change is a mark where it shows on the pages, or a chip under the bar.
+  const placed = createMemo(() => {
+    const marks: PlacedMark[] = [];
+    const chips: PlacedItem[] = [];
+    for (const item of review.items()) {
+      const place = marksHidden() ? null : item.spot && placeSpot(index(), item.spot);
+      if (place) marks.push({ item, place });
+      // While the pages are still being drawn, where a change goes isn't known.
+      else if (!item.spot || pages().length > 0 || !props.view.pdf) chips.push(item);
     }
-  };
+    return { marks, chips };
+  });
 
-  const editMark = async (mark: ChangeMark & { kind: "reword" }, text: string) => {
-    if (!text.trim()) return false;
-    const done = await run(() =>
-      changeApplication(id(), { type: "reword", itemId: mark.itemId, field: mark.field, text })
-    );
-    if (done === null) return false;
-    setOpen(null);
-    return true;
-  };
+  // The marks are drawn anew when one settles and when the view reloads: focus that was on one
+  // (or in its popover) finds its way back.
+  createEffect(
+    () => (review.open() ? null : placed()),
+    (shown) => {
+      if (shown) review.focus.restore();
+    }
+  );
 
-  const keepAll = async () => {
-    setOpen(null);
-    settle(props.view.marks.map((mark) => mark.key));
-    const done = await run(() => keepAllChanges(id()));
-    if (!done || done.ids.length === 0) return;
-    toast(`Kept ${plural(done.ids.length, "change")}`, {
-      action: { label: "Undo", run: () => void run(() => reopenChanges(id(), done.ids)) },
-    });
-  };
-
-  const undoAll = async () => {
-    setOpen(null);
-    const agent = who();
-    settle(props.view.marks.map((mark) => mark.key));
-    const done = await run(() => undoAllChangeLines(id()));
-    if (!done || done.lines.length === 0) return;
-    toast(`Undid ${plural(done.lines.length, "change")} by ${agent}`, {
-      action: { label: "Redo", run: () => void redo(done.lines) },
-    });
-  };
+  const editWording = async (wording: NonNullable<ReviewItem["wording"]>, text: string) =>
+    (await run(() => changeApplication(id(), { type: "reword", ...wording, text }))) !== null;
 
   // ── Status, fit, archive, delete, download ─────────────────────────────────────────────────
   const statusWords = (status: string, outcome: string | null) =>
@@ -281,17 +182,17 @@ function ApplicationScreen(props: {
       ? `Closed, ${OUTCOME_LABELS[outcome as keyof typeof OUTCOME_LABELS].toLowerCase()}`
       : BOARD_STATUS_LABELS[status as keyof typeof BOARD_STATUS_LABELS];
 
+  const undoOf = (changeId: string | null) =>
+    changeId ? { label: "Undo", run: () => void run(() => undoLoggedChange(changeId)) } : undefined;
+
   const move = async (next: StatusMove) => {
-    const before = { status: app().status, outcome: app().outcome, offer: app().offer };
+    const before = { status: app().status, outcome: app().outcome };
     const statusMoves =
       next.status !== before.status || (next.outcome ?? before.outcome) !== before.outcome;
     const done = await run(() => changeApplication(id(), { type: "status", ...next }));
     if (done === null || !statusMoves) return;
     toast(`Moved to ${statusWords(next.status, next.outcome ?? null)}`, {
-      action: {
-        label: "Undo",
-        run: () => void run(() => changeApplication(id(), { type: "status", ...before })),
-      },
+      action: undoOf(done.changeId),
     });
   };
 
@@ -299,25 +200,21 @@ function ApplicationScreen(props: {
     run(() => changeApplication(id(), { type: "fit", ...change }));
 
   const tighten = async () => {
-    if ((await setFit({ autoFit: true })) === null) return;
+    const done = await setFit({ autoFit: true });
+    if (done === null) return;
     const page = props.view.page;
     const said = page?.fits
       ? `Fits on ${plural(page.pageTarget ?? 1, "page")}`
       : `Still ${plural(page?.linesOver ?? 0, "line")} over at the tightest`;
-    toast(said, {
-      action: { label: "Undo", run: () => void setFit({ autoFit: false }) },
-    });
+    toast(said, { action: undoOf(done.changeId) });
   };
 
   const archive = async () => {
     const archived = !app().archived;
-    if ((await run(() => changeApplication(id(), { type: "archive", archived }))) === null) return;
+    const done = await run(() => changeApplication(id(), { type: "archive", archived }));
+    if (done === null) return;
     toast(archived ? "Archived. It’s hidden from the board." : "Back on the board", {
-      action: {
-        label: "Undo",
-        run: () =>
-          void run(() => changeApplication(id(), { type: "archive", archived: !archived })),
-      },
+      action: undoOf(done.changeId),
     });
   };
 
@@ -457,9 +354,6 @@ function ApplicationScreen(props: {
 
       <div class="app-grid">
         <section class="stage" aria-label="Resume as it prints">
-          <p class="visually-hidden" role="status">
-            {announcement()}
-          </p>
           <div class="stage__bars">
             <Show when={over()}>
               {(page) => (
@@ -493,58 +387,21 @@ function ApplicationScreen(props: {
                 </div>
               )}
             </Show>
-            <Show when={marks().length > 0}>
-              <div class="stage-bar">
-                <span class="stage-bar__text">
-                  <span class="stage-bar__swatch" aria-hidden="true" />
-                  <span>
-                    <b>{who()}</b> {agentLine()}
-                    {" · "}
-                    <time datetime={newest()}>{timeAgo(newest())}</time>
-                  </span>
-                </span>
+            <ReviewBar review={review} chips={placed().chips}>
+              <Show when={review.items().some((item) => item.spot)}>
                 <Button
                   size="small"
                   variant="quiet"
                   aria-pressed={marksHidden() ? "true" : "false"}
                   onClick={() => {
-                    setOpen(null);
+                    review.close();
                     setMarksHidden(!marksHidden());
                   }}
                 >
                   {marksHidden() ? "Show marks" : "Hide marks"}
                 </Button>
-                <Button size="small" disabled={busy()} onClick={() => void undoAll()}>
-                  Undo all
-                </Button>
-                <Button
-                  size="small"
-                  variant="primary"
-                  disabled={busy()}
-                  onClick={() => void keepAll()}
-                >
-                  Keep all
-                </Button>
-              </div>
-            </Show>
-            <Show when={!marksHidden() && pages().length > 0 && placed().missing.length > 0}>
-              <ul class="stage-missing" aria-label="Changes not shown on the page">
-                <For each={placed().missing}>
-                  {(mark) => (
-                    <li>
-                      <button
-                        type="button"
-                        class="stage-missing__item"
-                        data-mark={mark.key}
-                        onClick={(event) => setOpen({ mark, anchor: event.currentTarget })}
-                      >
-                        {markLabel(mark)}
-                      </button>
-                    </li>
-                  )}
-                </For>
-              </ul>
-            </Show>
+              </Show>
+            </ReviewBar>
           </div>
 
           <Show
@@ -576,21 +433,12 @@ function ApplicationScreen(props: {
                   : undefined
               }
               overlay={(_page, pageIndex) => (
-                <Show when={!marksHidden()}>
-                  <MarkLayer
-                    page={pageIndex}
-                    marks={placed().found}
-                    textLeft={left()}
-                    active={open()?.mark.key ?? null}
-                    onOpen={(mark, anchor) => {
-                      // A second press on the same mark closes it. Ask the page, not only the
-                      // state: after Escape the popover is hidden a task before its toggle event
-                      // clears the state, and an Enter in between must open it again.
-                      const shown = document.querySelector(".change-pop:popover-open") !== null;
-                      setOpen(shown && open()?.mark.key === mark.key ? null : { mark, anchor });
-                    }}
-                  />
-                </Show>
+                <MarkLayer
+                  page={pageIndex}
+                  marks={placed().marks}
+                  textLeft={left()}
+                  review={review}
+                />
               )}
             />
           </Show>
@@ -603,6 +451,8 @@ function ApplicationScreen(props: {
           saveNotes={async (notes) => {
             try {
               const result = await changeApplication(id(), { type: "details", notes });
+              // Writing over an agent's notes answers its change to them.
+              if (review.items().some((item) => item.key === "notes")) void props.reload();
               return result.ok;
             } catch {
               return false;
@@ -611,15 +461,7 @@ function ApplicationScreen(props: {
         />
       </div>
 
-      <ChangePopover
-        open={open()}
-        busy={busy()}
-        onClose={() => setOpen(null)}
-        onUndo={(mark) => void undoMark(mark)}
-        onKeep={(mark) => void keepMark(mark)}
-        onEdit={editMark}
-        focus={markFocus}
-      />
+      <ChangePopover review={review} onEdit={editWording} />
 
       <Dialog
         open={confirmDelete()}

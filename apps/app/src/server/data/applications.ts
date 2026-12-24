@@ -14,82 +14,20 @@ import {
   type TemplateId,
 } from "@tailory/core";
 
-import { type Db, transaction } from "../db";
+import { transaction } from "../db";
 import { type DataContext, DataError, notFound, sameJson, type Written } from "./context";
-import { recordChange, selectChanges, setReview } from "./log";
-import { currentResume } from "./profile";
-import { effectsStillShowing, hasLineEffects, lineEffects } from "./review";
+import {
+  type ApplicationRecord,
+  applicationTree,
+  readApplication,
+  readApplications,
+  readProfile,
+  readVersion,
+  save,
+  writeVersion,
+} from "./store";
 
-/** An application as stored, with when it last changed. */
-export type ApplicationRecord = Application & { updatedAt: string };
-
-/** What the board filters and sorts on are columns; the rest of the application is `data`. */
-type Row = {
-  id: string;
-  company: string;
-  role: string;
-  status: ApplicationStatus;
-  archived: number;
-  createdAt: string;
-  updatedAt: string;
-  data: string;
-};
-
-const toRecord = (stored: unknown): ApplicationRecord => {
-  const { archived, data, ...row } = stored as Row;
-  return { ...JSON.parse(data), ...row, archived: archived === 1 };
-};
-
-const withoutTime = ({ updatedAt: _, ...application }: ApplicationRecord): Application =>
-  application;
-
-const readRecord = (db: Db, id: string): ApplicationRecord | null => {
-  const row = db.prepare("SELECT * FROM application WHERE id = ?").get(id);
-  return row ? toRecord(row) : null;
-};
-
-/** Application `id` as the core model has it, or null. */
-export const readApplication = (db: Db, id: string): Application | null => {
-  const record = readRecord(db, id);
-  return record && withoutTime(record);
-};
-
-/**
- * Stores `application`, or removes application `id` when it is null, and logs the change. Runs
- * inside the caller's transaction, which has already checked that it changes.
- */
-export const writeApplication = (
-  ctx: DataContext,
-  id: string,
-  before: Application | null,
-  application: Application | null,
-  summary: string,
-  undoes: string | null = null
-) => {
-  const now = new Date().toISOString();
-  let record: ApplicationRecord | null = null;
-  if (application) {
-    const { id: _, company, role, status, archived, createdAt, ...data } = application;
-    record = toRecord(
-      ctx.db
-        .prepare(
-          `INSERT OR REPLACE INTO application
-             (id, company, role, status, archived, createdAt, updatedAt, data)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`
-        )
-        .get(id, company, role, status, archived ? 1 : 0, createdAt, now, JSON.stringify(data))
-    );
-  } else {
-    ctx.db.prepare("DELETE FROM application WHERE id = ?").run(id);
-  }
-  const change = recordChange(
-    ctx,
-    { kind: "application", id },
-    { summary, before, after: application, undoes },
-    now
-  );
-  return { record, change };
-};
+const targetOf = (id: string) => ({ kind: "application", id }) as const;
 
 const label = (application: Application) =>
   [application.company, application.role].filter(Boolean).join(", ") || "an application";
@@ -110,22 +48,17 @@ export const listApplications = (
 ): ApplicationRecord[] => {
   const statuses = status === undefined ? null : [status].flat();
   const text = search?.trim().toLowerCase() ?? "";
-  // Writing a row again gives it the highest rowid, which orders writes in the same millisecond.
-  return db
-    .prepare("SELECT * FROM application ORDER BY updatedAt DESC, rowid DESC")
-    .all()
-    .map(toRecord)
-    .filter(
-      (application) =>
-        (statuses === null || statuses.includes(application.status)) &&
-        (archived === undefined || application.archived === archived) &&
-        [application.company, application.role].some((name) => name.toLowerCase().includes(text))
-    );
+  return readApplications(db).filter(
+    (application) =>
+      (statuses === null || statuses.includes(application.status)) &&
+      (archived === undefined || application.archived === archived) &&
+      [application.company, application.role].some((name) => name.toLowerCase().includes(text))
+  );
 };
 
 /** The user's application `id`. Throws `not_found` for an id the user doesn't have. */
 export const getApplication = ({ db }: Pick<DataContext, "db">, id: string): ApplicationRecord => {
-  const record = readRecord(db, id);
+  const record = readApplication(db, id);
   if (!record) throw notFound("Application");
   return record;
 };
@@ -140,19 +73,19 @@ export const createApplication = (
   summary?: string
 ): ApplicationRecord =>
   transaction(ctx.db, () => {
-    const profile = currentResume(ctx.db);
+    const { resume: profile } = readProfile(ctx.db);
     const application = normalizeApplication(
       newApplication({ ...details, sectionOrder: profileSectionOrder(profile) }),
       profile
     );
-    const { record } = writeApplication(
+    save(
       ctx,
-      application.id,
+      targetOf(application.id),
       null,
-      application,
+      applicationTree(application),
       summary ?? `Created ${label(application)}`
     );
-    return record as ApplicationRecord;
+    return getApplication(ctx, application.id);
   });
 
 /** What an update can change. Fields left out keep their value; `id` and `createdAt` never change. */
@@ -270,30 +203,9 @@ export type ApplicationEdit = (
 ) => { changes: ApplicationChanges; summary?: string };
 
 /**
- * Marks kept the agent's pending changes to an application that the user has since changed
- * again, line by line: once every line a change reworded or left out reads differently, the
- * user has reviewed it by editing. Changes to other fields (status, notes) stay pending.
- */
-const keepSupersededChanges = (ctx: DataContext, current: Application, profile: ResumeSchema) => {
-  const target = { kind: "application", id: current.id } as const;
-  for (const row of selectChanges(ctx.db, { target, review: "pending" })) {
-    if (!row.before || !row.after) continue;
-    const effects = lineEffects(
-      normalizeApplication(row.before, profile),
-      normalizeApplication(row.after, profile),
-      profile
-    );
-    if (!hasLineEffects(effects)) continue;
-    if (hasLineEffects(effectsStillShowing(effects, current, profile))) continue;
-    setReview(ctx, row.id, "kept");
-  }
-};
-
-/**
  * Changes the user's application `id` and logs the change. `changes` may be an edit that reads
  * the current application. Returns it unchanged, with nothing logged, when the changes make no
- * difference. A user's edit that changes every line an agent's pending change touched counts as
- * reviewing that change.
+ * difference.
  */
 export const updateApplication = (
   ctx: DataContext,
@@ -303,27 +215,31 @@ export const updateApplication = (
 ): Written<ApplicationRecord> =>
   transaction(ctx.db, () => {
     const stored = getApplication(ctx, id);
-    const before = withoutTime(stored);
-    const profile = currentResume(ctx.db);
+    const { updatedAt: _, ...before } = stored;
+    const { resume: profile } = readProfile(ctx.db);
     const edit =
       typeof changes === "function" ? changes(before, profile) : { changes, summary: undefined };
     const after = applyChanges(before, edit.changes, profile);
     if (sameJson(before, after)) return { ...stored, changed: false };
-    const { record } = writeApplication(
+    save(
       ctx,
-      id,
-      before,
-      after,
+      targetOf(id),
+      readVersion(ctx.db, targetOf(id)),
+      applicationTree(after),
       summary ?? edit.summary ?? describeChanges(before, after)
     );
-    if (ctx.actor.kind === "user") keepSupersededChanges(ctx, after, profile);
-    return { ...(record as ApplicationRecord), changed: true };
+    return { ...getApplication(ctx, id), changed: true };
   });
 
 /** Deletes the user's application `id`. Its change log stays, so the delete can be undone. */
 export const deleteApplication = (ctx: DataContext, id: string, summary?: string): void =>
   transaction(ctx.db, () => {
-    const before = readApplication(ctx.db, id);
-    if (!before) throw notFound("Application");
-    writeApplication(ctx, id, before, null, summary ?? `Deleted ${label(before)}`);
+    const application = getApplication(ctx, id);
+    writeVersion(
+      ctx,
+      targetOf(id),
+      readVersion(ctx.db, targetOf(id)),
+      null,
+      summary ?? `Deleted ${label(application)}`
+    );
   });

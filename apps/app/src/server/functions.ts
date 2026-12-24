@@ -2,24 +2,14 @@
 
 // Server functions the pages call.
 
-import {
-  eraseData,
-  exportFile,
-  keepAll,
-  keepOne,
-  pendingChangesView,
-  undoAll,
-  undoOne,
-} from "./actions";
+import { eraseData, exportFile } from "./actions";
 import { createDownloadLink } from "./downloads";
 import {
   createApplicationFromForm,
   editApplication,
   getApplicationPdf,
-  getApplicationView,
   getBoardView,
   listPageResults,
-  undoApplicationChange,
 } from "./pages";
 import { asUser } from "./runtime";
 
@@ -40,11 +30,6 @@ export async function getPageResults(ids: string[]) {
   return listPageResults(asUser(), Array.isArray(ids) ? ids.map(String) : []);
 }
 
-/** Everything the Application screen shows, or null for an unknown id. */
-export async function getApplicationScreen(id: string) {
-  return getApplicationView(asUser(), String(id));
-}
-
 /**
  * Starts an application from the New application dialog: company, role, and optionally the
  * posting link and job description. It keeps the whole profile, in the profile's section order.
@@ -58,10 +43,6 @@ export async function changeApplication(id: string, edit: unknown) {
   return editApplication(asUser(), String(id), edit);
 }
 
-export async function undoApplication(id: string, changeId: string) {
-  return undoApplicationChange(asUser(), String(id), String(changeId));
-}
-
 /**
  * A link that downloads an application's resume, the same kind export_resume gives agents. The
  * path is relative, so it works on whatever loopback address the page was opened at.
@@ -71,36 +52,6 @@ export async function getDownloadUrl(id: string, format: "pdf" | "json") {
     applicationId: String(id),
     format: format === "json" ? "json" : "pdf",
   }).url;
-}
-
-// ── Reviewing the agent's changes ────────────────────────────────────────────────────────────
-
-/**
- * An application's pending agent changes, newest first, with what each shows on the page: the
- * lines it reworded and the items it left out. Null for an unknown id.
- */
-export async function getPendingChanges(applicationId: string) {
-  return pendingChangesView(asUser(), String(applicationId));
-}
-
-/** Keeps one of the agent's changes. */
-export async function keepAgentChange(changeId: string) {
-  return keepOne(asUser(), String(changeId));
-}
-
-/** Undoes one change, and marks it undone. */
-export async function undoAgentChange(changeId: string) {
-  return undoOne(asUser(), String(changeId));
-}
-
-/** Keeps every pending change to an application. */
-export async function keepAllAgentChanges(applicationId: string) {
-  return keepAll(asUser(), String(applicationId));
-}
-
-/** Undoes every pending change to an application, all or none. */
-export async function undoAllAgentChanges(applicationId: string) {
-  return undoAll(asUser(), String(applicationId));
 }
 
 // ── Settings › Data ──────────────────────────────────────────────────────────────────────────

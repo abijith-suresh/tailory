@@ -1,0 +1,198 @@
+/*
+ * Reviewing what agents changed: the bar that says who and what, a chip for each change that has
+ * no mark of its own, and the popover with Undo and Keep. Shared by Profile and an application.
+ */
+@layer components {
+  /* The page prints on white in both themes, so its marks have one colour. */
+  :root {
+    --mark-fill: rgb(43 63 209 / 0.1);
+    --mark-fill-strong: rgb(43 63 209 / 0.22);
+    --mark-edge: #2b3fd1;
+  }
+
+  .stage-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-2) var(--space-2) var(--space-2) 0.875rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-xl);
+    background: var(--color-surface);
+    box-shadow: 0 6px 20px -14px var(--color-shadow-deep);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--lh);
+  }
+
+  .stage-bar__text {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex: 1 1 18rem;
+    min-width: 0;
+    color: var(--color-fg-muted);
+  }
+
+  .stage-bar__text b {
+    color: var(--color-fg);
+    font-weight: 600;
+  }
+
+  .stage-bar__swatch {
+    width: 0.875rem;
+    height: 0.875rem;
+    flex: none;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--color-primary) 22%, transparent);
+    box-shadow: -3px 0 0 -1px var(--color-primary);
+  }
+
+  .stage-missing {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    padding: 0;
+    list-style: none;
+  }
+
+  .stage-missing li {
+    min-width: 0;
+  }
+
+  .stage-missing__item {
+    max-width: 100%;
+    padding: var(--space-1) var(--space-3);
+    overflow: hidden;
+    border: 1px dashed color-mix(in srgb, var(--color-primary) 70%, transparent);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    color: var(--color-fg-muted);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--lh);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .stage-missing__item:hover {
+    background-image: linear-gradient(var(--color-tint-hover), var(--color-tint-hover));
+  }
+
+  /* ── The popover ────────────────────────────────────────────────── */
+
+  .change-pop {
+    position: fixed;
+    inset: auto;
+    width: min(21.25rem, calc(100vw - var(--space-4)));
+    margin: 0;
+    padding: 0.875rem;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-xl);
+    background: var(--color-surface);
+    color: var(--color-fg);
+    box-shadow: var(--shadow-popover);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--lh);
+    max-height: calc(100dvh - var(--space-4));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    opacity: 0;
+    translate: 0 var(--motion-drop);
+    scale: var(--motion-scale);
+    transform-origin: top left;
+    transition:
+      opacity var(--duration-exit) var(--ease-in),
+      translate var(--duration-exit) var(--ease-in),
+      scale var(--duration-exit) var(--ease-in),
+      display var(--duration-exit) allow-discrete,
+      overlay var(--duration-exit) allow-discrete;
+  }
+
+  .change-pop:popover-open {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+    transition-duration: var(--duration-enter);
+    transition-timing-function: var(--ease-out);
+  }
+
+  @starting-style {
+    .change-pop:popover-open {
+      opacity: 0;
+      translate: 0 var(--motion-drop);
+      scale: var(--motion-scale);
+    }
+  }
+
+  .change-pop__meta {
+    margin-bottom: var(--space-2);
+    color: var(--color-fg-muted);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--lh);
+  }
+
+  .change-pop__who {
+    color: var(--color-fg);
+    font-weight: 600;
+  }
+
+  .change-pop__change + .change-pop__change {
+    margin-top: 0.875rem;
+    padding-top: 0.875rem;
+    border-top: 1px solid var(--color-line);
+  }
+
+  .change-pop__was {
+    max-height: 9rem;
+    overflow-y: auto;
+    padding: var(--space-2) 0.625rem;
+    border-radius: var(--radius-md);
+    background: var(--color-canvas);
+    color: var(--color-fg-muted);
+    font-size: var(--text-xs);
+    line-height: var(--text-xs--lh);
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+  }
+
+  .change-pop__was + .change-pop__was {
+    margin-top: var(--space-2);
+  }
+
+  .change-pop__was-label {
+    display: block;
+    margin-bottom: 2px;
+    color: var(--color-fg-subtle);
+    font-size: 0.6875rem;
+    font-weight: 620;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .change-pop__edit {
+    width: 100%;
+    min-height: 5rem;
+    font-size: var(--text-sm);
+  }
+
+  .change-pop__actions {
+    display: flex;
+    gap: 0.375rem;
+    margin-top: var(--space-3);
+  }
+
+  .change-pop__keep {
+    margin-left: auto;
+  }
+
+  @media (max-width: 45rem) {
+    .stage-bar {
+      font-size: var(--text-xs);
+      line-height: var(--text-xs--lh);
+    }
+
+    .stage-bar__text {
+      flex-basis: 100%;
+    }
+  }
+}

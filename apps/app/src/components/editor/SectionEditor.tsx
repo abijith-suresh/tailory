@@ -26,6 +26,8 @@ export type EditorSection = {
   label: string;
   /** Beside the label: entries in the section ("4"), or kept of total in Tailor ("3/4"). */
   count?: string | number;
+  /** An agent changed it, and that waits for the person. */
+  changed?: boolean;
 };
 
 export type SectionEditorProps = {
@@ -170,7 +172,14 @@ export function SectionEditor(props: SectionEditorProps) {
                         });
                       }}
                     >
-                      <span>{section().label}</span>
+                      <span>
+                        {section().label}
+                        <Show when={section().changed}>
+                          <span class="sidenav__changed">
+                            <span class="visually-hidden">changes to review</span>
+                          </span>
+                        </Show>
+                      </span>
                       <Show when={section().count !== undefined && section().count !== ""}>
                         <span class="sidenav__count">{section().count}</span>
                       </Show>
