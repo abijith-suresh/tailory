@@ -7,8 +7,8 @@ Install and update Tailory with the same two commands: `npm install -g tailory@d
 Removed, with what to run instead:
 
 - `tailory skill install` and the first-run question: `npx skills add abijith-suresh/tailory`
-- `tailory skill remove`: `npx skills remove tailory`
-- `tailory skill status`: `npx skills list`
+- `tailory skill remove`: `npx skills remove -g tailory`
+- `tailory skill status`: `npx skills list -g`
 - `tailory update`: `npm install -g tailory@dev`, then `npx skills add abijith-suresh/tailory`
 
 The `preferences.json` file and `TAILORY_NO_SKILL_PROMPT` are no longer read. The package now includes its licence.
