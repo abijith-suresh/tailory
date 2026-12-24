@@ -136,7 +136,7 @@ test("Add asks for what's missing, then the entry lands in date order", async ({
   await expect(dialog.getByText("Role is needed")).toBeVisible();
 
   await dialog.getByLabel("Role", { exact: true }).fill("Frontend lead");
-  await dialog.getByLabel("Company").fill("Harbour Labs");
+  await dialog.getByLabel("Company", { exact: true }).fill("Harbour Labs");
   await dialog.getByRole("button", { name: "Add role" }).click();
   await expect(dialog.getByText("Start is needed")).toBeVisible();
 

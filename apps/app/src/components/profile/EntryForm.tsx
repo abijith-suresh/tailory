@@ -1,7 +1,6 @@
-import { createId } from "@tailory/core";
+import { createId, isPresent, PRESENT } from "@tailory/core";
 import { For, Match, Switch as Pick, snapshot } from "solid-js";
 
-import { isPresent, PRESENT } from "../../lib/months";
 import { toast } from "../../lib/toast";
 import { Button } from "../Button";
 import { Field, TextArea } from "../Field";
@@ -119,7 +118,7 @@ export function EntryForm(props: EntryFormProps) {
               label={spec.label}
               value={isPresent(text(value(spec.key))) ? "" : text(value(spec.key))}
               disabled={isPresent(text(value(spec.key)))}
-              placeholder={isPresent(text(value(spec.key))) ? "Now" : undefined}
+              placeholder={isPresent(text(value(spec.key))) ? PRESENT : undefined}
               error={error(spec.key)}
               aside={
                 <Switch

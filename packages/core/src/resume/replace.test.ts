@@ -3,7 +3,12 @@ import { describe, expect, it } from "vitest";
 import { createApplication } from "../applications/application.ts";
 import { resolveApplication } from "../applications/resolve.ts";
 import type { ResumeSchema } from "../types/resume.ts";
-import { exportJsonResumeString, parseJsonResumeString } from "./json.ts";
+import { createId } from "./ids.ts";
+import {
+  exportJsonResumeString,
+  parseJsonResumeDocument,
+  parseJsonResumeString,
+} from "./json.ts";
 import { normalizeResume } from "./normalize.ts";
 import { replaceResume } from "./replace.ts";
 
@@ -46,6 +51,20 @@ const profile = () =>
 describe("replaceResume", () => {
   it("changes nothing when the profile's own export comes back", () => {
     expect(reimported(profile())).toEqual(profile());
+  });
+
+  it("keeps each end date as it was, from an export or from get-profile", () => {
+    const before = resume({
+      basics: { name: "Maya" },
+      work: [
+        { id: createId(), name: "Acme", startDate: "Mar 2022", endDate: "Present" },
+        { id: createId(), name: "Globex", startDate: "Jan 2018" },
+      ],
+      education: [{ id: createId(), institution: "Porto", startDate: "2024", endDate: "Present" }],
+    });
+
+    expect(reimported(before)).toEqual(before);
+    expect(replaceResume(before, parseJsonResumeDocument(before))).toEqual(before);
   });
 
   it("leaves what applications print as it was after an export and import", () => {

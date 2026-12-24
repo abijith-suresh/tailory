@@ -32,6 +32,27 @@ describe("template registry", () => {
     expect(model.sections.length).toBeGreaterThan(0);
   });
 
+  it.each(TEMPLATE_IDS)("prints stored dates the same way in %s", (templateId) => {
+    const data = createTemplateFixture();
+    const dated = (startDate: string, endDate: string) =>
+      (data.work ?? []).slice(0, 1).map((job) => ({ ...job, startDate, endDate }));
+    data.work = [
+      ...dated("2022-03-01", "Present"),
+      ...dated("january 2018", "2021-03"),
+      ...dated("2012", "autumn 2016"),
+    ];
+
+    const model = TEMPLATE_REGISTRY[templateId].buildRenderModel(
+      data,
+      resolveResumeDesignSettings({ template: templateId })
+    );
+    const printed = JSON.stringify(model);
+
+    expect(printed).toContain("Mar 2022 – Present");
+    expect(printed).toContain("Jan 2018 – Mar 2021");
+    expect(printed).toContain("2012 – autumn 2016");
+  });
+
   it("handles contact link edge cases across helpers and templates", () => {
     expect(formatDisplayUrl("   ")).toBeUndefined();
 

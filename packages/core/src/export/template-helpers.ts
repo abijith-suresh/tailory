@@ -1,4 +1,5 @@
 import type { Content, Margins } from "pdfmake/interfaces";
+import { formatDateRange } from "../resume/dates.ts";
 import type { PdfMargin } from "../resume/design.ts";
 import type { ResumeContactItem, ResumeHeaderModel } from "../templates/render-model.ts";
 import type {
@@ -152,14 +153,6 @@ export function buildHeaderContact(
     contactLine: contactItems.map((item) => item.text).join(separator),
     ...(separator !== " | " ? { contactSeparator: separator } : {}),
   };
-}
-
-export function formatDateRange(startDate?: string, endDate?: string): string | undefined {
-  if (startDate && endDate) {
-    return `${startDate} - ${endDate}`;
-  }
-
-  return startDate || endDate || undefined;
 }
 
 export interface EntryHeaderOptions {

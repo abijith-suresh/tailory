@@ -146,6 +146,62 @@ describe("JSON Resume parsing", () => {
     expect(resume.basics.name).toBe("Jane Doe");
   });
 
+  it("keeps a role's location and description, and names what it doesn't keep by path", () => {
+    const { resume, ignoredFields } = parseJsonResumeImport(
+      JSON.stringify({
+        basics: { name: "Jane Doe", location: { city: "Porto", planet: "Earth" } },
+        work: [
+          { name: "Acme", location: "Berlin, DE", description: "Fintech", keywords: ["a"] },
+          { name: "Globex", keywords: ["b"], highlights: null },
+        ],
+        education: [{ institution: "State U", score: 3.8 }],
+      })
+    );
+
+    expect(resume.work?.[0]).toMatchObject({ location: "Berlin, DE", description: "Fintech" });
+    expect(ignoredFields).toEqual([
+      "basics.location.planet",
+      "work.keywords",
+      "education.score",
+    ]);
+  });
+
+  it("reads a role with a start and no end as current", () => {
+    const { work, volunteer, education, projects } = parseJsonResumeDocument({
+      basics: { name: "Jane Doe" },
+      work: [{ name: "Acme", startDate: "2022-03" }, { name: "No dates" }],
+      volunteer: [{ organization: "Food Bank", startDate: "2019", endDate: "" }],
+      education: [{ institution: "State U", startDate: "2012" }],
+      projects: [{ name: "Site", startDate: "2024" }],
+    });
+
+    expect(work?.map((job) => job.endDate)).toEqual(["Present", undefined]);
+    expect(volunteer?.[0]?.endDate).toBe("Present");
+    expect(education?.[0]?.endDate).toBeUndefined();
+    expect(projects?.[0]?.endDate).toBeUndefined();
+  });
+
+  it("reads its own export back with every entry as it was", () => {
+    const resume = parseJsonResumeDocument({ basics: { name: "Jane Doe" } });
+    resume.work = [
+      { id: "1", name: "Now", position: "Lead", startDate: "2022-03", endDate: "Present" },
+      { id: "2", name: "Ended, date unknown", position: "Dev", startDate: "2019" },
+      { id: "3", name: "Start unknown", position: "Intern", endDate: "Present" },
+    ];
+    resume.education = [{ id: "4", institution: "State U", startDate: "2020", endDate: "Present" }];
+    resume.projects = [{ id: "5", name: "Site", startDate: "2024", endDate: "Present" }];
+
+    const { resume: back, ignoredFields } = parseJsonResumeImport(exportJsonResumeString(resume));
+    const dates = ({ work, education, projects }: ResumeSchema) =>
+      [...(work ?? []), ...(education ?? []), ...(projects ?? [])].map((entry) => [
+        entry.startDate ?? "",
+        entry.endDate ?? "",
+      ]);
+
+    expect(dates(back)).toEqual(dates(resume));
+    expect(ignoredFields).toEqual([]);
+  });
+
   it("still rejects documents that are not JSON objects", () => {
     for (const source of ["[]", '"text"', "42", "null"]) {
       expect(() => parseJsonResumeImport(source)).toThrowError(
@@ -321,7 +377,7 @@ describe("JSON Resume export", () => {
       );
 
       expect(exported.work).toEqual([{ name: "Acme", position: "Engineer", startDate: "2020-01" }]);
-      expect(exported.projects).toEqual([{ name: "Site", startDate: "2022" }]);
+      expect(exported.projects).toEqual([{ name: "Site", startDate: "2022", current: true }]);
     }
   );
 

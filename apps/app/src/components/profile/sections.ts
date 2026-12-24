@@ -1,6 +1,10 @@
-import type { ResumeSchema, ResumeSectionKey } from "@tailory/core";
+import {
+  formatDateRange,
+  monthRank,
+  type ResumeSchema,
+  type ResumeSectionKey,
+} from "@tailory/core";
 
-import { dateRange, monthRank } from "../../lib/months";
 import type { ProfileSection } from "../../server/profile-page";
 
 // The profile's sections described as data: their fields, how a row names an entry, and how
@@ -69,7 +73,9 @@ export const SECTIONS: SectionSpec[] = [
       { key: "name", label: "Company" },
       START,
       END,
+      { key: "location", label: "Location" },
       LINK,
+      { key: "description", label: "About the company", kind: "textarea" },
       { key: "summary", label: "Summary", kind: "textarea" },
     ],
     lines: true,
@@ -260,10 +266,13 @@ export const entriesOf = (resume: ResumeSchema, section: ProfileSection): Entry[
   return resume[section] as unknown as Entry[];
 };
 
-/** An entry's dates as a row shows them: "Mar 2022 – Now". */
+/** An entry's dates as a row shows them, the same as they print. */
 export const entryWhen = (spec: SectionSpec, entry: Entry) =>
   spec.dates
-    ? dateRange(text(entry[spec.dates.start]), spec.dates.end ? text(entry[spec.dates.end]) : "")
+    ? formatDateRange(
+        text(entry[spec.dates.start]),
+        spec.dates.end ? text(entry[spec.dates.end]) : ""
+      )
     : "";
 
 /**

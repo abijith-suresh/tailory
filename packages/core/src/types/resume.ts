@@ -43,6 +43,9 @@ export interface ResumeWork {
   id: string;
   name: string;
   position: string;
+  location?: string;
+  /** What the company is, such as "Series B fintech". `summary` is the person's part in it. */
+  description?: string;
   url?: string;
   startDate?: string;
   endDate?: string;
