@@ -131,14 +131,14 @@ describe("the Applications screens' server side", () => {
 
       // The person's own edits answer them, one by one.
       editApplication(ada, id, { type: "details", notes: "Mine" });
-      expect(waiting()?.who).toBe("Codex");
+      expect(waiting()?.who).toEqual(["Codex"]);
       const last = editApplication(ada, id, { type: "fit", pageTarget: 2 });
       expect(last).toMatchObject({ ok: true, value: { waiting: null } });
       expect(waiting()).toBeNull();
 
       // Leaving out a line the profile no longer has shows nothing on the page.
       updateApplication(as("Claude"), id, { excluded: [bullets[0]?.id ?? ""] });
-      expect(waiting()?.who).toBe("Claude");
+      expect(waiting()?.who).toEqual(["Claude"]);
       updateProfile(ada, (resume) => ({ ...resume, work: [] }));
       expect(waiting()).toBeNull();
     });
