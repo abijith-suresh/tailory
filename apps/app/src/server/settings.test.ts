@@ -1,8 +1,5 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { EMPTY_RESUME } from "@tailory/core";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   createApplication,
   type DataContext,
@@ -10,27 +7,14 @@ import {
   replaceProfile,
   updateProfile,
 } from "./data";
-import { type Database, openDatabase } from "./db";
 import { isEmptyInstall } from "./settings";
+import { freshDatabase } from "./testing/database";
 
 describe("isEmptyInstall", () => {
-  let database: Database;
-  let dataDir: string;
   let ctx: DataContext;
 
-  beforeAll(async () => {
-    dataDir = mkdtempSync(path.join(tmpdir(), "tailory-settings-"));
-    database = await openDatabase(dataDir);
-    ctx = { db: database.db, actor: { kind: "user" } };
-  });
-
-  afterAll(async () => {
-    await database.close();
-    rmSync(dataDir, { recursive: true, force: true });
-  });
-
-  beforeEach(async () => {
-    await eraseEverything(database.db);
+  beforeEach(() => {
+    ctx = { db: freshDatabase(), actor: { kind: "user" } };
   });
 
   const named = (name: string) => {
@@ -39,30 +23,30 @@ describe("isEmptyInstall", () => {
     return resume;
   };
 
-  it("is true for a new install", async () => {
-    expect(await isEmptyInstall(ctx)).toBe(true);
+  it("is true for a new install", () => {
+    expect(isEmptyInstall(ctx)).toBe(true);
   });
 
-  it("is false once the profile has something in it", async () => {
-    await replaceProfile(ctx, named("Maya Fernandes"));
-    expect(await isEmptyInstall(ctx)).toBe(false);
+  it("is false once the profile has something in it", () => {
+    replaceProfile(ctx, named("Maya Fernandes"));
+    expect(isEmptyInstall(ctx)).toBe(false);
   });
 
-  it("is true again when the profile is cleared back to nothing", async () => {
-    await replaceProfile(ctx, named("Maya Fernandes"));
-    await updateProfile(ctx, () => structuredClone(EMPTY_RESUME), "Cleared");
-    expect(await isEmptyInstall(ctx)).toBe(true);
+  it("is true again when the profile is cleared back to nothing", () => {
+    replaceProfile(ctx, named("Maya Fernandes"));
+    updateProfile(ctx, () => structuredClone(EMPTY_RESUME), "Cleared");
+    expect(isEmptyInstall(ctx)).toBe(true);
   });
 
-  it("is false with an application, even with an empty profile", async () => {
-    await createApplication(ctx, { company: "Northwind", role: "Engineer" });
-    expect(await isEmptyInstall(ctx)).toBe(false);
+  it("is false with an application, even with an empty profile", () => {
+    createApplication(ctx, { company: "Northwind", role: "Engineer" });
+    expect(isEmptyInstall(ctx)).toBe(false);
   });
 
-  it("is true after erasing everything", async () => {
-    await replaceProfile(ctx, named("Maya Fernandes"));
-    await createApplication(ctx, { company: "Northwind", role: "Engineer" });
-    await eraseEverything(database.db);
-    expect(await isEmptyInstall(ctx)).toBe(true);
+  it("is true after erasing everything", () => {
+    replaceProfile(ctx, named("Maya Fernandes"));
+    createApplication(ctx, { company: "Northwind", role: "Engineer" });
+    eraseEverything(ctx.db);
+    expect(isEmptyInstall(ctx)).toBe(true);
   });
 });

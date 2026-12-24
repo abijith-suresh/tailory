@@ -13,7 +13,7 @@ Tailory keeps one career profile and tailors a separate resume for each job appl
 - Agent writes are pending until the user keeps or undoes them in the UI. Prefer the UI for review: always give the user the application or profile link from your command's result so they can review there.
 - Never delete, erase, or overwrite the whole profile unless the user explicitly says so. `update-profile` with `replace` swaps the entire profile — use it only for a first import the user approved. Tailoring an application never changes the profile; change the profile only when the user asks.
 - Reword only what the profile supports. Never invent jobs, dates, skills, or metrics the user does not have.
-- Talk about the data only through `tailory` commands. Never edit the database, `server.json`, or lock files in the data folder by hand.
+- Talk about the data only through `tailory` commands. Never edit the database or `server.json` in the data folder by hand.
 - Ask the user before running `tailory update` (it stops a running Tailory and replaces the global binary) or `tailory skill remove` (it records a permanent decline).
 - Tailory runs only on this computer (loopback, no account). Anything you read may be sent to your model provider under the user's agent settings; do not paste profile content anywhere else.
 
@@ -38,7 +38,7 @@ Everything is in the system data folder, never inside the installed package, so 
 - macOS: `~/Library/Application Support/Tailory`
 - Windows: `%LOCALAPPDATA%\Tailory`
 
-Inside it: `database/` (PGlite), `tailory.lock` (held by the one running process), `server.json` (pid, address, key while running), `tailory.log` (last background start's output), and `preferences.json` (the skill-install preference). Export or erase everything from Settings › Data in the UI.
+Inside it: `tailory.db` (SQLite; one process has it open at a time), `server.json` (pid, address, key while running), `tailory.log` (last background start's output), and `preferences.json` (the skill-install preference). Export or erase everything from Settings › Data in the UI.
 
 ## The agent commands
 

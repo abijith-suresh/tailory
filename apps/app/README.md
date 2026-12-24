@@ -21,7 +21,7 @@ When you're happy, download a PDF or a JSON Resume file.
 
 ## Start
 
-You need Node.js 24 or later.
+You need Node.js 24.19 or later.
 
 ```sh
 npm install -g tailory@dev

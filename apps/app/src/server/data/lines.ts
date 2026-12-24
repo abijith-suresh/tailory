@@ -4,11 +4,11 @@ import {
   indexProfileItems,
   normalizeApplication,
 } from "@tailory/core";
-import { and, eq, inArray } from "drizzle-orm";
 
-import { schema } from "../db";
-import { readApplication, toApplication, writeApplication } from "./applications";
-import { type DataContext, DataError, notFound, type Tx } from "./context";
+import { type Db, transaction } from "../db";
+import { readApplication, writeApplication } from "./applications";
+import { type DataContext, DataError, notFound } from "./context";
+import { type ChangeRow, readChange, selectChanges, setReview } from "./log";
 import { currentResume } from "./profile";
 import { effectsStillShowing, hasLineEffects, lineEffects, printedText } from "./review";
 
@@ -27,42 +27,21 @@ const quote = (value: string) => {
   return `“${flat.length > 48 ? `${flat.slice(0, 47)}…` : flat}”`;
 };
 
-type ChangeRow = typeof schema.change.$inferSelect;
+/** Change `id` when it was made to the application, or null. */
+const changeTo = ({ db }: DataContext, applicationId: string, id: string) => {
+  const row = readChange(db, id);
+  return row?.targetKind === "application" && row.targetId === applicationId ? row : null;
+};
 
-const readChanges = async (tx: Tx, applicationId: string, ids: string[]) => {
+const readChanges = (ctx: DataContext, applicationId: string, ids: string[]) => {
   const rows = new Map<string, ChangeRow>();
   for (const id of new Set(ids)) {
-    const [row] = await tx
-      .select()
-      .from(schema.change)
-      .where(
-        and(
-          eq(schema.change.id, id),
-          eq(schema.change.targetKind, "application"),
-          eq(schema.change.targetId, applicationId)
-        )
-      )
-      .for("update");
+    const row = changeTo(ctx, applicationId, id);
     if (!row) throw notFound("Change");
     rows.set(id, row);
   }
   return rows;
 };
-
-const setReview = (tx: Tx, ctx: DataContext, id: string, review: "pending" | "undone") =>
-  tx
-    .update(schema.change)
-    .set(
-      review === "pending"
-        ? { review, reviewedAt: null, reviewerKind: null, reviewerClient: null }
-        : {
-            review,
-            reviewedAt: new Date(),
-            reviewerKind: ctx.actor.kind,
-            reviewerClient: ctx.actor.kind === "agent" ? ctx.actor.client : null,
-          }
-    )
-    .where(eq(schema.change.id, id));
 
 /**
  * Undoes (`undo`) or does again (`redo`) single lines of an application's changes, all or none,
@@ -71,19 +50,18 @@ const setReview = (tx: Tx, ctx: DataContext, id: string, review: "pending" | "un
  * wording back and marks the change pending again. Refuses with `conflict` when a line reads
  * differently from what the change left (undo) or from what it was before (redo).
  */
-export const reviseLines = async (
+export const reviseLines = (
   ctx: DataContext,
   applicationId: string,
   lines: readonly ChangeLine[],
   direction: "undo" | "redo"
-): Promise<{ count: number }> =>
-  ctx.db.transaction(async (tx) => {
-    const row = await readApplication(tx, applicationId, true);
-    if (!row) throw notFound("Application");
-    const before = toApplication(row);
-    const profile = await currentResume(tx);
-    const changes = await readChanges(
-      tx,
+): { count: number } =>
+  transaction(ctx.db, () => {
+    const before = readApplication(ctx.db, applicationId);
+    if (!before) throw notFound("Application");
+    const profile = currentResume(ctx.db);
+    const changes = readChanges(
+      ctx,
       applicationId,
       lines.map((line) => line.changeId)
     );
@@ -155,11 +133,11 @@ export const reviseLines = async (
       said.length === 1
         ? (said[0] as string)
         : `${direction === "undo" ? "Undid" : "Redid"} ${said.length} lines of ${first.actorClient ?? "an agent"}'s changes`;
-    await writeApplication(tx, ctx, applicationId, before, next, summary);
+    writeApplication(ctx, applicationId, before, next, summary);
 
     for (const change of changes.values()) {
       if (direction === "redo") {
-        if (change.review !== "pending") await setReview(tx, ctx, change.id, "pending");
+        if (change.review !== "pending") setReview(ctx, change.id, "pending");
         continue;
       }
       const effects = lineEffects(
@@ -168,7 +146,7 @@ export const reviseLines = async (
         profile
       );
       if (!hasLineEffects(effectsStillShowing(effects, next, profile))) {
-        await setReview(tx, ctx, change.id, "undone");
+        setReview(ctx, change.id, "undone");
       }
     }
     return { count: lines.length };
@@ -179,27 +157,17 @@ export const reviseLines = async (
  * reverts them: a line two changes reworded comes once for each, the newer first, since undoing
  * the newer brings the older one's wording back.
  */
-export const pendingLines = async (
-  tx: Tx,
+export const pendingLines = (
+  db: Db,
   applicationId: string
-): Promise<{ lines: ChangeLine[]; created: string | null }> => {
-  const row = await readApplication(tx, applicationId);
-  if (!row) throw notFound("Application");
-  let state = toApplication(row);
-  const profile = await currentResume(tx);
-  const rows = await tx
-    .select()
-    .from(schema.change)
-    .where(
-      and(
-        eq(schema.change.targetKind, "application"),
-        eq(schema.change.targetId, applicationId),
-        eq(schema.change.review, "pending")
-      )
-    );
+): { lines: ChangeLine[]; created: string | null } => {
+  let state = readApplication(db, applicationId);
+  if (!state) throw notFound("Application");
+  const profile = currentResume(db);
+  const target = { kind: "application", id: applicationId } as const;
   const lines: ChangeLine[] = [];
   let created: string | null = null;
-  for (const change of rows.sort((a, b) => b.seq - a.seq)) {
+  for (const change of selectChanges(db, { target, review: "pending" })) {
     if (!change.before) {
       created = change.id;
       continue;
@@ -236,23 +204,10 @@ export const pendingLines = async (
  * none, and keeps the change that created the application, since reviewing it keeps it. Answers
  * with the lines it undid, for Redo.
  */
-export const undoAllLines = async (
-  ctx: DataContext,
-  applicationId: string
-): Promise<ChangeLine[]> => {
-  const { lines, created } = await pendingLines(ctx.db, applicationId);
-  if (lines.length > 0) await reviseLines(ctx, applicationId, lines, "undo");
-  if (created) {
-    await ctx.db
-      .update(schema.change)
-      .set({
-        review: "kept",
-        reviewedAt: new Date(),
-        reviewerKind: ctx.actor.kind,
-        reviewerClient: null,
-      })
-      .where(and(eq(schema.change.id, created), eq(schema.change.review, "pending")));
-  }
+export const undoAllLines = (ctx: DataContext, applicationId: string): ChangeLine[] => {
+  const { lines, created } = pendingLines(ctx.db, applicationId);
+  if (lines.length > 0) reviseLines(ctx, applicationId, lines, "undo");
+  if (created) setReview(ctx, created, "kept");
   return lines;
 };
 
@@ -260,22 +215,14 @@ export const undoAllLines = async (
  * Takes back a Keep: the user's kept agent changes to the application among `ids` wait for review
  * again. Changes that were undone, or that the user made, stay as they are.
  */
-export const reopenChanges = async (
+export const reopenChanges = (
   ctx: DataContext,
   applicationId: string,
   ids: readonly string[]
-): Promise<void> => {
-  if (ids.length === 0) return;
-  await ctx.db
-    .update(schema.change)
-    .set({ review: "pending", reviewedAt: null, reviewerKind: null, reviewerClient: null })
-    .where(
-      and(
-        eq(schema.change.targetKind, "application"),
-        eq(schema.change.targetId, applicationId),
-        eq(schema.change.actorKind, "agent"),
-        eq(schema.change.review, "kept"),
-        inArray(schema.change.id, [...ids])
-      )
-    );
-};
+): void =>
+  transaction(ctx.db, () => {
+    for (const id of ids) {
+      const row = changeTo(ctx, applicationId, id);
+      if (row?.actorKind === "agent" && row.review === "kept") setReview(ctx, id, "pending");
+    }
+  });

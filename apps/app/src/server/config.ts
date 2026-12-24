@@ -12,7 +12,7 @@ export const HOST = "127.0.0.1";
 
 export type Config = {
   port: number;
-  /** Absolute path of the data folder: the database, the lock and server.json. */
+  /** Absolute path of the data folder: the database and server.json. */
   dataDir: string;
 };
 

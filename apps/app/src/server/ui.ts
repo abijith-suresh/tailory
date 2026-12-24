@@ -1,25 +1,24 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { closeSync, mkdirSync, openSync, readFileSync } from "node:fs";
+import { closeSync, openSync, readFileSync, writeSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { PRESENCE_PATH } from "../lib/presence";
 import { AGENT_KEY_HEADER, runningServer, SERVER_PID_HEADER, type ServerInfo } from "./agent-cli";
 import type { Config } from "./config";
-import { lockFile } from "./db";
+import { explainDataError, isDatabaseOpen, olderDataNotice, prepareDataDir } from "./db";
 import { IDLE_EXIT_MS, STOP_PATH } from "./lifecycle";
-import { lockHolder } from "./lock";
 
 // `tailory ui` starts Tailory in the background, or finds the one already serving this data
 // folder, prints its address and returns. `tailory stop` stops a background Tailory.
 //
 // There is no daemon manager: the background Tailory is the ordinary server with the data folder's
-// lock, announced in server.json like one started in a terminal. It stops on `tailory stop`, which
+// database open, announced in server.json like one started in a terminal. It stops on `tailory stop`, which
 // asks it over loopback with the key from server.json rather than signalling a pid that may have
 // been reused, or by itself when nothing uses it (src/server/lifecycle.ts).
 //
 // Nothing here trusts server.json alone. It must have the shape Tailory writes, name a process
-// on this computer that holds the data folder's lock (runningServer), and that process must
+// on this computer while the data folder's database is open (runningServer), and that process must
 // answer a check-in carrying its key with its own pid. Only then does `tailory ui` print or open
 // its address, or `tailory stop` ask it to stop. Requests never follow redirects, so the key goes
 // to 127.0.0.1:<port> and nowhere else.
@@ -90,7 +89,14 @@ const ensureServer = async (config: Config, options: UiOptions): Promise<Found> 
     };
   }
 
-  const child = options.launch();
+  let child: Launched;
+  try {
+    child = options.launch();
+  } catch (error) {
+    const problem = explainDataError(error, config.dataDir);
+    if (!problem) throw error;
+    return { error: problem.message };
+  }
   let exited = false;
   let launchError: Error | undefined;
   const onExit = () => {
@@ -112,7 +118,7 @@ const ensureServer = async (config: Config, options: UiOptions): Promise<Found> 
       if (reply === "stopping") return { error: stoppingError(options.command) };
       // Another Tailory may have taken the folder first, as when two `tailory ui` run at once.
       // Wait for it to answer; otherwise the start failed, and the log says why.
-      if (exited && !lockHolder(lockFile(config.dataDir))) {
+      if (exited && !isDatabaseOpen(config.dataDir)) {
         if (launchError) return { error: `Tailory could not start: ${launchError.message}` };
         return { error: readLog(config.dataDir) || "Tailory stopped as it started." };
       }
@@ -136,6 +142,7 @@ export const runUi = async (
   io: Io,
   options: UiOptions
 ): Promise<number> => {
+  const notice = olderDataNotice(config.dataDir);
   const found = await ensureServer(config, options);
   if ("error" in found) {
     io.err(found.error);
@@ -144,6 +151,7 @@ export const runUi = async (
   const { info } = found;
   io.out(`Tailory is running at ${info.url}`);
   io.out(`Data: ${config.dataDir}`);
+  if (notice) io.out(notice);
   io.out(
     info.background
       ? `It runs in the background until you run ${options.command} stop, or until nothing uses it for ${IDLE_EXIT_MS / 60_000} minutes.`
@@ -236,7 +244,7 @@ export const runStop = async (
   // It has said yes. Wait until it lets go of the data folder, so a new start works at once.
   const deadline = Date.now() + (options.timeoutMs ?? 15_000);
   while (Date.now() < deadline) {
-    if (lockHolder(lockFile(config.dataDir))?.pid !== info.pid) {
+    if (!isDatabaseOpen(config.dataDir)) {
       io.out("Tailory stopped.");
       return 0;
     }
@@ -252,9 +260,11 @@ export const launchBackground = (
   config: Config,
   env: Record<string, string | undefined>
 ): ChildProcess => {
-  mkdirSync(config.dataDir, { recursive: true });
+  prepareDataDir(config.dataDir);
   const log = openSync(logFile(config.dataDir), "w", 0o600);
   try {
+    // On a full disk this fails here, where it can be said. The new process could only log it.
+    writeSync(log, "\n");
     return spawn(process.execPath, [bin, "--port", String(config.port)], {
       // Its own process group, so closing the terminal or pressing Ctrl+C in it leaves it be.
       detached: true,

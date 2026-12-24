@@ -1,14 +1,20 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import path from "node:path";
 import { z } from "zod";
 
 import { type Config, ConfigError, HOST, resolveConfig } from "./config";
-import { lockFile, openDatabase } from "./db";
-import { LockError, readLockOwner } from "./lock";
-import { getAgentKey, setRuntime } from "./runtime";
+import {
+  DatabaseError,
+  type Db,
+  explainDataError,
+  isDatabaseOpen,
+  olderDataNotice,
+  openDatabase,
+} from "./db";
+import { getAgentKey, getConfig, setRuntime } from "./runtime";
 import { registerResumeTools, type ToolContext, ToolError, type ToolSpec } from "./tools";
 
 // Agents use Tailory through its command line: `tailory get-profile`,
@@ -52,7 +58,7 @@ const toolSpecs = () => tools({ origin: "", agent: "" });
 const toolName = (command: string) => command.replaceAll("-", "_");
 const commandName = (tool: string) => tool.replaceAll("_", "-");
 
-/** Runs one tool as the agent. Throws ToolError for anything the agent can fix. */
+/** Runs one tool as the agent. Throws ToolError for anything the agent or the person can fix. */
 export const runTool = async (name: string, input: unknown, context: ToolContext) => {
   const tool = tools(context).get(name);
   if (!tool) throw new ToolError(`There is no command ${commandName(name)}. Run tailory help.`);
@@ -62,7 +68,13 @@ export const runTool = async (name: string, input: unknown, context: ToolContext
       `The input for ${commandName(name)} doesn't fit:\n${z.prettifyError(parsed.error)}\nRun tailory help ${commandName(name)} for its input.`
     );
   }
-  return tool.handler(parsed.data);
+  try {
+    return await tool.handler(parsed.data);
+  } catch (error) {
+    // Such as a full disk.
+    const problem = explainDataError(error, getConfig().dataDir);
+    throw problem ? new ToolError(problem.message) : error;
+  }
 };
 
 // --- The server side: commands sent to a running Tailory ---------------------------------------
@@ -118,7 +130,6 @@ export const newAgentKey = () => randomBytes(24).toString("base64url");
 export const announceServer = (dataDir: string, url: string, key: string, background = false) => {
   const file = serverFile(dataDir);
   const info: ServerInfo = { pid: process.pid, hostname: hostname(), url, key, background };
-  mkdirSync(dataDir, { recursive: true });
   writeFileSync(file, `${JSON.stringify(info)}\n`, { mode: 0o600 });
   const remove = () => {
     try {
@@ -168,15 +179,13 @@ const isRunning = (pid: number) => {
 };
 
 /**
- * The running server on this computer, or null when there is none: server.json is well formed,
- * and the process it names is running here and holds the data folder's lock.
+ * The running server on this computer, or null when there is none: server.json is well formed, the
+ * process it names is running here, and the data folder's database is open.
  */
 export const runningServer = (dataDir: string) => {
   const info = readServer(dataDir);
   if (!info || info.hostname !== hostname() || !isRunning(info.pid)) return null;
-  const owner = readLockOwner(lockFile(dataDir));
-  if (owner?.pid !== info.pid || owner.hostname !== info.hostname) return null;
-  return info;
+  return isDatabaseOpen(dataDir) ? info : null;
 };
 
 // --- The command line --------------------------------------------------------------------------
@@ -321,7 +330,7 @@ const sendToServer = async (server: ServerInfo, name: string, input: unknown, ag
   throw new ToolError(body?.error ?? `Tailory answered ${response.status}.`);
 };
 
-const runHere = async (config: Config, name: string, input: unknown, agent: string) => {
+const runHere = async (config: Config, name: string, input: unknown, agent: string, io: Io) => {
   // A download link is signed with a key the running app makes at start-up, so a link made here
   // would never open.
   if (name === "export_resume") {
@@ -329,19 +338,21 @@ const runHere = async (config: Config, name: string, input: unknown, agent: stri
       "Tailory isn't running, and download links come from it. Start it with tailory ui, then run this again."
     );
   }
-  let database: Awaited<ReturnType<typeof openDatabase>>;
+  const notice = olderDataNotice(config.dataDir);
+  let db: Db;
   try {
-    database = await openDatabase(config.dataDir);
+    db = openDatabase(config.dataDir);
   } catch (error) {
-    if (error instanceof LockError) throw new ToolError(error.message);
+    if (error instanceof DatabaseError) throw new ToolError(error.message);
     throw error;
   }
+  if (notice) io.err(notice);
   try {
-    setRuntime(config, database);
+    setRuntime(config, db);
     // The address the web app will be at once it starts, for the links in the answer.
     return await runTool(name, input, { origin: `http://${HOST}:${config.port}`, agent });
   } finally {
-    await database.close();
+    db.close();
   }
 };
 
@@ -369,7 +380,7 @@ export const runAgentCommand = async (argv: string[], env: Env, io: Io): Promise
     io.out(
       server
         ? await sendToServer(server, name, input, agent)
-        : await runHere(config, name, input, agent)
+        : await runHere(config, name, input, agent, io)
     );
     return 0;
   } catch (error) {

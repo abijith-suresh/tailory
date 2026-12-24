@@ -20,6 +20,7 @@ import { request } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { findTarball } from "./pack.mjs";
@@ -93,7 +94,20 @@ const tailory = (args, extraEnv = {}) =>
 
 const urlOf = (output) => output.match(/running at (http:\/\/\S+)/)?.[1];
 const serverJson = () => path.join(dataDir, "server.json");
-const lockJson = () => path.join(dataDir, "tailory.lock");
+/** Whether a process has the data folder's database open. */
+const dataInUse = () => {
+  let db;
+  try {
+    db = new DatabaseSync(path.join(dataDir, "tailory.db"), { readOnly: true });
+    db.exec("PRAGMA schema_version");
+    return false;
+  } catch (error) {
+    if (error.errcode === 5) return true;
+    throw error;
+  } finally {
+    db?.close();
+  }
+};
 const readJson = (file) => {
   try {
     return JSON.parse(readFileSync(file, "utf8"));
@@ -172,7 +186,7 @@ try {
   check(stopped.code === 0, `tailory stop exited with ${stopped.code}: ${stopped.stderr}`);
   check(stopped.stdout.includes("Tailory stopped."), `tailory stop said: ${stopped.stdout}`);
   check(!existsSync(serverJson()), "tailory stop left server.json behind");
-  check(!existsSync(lockJson()), "tailory stop left the lock behind");
+  check(!dataInUse(), "Tailory still holds its data after tailory stop");
   check(!(await answers(url)), "Tailory still answers after tailory stop");
   const stoppedAgain = await tailory(["stop"]);
   check(stoppedAgain.code === 0, `a second tailory stop exited with ${stoppedAgain.code}`);
@@ -189,7 +203,7 @@ try {
   blocker.close();
   check(busy.code === 1, `tailory ui on a busy port exited with ${busy.code}`);
   check(busy.stderr.includes(`Port ${busyPort} is already in use`), `said: ${busy.stderr}`);
-  check(!existsSync(serverJson()) && !existsSync(lockJson()), "a failed start left files behind");
+  check(!existsSync(serverJson()) && !dataInUse(), "a failed start is still running");
 
   // Two at once: one Tailory, both get its address.
   const pair = await Promise.all([tailory(["ui", "--port", "0"]), tailory(["ui", "--port", "0"])]);
@@ -233,7 +247,7 @@ try {
   check(busyStop.stdout.includes("under way"), `tailory stop said: ${busyStop.stdout}`);
   // It returns once Tailory says work is under way, not after waiting for the data folder.
   check(busyStop.ms < 5_000, `tailory stop with work under way took ${Math.round(busyStop.ms)} ms`);
-  check(existsSync(lockJson()), "Tailory let go of its data before the work under way finished");
+  check(dataInUse(), "Tailory let go of its data before the work under way finished");
   check(
     (await send(`${busyUrl}/presence`, { method: "POST" })) === 503,
     "a stopping Tailory took new work"
@@ -246,10 +260,53 @@ try {
   check(finished.status === 200, `the request under way answered ${finished.status}`);
   check(finished.body.includes("Launch Smoke"), "the request under way lost its answer");
   await waitFor(
-    () => !existsSync(serverJson()) && !existsSync(lockJson()),
+    () => !existsSync(serverJson()) && !dataInUse(),
     15_000,
     "Tailory didn't stop after the work under way finished"
   );
+
+  // Killed in the middle of a run of writes, Tailory has everything it confirmed, and the next
+  // command works at once.
+  const doomed = await tailory(["ui", "--port", "0"]);
+  check(doomed.code === 0, `tailory ui before the kill: ${doomed.stderr}`);
+  const victim = readJson(serverJson());
+  const confirmed = [];
+  try {
+    for (let count = 1; ; count++) {
+      const company = `Company ${count}`;
+      const response = await fetch(`${victim.url}/cli/create_application`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-tailory-key": victim.key },
+        body: JSON.stringify({ company, role: "Engineer" }),
+      });
+      if (!response.ok) throw new Error(`create_application answered ${response.status}`);
+      confirmed.push(company);
+      // Not waited for, so it lands while a later write is under way.
+      if (count === 5) setTimeout(() => process.kill(victim.pid, "SIGKILL"), 50);
+    }
+  } catch (error) {
+    check(confirmed.length >= 5, `the writes before the kill failed: ${error}`);
+  }
+  const survived = await run("list-applications", {});
+  const companies = survived.applications.map((application) => application.company);
+  const lost = confirmed.filter((company) => !companies.includes(company));
+  check(lost.length === 0, `kill -9 lost confirmed writes: ${lost.join(", ")}`);
+
+  // A data file that can't be read is named and left alone, from a start and from a command.
+  const dataFile = path.join(dataDir, "tailory.db");
+  const intact = readFileSync(dataFile);
+  const damaged = intact.subarray(0, 5_000);
+  writeFileSync(dataFile, damaged);
+  for (const args of [["ui", "--port", "0"], ["get-profile"]]) {
+    const result = await tailory(args);
+    check(result.code === 1, `tailory ${args[0]} on a damaged file exited ${result.code}`);
+    check(
+      result.stderr.includes(`can't read ${dataFile}`) && !result.stderr.includes("    at "),
+      `tailory ${args[0]} on a damaged file said: ${result.stderr}`
+    );
+  }
+  check(readFileSync(dataFile).equals(damaged), "Tailory changed a data file it can't read");
+  writeFileSync(dataFile, intact);
 
   // Idle: an open tab keeps it running; with nothing using it, it stops by itself.
   const idle = await tailory(["ui", "--port", "0"], { TAILORY_IDLE_MS: "3000" });
@@ -260,7 +317,7 @@ try {
     await delay(1_000);
   }
   await waitFor(
-    () => !existsSync(serverJson()) && !existsSync(lockJson()),
+    () => !existsSync(serverJson()) && !dataInUse(),
     20_000,
     "the background Tailory didn't stop when idle"
   );
@@ -322,13 +379,11 @@ try {
   console.log("Launch smoke test passed.");
 } finally {
   // Whatever is still running from this test goes.
-  for (const file of dataDir ? [serverJson(), lockJson()] : []) {
-    const pid = readJson(file)?.pid;
-    if (pid) {
-      try {
-        process.kill(pid);
-      } catch {}
-    }
+  const pid = dataDir && readJson(serverJson())?.pid;
+  if (pid) {
+    try {
+      process.kill(pid);
+    } catch {}
   }
   await delay(500);
   rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });

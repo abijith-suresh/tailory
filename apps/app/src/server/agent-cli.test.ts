@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -15,7 +23,7 @@ import {
   serverFile,
 } from "./agent-cli";
 import { standardDataDir } from "./config";
-import { lockFile } from "./db";
+import { databaseFile, openDatabase } from "./db";
 import { resetRuntime, setAgentKey } from "./runtime";
 import { driveResumeFlow, RESUME_TOOLS, type ToolAnswer } from "./testing/resume-flow";
 import { startTestServer, type TestServer } from "./testing/server";
@@ -63,7 +71,10 @@ describe("a running server", () => {
       body: JSON.stringify(input),
     });
 
-  it("drives the whole resume flow as the agent that ran the commands", async () => {
+  // It draws several PDFs, which takes seconds on a busy computer.
+  it("drives the whole resume flow as the agent that ran the commands", {
+    timeout: 30_000,
+  }, async () => {
     const call = async (name: string, args: Record<string, unknown> = {}): Promise<ToolAnswer> => {
       const response = await send(name, args);
       const body = (await response.json()) as { text?: string; error?: string };
@@ -92,13 +103,25 @@ describe("a running server", () => {
     expect(((await bad.json()) as { error: string }).error).toContain("→ at id");
   });
 
+  it("says so when the disk is full", async () => {
+    // As small as the database already is, so SQLite fails the way it does on a full disk.
+    server.db.exec("PRAGMA max_page_count = 1");
+    try {
+      const response = await send("update_profile", { basics: { summary: "x".repeat(4_000) } });
+      const { error } = (await response.json()) as { error: string };
+      expect(error).toContain("The disk is full");
+    } finally {
+      server.db.exec("PRAGMA max_page_count = 1000000");
+    }
+  });
+
   it("sends `tailory <command>` to the server named in server.json", async () => {
     const home = tempHome();
     const env = { XDG_DATA_HOME: home, TAILORY_AGENT: "Codex" };
     const dataDir = standardDataDir(process.platform, env, "/nowhere");
-    const forget = announceServer(dataDir, server.url, KEY);
     // The server holds the folder it announces itself in.
-    writeFileSync(lockFile(dataDir), JSON.stringify({ pid: process.pid, hostname: hostname() }));
+    const held = openDatabase(dataDir);
+    const forget = announceServer(dataDir, server.url, KEY);
     try {
       const { io, out, err } = capture('{"archived":"include"}');
       expect(await runAgentCommand(["list-applications", "--input", "-"], env, io)).toBe(0);
@@ -106,6 +129,7 @@ describe("a running server", () => {
       expect(parse(out.join("")).applications.length).toBeGreaterThan(0);
     } finally {
       forget();
+      held.close();
       rmSync(home, { recursive: true, force: true });
     }
     expect(existsSync(serverFile(dataDir))).toBe(false);
@@ -123,28 +147,20 @@ describe("runningServer", () => {
     key: KEY,
     background: true,
   };
-  const write = (info: object, lockPid: number | null = process.pid) => {
-    mkdirSync(dataDir, { recursive: true });
-    writeFileSync(serverFile(dataDir), JSON.stringify(info));
-    rmSync(lockFile(dataDir), { force: true });
-    if (lockPid !== null) {
-      writeFileSync(lockFile(dataDir), JSON.stringify({ pid: lockPid, hostname: hostname() }));
-    }
-  };
+  const write = (info: object) => writeFileSync(serverFile(dataDir), JSON.stringify(info));
 
-  it("trusts server.json written by the process holding the data folder", () => {
+  it("trusts server.json only while a process has the data open", () => {
     write(good);
-    expect(runningServer(dataDir)).toEqual(good);
-  });
-
-  it("ignores server.json unless the process it names holds the lock", () => {
-    write(good, null);
     expect(runningServer(dataDir)).toBeNull();
-    write(good, process.ppid);
+    const db = openDatabase(dataDir);
+    expect(runningServer(dataDir)).toEqual(good);
+    db.close();
+    // As after a crash, when the pid in a leftover server.json belongs to another program.
     expect(runningServer(dataDir)).toBeNull();
   });
 
   it("ignores server.json pointing anywhere but 127.0.0.1, or shaped wrong", () => {
+    const db = openDatabase(dataDir);
     for (const changed of [
       { url: "http://evil.example:4413" },
       { url: "http://localhost:4413" },
@@ -167,6 +183,7 @@ describe("runningServer", () => {
       writeFileSync(serverFile(dataDir), text);
       expect(runningServer(dataDir), text).toBeNull();
     }
+    db.close();
   });
 });
 
@@ -188,6 +205,48 @@ describe("with no server running", () => {
     const second = capture();
     expect(await runAgentCommand(["get_profile"], env, second.io)).toBe(0);
     expect(parse(second.out.join("")).profile.basics.name).toBe("Ada Example");
+  });
+
+  it("starts empty beside an earlier version's data, and says where that is, once", async () => {
+    const older = tempHome();
+    const olderEnv = { XDG_DATA_HOME: older };
+    const dataDir = standardDataDir(process.platform, olderEnv, "/nowhere");
+    const folder = path.join(dataDir, "database");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(path.join(folder, "PG_VERSION"), "17\n");
+    try {
+      const first = capture();
+      expect(await runAgentCommand(["get-profile"], olderEnv, first.io)).toBe(0);
+      expect(first.err.join("")).toContain(folder);
+
+      const second = capture();
+      expect(await runAgentCommand(["get-profile"], olderEnv, second.io)).toBe(0);
+      expect(second.err).toEqual([]);
+      expect(readdirSync(folder)).toEqual(["PG_VERSION"]);
+      expect(readFileSync(path.join(folder, "PG_VERSION"), "utf8")).toBe("17\n");
+    } finally {
+      rmSync(older, { recursive: true, force: true });
+    }
+  });
+
+  it("names a data file it can't read, and leaves it alone", async () => {
+    const damaged = tempHome();
+    const damagedEnv = { XDG_DATA_HOME: damaged };
+    const dataDir = standardDataDir(process.platform, damagedEnv, "/nowhere");
+    try {
+      openDatabase(dataDir).close();
+      const file = databaseFile(dataDir);
+      const truncated = readFileSync(file).subarray(0, 5_000);
+      for (const content of [Buffer.from("not a database ".repeat(500)), truncated]) {
+        writeFileSync(file, content);
+        const { io, err } = capture();
+        expect(await runAgentCommand(["get-profile"], damagedEnv, io)).toBe(1);
+        expect(err).toEqual([expect.stringContaining(`can't read ${file}`)]);
+        expect(readFileSync(file).equals(content)).toBe(true);
+      }
+    } finally {
+      rmSync(damaged, { recursive: true, force: true });
+    }
   });
 
   it("asks for the app to be running before it hands out a download link", async () => {

@@ -6,7 +6,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import {
   appendFileSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -75,7 +74,13 @@ const start = (bin, args, env) =>
       if (match) {
         clearTimeout(timer);
         child.stdout.off("data", onData);
-        resolve({ child, url: match[1], dataDir: match[2], ms: performance.now() - started });
+        resolve({
+          child,
+          url: match[1],
+          dataDir: match[2],
+          output,
+          ms: performance.now() - started,
+        });
       }
     };
     child.stdout.on("data", onData);
@@ -142,8 +147,8 @@ try {
     name.startsWith("@") ? readdirSync(path.join(modules, name)).map((n) => `${name}/${n}`) : [name]
   );
   check(
-    packages.sort().join(",") === "@electric-sql/pglite,tailory",
-    `the installed package should depend on PGlite alone, found ${packages.join(", ")}`
+    packages.join(",") === "tailory",
+    `the installed package should have no dependencies, found ${packages.join(", ")}`
   );
 
   // The bundled pdfmake fits and prints a resume from the installed package.
@@ -199,6 +204,7 @@ try {
     first.dataDir.startsWith(work),
     `the data folder ${first.dataDir} is outside the test folder`
   );
+  check(!first.output.includes("Warning"), `starting printed a warning:\n${first.output}`);
   const homePage = await get(first.url);
   check(homePage.status === 200, `GET / answered ${homePage.status}`);
   check(homePage.body.includes("Ask your agent"), "GET / is missing the first-run screen");
@@ -299,11 +305,8 @@ try {
   // Windows has no SIGTERM: Node ends the process at once, so it can't clean up. There, the steps
   // below check that Tailory recovers from that. The launch test covers a clean stop on Windows.
   if (!windows) {
-    check(
-      !existsSync(path.join(first.dataDir, "tailory.lock")),
-      "stopping left the lock file behind"
-    );
-    check(!existsSync(path.join(first.dataDir, "server.json")), "stopping left server.json behind");
+    const left = readdirSync(first.dataDir).join(",");
+    check(left === "tailory.db,tailory.db-journal", `stopping left ${left} in the data folder`);
   }
 
   // With Tailory stopped, a command opens the data folder itself.
@@ -339,7 +342,7 @@ try {
     `| Installed node_modules | ${mb(folderSize(modules))} |`,
     `| Installed packages | ${packages.join(", ")} |`,
     `| npm install (empty cache) | ${s(installMs)} |`,
-    `| First start (creates and migrates the database) | ${s(first.ms)} |`,
+    `| First start (creates the database) | ${s(first.ms)} |`,
     `| Warm start | ${s(warm.ms)} |`,
     `| Fit and print a two-page resume to one page (first, then warm) | ${s(coldRenderMs)}, ${s(warmRenderMs)} |`,
     "",

@@ -1,31 +1,33 @@
-import { EventEmitter } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import type { ChildProcess } from "node:child_process";
+import { EventEmitter, once } from "node:events";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import { hostname, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { runningServer, serverFile } from "./agent-cli";
 import type { Config } from "./config";
-import { lockFile } from "./db";
-import { lockHolder } from "./lock";
+import { isDatabaseOpen, openDatabase } from "./db";
 import { launchBackground, logFile, openInBrowser, runStop, runUi } from "./ui";
 
 // `tailory ui` and `tailory stop`, with testing/fake-tailory.mjs standing in for the background
-// Tailory: a real detached process that holds the lock and answers like the server, without a
-// database. The packed-app check (scripts/launch-smoke.mjs) runs the real one.
+// Tailory: a real detached process that holds the data folder and answers like the server, without
+// any data. The packed-app check (scripts/launch-smoke.mjs) runs the real one.
 
 const FAKE = fileURLToPath(new URL("./testing/fake-tailory.mjs", import.meta.url));
 
 const homes: string[] = [];
-afterEach(() => {
-  for (const dataDir of homes.splice(0)) {
-    const pid = lockHolder(lockFile(dataDir))?.pid ?? runningServer(dataDir)?.pid;
-    if (pid) process.kill(pid);
-    rmSync(dataDir, { recursive: true, force: true });
+const children: ChildProcess[] = [];
+afterEach(async () => {
+  for (const child of children.splice(0)) {
+    if (child.exitCode !== null || child.signalCode !== null) continue;
+    child.kill();
+    await once(child, "exit");
   }
+  for (const dataDir of homes.splice(0)) rmSync(dataDir, { recursive: true, force: true });
 });
 
 const setup = (behaviour = "serve", extraEnv: Record<string, string> = {}) => {
@@ -35,9 +37,12 @@ const setup = (behaviour = "serve", extraEnv: Record<string, string> = {}) => {
   const out: string[] = [];
   const err: string[] = [];
   const io = { out: (line: string) => out.push(line), err: (line: string) => err.push(line) };
-  const launch = vi.fn(() =>
-    launchBackground(FAKE, config, { ...process.env, FAKE_TAILORY: behaviour, ...extraEnv })
-  );
+  const launch = vi.fn(() => {
+    const fakeEnv = { ...process.env, FAKE_TAILORY: behaviour, ...extraEnv };
+    const child = launchBackground(FAKE, config, fakeEnv);
+    children.push(child);
+    return child;
+  });
   return { dataDir, config, io, out, err, launch, options: { launch, command: "tailory" } };
 };
 
@@ -60,10 +65,21 @@ describe("tailory ui", () => {
 
     expect(await runStop(config, io)).toBe(0);
     expect(existsSync(serverFile(dataDir))).toBe(false);
-    expect(existsSync(lockFile(dataDir))).toBe(false);
+    expect(isDatabaseOpen(dataDir)).toBe(false);
 
     expect(await runStop(config, io)).toBe(0);
     expect(out.at(-1)).toBe("Tailory isn't running.");
+  });
+
+  it("says where an earlier version's data is, the first time only", async () => {
+    const { dataDir, config, io, out, options } = setup();
+    const older = path.join(dataDir, "pglite");
+    mkdirSync(older);
+    expect(await runUi(config, false, io, options)).toBe(0);
+    expect(out.join("\n")).toContain(older);
+    out.length = 0;
+    expect(await runUi(config, false, io, options)).toBe(0);
+    expect(out.join("\n")).not.toContain(older);
   });
 
   it("finds a Tailory running in a terminal, and leaves it for Ctrl+C", async () => {
@@ -84,6 +100,18 @@ describe("tailory ui", () => {
     expect(readFileSync(logFile(dataDir), "utf8")).toContain("already in use");
   });
 
+  // Windows has no such mode, and root may write anywhere.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "names a data folder it isn't allowed to write to",
+    async () => {
+      const { dataDir, config, io, err, options } = setup();
+      config.dataDir = path.join(dataDir, "locked", "tailory");
+      mkdirSync(path.dirname(config.dataDir), { mode: 0o500 });
+      expect(await runUi(config, false, io, options)).toBe(1);
+      expect(err).toEqual([expect.stringContaining(`isn't allowed to write to ${config.dataDir}`)]);
+    }
+  );
+
   it("gives up waiting on a Tailory that never answers", async () => {
     const { config, io, err, options } = setup("hang");
     expect(await runUi(config, false, io, { ...options, timeoutMs: 1_000 })).toBe(1);
@@ -93,10 +121,9 @@ describe("tailory ui", () => {
   it("says when stopping waits for work under way", async () => {
     const { dataDir, config, io, out, options } = setup("serve", { FAKE_WAITING: "1" });
     expect(await runUi(config, false, io, options)).toBe(0);
-    const { pid } = runningServer(dataDir) ?? {};
     expect(await runStop(config, io)).toBe(0);
     expect(out.at(-1)).toContain("work under way");
-    await vi.waitFor(() => expect(lockHolder(lockFile(dataDir))?.pid).not.toBe(pid));
+    await vi.waitFor(() => expect(isDatabaseOpen(dataDir)).toBe(false));
   });
 
   it("opens the browser with --open, and says so when it can't", async () => {
@@ -111,8 +138,8 @@ describe("tailory ui", () => {
 });
 
 describe("a stale server.json", () => {
-  // server.json and the lock name a process that is running (this test's parent), as after
-  // Tailory crashed and its pid was reused, and something else now listens on the port.
+  // server.json names a process that is running (this test's parent) while another process has the
+  // data open, as after Tailory crashed, its pid was reused, and something else listens on the port.
   const servers: ReturnType<typeof createServer>[] = [];
   afterEach(() => {
     for (const server of servers.splice(0)) server.close();
@@ -126,32 +153,27 @@ describe("a stale server.json", () => {
   const stale = (url: string, background = true) => {
     const { dataDir, config, io, err, launch, options } = setup();
     const pid = process.ppid;
-    writeFileSync(lockFile(dataDir), JSON.stringify({ pid, hostname: hostname() }));
+    const db = openDatabase(dataDir);
+    onTestFinished(() => db.close());
     const key = "stale-key-stale-key-stale-key-st";
     writeFileSync(
       serverFile(dataDir),
       JSON.stringify({ pid, hostname: hostname(), url, key, background })
     );
-    // The test's parent holds that lock only on paper; afterEach mustn't end it.
-    homes.pop();
-    return { dataDir, config, io, err, launch, options, key };
+    return { config, io, err, launch, options };
   };
 
   it("never opens or stops another app on the port", async () => {
     const url = await serve((_req, res) => res.writeHead(204).end());
-    const { dataDir, config, io, err, launch, options } = stale(url);
-    try {
-      const openUrl = vi.fn(async () => true);
-      expect(await runUi(config, true, io, { ...options, openUrl })).toBe(1);
-      expect(openUrl).not.toHaveBeenCalled();
-      expect(launch).not.toHaveBeenCalled();
-      expect(err.join("\n")).toContain("doesn't answer");
+    const { config, io, err, launch, options } = stale(url);
+    const openUrl = vi.fn(async () => true);
+    expect(await runUi(config, true, io, { ...options, openUrl })).toBe(1);
+    expect(openUrl).not.toHaveBeenCalled();
+    expect(launch).not.toHaveBeenCalled();
+    expect(err.join("\n")).toContain("doesn't answer");
 
-      expect(await runStop(config, io)).toBe(1);
-      expect(err.at(-1)).not.toMatch(/process|kill|end /i);
-    } finally {
-      rmSync(dataDir, { recursive: true, force: true });
-    }
+    expect(await runStop(config, io)).toBe(1);
+    expect(err.at(-1)).not.toMatch(/process|kill|end /i);
   });
 
   it("doesn't follow a redirect with the key", async () => {
@@ -163,14 +185,10 @@ describe("a stale server.json", () => {
     const url = await serve((_req, res) =>
       res.writeHead(307, { location: `${target}/presence` }).end()
     );
-    const { dataDir, config, io, options } = stale(url);
-    try {
-      expect(await runUi(config, false, io, options)).toBe(1);
-      expect(await runStop(config, io)).toBe(1);
-      expect(elsewhere).toEqual([]);
-    } finally {
-      rmSync(dataDir, { recursive: true, force: true });
-    }
+    const { config, io, options } = stale(url);
+    expect(await runUi(config, false, io, options)).toBe(1);
+    expect(await runStop(config, io)).toBe(1);
+    expect(elsewhere).toEqual([]);
   });
 });
 

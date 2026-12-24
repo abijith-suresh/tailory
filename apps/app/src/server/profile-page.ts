@@ -13,6 +13,7 @@ import {
   undoChange,
   writeProfile,
 } from "./data";
+import { transaction } from "./db";
 
 // What the Profile page reads and writes, on top of the data layer. The "use server" functions in
 // profile-functions.ts check who is calling and hand these a context that acts as that user.
@@ -130,14 +131,10 @@ export const describeProfileEdit = (before: ResumeSchema, after: ResumeSchema) =
 };
 
 /** The profile and its recent changes. */
-export const loadProfile = async (ctx: DataContext): Promise<ProfileState> => {
-  const [profile, changes] = await Promise.all([
-    getProfile(ctx),
-    listChanges(ctx, { kind: "profile" }, { limit: RECENT_CHANGES }),
-  ]);
+export const loadProfile = (ctx: DataContext): ProfileState => {
+  const changes = listChanges(ctx, { kind: "profile" }, { limit: RECENT_CHANGES });
   return {
-    resume: profile.resume,
-    updatedAt: profile.updatedAt,
+    ...getProfile(ctx),
     changes: changes.map((change, index) => toChangeView(change, index === 0)),
   };
 };
@@ -154,31 +151,20 @@ const failure = (error: unknown): SaveResult & { ok: false } => {
  * the stored profile is no longer that (an agent changed it meanwhile), nothing is written and
  * the result says so, so the page never overwrites someone else's change unseen.
  */
-export const saveProfile = async (
-  ctx: DataContext,
-  base: unknown,
-  next: unknown
-): Promise<SaveResult> => {
+export const saveProfile = (ctx: DataContext, base: unknown, next: unknown): SaveResult => {
   try {
     const resume = normalizeResume(toResumeInput(next));
-    const saved = await ctx.db.transaction(async (tx) => {
-      const row = await readProfile(tx, true);
+    transaction(ctx.db, () => {
+      const row = readProfile(ctx.db);
       const current = row?.resume ?? emptyProfile();
       if (!sameJson(current, base)) {
         throw new DataError("conflict", "The profile changed somewhere else since you opened it");
       }
-      if (sameJson(current, resume)) return current;
-      await writeProfile(
-        tx,
-        ctx,
-        row?.resume ?? null,
-        resume,
-        describeProfileEdit(current, resume)
-      );
-      return resume;
+      if (!sameJson(current, resume)) {
+        writeProfile(ctx, row?.resume ?? null, resume, describeProfileEdit(current, resume));
+      }
     });
-    // The page's next base is what this call wrote, even if another write lands right after it.
-    return { ok: true, ...(await loadProfile(ctx)), resume: saved };
+    return { ok: true, ...loadProfile(ctx) };
   } catch (error) {
     return failure(error);
   }
@@ -190,35 +176,32 @@ const fileLabel = (fileName: string) => {
 };
 
 /** Replaces the whole profile with an imported resume, as one change that can be undone. */
-export const importProfile = async (
+export const importProfile = (
   ctx: DataContext,
   resume: unknown,
   fileName: string
-): Promise<ImportResult> => {
+): ImportResult => {
   try {
-    const { changed } = await replaceProfile(
+    const { changed } = replaceProfile(
       ctx,
       toResumeInput(resume),
       `Imported ${fileLabel(fileName)}`
     );
-    return { ok: true, changed, ...(await loadProfile(ctx)) };
+    return { ok: true, changed, ...loadProfile(ctx) };
   } catch (error) {
     return failure(error);
   }
 };
 
 /** Undoes profile change `changeId`. Refuses changes to anything but the profile. */
-export const undoProfileChange = async (
-  ctx: DataContext,
-  changeId: string
-): Promise<SaveResult> => {
+export const undoProfileChange = (ctx: DataContext, changeId: string): SaveResult => {
   try {
-    const [newest] = await listChanges(ctx, { kind: "profile" }, { limit: 1 });
+    const [newest] = listChanges(ctx, { kind: "profile" }, { limit: 1 });
     if (newest?.id !== changeId) {
       throw new DataError("conflict", "Only the latest change can be undone");
     }
-    await undoChange(ctx, changeId);
-    return { ok: true, ...(await loadProfile(ctx)) };
+    undoChange(ctx, changeId);
+    return { ok: true, ...loadProfile(ctx) };
   } catch (error) {
     return failure(error);
   }

@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-
+import { SKILLS_CLI_TIMEOUT_MS, spawnTimed } from "./skill";
 import {
   channelTag,
   compareVersions,
@@ -28,11 +28,10 @@ import {
   portOfServerUrl,
   runUpdate,
   type UpdateDeps,
-  updateRefusal,
   UpdateUsageError,
+  updateRefusal,
   VERIFY_TIMEOUT_MS,
 } from "./update";
-import { SKILLS_CLI_TIMEOUT_MS, spawnTimed } from "./skill";
 
 const temps: string[] = [];
 afterEach(() => {

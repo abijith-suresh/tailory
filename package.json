@@ -40,14 +40,5 @@
     "husky": "^9.1.7",
     "lint-staged": "^17.7.0",
     "skills": "1.11.0"
-  },
-  "overrides": {
-    "drizzle-kit": {
-      "@esbuild-kit/esm-loader": {
-        "@esbuild-kit/core-utils": {
-          "esbuild": "^0.25.4"
-        }
-      }
-    }
   }
 }

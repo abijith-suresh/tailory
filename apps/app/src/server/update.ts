@@ -6,8 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { runningServer } from "./agent-cli";
 import { type Config, DEFAULT_PORT, standardDataDir } from "./config";
-import { lockFile } from "./db";
-import { lockHolder } from "./lock";
+import { isDatabaseOpen } from "./db";
 import { readSkillPreference, spawnTimed, toolInvocation } from "./skill";
 import { launchBackground, runStop } from "./ui";
 
@@ -597,10 +596,10 @@ export const stopRunningForUpdate =
     if ((await runStop(config, io)) !== 0) return "failed";
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
-      if (lockHolder(lockFile(config.dataDir))?.pid !== info.pid) return "stopped";
+      if (!isDatabaseOpen(config.dataDir)) return "stopped";
       await delay(100);
     }
-    return lockHolder(lockFile(config.dataDir))?.pid === info.pid ? "failed" : "stopped";
+    return "failed";
   };
 
 /**

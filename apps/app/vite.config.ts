@@ -46,11 +46,10 @@ export default defineConfig(({ command }) => {
       }),
       cliEntry(),
     ],
-    // Bundle every server dependency except PGlite, which loads its WASM and data files from its
-    // own package directory at runtime. The published package then depends on PGlite alone.
-    // pdfmake is bundled too (src/server/render.ts loads its minified browser build, which carries
+    // Bundle every server dependency, so the published package has none.
+    // pdfmake is among them (src/server/render.ts loads its minified browser build, which carries
     // pdfkit and the Roboto files); the Node build would install 16 more packages, 24 MB.
-    ssr: { noExternal: true, external: ["@electric-sql/pglite"] },
+    ssr: { noExternal: true },
     server: { host: "127.0.0.1", port: 4413, strictPort: true },
   };
 });

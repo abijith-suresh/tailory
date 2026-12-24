@@ -1,21 +1,17 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { EMPTY_RESUME, type ResumeSchema } from "@tailory/core";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import {
   createApplication,
   type DataContext,
-  eraseEverything,
   getApplication,
   getProfile,
   listChanges,
   replaceProfile,
 } from "./data";
-import { type Database, openDatabase } from "./db";
 import { editApplication } from "./pages";
 import { loadTailor, previewTailor, rewordInProfile, type TailorDraft } from "./tailor-page";
+import { freshDatabase } from "./testing/database";
 
 const profile = (): ResumeSchema => {
   const base = structuredClone(EMPTY_RESUME);
@@ -46,38 +42,25 @@ const draftOf = (application: Awaited<ReturnType<typeof getApplication>>): Tailo
 });
 
 describe("the Tailor page's server side", () => {
-  let database: Database;
-  let dataDir: string;
   let you: DataContext;
   let applicationId: string;
 
-  beforeAll(async () => {
-    dataDir = mkdtempSync(path.join(tmpdir(), "tailory-tailor-"));
-    database = await openDatabase(dataDir);
-  });
-
-  afterAll(async () => {
-    await database.close();
-    rmSync(dataDir, { recursive: true, force: true });
-  });
-
-  beforeEach(async () => {
-    const { db } = database;
-    await eraseEverything(db);
+  beforeEach(() => {
+    const db = freshDatabase();
     you = { db, actor: { kind: "user" } };
-    await replaceProfile(you, profile());
-    applicationId = (await createApplication(you, { company: "Northwind", role: "Staff" })).id;
+    replaceProfile(you, profile());
+    applicationId = createApplication(you, { company: "Northwind", role: "Staff" }).id;
   });
 
-  it("loads the application with the profile, and nothing for an unknown id", async () => {
-    const state = await loadTailor(you, applicationId);
+  it("loads the application with the profile, and nothing for an unknown id", () => {
+    const state = loadTailor(you, applicationId);
     expect(state?.application.company).toBe("Northwind");
     expect(state?.profile.work?.[0]?.highlights).toHaveLength(40);
-    expect(await loadTailor(you, "nope")).toBeNull();
+    expect(loadTailor(you, "nope")).toBeNull();
   });
 
   it("prints the draft as the page has it, without saving it", async () => {
-    const application = await getApplication(you, applicationId);
+    const application = getApplication(you, applicationId);
     const draft = { ...draftOf(application), pageTarget: 1, autoFit: false };
     const over = await previewTailor(you, applicationId, draft);
     expect(over?.page).toMatchObject({ fits: false, pageTarget: 1 });
@@ -91,12 +74,12 @@ describe("the Tailor page's server side", () => {
     });
     expect(fewer?.page.fits).toBe(true);
     // Nothing was written.
-    expect((await getApplication(you, applicationId)).pageTarget).toBeNull();
+    expect(getApplication(you, applicationId).pageTarget).toBeNull();
     expect(await previewTailor(you, applicationId, { excluded: "all" })).toBeNull();
   });
 
   it("measures each step towards the target for the fit moment", async () => {
-    const application = await getApplication(you, applicationId);
+    const application = getApplication(you, applicationId);
     const result = await previewTailor(
       you,
       applicationId,
@@ -109,47 +92,47 @@ describe("the Tailor page's server side", () => {
     expect(trail.at(-1)?.linesOver).toBe(result?.page.fits ? 0 : result?.page.linesOver);
   });
 
-  it("saves new wording to the profile too, and drops the application's own", async () => {
-    await editApplication(you, applicationId, {
+  it("saves new wording to the profile too, and drops the application's own", () => {
+    editApplication(you, applicationId, {
       type: "reword",
       itemId: "b1",
       field: "text",
       text: "Shipped a faster checkout.",
     });
-    expect((await getApplication(you, applicationId)).rewordings).toHaveLength(1);
+    expect(getApplication(you, applicationId).rewordings).toHaveLength(1);
 
-    const result = await rewordInProfile(you, applicationId, {
+    const result = rewordInProfile(you, applicationId, {
       itemId: "b1",
       field: "text",
       text: "  Shipped a faster checkout for everyone. ",
     });
     expect(result).toEqual({ ok: true, value: undefined });
-    const { resume } = await getProfile(you);
+    const { resume } = getProfile(you);
     expect(resume.work?.[0]?.highlights?.[1]?.text).toBe("Shipped a faster checkout for everyone.");
-    expect((await getApplication(you, applicationId)).rewordings).toEqual([]);
-    const [change] = await listChanges(you, { kind: "profile" }, { limit: 1 });
+    expect(getApplication(you, applicationId).rewordings).toEqual([]);
+    const [change] = listChanges(you, { kind: "profile" }, { limit: 1 });
     expect(change).toMatchObject({
       summary: expect.stringContaining("from tailoring"),
       actor: { kind: "user" },
     });
 
-    const headline = await rewordInProfile(you, applicationId, {
+    const headline = rewordInProfile(you, applicationId, {
       itemId: "basics",
       field: "label",
       text: "Staff engineer",
     });
     expect(headline.ok).toBe(true);
-    expect((await getProfile(you)).resume.basics.label).toBe("Staff engineer");
+    expect(getProfile(you).resume.basics.label).toBe("Staff engineer");
   });
 
-  it("refuses wording it can't put in the profile", async () => {
+  it("refuses wording it can't put in the profile", () => {
     expect(
-      await rewordInProfile(you, applicationId, { itemId: "job", field: "name", text: "X" })
+      rewordInProfile(you, applicationId, { itemId: "job", field: "name", text: "X" })
     ).toEqual({ ok: false, error: "That line isn't in your profile any more." });
     expect(
-      await rewordInProfile(you, applicationId, { itemId: "b1", field: "text", text: " " })
+      rewordInProfile(you, applicationId, { itemId: "b1", field: "text", text: " " })
     ).toMatchObject({ ok: false });
-    expect(await rewordInProfile(you, "nope", { itemId: "b1", field: "text", text: "X" })).toEqual({
+    expect(rewordInProfile(you, "nope", { itemId: "b1", field: "text", text: "X" })).toEqual({
       ok: false,
       error: "This application no longer exists.",
     });

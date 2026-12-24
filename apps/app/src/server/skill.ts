@@ -2,7 +2,6 @@ import { spawn } from "node:child_process";
 import {
   type Dirent,
   existsSync,
-  mkdirSync,
   readdirSync,
   readFileSync,
   statSync,
@@ -11,6 +10,8 @@ import {
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { prepareDataDir } from "./db";
 
 // `tailory skill install|remove|status` and the one-time first-run offer.
 //
@@ -174,7 +175,7 @@ export const writeSkillPreference = (
   dataDir: string,
   preference: SkillPreference
 ): SkillPreference => {
-  mkdirSync(dataDir, { recursive: true });
+  prepareDataDir(dataDir);
   const file = preferencesFile(dataDir);
   let existing: Record<string, unknown> = {};
   try {

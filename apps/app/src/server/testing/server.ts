@@ -7,7 +7,7 @@ import { Readable } from "node:stream";
 import type { StartMiddleware } from "@solidjs/vite-plugin";
 
 import middleware from "../../middleware";
-import { type Database, openDatabase } from "../db";
+import { type Db, openDatabase } from "../db";
 import { resetRuntime, setRuntime } from "../runtime";
 
 // Runs the app's middleware (the loopback check, agent commands, downloads) behind a real HTTP
@@ -16,7 +16,7 @@ import { resetRuntime, setRuntime } from "../runtime";
 
 export type TestServer = {
   url: string;
-  database: Database;
+  db: Db;
   close: () => Promise<void>;
 };
 
@@ -70,17 +70,17 @@ export const startTestServer = async (): Promise<TestServer> => {
   const { port } = server.address() as AddressInfo;
   origin = `http://127.0.0.1:${port}`;
 
-  const database = await openDatabase(dataDir);
+  const db = openDatabase(dataDir);
   resetRuntime();
-  setRuntime({ port, dataDir }, database);
+  setRuntime({ port, dataDir }, db);
 
   return {
     url: origin,
-    database,
+    db,
     close: async () => {
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
-      await database.close();
+      db.close();
       resetRuntime();
       rmSync(dataDir, { recursive: true, force: true });
     },

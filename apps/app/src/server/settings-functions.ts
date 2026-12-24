@@ -19,11 +19,11 @@ export type DataInfo = { folder: string; applications: number };
 
 /** What Settings › Data shows: the data folder, and how many applications erasing removes. */
 export async function getDataInfo(): Promise<DataInfo> {
-  const applications = (await listApplications(await asUser())).length;
+  const applications = listApplications(asUser()).length;
   return { folder: getConfig().dataDir, applications };
 }
 
 /** True on a fresh install: an empty profile and no applications. */
 export async function isFirstRun(): Promise<boolean> {
-  return isEmptyInstall(await asUser());
+  return isEmptyInstall(asUser());
 }

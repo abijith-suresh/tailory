@@ -2,9 +2,8 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    // Locally, at most 4 workers. Matches the app, whose test files each open a
-    // PGlite; a worker per core ran a 16-core laptop out of memory. CI runners have few
-    // cores and keep Vitest's default.
+    // Locally, at most 4 workers, so a run leaves a laptop usable. CI runners have few cores and keep
+    // Vitest's default.
     maxWorkers: process.env.CI ? undefined : 4,
     environment: "node",
     include: ["src/**/*.test.ts"],

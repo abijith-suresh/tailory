@@ -13,70 +13,52 @@ import {
   type Rewording,
   type TemplateId,
 } from "@tailory/core";
-import { and, desc, eq, ilike, inArray, or, type SQL } from "drizzle-orm";
 
-import { schema } from "../db";
-import {
-  type DataContext,
-  DataError,
-  notFound,
-  recordChange,
-  sameJson,
-  type Tx,
-  type Written,
-} from "./context";
+import { type Db, transaction } from "../db";
+import { type DataContext, DataError, notFound, sameJson, type Written } from "./context";
+import { recordChange, selectChanges, setReview } from "./log";
 import { currentResume } from "./profile";
 import { effectsStillShowing, hasLineEffects, lineEffects } from "./review";
 
 /** An application as stored, with when it last changed. */
 export type ApplicationRecord = Application & { updatedAt: string };
 
-type Row = typeof schema.application.$inferSelect;
-
-export const toApplication = (row: Row): Application => ({
-  ...row.data,
-  id: row.id,
-  company: row.company,
-  role: row.role,
-  status: row.status,
-  archived: row.archived,
-  createdAt: row.createdAt.toISOString(),
-});
-
-const toRecord = (row: Row): ApplicationRecord => ({
-  ...toApplication(row),
-  updatedAt: row.updatedAt.toISOString(),
-});
-
-const toRow = (application: Application, updatedAt: Date) => {
-  const { id, company, role, status, archived, createdAt, ...data } = application;
-  return {
-    id,
-    company,
-    role,
-    status,
-    archived,
-    createdAt: new Date(createdAt),
-    updatedAt,
-    data,
-  };
+/** What the board filters and sorts on are columns; the rest of the application is `data`. */
+type Row = {
+  id: string;
+  company: string;
+  role: string;
+  status: ApplicationStatus;
+  archived: number;
+  createdAt: string;
+  updatedAt: string;
+  data: string;
 };
 
-const owned = (id: string) => eq(schema.application.id, id);
+const toRecord = (stored: unknown): ApplicationRecord => {
+  const { archived, data, ...row } = stored as Row;
+  return { ...JSON.parse(data), ...row, archived: archived === 1 };
+};
 
-/** Application `id`, or null. Locks the row inside a write. */
-export const readApplication = async (tx: Tx, id: string, lock = false) => {
-  const query = tx.select().from(schema.application).where(owned(id));
-  const [row] = await (lock ? query.for("update") : query);
-  return row ?? null;
+const withoutTime = ({ updatedAt: _, ...application }: ApplicationRecord): Application =>
+  application;
+
+const readRecord = (db: Db, id: string): ApplicationRecord | null => {
+  const row = db.prepare("SELECT * FROM application WHERE id = ?").get(id);
+  return row ? toRecord(row) : null;
+};
+
+/** Application `id` as the core model has it, or null. */
+export const readApplication = (db: Db, id: string): Application | null => {
+  const record = readRecord(db, id);
+  return record && withoutTime(record);
 };
 
 /**
  * Stores `application`, or removes application `id` when it is null, and logs the change. Runs
- * inside the caller's transaction, which has already locked the row and checked that it changes.
+ * inside the caller's transaction, which has already checked that it changes.
  */
-export const writeApplication = async (
-  tx: Tx,
+export const writeApplication = (
   ctx: DataContext,
   id: string,
   before: Application | null,
@@ -84,23 +66,29 @@ export const writeApplication = async (
   summary: string,
   undoes: string | null = null
 ) => {
-  const now = new Date();
-  let row: Row | undefined;
+  const now = new Date().toISOString();
+  let record: ApplicationRecord | null = null;
   if (application) {
-    const values = toRow(application, now);
-    [row] = before
-      ? await tx.update(schema.application).set(values).where(owned(id)).returning()
-      : await tx.insert(schema.application).values(values).returning();
+    const { id: _, company, role, status, archived, createdAt, ...data } = application;
+    record = toRecord(
+      ctx.db
+        .prepare(
+          `INSERT OR REPLACE INTO application
+             (id, company, role, status, archived, createdAt, updatedAt, data)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`
+        )
+        .get(id, company, role, status, archived ? 1 : 0, createdAt, now, JSON.stringify(data))
+    );
   } else {
-    await tx.delete(schema.application).where(owned(id));
+    ctx.db.prepare("DELETE FROM application WHERE id = ?").run(id);
   }
-  const change = await recordChange(
-    tx,
+  const change = recordChange(
     ctx,
-    { targetKind: "application", targetId: id, summary, before, after: application, undoes },
+    { kind: "application", id },
+    { summary, before, after: application, undoes },
     now
   );
-  return { record: row ? toRecord(row) : null, change };
+  return { record, change };
 };
 
 const label = (application: Application) =>
@@ -115,64 +103,49 @@ export type ApplicationFilter = {
   search?: string;
 };
 
-const escapeLike = (text: string) => text.replace(/[\\%_]/g, (char) => `\\${char}`);
-
 /** The user's applications, most recently changed first. */
-export const listApplications = async (
-  ctx: Pick<DataContext, "db">,
-  filter: ApplicationFilter = {}
-): Promise<ApplicationRecord[]> => {
-  const conditions: (SQL | undefined)[] = [];
-  if (filter.status !== undefined) {
-    const statuses = Array.isArray(filter.status) ? filter.status : [filter.status];
-    if (statuses.length === 0) return [];
-    conditions.push(inArray(schema.application.status, statuses));
-  }
-  if (filter.archived !== undefined) {
-    conditions.push(eq(schema.application.archived, filter.archived));
-  }
-  const search = filter.search?.trim();
-  if (search) {
-    const pattern = `%${escapeLike(search)}%`;
-    conditions.push(
-      or(ilike(schema.application.company, pattern), ilike(schema.application.role, pattern))
+export const listApplications = (
+  { db }: Pick<DataContext, "db">,
+  { status, archived, search }: ApplicationFilter = {}
+): ApplicationRecord[] => {
+  const statuses = status === undefined ? null : [status].flat();
+  const text = search?.trim().toLowerCase() ?? "";
+  // Writing a row again gives it the highest rowid, which orders writes in the same millisecond.
+  return db
+    .prepare("SELECT * FROM application ORDER BY updatedAt DESC, rowid DESC")
+    .all()
+    .map(toRecord)
+    .filter(
+      (application) =>
+        (statuses === null || statuses.includes(application.status)) &&
+        (archived === undefined || application.archived === archived) &&
+        [application.company, application.role].some((name) => name.toLowerCase().includes(text))
     );
-  }
-  const rows = await ctx.db
-    .select()
-    .from(schema.application)
-    .where(and(...conditions))
-    .orderBy(desc(schema.application.updatedAt), desc(schema.application.createdAt));
-  return rows.map(toRecord);
 };
 
 /** The user's application `id`. Throws `not_found` for an id the user doesn't have. */
-export const getApplication = async (
-  ctx: Pick<DataContext, "db">,
-  id: string
-): Promise<ApplicationRecord> => {
-  const row = await readApplication(ctx.db, id);
-  if (!row) throw notFound("Application");
-  return toRecord(row);
+export const getApplication = ({ db }: Pick<DataContext, "db">, id: string): ApplicationRecord => {
+  const record = readRecord(db, id);
+  if (!record) throw notFound("Application");
+  return record;
 };
 
 /**
  * A new application, drafting, that keeps everything in the profile and starts from the
  * profile's section order.
  */
-export const createApplication = async (
+export const createApplication = (
   ctx: DataContext,
   details: Omit<ApplicationDetails, "sectionOrder">,
   summary?: string
-): Promise<ApplicationRecord> =>
-  ctx.db.transaction(async (tx) => {
-    const profile = await currentResume(tx);
+): ApplicationRecord =>
+  transaction(ctx.db, () => {
+    const profile = currentResume(ctx.db);
     const application = normalizeApplication(
       newApplication({ ...details, sectionOrder: profileSectionOrder(profile) }),
       profile
     );
-    const { record } = await writeApplication(
-      tx,
+    const { record } = writeApplication(
       ctx,
       application.id,
       null,
@@ -301,23 +274,9 @@ export type ApplicationEdit = (
  * again, line by line: once every line a change reworded or left out reads differently, the
  * user has reviewed it by editing. Changes to other fields (status, notes) stay pending.
  */
-const keepSupersededChanges = async (
-  tx: Tx,
-  id: string,
-  current: Application,
-  profile: ResumeSchema
-) => {
-  const pending = await tx
-    .select()
-    .from(schema.change)
-    .where(
-      and(
-        eq(schema.change.targetKind, "application"),
-        eq(schema.change.targetId, id),
-        eq(schema.change.review, "pending")
-      )
-    );
-  for (const row of pending) {
+const keepSupersededChanges = (ctx: DataContext, current: Application, profile: ResumeSchema) => {
+  const target = { kind: "application", id: current.id } as const;
+  for (const row of selectChanges(ctx.db, { target, review: "pending" })) {
     if (!row.before || !row.after) continue;
     const effects = lineEffects(
       normalizeApplication(row.before, profile),
@@ -326,55 +285,45 @@ const keepSupersededChanges = async (
     );
     if (!hasLineEffects(effects)) continue;
     if (hasLineEffects(effectsStillShowing(effects, current, profile))) continue;
-    await tx
-      .update(schema.change)
-      .set({ review: "kept", reviewedAt: new Date(), reviewerKind: "user", reviewerClient: null })
-      .where(eq(schema.change.id, row.id));
+    setReview(ctx, row.id, "kept");
   }
 };
 
 /**
  * Changes the user's application `id` and logs the change. `changes` may be an edit that reads
- * the current application, so concurrent writes never undo each other. Returns it unchanged,
- * with nothing logged, when the changes make no difference. A user's edit that changes every
- * line an agent's pending change touched counts as reviewing that change.
+ * the current application. Returns it unchanged, with nothing logged, when the changes make no
+ * difference. A user's edit that changes every line an agent's pending change touched counts as
+ * reviewing that change.
  */
-export const updateApplication = async (
+export const updateApplication = (
   ctx: DataContext,
   id: string,
   changes: ApplicationChanges | ApplicationEdit,
   summary?: string
-): Promise<Written<ApplicationRecord>> =>
-  ctx.db.transaction(async (tx) => {
-    const row = await readApplication(tx, id, true);
-    if (!row) throw notFound("Application");
-    const before = toApplication(row);
-    const profile = await currentResume(tx);
+): Written<ApplicationRecord> =>
+  transaction(ctx.db, () => {
+    const stored = getApplication(ctx, id);
+    const before = withoutTime(stored);
+    const profile = currentResume(ctx.db);
     const edit =
       typeof changes === "function" ? changes(before, profile) : { changes, summary: undefined };
     const after = applyChanges(before, edit.changes, profile);
-    if (sameJson(before, after)) return { ...toRecord(row), changed: false };
-    const { record } = await writeApplication(
-      tx,
+    if (sameJson(before, after)) return { ...stored, changed: false };
+    const { record } = writeApplication(
       ctx,
       id,
       before,
       after,
       summary ?? edit.summary ?? describeChanges(before, after)
     );
-    if (ctx.actor.kind === "user") await keepSupersededChanges(tx, id, after, profile);
+    if (ctx.actor.kind === "user") keepSupersededChanges(ctx, after, profile);
     return { ...(record as ApplicationRecord), changed: true };
   });
 
 /** Deletes the user's application `id`. Its change log stays, so the delete can be undone. */
-export const deleteApplication = async (
-  ctx: DataContext,
-  id: string,
-  summary?: string
-): Promise<void> =>
-  ctx.db.transaction(async (tx) => {
-    const row = await readApplication(tx, id, true);
-    if (!row) throw notFound("Application");
-    const before = toApplication(row);
-    await writeApplication(tx, ctx, id, before, null, summary ?? `Deleted ${label(before)}`);
+export const deleteApplication = (ctx: DataContext, id: string, summary?: string): void =>
+  transaction(ctx.db, () => {
+    const before = readApplication(ctx.db, id);
+    if (!before) throw notFound("Application");
+    writeApplication(ctx, id, before, null, summary ?? `Deleted ${label(before)}`);
   });

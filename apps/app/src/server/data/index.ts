@@ -6,5 +6,6 @@ export * from "./changes";
 export * from "./context";
 export * from "./everything";
 export * from "./lines";
+export type { ChangeTarget, ReviewState } from "./log";
 export * from "./profile";
 export * from "./review";

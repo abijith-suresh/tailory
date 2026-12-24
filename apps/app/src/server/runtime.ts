@@ -1,6 +1,6 @@
 import { type Config, resolveConfig } from "./config";
 import type { DataContext } from "./data/context";
-import { type Database, openDatabase } from "./db";
+import { type Db, openDatabase } from "./db";
 
 // The running server's config and database. `tailory` (src/main.ts) sets them before it takes
 // requests. Under `vite dev` nothing sets them, so they come from the environment on first use.
@@ -8,7 +8,7 @@ import { type Database, openDatabase } from "./db";
 
 type Runtime = {
   config?: Config;
-  database?: Promise<Database>;
+  db?: Db;
   /** The key `tailory` commands send to this server; see src/server/agent-cli.ts. */
   agentKey?: string;
 };
@@ -16,10 +16,10 @@ type Runtime = {
 const key = Symbol.for("tailory.runtime");
 const runtime = (): Runtime => ((globalThis as { [key]?: Runtime })[key] ??= {});
 
-export const setRuntime = (config: Config, database: Database) => {
+export const setRuntime = (config: Config, db: Db) => {
   const state = runtime();
   state.config = config;
-  state.database = Promise.resolve(database);
+  state.db = db;
 };
 
 /** The key commands must send. Unset means commands can't reach this server. */
@@ -36,14 +36,8 @@ export const resetRuntime = () => {
 
 export const getConfig = (): Config => (runtime().config ??= resolveConfig(process.env));
 
-export const getDatabase = (): Promise<Database> =>
-  (runtime().database ??= openDatabase(getConfig().dataDir));
-
-/** The database handle, for server functions and the agent's commands. */
-export const getDb = async () => (await getDatabase()).db;
+/** The database, for server functions and the agent's commands. */
+export const getDb = (): Db => (runtime().db ??= openDatabase(getConfig().dataDir));
 
 /** The data context for the person using the web app: every write is logged as theirs. */
-export const asUser = async (): Promise<DataContext> => ({
-  db: await getDb(),
-  actor: { kind: "user" },
-});
+export const asUser = (): DataContext => ({ db: getDb(), actor: { kind: "user" } });
