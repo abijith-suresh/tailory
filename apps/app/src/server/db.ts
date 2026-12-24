@@ -142,13 +142,16 @@ export const openDatabase = (dataDir: string): Db => {
     // empty the drive's cache too. TRUNCATE because in exclusive mode SQLite otherwise keeps the
     // journal's old content, and erased text with it. A write-ahead log would sync less, but its
     // gain is readers beside a writer, which one process never has, and it keeps new writes in a
-    // second file. In exclusive mode the lock this first transaction takes is never let go.
+    // second file.
+    // Exclusive mode never lets go of the lock this first transaction takes. It comes on only once
+    // that lock is held: a process still waiting for it would keep its read lock, and two that
+    // start together would block each other.
     db.exec(`
-      PRAGMA locking_mode = EXCLUSIVE;
       PRAGMA journal_mode = TRUNCATE;
       PRAGMA synchronous = FULL;
       PRAGMA fullfsync = ON;
       BEGIN EXCLUSIVE;
+      PRAGMA locking_mode = EXCLUSIVE;
     `);
     updateSchema(db, file);
     db.exec("COMMIT");

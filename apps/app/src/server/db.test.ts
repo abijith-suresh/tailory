@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { DatabaseSync } from "node:sqlite";
+import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -72,6 +73,18 @@ describe("openDatabase", () => {
     await kill();
     expect(isDatabaseOpen(dataDir)).toBe(false);
     openDatabase(dataDir).close();
+  });
+
+  it("lets the process ahead of it finish while it waits, so two at once never block each other", async () => {
+    openDatabase(dataDir).close();
+    const ahead = new DatabaseSync(databaseFile(dataDir), { timeout: 1_000 });
+    ahead.exec("BEGIN IMMEDIATE; CREATE TABLE ahead (id)");
+
+    const lines = inAnotherProcess(HOLD);
+    await delay(500);
+    ahead.exec("COMMIT");
+    ahead.close();
+    expect((await lines.next()).value).toBe("open");
   });
 
   it("loses no confirmed write, and keeps none by half, when killed while writing", async () => {
