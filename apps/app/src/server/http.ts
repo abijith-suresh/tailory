@@ -7,7 +7,6 @@ import { text } from "node:stream/consumers";
 import {
   AGENT_HEADER,
   AGENT_PATH,
-  IDLE_MS,
   KEY_HEADER,
   PRESENCE_PATH,
   type Reply,
@@ -76,6 +75,7 @@ export const createTailoryServer = (options: {
   clientDir: string;
   /** Lets go of the data. Runs once, when no work is left. */
   close: () => void;
+  /** Stops once nothing has used it for this long. Never, if left out. */
   idleMs?: number;
   stopLimitMs?: number;
 }) => {
@@ -106,6 +106,7 @@ export const createTailoryServer = (options: {
     }
     if (target === STOP_PATH) {
       if (req.headers.expect) res.writeContinue();
+      if (!stopping) console.log("Stopping: another tailory command asked for it.");
       stopReplies.push(res);
       void stop();
       return;
@@ -157,7 +158,7 @@ export const createTailoryServer = (options: {
   const stop = () => {
     if (stopping) return stopped;
     stopping = true;
-    clearInterval(idle);
+    clearInterval(idle || undefined);
     const finish = () => {
       clearTimeout(limit);
       onDrained = undefined;
@@ -179,16 +180,13 @@ export const createTailoryServer = (options: {
   // waking up can't end a server whose tab hasn't had the chance to check in.
   const IDLE_TICKS = 30;
   let idleTicks = 0;
-  const idle = setInterval(
-    () => {
+  const idle =
+    options.idleMs &&
+    setInterval(() => {
       if (active.size > 0 || ++idleTicks < IDLE_TICKS) return;
       console.log("Stopping: nothing has used Tailory for a while.");
       void stop();
-    },
-    (options.idleMs ?? IDLE_MS) / IDLE_TICKS
-  );
-  // Only the open port keeps the process running, so one that can't listen ends.
-  idle.unref();
+    }, options.idleMs / IDLE_TICKS).unref(); // The open port alone keeps the process running.
 
   return { server, key, stop, stopped, busy: () => active.size > 0 };
 };

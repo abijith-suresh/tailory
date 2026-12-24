@@ -16,7 +16,6 @@ import {
   build,
   type Config,
   type Env,
-  logFile,
   olderDataNotice,
   Problem,
   readServer,
@@ -177,7 +176,7 @@ const runUi = async (config: Config, open: boolean, env: Env, { out, err }: Outp
   out(`Tailory is running at ${url}`);
   out(`Data: ${config.dataDir}`);
   out(
-    `It runs in the background until you run ${localCommand(env, version)} stop, or until nothing uses it for ${IDLE_MS / 60_000} minutes.`
+    `Stop it with ${localCommand(env, version)} stop. In the background, it also stops when nothing has used it for ${IDLE_MS / 60_000} minutes.`
   );
   if (open && !(await openInBrowser(url))) {
     err("Couldn't open a browser. Open the address above.");
@@ -196,19 +195,20 @@ const runStop = async (config: Config, { out }: Output) => {
 
 /** `tailory`: the server, here. In the background it is the same process without a terminal. */
 const runServer = async (config: Config, env: Env, { out }: Output) => {
-  const background = env[BACKGROUND_ENV] === "1";
-  const running = readServer(config.dataDir);
-  if (running && running.build !== build) await stopServer(config);
-  // Solid picks its code by this as it loads.
-  process.env.NODE_ENV ??= "production";
-  const { serve } = await loadServer();
+  const reasonFile = env[BACKGROUND_ENV];
   try {
+    const running = readServer(config.dataDir);
+    if (running && running.build !== build) await stopServer(config);
+    // Solid picks its code by this as it loads.
+    process.env.NODE_ENV ??= "production";
+    const { serve } = await loadServer();
     // TAILORY_IDLE_MS shortens the wait for the packed-app tests.
     const idleMs = Number(env.TAILORY_IDLE_MS) || undefined;
-    if ((await serve(config, { background, idleMs })) === "started") return;
+    if ((await serve(config, { background: reasonFile !== undefined, idleMs })) === "started")
+      return;
   } catch (error) {
     // The command that started this process reads the reason there.
-    if (background) writeFileSync(logFile(config.dataDir), (error as Error).message);
+    if (reasonFile) writeFileSync(reasonFile, (error as Error).message, { mode: 0o600 });
     throw error;
   }
   const url = readServer(config.dataDir)?.url;

@@ -16,7 +16,7 @@ Another program has the port. Run `tailory ui --port <another>`; later commands 
 
 ## "is still busy" or "is using ..."
 
-Tailory is finishing long work, or an older copy still runs. Wait a moment and retry. If it lasts, ask the user to run `tailory stop`, or to end the process the message names. There is never a file to delete.
+Tailory is finishing long work, or an older copy still runs. Wait a moment and retry. In a sandbox, Tailory may be running outside it: ask the user to allow connections to `127.0.0.1`. If it lasts, ask the user to run `tailory stop`, or to end the process the message names. There is never a file to delete.
 
 ## "saved by a newer Tailory"
 
@@ -40,7 +40,7 @@ An earlier version kept its data in a format this one can't read. The message na
 
 ## Tailory doesn't start
 
-A command says why. The last background start's output is also in `tailory.log` in the data folder.
+The command says why. If it only says "Tailory couldn't start", run `tailory` in a terminal to see the error.
 
 ## Page overflow
 

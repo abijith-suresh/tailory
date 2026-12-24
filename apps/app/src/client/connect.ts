@@ -1,5 +1,5 @@
-import type { ChildProcess } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -13,20 +13,12 @@ import {
   STOP_PATH,
   type StopReply,
 } from "../protocol";
-import {
-  build,
-  type Config,
-  explainFolderError,
-  logFile,
-  Problem,
-  prepareDataDir,
-  readServer,
-} from "../shared/runtime";
+import { build, type Config, Problem, readServer } from "../shared/runtime";
 
 // Finds the background server, starts it, replaces it or stops it. Everything a command does goes
 // through `call`.
 
-/** Set in the environment of the server a command starts. */
+/** Set for the server a command starts: the file where it says why it can't start. */
 export const BACKGROUND_ENV = "TAILORY_BACKGROUND";
 
 const windows = process.platform === "win32";
@@ -48,10 +40,13 @@ const WINDOWS_START = [
 ].join("; ");
 
 /** Starts a background server from this file, which is the whole `tailory` command. */
-export const launch = (config: Config, cli = fileURLToPath(import.meta.url)): ChildProcess => {
+export const launch = (config: Config, cli = fileURLToPath(import.meta.url)) => {
+  // One file for each start, so it can't show another start's reason. It isn't in the data folder,
+  // which may be what the server can't write to.
+  const reasonFile = path.join(tmpdir(), `tailory-${crypto.randomUUID()}.txt`);
   const { spawn } = process.getBuiltinModule("node:child_process");
   const args = [cli, "--port", String(config.port)];
-  const env = { ...process.env, [BACKGROUND_ENV]: "1" };
+  const env = { ...process.env, [BACKGROUND_ENV]: reasonFile };
   // The server outlives this command, so it mustn't keep the caller's folder in use.
   const options = {
     cwd: path.parse(process.execPath).root,
@@ -74,25 +69,17 @@ export const launch = (config: Config, cli = fileURLToPath(import.meta.url)): Ch
     : spawn(process.execPath, args, { ...options, env, detached: true });
   child.once("error", () => {});
   child.unref();
-  return child;
-};
-
-/** Why the server that just exited couldn't start. It wrote that to the log, if it could. */
-const whyStartFailed = (dataDir: string): Problem => {
-  try {
-    const said = readFileSync(logFile(dataDir), "utf8").trim();
-    if (said) return new Problem(said);
-  } catch {}
-  try {
-    prepareDataDir(dataDir);
-    writeFileSync(logFile(dataDir), "\n", { mode: 0o600 });
-  } catch (error) {
-    return (
-      explainFolderError(error, dataDir) ??
-      new Problem(`Tailory can't use ${dataDir}: ${(error as Error).message}`)
-    );
-  }
-  return new Problem("Tailory couldn't start. Run tailory to see why.");
+  /** Why the server ended without starting. */
+  const whyItFailed = () => {
+    try {
+      const reason = readFileSync(reasonFile, "utf8");
+      rmSync(reasonFile);
+      return new Problem(reason);
+    } catch {
+      return new Problem("Tailory couldn't start. Run tailory to see why.");
+    }
+  };
+  return { child, whyItFailed };
 };
 
 /** The server took the request on, then went away without answering it. */
@@ -100,7 +87,7 @@ class Interrupted extends Problem {}
 
 const BLOCKED = ["EACCES", "EPERM", "ERR_ACCESS_DENIED", "EADDRNOTAVAIL", "ENETUNREACH"];
 
-type Answer = { ok: boolean; body: string };
+type Answer = { body: string };
 
 /**
  * Sends one request. "absent" and "busy" mean the server never took it on, so it has not run and
@@ -157,7 +144,7 @@ const send = (
         body += chunk;
       });
       response.once("error", interrupted);
-      response.once("end", () => resolve({ ok: (statusCode ?? 500) < 300, body }));
+      response.once("end", () => resolve({ body }));
     });
     outgoing.on("error", ({ code = "" }: NodeJS.ErrnoException) => {
       if (taken) return interrupted();
@@ -186,7 +173,7 @@ const askToStop = async (server: ServerInfo) => {
  */
 export const call = async (config: Config, target: string, input?: string, agent?: string) => {
   const deadline = Date.now() + 30_000;
-  let child: ChildProcess | undefined;
+  let started: ReturnType<typeof launch> | undefined;
   let server: ServerInfo | null = null;
   try {
     while (Date.now() < deadline) {
@@ -200,14 +187,15 @@ export const call = async (config: Config, target: string, input?: string, agent
       if (server && ours && typeof answer === "object") return { url: server.url, ...answer };
       if (answer === "absent") {
         // A server that exits with 0 found another one, so look again.
-        if (!child || child.exitCode === 0) child = launch(config);
-        else if (child.exitCode !== null || child.signalCode) throw whyStartFailed(config.dataDir);
+        const child = started?.child;
+        if (!child || child.exitCode === 0) started = launch(config);
+        else if (child.exitCode !== null || child.signalCode) throw started?.whyItFailed();
       }
       await delay(20);
     }
   } finally {
     // Only the launcher: the server isn't its child.
-    if (windows) child?.kill();
+    if (windows) started?.child.kill();
   }
   throw new Problem(
     server

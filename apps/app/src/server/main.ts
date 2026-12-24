@@ -4,7 +4,8 @@ import type { AddressInfo } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-import { HOST, type ServerInfo, STOP_LIMIT_MS } from "../protocol";
+import { HOST, IDLE_MS, type ServerInfo, STOP_LIMIT_MS } from "../protocol";
+import { localCommand } from "../shared/agent-prompt";
 import {
   build,
   type Config,
@@ -45,13 +46,14 @@ const takeData = async ({ dataDir }: Config): Promise<Db | null> => {
 
 const explainStartError = (error: unknown, config: Config): Error => {
   const { code, syscall } = error as NodeJS.ErrnoException;
+  const another = `run ${localCommand(process.env, version)} ui --port <port>`;
   if (code === "EADDRINUSE") {
-    return new Problem(`Port ${config.port} is already in use. Pick another with --port.`);
+    return new Problem(`Port ${config.port} is already in use. To use another, ${another}.`);
   }
   // Node's own permission model names no system call.
   if (code === "ERR_ACCESS_DENIED" || (syscall === "listen" && code)) {
     return new Problem(
-      `Tailory isn't allowed to listen on ${HOST}:${config.port} (${code}). Allow it to listen and connect on ${HOST}, this computer's own address, then try again. If only this port is refused, pick another with --port.`
+      `Tailory isn't allowed to listen on ${HOST}:${config.port} (${code}). Allow it to listen and connect on ${HOST}, this computer's own address, then try again. If only this port is refused, ${another}.`
     );
   }
   return explainDataError(error, config.dataDir) ?? (error as Error);
@@ -96,7 +98,8 @@ export const serve = async (
         rmSync(serverFile(config.dataDir), { force: true });
         data.close();
       },
-      idleMs: options.idleMs,
+      // In a terminal, whoever started it ends it.
+      idleMs: options.background ? (options.idleMs ?? IDLE_MS) : undefined,
     });
     await new Promise<void>((resolve, reject) => {
       tailory.server.once("error", reject);

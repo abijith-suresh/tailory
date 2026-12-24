@@ -50,14 +50,15 @@ installMethod }` plus a refusal note. `--json` prints one object:
 `{ ok, channel, from, to, updated, skillRefreshed, code? }`.
 
 One server does all the work: it has the data open, and serves the web app and the agent's commands.
-The first command that needs it starts it in the background, and `tailory` runs the same server in
-your terminal. Its output goes to `tailory.log` when it has no terminal. `tailory ui` prints its
+The first command that needs it starts it in the background, or says why it can't. `tailory` runs the
+same server in your terminal. In the background it prints to `tailory.log`. `tailory ui` prints its
 address and data folder; `--open` asks the system to open the address (`open`, `xdg-open` or
 `rundll32`), and if that fails, `tailory ui` says so and Tailory keeps running.
 
-The server stops on `tailory stop`, on Ctrl+C in its terminal, or by itself once nothing has used it
-for 30 minutes. A visible Tailory tab checks in every minute (`POST /presence`); a hidden one
-doesn't. Time the computer spends asleep doesn't count. Nothing starts Tailory when you log in.
+The server stops on `tailory stop`. In a terminal it runs until then or Ctrl+C, and says when another
+command stopped it. In the background it also stops once nothing has used it for 30 minutes. A
+visible Tailory tab checks in every minute (`POST /presence`); a hidden one doesn't. Time the computer
+spends asleep doesn't count. Nothing starts Tailory when you log in.
 
 However it stops, it first finishes the requests under way, such as a save or an export, for up to 15
 seconds, and answers new ones 503 meanwhile. In a terminal, a second Ctrl+C stops it at once.
@@ -80,12 +81,12 @@ DNS rebinding or a cross-site request.
 Everything lives in the data folder: `$XDG_DATA_HOME/tailory` or `~/.local/share/tailory` on
 Linux, `~/Library/Application Support/Tailory` on macOS, `%LOCALAPPDATA%\Tailory` on Windows.
 
-| Path               | What it is                                                             |
-| ------------------ | ---------------------------------------------------------------------- |
-| `tailory.db`       | SQLite. Only the server opens it, and one server at a time             |
-| `server.json`      | While the server runs: its pid, address, build and a random key        |
-| `tailory.log`      | What the last background server printed, such as why it couldn't start |
-| `preferences.json` | The skill preference (`installed`/`declined`, CLI version, timestamp)  |
+| Path               | What it is                                                            |
+| ------------------ | --------------------------------------------------------------------- |
+| `tailory.db`       | SQLite. Only the server opens it, and one server at a time            |
+| `server.json`      | While the server runs: its pid, address, build and a random key       |
+| `tailory.log`      | What the last background server printed, once it had the data open    |
+| `preferences.json` | The skill preference (`installed`/`declined`, CLI version, timestamp) |
 
 The folder and its files are readable by your account only. The lock on `tailory.db` is the operating
 system's, so it goes when the process does, even after a crash. A saved change is on the disk before

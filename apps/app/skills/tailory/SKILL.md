@@ -28,7 +28,7 @@ tailory                      # alternatively run in a terminal; Ctrl+C stops it
 tailory --version
 ```
 
-One background Tailory does all the work, and every command starts it when it isn't running, so you never need to start it first. `tailory ui` prints its address. It stops itself after 30 minutes with no visible tab and no agent using it.
+One background Tailory does all the work, and every command starts it when it isn't running, so you never need to start it first. `tailory ui` prints its address. In the background it stops itself after 30 minutes with no visible tab and no agent using it.
 
 ## Where data lives
 
@@ -38,7 +38,7 @@ Everything is in the system data folder, never inside the installed package, so 
 - macOS: `~/Library/Application Support/Tailory`
 - Windows: `%LOCALAPPDATA%\Tailory`
 
-Inside it: `tailory.db` (SQLite; only the running Tailory opens it), `server.json` (pid, address, key while running), `tailory.log` (last background start's output), and `preferences.json` (the skill-install preference). Export or erase everything from Settings › Data in the UI.
+Inside it: `tailory.db` (SQLite; only the running Tailory opens it), `server.json` (pid, address, key while running), `tailory.log` (what the last background Tailory printed), and `preferences.json` (the skill-install preference). Export or erase everything from Settings › Data in the UI.
 
 ## The agent commands
 

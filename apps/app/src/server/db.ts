@@ -1,6 +1,7 @@
 import { chmodSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 
+import { HOST } from "../protocol.ts";
 import { databaseFile, explainFolderError, Problem, prepareDataDir } from "../shared/runtime.ts";
 
 // One person's data in one SQLite file: a single profile, their applications, and the change log.
@@ -79,7 +80,7 @@ export const explainDataError = (error: unknown, dataDir: string): Problem | nul
   const code = sqliteCode(error) ?? 0;
   if (code === BUSY) {
     return new DataInUse(
-      `Another Tailory is using ${dataDir}. Try again in a moment, or stop it first.`
+      `Another Tailory is using ${dataDir}. Try again in a moment, or stop it first. If you run this in a sandbox, it may be blocking connections to ${HOST}: allow them.`
     );
   }
   if (DAMAGED.includes(code)) {

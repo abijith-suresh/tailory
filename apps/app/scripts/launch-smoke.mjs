@@ -175,8 +175,15 @@ try {
   const { port, free } = await holdPort();
   env.PORT = String(port);
 
-  // A start that fails says why, and leaves nothing running.
-  await refuses(["get-profile"], `Port ${port} is already in use`);
+  // Starts that fail together each say why, and leave nothing running.
+  await Promise.all(
+    Array.from({ length: 6 }, () =>
+      refuses(
+        ["get-profile"],
+        `Port ${port} is already in use. To use another, run tailory ui --port <port>.`
+      )
+    )
+  );
   await free();
   dataDir = [
     path.join(env.XDG_DATA_HOME, "tailory"),
@@ -328,6 +335,24 @@ try {
   await refuses(["get-profile"], "Allow it to listen and connect on 127.0.0.1", sandbox);
   await stopServer();
 
+  // A data folder that was used before and is read-only now, as on a read-only disk.
+  const readOnly = path.join(work, "read-only.cjs");
+  writeFileSync(
+    readOnly,
+    `const fs = require("node:fs");
+    for (const name of ["chmodSync", "openSync", "writeFileSync"]) {
+      const real = fs[name];
+      fs[name] = (file, ...rest) => {
+        if (!String(file).startsWith(${JSON.stringify(dataDir)})) return real(file, ...rest);
+        throw Object.assign(new Error("read-only"), { code: "EROFS" });
+      };
+    }
+    require("node:module").syncBuiltinESMExports();`
+  );
+  await refuses(["get-profile"], `isn't allowed to write to ${dataDir}`, {
+    NODE_OPTIONS: `--require "${readOnly.replaceAll("\\", "/")}"`,
+  });
+
   // Windows has no such mode, and root may write anywhere.
   if (!windows && process.getuid() !== 0) {
     const locked = path.join(work, "locked");
@@ -387,18 +412,24 @@ try {
     await stopServer();
   }
 
-  // In a terminal it is the same server: commands find it, and tailory stop stops it.
-  const terminal = spawn(process.execPath, [cli], { env, stdio: ["ignore", "pipe", "inherit"] });
+  // In a terminal it is the same server, but doesn't stop when idle. Commands find it, and it says
+  // so when tailory stop ends it.
+  const terminal = spawn(process.execPath, [cli], {
+    env: { ...env, TAILORY_IDLE_MS: "300" },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
   let printed = "";
   terminal.stdout.on("data", (chunk) => {
     printed += chunk;
   });
   const ended = new Promise((resolve) => terminal.once("exit", resolve));
   await waitFor(() => printed.includes("Ready in"), 60_000, "tailory in a terminal didn't start");
+  await delay(1_000);
   const found = await tailory(["ui"]);
   check(found.stdout.includes(`running at ${url}`), `tailory ui said: ${found.stdout}`);
   await stopServer();
   check((await ended) === 0, "tailory in a terminal didn't exit with 0");
+  check(printed.includes("another tailory command asked"), `it ended without a word: ${printed}`);
 
   const summary = [
     `### One background server on ${process.platform}`,

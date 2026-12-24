@@ -12,7 +12,7 @@ tailory --help | -h
 tailory --version | -v
 ```
 
-- `ui` returns once Tailory answers. With `--open` it asks the system opener (`open`, `xdg-open`, `rundll32`); if that fails it says so and Tailory keeps running. Tailory stops on `tailory stop` or by itself after 30 minutes idle (a visible tab checks in every minute; agent commands count as use).
+- `ui` returns once Tailory answers. With `--open` it asks the system opener (`open`, `xdg-open`, `rundll32`); if that fails it says so and Tailory keeps running. Tailory stops on `tailory stop`, and in the background also by itself after 30 minutes idle (a visible tab checks in every minute; agent commands count as use).
 - `stop` also stops a Tailory running in a terminal. Stopping finishes requests under way (a save or export) first, for up to 15 seconds.
 - After an update, the first command replaces the Tailory of the earlier version once that one has finished its work.
 - Tailory binds `127.0.0.1` only, has no sign-in, and refuses non-loopback `Host`/`Origin`.

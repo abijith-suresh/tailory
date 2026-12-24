@@ -590,7 +590,7 @@ export const shouldPromptForSkill = (options: {
   if (!options.stdinIsTTY || !options.stdoutIsTTY || !options.stderrIsTTY) return false;
   if (env.CI) return false;
   if (optOut(env)) return false;
-  if (env.TAILORY_BACKGROUND === "1") return false;
+  if (env.TAILORY_BACKGROUND) return false;
   if (isInsideAgent(env)) return false;
   const flags = new Set(argv);
   if (flags.has("--json") || flags.has("--help") || flags.has("-h")) return false;

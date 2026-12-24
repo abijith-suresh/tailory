@@ -53,6 +53,8 @@ const get = (url, headers = {}) =>
     req.end();
   });
 
+const children = [];
+
 /** Starts the installed bin and resolves with its URL and data folder once it prints them. */
 const start = (bin, args, env) =>
   new Promise((resolve, reject) => {
@@ -61,6 +63,7 @@ const start = (bin, args, env) =>
       env,
       stdio: ["ignore", "pipe", "pipe"],
     });
+    children.push(child);
     let output = "";
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
@@ -288,5 +291,7 @@ try {
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
   console.log("Smoke test passed.");
 } finally {
+  // Already gone, unless a check failed.
+  for (const child of children) child.kill();
   rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
 }
