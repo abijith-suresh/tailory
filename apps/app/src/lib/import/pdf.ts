@@ -1,22 +1,5 @@
+import { loadPdfJs } from "../pdf";
 import { MAX_EXTRACTED_TEXT_LENGTH } from "./limits";
-
-type PdfJsModule = typeof import("pdfjs-dist");
-
-let pdfjsPromise: Promise<PdfJsModule> | null = null;
-
-async function getPdfJs(): Promise<PdfJsModule> {
-  if (!pdfjsPromise) {
-    // Vite emits the worker as an asset of the build, so it always matches the installed pdfjs.
-    pdfjsPromise = Promise.all([
-      import("pdfjs-dist"),
-      import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
-    ]).then(([pdfjs, worker]) => {
-      pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-      return pdfjs;
-    });
-  }
-  return pdfjsPromise;
-}
 
 export const MAX_PDF_PAGES = 20;
 export const MAX_PDF_TEXT_ITEMS = 10_000;
@@ -186,9 +169,9 @@ function openFailure(error: unknown): string {
  * Returns a single string with pages separated by newlines.
  */
 export async function extractTextFromPDF(file: File): Promise<string> {
-  const pdfjs = await getPdfJs();
+  const { module, worker } = await loadPdfJs();
   const arrayBuffer = await file.arrayBuffer();
-  const loadingTask = pdfjs.getDocument({ data: arrayBuffer });
+  const loadingTask = module.getDocument({ data: arrayBuffer, worker });
   let pdf: Awaited<typeof loadingTask.promise> | undefined;
 
   try {

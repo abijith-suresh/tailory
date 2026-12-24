@@ -68,6 +68,8 @@ const ENTRY: Record<EntrySection, Record<string, z.ZodType>> = {
   work: {
     name: text,
     position: text,
+    location: text,
+    description: text,
     url,
     startDate: text,
     endDate: text,
@@ -156,18 +158,20 @@ const bullet = z.union([text, strict({ id, text })], {
   error: 'Must be text, or { "id", "text" } as get-profile returns it',
 });
 
-const resumeInput = strict({
-  basics: strict({
-    ...nullish(BASICS),
-    location: strict(nullish(LOCATION)).nullish(),
-    profiles: z.array(strict({ id, ...nullish(LINK) })).nullish(),
-  }).optional(),
+const resumeInput = z.object({
+  basics: z
+    .object({
+      ...nullish(BASICS),
+      location: z.object(nullish(LOCATION)).nullish(),
+      profiles: z.array(z.object({ id, ...nullish(LINK) })).nullish(),
+    })
+    .optional(),
   ...Object.fromEntries(
     ENTRY_SECTIONS.map((section) => [
       section,
       z
         .array(
-          strict({
+          z.object({
             id,
             ...nullish(ENTRY[section]),
             ...(hasBullets(section) && { highlights: z.array(bullet).nullish() }),
@@ -180,21 +184,9 @@ const resumeInput = strict({
 });
 
 /**
- * Checks a whole JSON Resume. Fields Tailory doesn't keep are no error in a file from another app:
- * they come back as `ignoredFields`, such as "meta" and "work.team". Throws a ZodError for a field
- * of the wrong type.
+ * Throws a ZodError for a field of the wrong type in a whole JSON Resume. A field Tailory doesn't
+ * keep is no error in a file from another app: the import lists it.
  */
-export const checkResume = (document: unknown): { ignoredFields: string[] } => {
-  const ignored = new Set<string>();
-  const wrong: z.core.$ZodIssue[] = [];
-  for (const issue of resumeInput.safeParse(document).error?.issues ?? []) {
-    if (issue.code !== "unrecognized_keys") {
-      wrong.push(issue);
-      continue;
-    }
-    const path = issue.path.filter((part) => typeof part === "string");
-    for (const key of issue.keys) ignored.add([...path, key].join("."));
-  }
-  if (wrong.length) throw new z.ZodError(wrong);
-  return { ignoredFields: [...ignored] };
+export const checkResume = (document: unknown) => {
+  resumeInput.parse(document);
 };

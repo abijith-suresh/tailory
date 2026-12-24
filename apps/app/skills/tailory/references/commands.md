@@ -42,7 +42,7 @@ Returns `{ profile, updatedAt }`; the profile is JSON Resume shape (`basics`, `w
 
 ### `update-profile` — all fields optional; all edits apply together or none
 
-- `replace`: a whole JSON Resume document, or the `profile` that `get-profile` returned. Replaces the entire profile. First import only, with the user's approval. Entries, bullets and links that are the same keep their ids, so applications keep their tailoring. Give a new item no id: two items with one id are refused. Fields Tailory doesn't keep are left out and listed in `ignoredFields`, such as `meta` or `work.team`.
+- `replace`: a whole JSON Resume document, or the `profile` that `get-profile` returned. Replaces the entire profile. First import only, with the user's approval. Entries, bullets and links that are the same keep their ids, so applications keep their tailoring. Give a new item no id: two items with one id are refused. Fields Tailory doesn't keep are left out and listed in `ignoredFields`, such as `meta` or `work.team`. A work entry with a `startDate`, no `endDate` and no Tailory id is the current job.
 - `basics`: fields merged into `basics` (`name`, `label`, `email`, `phone`, `url`, `summary`, `location`, `profiles`); a profile link's `network` is read from its URL. `profiles` replaces the whole list of links.
 - `add`: `[{ "section": "<ENTRY_SECTION>", "entry": {...} } | { "entryId": "<id>", "bullet": "<text>" }]`. Entry sections: `work`, `volunteer`, `education`, `awards`, `certificates`, `skills`, `languages`, `interests`, `references`, `projects`.
 - `change`: `[{ "id": "<entry id>", "fields": {...} }]` merges fields into an entry; `{ "id": "<bullet id>", "fields": { "text": "…" } }` rewords a bullet. Clear a text field with `""`, not `null`.

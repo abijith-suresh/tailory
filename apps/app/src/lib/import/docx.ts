@@ -1,17 +1,79 @@
 import { MAX_EXTRACTED_TEXT_LENGTH } from "./limits";
 
-function normalizeExtractedText(text: string): string {
-  return text
-    .replace(/\r\n/g, "\n")
-    .replace(/\r/g, "\n")
-    .replace(/\u00a0/g, " ")
-    .replace(/[ \t]+\n/g, "\n")
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" };
+
+const decode = (text: string) =>
+  text.replace(/&(amp|lt|gt|quot|#39);/g, (_, name: string) => ENTITIES[name] ?? "");
+
+/** A link shown as its name, such as "LinkedIn": its address is what the resume needs. */
+const LINK_NAME_RE = /^(e-?mail|linkedin|github|gitlab|portfolio|website|blog)$/i;
+
+/**
+ * Writes the HTML mammoth makes of a Word file as the text the resume parser reads: a line for
+ * each paragraph, "• " before a list item, and a blank line before a heading and for an empty
+ * paragraph. A tab, which sets two things apart on one line, becomes " | ".
+ */
+function htmlToText(html: string): string {
+  const lines: string[] = [];
+  let line = "";
+  let href = "";
+  let linkStart = 0;
+  let inHeading = false;
+  let afterHeading = false;
+
+  const end = () => {
+    const text = line.trim().replace(/:\t+/g, ": ").replace(/\t+/g, " | ");
+    if (text && text !== "•") {
+      lines.push(text);
+      afterHeading = inHeading;
+    }
+    line = "";
+  };
+
+  for (const [token] of html.matchAll(/<[^>]*>|[^<]+/g)) {
+    if (!token.startsWith("<")) {
+      line += decode(token);
+      continue;
+    }
+
+    const [, closing, tag = ""] = /^<(\/?)([a-z0-9]+)/.exec(token) ?? [];
+    const heading = /^h[1-6]$/.test(tag);
+
+    if (tag === "a" && !closing) {
+      href = decode(/href="([^"]*)"/.exec(token)?.[1] ?? "");
+      linkStart = line.length;
+    } else if (tag === "a") {
+      const name = line.slice(linkStart).trim();
+      if (/^(https?:|mailto:)/i.test(href) && LINK_NAME_RE.test(name)) {
+        line = `${line.slice(0, linkStart)}${name} ${href.replace(/^mailto:/i, "")}`;
+      }
+    } else if (tag === "br") {
+      end();
+    } else if (tag === "p" || tag === "li" || heading) {
+      // An empty paragraph is the space someone left between two entries.
+      if (closing && tag === "p" && !line.trim()) lines.push("");
+      end();
+      if (heading) {
+        inHeading = !closing;
+        // A heading under a heading, such as a company under a role, stays with it.
+        if (!closing && !afterHeading) lines.push("");
+      }
+      if (tag === "li" && !closing) line = "• ";
+    }
+  }
+  end();
+
+  return lines
+    .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
 
 interface MammothModule {
-  extractRawText: (input: { arrayBuffer: ArrayBuffer }) => Promise<{ value: string }>;
+  convertToHtml: (
+    input: { arrayBuffer: ArrayBuffer },
+    options: { ignoreEmptyParagraphs: boolean }
+  ) => Promise<{ value: string }>;
 }
 
 let mammothPromise: Promise<MammothModule> | null = null;
@@ -26,19 +88,21 @@ async function getMammoth(): Promise<MammothModule> {
 }
 
 /**
- * Extract plain text from a DOCX file using mammoth.
+ * Extract the text of a DOCX file, keeping its structure.
  * Assumes the file has already been validated by validateUploadFile(), which rejects legacy .doc.
  */
 export async function extractTextFromDOCX(file: File): Promise<string> {
   const mammoth = await getMammoth();
   const arrayBuffer = await file.arrayBuffer();
-  const result = await mammoth.extractRawText({ arrayBuffer }).catch((error: unknown) => {
-    throw new Error(
-      "This Word file looks damaged and couldn't be opened. Save it again as .docx, or try a PDF or JSON file.",
-      { cause: error }
-    );
-  });
-  const extractedText = normalizeExtractedText(result.value);
+  const result = await mammoth
+    .convertToHtml({ arrayBuffer }, { ignoreEmptyParagraphs: false })
+    .catch((error: unknown) => {
+      throw new Error(
+        "This Word file looks damaged and couldn't be opened. Save it again as .docx, or try a PDF or JSON file.",
+        { cause: error }
+      );
+    });
+  const extractedText = htmlToText(result.value);
 
   if (!extractedText) {
     throw new Error(

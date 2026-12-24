@@ -3,7 +3,7 @@ import {
   type EntrySection,
   indexProfileItems,
   normalizeResume,
-  parseJsonResumeDocument,
+  importJsonResumeDocument,
   type ResumeSchema,
   type ResumeSectionKey,
   replaceResume,
@@ -82,8 +82,8 @@ const refuseRepeatedIds = (items: { id?: string }[]) => {
 
 const readReplacement = (document: unknown) => {
   try {
-    const checked = checkResume(document);
-    const resume = parseJsonResumeDocument(document);
+    checkResume(document);
+    const { resume, ignoredFields } = importJsonResumeDocument(document);
     refuseRepeatedIds([
       ...(resume.basics.profiles ?? []),
       ...ENTRY_SECTIONS.flatMap((section) => sections(resume)[section] ?? []).flatMap((entry) => [
@@ -91,7 +91,7 @@ const readReplacement = (document: unknown) => {
         ...(entry.highlights ?? []),
       ]),
     ]);
-    return { ...checked, resume };
+    return { resume, ignoredFields };
   } catch (error) {
     throw new ProfileEditError(
       error instanceof z.ZodError

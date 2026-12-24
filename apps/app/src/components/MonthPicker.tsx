@@ -1,8 +1,8 @@
 import type { JSX } from "@solidjs/web";
+import { formatMonth, isPresent, MONTHS, type MonthValue, parseMonth } from "@tailory/core";
 import { createSignal, For, onCleanup, Show, untrack } from "solid-js";
 
 import { focusIsAdrift, trapTab } from "../lib/focus";
-import { formatMonth, isPresent, MONTHS, type MonthValue, parseMonth } from "../lib/months";
 import { FieldError, FieldHead, fieldIds } from "./Field";
 import { Icon } from "./Icon";
 

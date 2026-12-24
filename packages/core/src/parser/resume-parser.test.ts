@@ -159,7 +159,7 @@ Jun 2018 - Dec 2020
     });
   });
 
-  it("tokenizes noisy skills blocks without keeping category labels", async () => {
+  it("keeps a skills label as the group's name", async () => {
     const result = await parseResume(`
 JANE DOE
 jane.doe@email.com
@@ -170,15 +170,10 @@ Frameworks: SolidJS, Astro; Tailwind CSS
 • Testing: Vitest | Playwright
 `);
 
-    expect(result.data.skills?.map((skill) => skill.name)).toEqual([
-      "TypeScript",
-      "JavaScript",
-      "SQL",
-      "SolidJS",
-      "Astro",
-      "Tailwind CSS",
-      "Vitest",
-      "Playwright",
+    expect(result.data.skills?.map((skill) => [skill.name, skill.keywords])).toEqual([
+      ["Languages", ["TypeScript", "JavaScript", "SQL"]],
+      ["Frameworks", ["SolidJS", "Astro", "Tailwind CSS"]],
+      ["Testing", ["Vitest", "Playwright"]],
     ]);
   });
 
@@ -514,5 +509,640 @@ Bachelor of Science
       startDate: "1999",
       endDate: "2003",
     });
+  });
+
+  it("keeps what it can't place with the nearest thing, and drops no sentence", async () => {
+    const { data } = await parseResume(`Maya Fernandes
+Senior Engineer
+maya@example.com | Lisbon, Portugal
+Engineer with nine years of building accessible product interfaces for
+millions of people.
+Available from June
+
+Experience
+Senior Engineer — Acme Corp
+Mar 2022 - Present
+Series B fintech
+Owned the payments platform and mentored four engineers across
+two teams.
+Since 2019 the team has grown.
+• Cut checkout latency by 40%
+
+Education
+University of Porto
+BSc Computer Science
+2010 - 2014
+First class honours
+• Thesis on distributed systems
+
+Projects
+Census 2020 Explorer
+Maps of the census.
+Used by 300 people each month.
+https://github.com/maya/census
+
+Certifications
+Kubernetes Administrator, Jan 2020 - Jan 2023
+
+Skills
+Designing and running large scale usability research programmes
+Cloud: AWS (EC2, S3), GCP
+`);
+
+    expect(data.basics).toMatchObject({
+      name: "Maya Fernandes",
+      label: "Senior Engineer",
+      summary:
+        "Engineer with nine years of building accessible product interfaces for millions of people.\nAvailable from June",
+    });
+    expect(data.work).toMatchObject([
+      {
+        position: "Senior Engineer",
+        name: "Acme Corp",
+        startDate: "Mar 2022",
+        endDate: "Present",
+        summary:
+          "Series B fintech\nOwned the payments platform and mentored four engineers across two teams.\nSince 2019 the team has grown.",
+        highlights: [{ text: "Cut checkout latency by 40%" }],
+      },
+    ]);
+    expect(data.education).toMatchObject([
+      {
+        institution: "University of Porto",
+        studyType: "BSc Computer Science",
+        area: "First class honours; Thesis on distributed systems",
+      },
+    ]);
+    expect(data.projects).toMatchObject([
+      {
+        name: "Census 2020 Explorer",
+        description: "Maps of the census.\nUsed by 300 people each month.",
+        url: "https://github.com/maya/census",
+      },
+    ]);
+    expect(data.certificates).toMatchObject([
+      { name: "Kubernetes Administrator", date: "Jan 2020 – Jan 2023" },
+    ]);
+    expect(data.skills).toMatchObject([
+      { name: "Designing and running large scale usability research programmes" },
+      { name: "Cloud", keywords: ["AWS (EC2, S3)", "GCP"] },
+    ]);
+  });
+
+  it("reads the company, dates, role and tagline Tailory prints as one job", async () => {
+    const { data } = await parseResume(`Maya Fernandes
+maya@example.com
+
+Experience
+Acme Corp Mar 2022 – Present
+Senior Engineer · Berlin
+Series B fintech.
+- Cut checkout latency by 40 percent.
+Globex Jan 2018 – Mar 2021
+Engineer
+- Shipped the first mobile app.
+`);
+
+    expect(data.work).toMatchObject([
+      {
+        name: "Acme Corp",
+        position: "Senior Engineer · Berlin",
+        startDate: "Mar 2022",
+        summary: "Series B fintech.",
+        highlights: [{ text: "Cut checkout latency by 40 percent." }],
+      },
+      { name: "Globex", position: "Engineer" },
+    ]);
+  });
+
+  const sectionOf = async (heading: string, body: string) =>
+    (await parseResume(`Maya Fernandes\nmaya@example.com\n\n${heading}\n${body}\n`)).data;
+
+  it.each([
+    ["Q1 2020 – Q3 2021", "Q1 2020", "Q3 2021"],
+    ["Jan '19 – Mar '21", "Jan '19", "Mar '21"],
+    ["15 March 2017 – 20 June 2018", "15 March 2017", "20 June 2018"],
+    ["March 15, 2017 - June 20, 2018", "March 15, 2017", "June 20, 2018"],
+    ["Apr 2015 – Till date", "Apr 2015", "Till date"],
+    ["Summer 2014", "Summer 2014", ""],
+    ["2012-14", "2012", "2014"],
+    ["1998 – 13", "1998", "2013"],
+    ["1998-02", "1998-02", ""],
+  ])("reads “%s” as dates, as written", async (dates, startDate, endDate) => {
+    const data = await sectionOf("Experience", `Zenith Labs ${dates}\nAnalyst`);
+
+    expect(data.work).toMatchObject([
+      { name: "Zenith Labs", position: "Analyst", startDate, endDate },
+    ]);
+  });
+
+  it("keeps a job headed by day and month dates apart from the bullet above it", async () => {
+    const data = await sectionOf(
+      "Experience",
+      "Acme | 2019 - 2021\nEngineer\n- Built it\nZenith Labs | 15 March 2017 – 20 June 2018\nAnalyst\n- Ran it"
+    );
+
+    expect(data.work).toMatchObject([
+      { name: "Acme", highlights: [{ text: "Built it" }] },
+      { name: "Zenith Labs", position: "Analyst", highlights: [{ text: "Ran it" }] },
+    ]);
+  });
+
+  it("doesn't split a job at a bullet that mentions a year", async () => {
+    const data = await sectionOf(
+      "Experience",
+      "Acme Corp 2019 - 2021\nEngineer\n- Served 2020 - 30 volunteers in one day"
+    );
+
+    expect(data.work).toMatchObject([{ name: "Acme Corp", position: "Engineer" }]);
+  });
+
+  it("takes a GPA off a line without breaking its dates", async () => {
+    const data = await sectionOf(
+      "Education",
+      "University of Porto\nBSc Computer Science, 2014 - 2017, GPA: 3.7"
+    );
+
+    expect(data.education).toMatchObject([
+      { studyType: "BSc Computer Science", startDate: "2014", endDate: "2017", score: "3.7" },
+    ]);
+  });
+
+  it("reads the date at the end of a long degree line", async () => {
+    const degree =
+      "Bachelor of Science in Computer Science and Engineering with a Minor in Applied Mathematics";
+    const data = await sectionOf("Education", `University of Porto\n${degree}, May 2024`);
+
+    expect(data.education).toMatchObject([{ studyType: degree, startDate: "May 2024", area: "" }]);
+  });
+
+  it.each(["\n", "\n\n"])("keeps each referee's contact details with them", async (gap) => {
+    const data = await sectionOf(
+      "References",
+      [
+        "Jane Smith\nEngineering Director, Acme Corp\njane@acme.com\n+351 912 000 111",
+        "Bob Jones\nChief Technology Officer\nbob@globex.com\n+1 555 000 2222",
+      ].join(gap)
+    );
+
+    expect(data.references).toMatchObject([
+      {
+        name: "Jane Smith",
+        reference: "Engineering Director, Acme Corp jane@acme.com +351 912 000 111",
+      },
+      { name: "Bob Jones", reference: "Chief Technology Officer bob@globex.com +1 555 000 2222" },
+    ]);
+  });
+
+  it("keeps dates with the job below them when they sit above the title", async () => {
+    const data = await sectionOf(
+      "Experience",
+      "Mar 2022 - Present\nSenior Engineer\nAcme Corp\nJan 2018 - Mar 2021\nEngineer\nGlobex"
+    );
+
+    expect(data.work).toMatchObject([
+      { name: "Senior Engineer", position: "Acme Corp", startDate: "Mar 2022" },
+      { name: "Engineer", position: "Globex", startDate: "Jan 2018", endDate: "Mar 2021" },
+    ]);
+  });
+
+  it.each<[string, string, object]>([
+    [
+      "a number after the name",
+      "Maya Fernandes, PMP 123456\nProject Manager\n",
+      { basics: { name: "Maya Fernandes, PMP 123456", label: "Project Manager" } },
+    ],
+    [
+      "headline ISO 27001 Lead Auditor",
+      "Maya Fernandes\nISO 27001 Lead Auditor\n",
+      { basics: { name: "Maya Fernandes", label: "ISO 27001 Lead Auditor" } },
+    ],
+    [
+      "headline Office 365 Suite Administrator",
+      "Maya Fernandes\nOffice 365 Suite Administrator\n",
+      { basics: { name: "Maya Fernandes", label: "Office 365 Suite Administrator" } },
+    ],
+    [
+      "headline Flat design, 5 years",
+      "Maya Fernandes\nFlat design, 5 years\n",
+      { basics: { name: "Maya Fernandes", label: "Flat design, 5 years" } },
+    ],
+    [
+      "headline RN, License 654321",
+      "Maya Fernandes\nRN, License 654321\n",
+      { basics: { name: "Maya Fernandes", label: "RN, License 654321" } },
+    ],
+    [
+      "headline P.O. Box 123",
+      "Maya Fernandes\nP.O. Box 123\n",
+      { basics: { name: "Maya Fernandes", label: "P.O. Box 123" } },
+    ],
+    [
+      "a number beside the headline",
+      "Maya Fernandes\nData Lead | 100000 users served\n",
+      { basics: { name: "Maya Fernandes", label: "Data Lead", summary: "100000 users served" } },
+    ],
+    [
+      "street 12 High Street, Leeds",
+      "Maya Fernandes\n12 High Street, Leeds\n",
+      { basics: { name: "Maya Fernandes", label: "", summary: "12 High Street, Leeds" } },
+    ],
+    [
+      "street 12 High St, Leeds",
+      "Maya Fernandes\n12 High St, Leeds\n",
+      { basics: { name: "Maya Fernandes", label: "", summary: "12 High St, Leeds" } },
+    ],
+    [
+      "street 100 Broadway, New York, NY",
+      "Maya Fernandes\n100 Broadway, New York, NY\n",
+      { basics: { name: "Maya Fernandes", label: "", summary: "100 Broadway, New York, NY" } },
+    ],
+    [
+      "street 221B Baker Street, London NW1 6XE",
+      "Maya Fernandes\n221B Baker Street, London NW1 6XE\n",
+      {
+        basics: { name: "Maya Fernandes", label: "", summary: "221B Baker Street, London NW1 6XE" },
+      },
+    ],
+    [
+      "labelled email and phone",
+      "Maya Fernandes\nT: +44 20 7946 0958 | E: maya@example.com\n",
+      {
+        basics: {
+          name: "Maya Fernandes",
+          label: "",
+          phone: "+44 20 7946 0958",
+          email: "maya@example.com",
+        },
+      },
+    ],
+    [
+      "labelled email and phone on one line",
+      "Maya Fernandes\nT: +44 20 7946 0958 E: maya@example.com\n",
+      { basics: { name: "Maya Fernandes", label: "", phone: "+44 20 7946 0958" } },
+    ],
+    [
+      "a one-letter label",
+      "Maya Fernandes\nP: 555-123-4567\n",
+      { basics: { name: "Maya Fernandes", label: "", phone: "555-123-4567" } },
+    ],
+    [
+      "an extension",
+      "Maya Fernandes\n+1 (555) 123-4567 ext. 12\n",
+      { basics: { name: "Maya Fernandes", label: "", phone: "+1 (555) 123-4567 ext. 12" } },
+    ],
+    [
+      "a phone under the headline",
+      "Maya Fernandes\nSenior Engineer\nM: +44 7700 900123\n",
+      { basics: { name: "Maya Fernandes", label: "Senior Engineer", phone: "+44 7700 900123" } },
+    ],
+    [
+      "a number labelled WhatsApp",
+      "Maya Fernandes\nWhatsApp: +91 98450 12345\n",
+      { basics: { name: "Maya Fernandes", label: "", phone: "+91 98450 12345" } },
+    ],
+    [
+      "a number labelled Phone number",
+      "Maya Fernandes\nPhone number: +44 20 7946 0958\n",
+      { basics: { name: "Maya Fernandes", label: "", phone: "+44 20 7946 0958" } },
+    ],
+    [
+      "a number labelled Mobile",
+      "Maya Fernandes\nMobile: 9876543210\n",
+      { basics: { name: "Maya Fernandes", label: "", phone: "9876543210" } },
+    ],
+    [
+      "a number labelled Contact",
+      "Maya Fernandes\nContact: +91 98765 43210\n",
+      { basics: { name: "Maya Fernandes", label: "", phone: "+91 98765 43210" } },
+    ],
+    [
+      "words beside an email",
+      "Maya Fernandes\nSenior Engineer asha@example.com\n",
+      { basics: { name: "Maya Fernandes", label: "Senior Engineer", email: "asha@example.com" } },
+    ],
+    [
+      "a second number",
+      "Maya Fernandes\n+91 98765 43210 | 9876543210\n",
+      {
+        basics: {
+          name: "Maya Fernandes",
+          label: "",
+          phone: "+91 98765 43210",
+          summary: "9876543210",
+        },
+      },
+    ],
+    [
+      "a phone above a street",
+      "Maya Fernandes\n+91 98450 12345\n12 High Street, Leeds\nasha@example.com\n",
+      {
+        basics: {
+          name: "Maya Fernandes",
+          label: "",
+          phone: "+91 98450 12345",
+          summary: "12 High Street, Leeds",
+        },
+      },
+    ],
+    [
+      "a title above a name in capitals",
+      "Curriculum Vitae\nMAYA FERNANDES\nProject Manager\n",
+      { basics: { name: "MAYA FERNANDES", label: "Project Manager" } },
+    ],
+    [
+      "a company beside London",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nNorthwind | London\nAnalyst | June 2021 – Present\n",
+      { work: [{ name: "Northwind", location: "London", position: "Analyst" }] },
+    ],
+    [
+      "a company beside Remote",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nNorthwind | Remote\nAnalyst | June 2021 – Present\n",
+      { work: [{ name: "Northwind", location: "Remote", position: "Analyst" }] },
+    ],
+    [
+      "a company beside Boston",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nNorthwind | Boston\nAnalyst | June 2021 – Present\n",
+      { work: [{ name: "Northwind", location: "Boston", position: "Analyst" }] },
+    ],
+    [
+      "a company beside Boston, MA",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nNorthwind | Boston, MA\nAnalyst | June 2021 – Present\n",
+      { work: [{ name: "Northwind", location: "Boston, MA", position: "Analyst" }] },
+    ],
+    [
+      "a degree dated after a space",
+      "Maya Fernandes\nmaya@example.com\n\nEducation\nUniversity of Porto\nBachelor of Science in Computer Science and Engineering with a Minor in Applied Mathematics May 2024\n",
+      {
+        education: [
+          {
+            studyType:
+              "Bachelor of Science in Computer Science and Engineering with a Minor in Applied Mathematics",
+            startDate: "May 2024",
+          },
+        ],
+      },
+    ],
+    [
+      "a degree dated after a comma",
+      "Maya Fernandes\nmaya@example.com\n\nEducation\nUniversity of Porto\nBachelor of Science in Computer Science and Engineering with a Minor in Applied Mathematics, May 2024\n",
+      {
+        education: [
+          {
+            studyType:
+              "Bachelor of Science in Computer Science and Engineering with a Minor in Applied Mathematics",
+            startDate: "May 2024",
+          },
+        ],
+      },
+    ],
+    [
+      "a long job title ending in a year",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nAcme Corp\nSenior Principal Software Engineer and Technical Lead for the Payments Platform 2019\n- Built it\n",
+      {
+        work: [
+          {
+            name: "Acme Corp",
+            position:
+              "Senior Principal Software Engineer and Technical Lead for the Payments Platform",
+            startDate: "2019",
+          },
+        ],
+      },
+    ],
+    [
+      "a sentence: … the new one in May 2021",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nAcme Corp\nEngineer\n2019 - 2023\nMoved every customer of the old billing system over to the new one in May 2021\n",
+      {
+        work: [
+          {
+            name: "Acme Corp",
+            startDate: "2019",
+            summary:
+              "Moved every customer of the old billing system over to the new one in May 2021",
+          },
+        ],
+      },
+    ],
+    [
+      "a sentence: …ayments group since 2019",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nAcme Corp\nEngineer\n2019 - 2023\nRunning the on-call rota for the whole of the payments group since 2019\n",
+      {
+        work: [
+          {
+            name: "Acme Corp",
+            startDate: "2019",
+            summary: "Running the on-call rota for the whole of the payments group since 2019",
+          },
+        ],
+      },
+    ],
+    [
+      "a sentence: …o the new one, May 2021.",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nAcme Corp\nEngineer\n2019 - 2023\nMoved every customer of the old billing system over to the new one, May 2021.\n",
+      {
+        work: [
+          {
+            name: "Acme Corp",
+            startDate: "2019",
+            summary:
+              "Moved every customer of the old billing system over to the new one, May 2021.",
+          },
+        ],
+      },
+    ],
+    [
+      "a bullet wrapped before a place and date",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nAcme Corp\nEngineer\n2019 - 2023\n- Led the migration of the billing platform for every customer in\nEurope, May 2021\n- Ran it\n",
+      {
+        work: [
+          {
+            name: "Acme Corp",
+            highlights: [
+              {
+                text: "Led the migration of the billing platform for every customer in Europe, May 2021",
+              },
+              { text: "Ran it" },
+            ],
+          },
+        ],
+      },
+    ],
+    [
+      "a bullet wrapped before a date in brackets",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nAcme Corp\nEngineer\n2019 - 2023\n- Led the migration of the billing platform to the new provider\n(2021)\n- Ran it\n",
+      {
+        work: [
+          {
+            name: "Acme Corp",
+            highlights: [
+              { text: "Led the migration of the billing platform to the new provider (2021)" },
+              { text: "Ran it" },
+            ],
+          },
+        ],
+      },
+    ],
+    [
+      "a bullet wrapped before a name and date",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nAcme Corp\nEngineer\n2019 - 2023\n- Led the team that won the company's annual\nHackathon (2021)\n- Ran it\n",
+      {
+        work: [
+          {
+            name: "Acme Corp",
+            highlights: [
+              { text: "Led the team that won the company's annual Hackathon (2021)" },
+              { text: "Ran it" },
+            ],
+          },
+        ],
+      },
+    ],
+    [
+      "a job dated by one year after a finished bullet",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nAcme Corp\nEngineer\n2019 - 2023\n- Shipped the app.\nGlobex, 2018\nIntern\n- Fixed bugs\n",
+      { work: [{ name: "Acme Corp" }, { name: "Globex", position: "Intern", startDate: "2018" }] },
+    ],
+    [
+      "a job dated by one year after an unfinished bullet",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nAcme Corp\nEngineer\n2019 - 2023\n- Shipped the whole mobile app to both of the stores\nGlobex, 2018\nIntern\n- Fixed bugs\n",
+      { work: [{ name: "Acme Corp" }, { name: "Globex", position: "Intern", startDate: "2018" }] },
+    ],
+    [
+      "the academic year 2015/2016",
+      "Maya Fernandes\nmaya@example.com\n\nEducation\nUniversity of Porto\nMSc Physics 2015/2016\n",
+      {
+        education: [
+          {
+            institution: "University of Porto",
+            studyType: "MSc Physics",
+            startDate: "2015",
+            endDate: "2016",
+          },
+        ],
+      },
+    ],
+    [
+      "the academic year 2015/16",
+      "Maya Fernandes\nmaya@example.com\n\nEducation\nUniversity of Porto\nMSc Physics 2015/16\n",
+      {
+        education: [
+          {
+            institution: "University of Porto",
+            studyType: "MSc Physics",
+            startDate: "2015",
+            endDate: "2016",
+          },
+        ],
+      },
+    ],
+    [
+      "a job over 2015/16",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nZenith Labs 2015/16\nAnalyst\n",
+      { work: [{ name: "Zenith Labs", position: "Analyst", startDate: "2015", endDate: "2016" }] },
+    ],
+    [
+      "two schools in academic years",
+      "Maya Fernandes\nmaya@example.com\n\nEducation\nUniversity of Porto\nMSc Physics 2015/16\nUniversity of Minho\nBSc Physics 2012/13\n",
+      {
+        education: [
+          {
+            institution: "University of Porto",
+            studyType: "MSc Physics",
+            startDate: "2015",
+            endDate: "2016",
+          },
+          {
+            institution: "University of Minho",
+            studyType: "BSc Physics",
+            startDate: "2012",
+            endDate: "2013",
+          },
+        ],
+      },
+    ],
+    [
+      "a year and month with a slash",
+      "Maya Fernandes\nmaya@example.com\n\nEducation\nUniversity of Porto\nMSc Physics 2016/05\n",
+      { education: [{ endDate: "" }] },
+    ],
+    [
+      "dates above one job and below the next, with bullets",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nMar 2022 - Present\nSenior Engineer\nAcme Corp\n- Cut latency\nGlobex\nEngineer\nJan 2018 - Mar 2021\n- Shipped\n",
+      {
+        work: [
+          { name: "Senior Engineer", position: "Acme Corp", startDate: "Mar 2022" },
+          { name: "Globex", position: "Engineer", startDate: "Jan 2018", endDate: "Mar 2021" },
+        ],
+      },
+    ],
+    [
+      "dates above one job and below the next, without bullets",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nMar 2022 - Present\nSenior Engineer\nAcme Corp\nGlobex\nEngineer\nJan 2018 - Mar 2021\n",
+      {
+        work: [
+          { name: "Senior Engineer", position: "Acme Corp", startDate: "Mar 2022" },
+          { name: "Globex", position: "Engineer", startDate: "Jan 2018", endDate: "Mar 2021" },
+        ],
+      },
+    ],
+    [
+      "dates above one job named on one line",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nMar 2022 - Present\nSenior Engineer, Acme Corp\nGlobex\nEngineer\nJan 2018 - Mar 2021\n",
+      {
+        work: [
+          { name: "Senior Engineer, Acme Corp", startDate: "Mar 2022" },
+          { name: "Globex", position: "Engineer", startDate: "Jan 2018", endDate: "Mar 2021" },
+        ],
+      },
+    ],
+    [
+      "a number tagged (mobile)",
+      "Maya Fernandes\n9876543210 (mobile)\n",
+      { basics: { name: "Maya Fernandes", label: "", phone: "9876543210" } },
+    ],
+    [
+      "headline 3D Artist",
+      "Maya Fernandes\n3D Artist\n",
+      { basics: { name: "Maya Fernandes", label: "3D Artist" } },
+    ],
+    [
+      "headline 1st Line Support Engineer",
+      "Maya Fernandes\n1st Line Support Engineer\n",
+      { basics: { name: "Maya Fernandes", label: "1st Line Support Engineer" } },
+    ],
+    [
+      "headline Web3 Developer | 10+ years",
+      "Maya Fernandes\nWeb3 Developer | 10+ years\n",
+      { basics: { name: "Maya Fernandes", label: "Web3 Developer | 10+ years" } },
+    ],
+    [
+      "a role and company above a city",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nSenior Engineer | Acme Corp\nLondon, UK | June 2021 – Present\n",
+      {
+        work: [
+          {
+            name: "Acme Corp",
+            position: "Senior Engineer",
+            location: "London, UK",
+            startDate: "June 2021",
+          },
+        ],
+      },
+    ],
+    [
+      "a role with a comma under a company and city",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nNorthwind | London\nSenior Analyst, Marketing | June 2021 – Present\n",
+      { work: [{ name: "Northwind", position: "Senior Analyst, Marketing", location: "London" }] },
+    ],
+    [
+      "a role and company above a city and country",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nSenior Engineer | Acme Corp\nLisbon, Portugal | June 2021 – Present\n",
+      { work: [{ name: "Acme Corp", position: "Senior Engineer", location: "Lisbon, Portugal" }] },
+    ],
+  ])("reads %s", async (_, text, expected) => {
+    const { data } = await parseResume(text);
+
+    expect({ ...data, basics: { label: "", summary: "", ...data.basics } }).toMatchObject(expected);
   });
 });
