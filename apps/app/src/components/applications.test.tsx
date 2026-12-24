@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { CardPage } from "../lib/board";
 import type { ApplicationRow } from "../server/pages";
 import { BoardCard } from "./board/BoardCard";
-import { PageResult } from "./PageResult";
 import { renderHtml } from "./render.testing";
 
 const row = (
@@ -95,19 +94,6 @@ describe("BoardCard", () => {
     ).toBe("Offer");
     expect(card({ archived: true }).querySelector(".board-card__tags")?.textContent).toBe(
       "Archived"
-    );
-  });
-});
-
-describe("PageResult", () => {
-  it("marks a resume over its target in words and style", () => {
-    const over = renderHtml(() => (
-      <PageResult result={{ message: "about 3 lines over 1 page", fits: false, pageTarget: 1 }} />
-    )).querySelector(".page-result");
-    expect(over?.className).toContain("page-result--over");
-    expect(over?.textContent).toBe("about 3 lines over 1 page");
-    expect(renderHtml(() => <PageResult result={null} />).body.textContent).toBe(
-      "Nothing to print"
     );
   });
 });

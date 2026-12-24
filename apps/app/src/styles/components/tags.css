@@ -1,4 +1,4 @@
-/* Status, outcome and offer tags; plain tags; the page result. */
+/* Status, outcome and offer tags; plain tags. */
 @layer components {
   /* ── Status: a dot with the word ───────────────────────────────── */
 
@@ -71,55 +71,7 @@
     height: 0.75rem;
   }
 
-  /* ── The status badge the current list still uses ───────────── */
-
-  .status {
-    --status-bg: var(--color-status-neutral-bg);
-    --status-fg: var(--color-status-neutral-fg);
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    height: 1.375rem;
-    padding-inline: var(--space-2);
-    border-radius: 999px;
-    background: var(--status-bg);
-    color: var(--status-fg);
-    font-size: var(--text-2xs);
-    line-height: var(--text-2xs--lh);
-    font-weight: 560;
-    white-space: nowrap;
-  }
-
-  .status::before {
-    content: "";
-    width: 0.375rem;
-    height: 0.375rem;
-    border-radius: 50%;
-    background: currentColor;
-  }
-
-  .status--drafting::before {
-    background: transparent;
-    box-shadow: inset 0 0 0 1.5px currentColor;
-  }
-
-  .status--applied {
-    --status-bg: var(--color-status-active-bg);
-    --status-fg: var(--color-status-active-fg);
-  }
-
-  .status--interviewing {
-    --status-bg: var(--color-status-progress-bg);
-    --status-fg: var(--color-status-progress-fg);
-  }
-
-  .status--closed::before {
-    border-radius: 1px;
-    height: 1.5px;
-    width: 0.5rem;
-  }
-
-  /* ── Tags and the page result ───────────────────────────────────── */
+  /* ── Plain tags ────────────────────────────────────────────────── */
 
   .tag {
     display: inline-flex;
@@ -133,48 +85,5 @@
     line-height: var(--text-2xs--lh);
     font-weight: 500;
     white-space: nowrap;
-  }
-
-  .tag--accent {
-    border-color: transparent;
-    background: var(--color-status-active-bg);
-    color: var(--color-status-active-fg);
-  }
-
-  .tag--warning {
-    border-color: transparent;
-    background: var(--color-status-progress-bg);
-    color: var(--color-status-progress-fg);
-  }
-
-  .page-result {
-    font-family: var(--font-mono);
-    font-size: var(--text-2xs);
-    line-height: var(--text-2xs--lh);
-    color: var(--color-fg-muted);
-    white-space: nowrap;
-  }
-
-  .page-result--over {
-    color: var(--color-status-progress-fg);
-    font-weight: 600;
-  }
-
-  .page-result--over::before {
-    content: "▲ ";
-  }
-
-  .page-result--none {
-    color: var(--color-fg-subtle);
-  }
-
-  .notice {
-    margin-bottom: var(--space-3);
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-lg);
-    background: var(--color-status-progress-bg);
-    color: var(--color-status-progress-fg);
-    font-size: var(--text-sm);
-    line-height: var(--text-sm--lh);
   }
 }

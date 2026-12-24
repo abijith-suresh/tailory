@@ -13,8 +13,14 @@ import { Menu } from "../components/Menu";
 import { Segmented } from "../components/Segmented";
 import { Select } from "../components/Select";
 import { SideNav } from "../components/SideNav";
-import { STATUS_LABELS, STATUSES, StatusBadge } from "../components/StatusBadge";
-import { BOARD_STATUSES, OfferTag, OUTCOMES, OutcomeTag, StatusTag } from "../components/StatusTag";
+import {
+  BOARD_STATUS_LABELS,
+  BOARD_STATUSES,
+  OfferTag,
+  OUTCOMES,
+  OutcomeTag,
+  StatusTag,
+} from "../components/StatusTag";
 import { Switch } from "../components/Switch";
 import { flip, land } from "../lib/motion";
 import { toast } from "../lib/toast";
@@ -101,7 +107,10 @@ function FlipDemo() {
 
 // Every shared component in one place, for design review. Served by `npm run dev` only.
 export default function Components() {
-  const statusOptions = STATUSES.map((status) => ({ value: status, label: STATUS_LABELS[status] }));
+  const statusOptions = BOARD_STATUSES.map((status) => ({
+    value: status,
+    label: BOARD_STATUS_LABELS[status],
+  }));
   const [dialogOpen, setDialogOpen] = createSignal(false);
   const [dialogError, setDialogError] = createSignal("");
   const [confirmOpen, setConfirmOpen] = createSignal(false);
@@ -232,9 +241,6 @@ export default function Components() {
           <div class="dev-row-wrap">
             <OfferTag />
             <For each={OUTCOMES}>{(outcome) => <OutcomeTag outcome={outcome} />}</For>
-          </div>
-          <div class="dev-row-wrap">
-            <For each={STATUSES}>{(status) => <StatusBadge status={status} />}</For>
           </div>
         </Section>
 

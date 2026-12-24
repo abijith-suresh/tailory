@@ -208,7 +208,6 @@
     padding-left: var(--space-3);
   }
 
-  .tailor-row--open .entry-row__button,
   .tailor-row.entry-row--open .tailor-row__head {
     border-top-left-radius: inherit;
   }
