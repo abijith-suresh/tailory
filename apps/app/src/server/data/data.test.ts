@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { EMPTY_RESUME, type ResumeSchema } from "@tailory/core";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { freshDatabase } from "../testing/database";
 import {
@@ -43,6 +43,10 @@ const resume = (name: string, bullets: string[] = []): ResumeSchema => ({
 
 describe("the data layer", () => {
   let you: DataContext;
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   beforeEach(() => {
     you = { db: freshDatabase(), actor: user };
@@ -170,6 +174,7 @@ describe("the data layer", () => {
 
     it("moves the status and keeps the dates in step", () => {
       const created = createApplication(you, { company: "Stripe", role: "Engineer" });
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 1000 });
       const applied = updateApplication(you, created.id, { status: "applied" });
       expect(applied.appliedAt).not.toBeNull();
       expect(applied.closedAt).toBeNull();

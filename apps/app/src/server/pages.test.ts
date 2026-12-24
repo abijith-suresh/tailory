@@ -1,5 +1,5 @@
 import { EMPTY_RESUME, type ResumeSchema } from "@tailory/core";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   createApplication,
@@ -48,6 +48,10 @@ describe("the Applications screens' server side", () => {
   let ada: DataContext;
   let bullets: { id: string; text: string }[];
   let workId: string;
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
   beforeEach(() => {
     const db = freshDatabase();
@@ -146,6 +150,7 @@ describe("the Applications screens' server side", () => {
     it("moves a card, says which change to undo, and the undo puts it back", async () => {
       const id = await make("Stripe", "Engineer");
       const before = getApplication(ada, id);
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 1000 });
       const moved = editApplication(ada, id, {
         type: "status",
         status: "closed",
