@@ -13,7 +13,7 @@ const print = (stream: NodeJS.WriteStream) => (text: string) =>
   void stream.write(text.endsWith("\n") ? text : `${text}\n`);
 
 try {
-  process.exitCode = await main(process.argv.slice(2), process.env, {
+  await main(process.argv.slice(2), process.env, {
     out: print(process.stdout),
     err: print(process.stderr),
   });

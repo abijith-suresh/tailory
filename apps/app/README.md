@@ -21,15 +21,22 @@ When you're happy, download a PDF or a JSON Resume file.
 
 ## Start
 
-You need Node.js 24.19 or later.
+You need Node.js 24.19 or later. Run both commands to install Tailory and its agent skill. Run
+them again to update.
 
 ```sh
 npm install -g tailory@dev
-tailory ui --open
+npx skills add -g abijith-suresh/tailory
 ```
 
-On first run, it offers to install the agent skill (or run `tailory skill install`). Update with
-`tailory update`.
+The second command asks which of your coding agents get the skill. It is a separate tool that sends
+anonymous usage data to its maker, unless you set `DISABLE_TELEMETRY=1`.
+
+Then start it:
+
+```sh
+tailory ui --open
+```
 
 Tailory starts in the background and opens in your browser at `http://127.0.0.1:4413`. Without
 `--open`, it prints the address for you to open.

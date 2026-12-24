@@ -41,7 +41,6 @@
 
     --color-danger: light-dark(#b42318, #f87171);
     --color-danger-hover: light-dark(#931c13, #fb9a9a);
-    --color-danger-tint: light-dark(#fbeae8, #3a1d1d);
     --color-over: light-dark(#ba3e0b, #fb923c);
     --color-fits: light-dark(#1c7842, #4ade80);
 
@@ -64,8 +63,6 @@
     /* Tinted pills (outcomes, the offer tag, page results): ink 4.5:1 or more on its tint. */
     --color-status-neutral-bg: light-dark(#ebeae5, #2a2c32);
     --color-status-neutral-fg: light-dark(#4a4c53, #c3c5cc);
-    --color-status-active-bg: var(--color-selected);
-    --color-status-active-fg: light-dark(#2233b0, #b8c0ff);
     --color-status-progress-bg: light-dark(#f6ecd6, #3a2f17);
     --color-status-progress-fg: light-dark(#74500a, #ecc878);
     --color-status-positive-bg: light-dark(#e0f0e4, #1d3324);

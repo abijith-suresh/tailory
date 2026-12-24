@@ -27,15 +27,11 @@ built app and how it works.
 | `npm run test:platform`                         | What CI checks on Windows and macOS: `pack:check`                |
 | `npm run test:smoke --workspace tailory`        | Pack the app, install it in an empty folder, and drive it        |
 | `npm run test:smoke:launch --workspace tailory` | Pack the app and check its background server                     |
-| `npm run test:smoke:global --workspace tailory` | Pack, `install -g` into a temp prefix, check the bin             |
+| `npm run test:smoke:global --workspace tailory` | Pack, `install -g` into a temp prefix, install again over it     |
 | `npm run format`                                | Fix formatting with Biome                                        |
 | `npm run lint:fix`                              | Fix lint findings with Biome                                     |
 
 Install the Playwright browsers once per machine with `npx playwright install`.
-
-`pack:check` also runs in the job that packs the published file, so it uses the Skills CLI from the
-lockfile. Keep the root `skills` dev dependency equal to `SKILLS_CLI_VERSION` in
-`apps/app/src/client/skill.ts`.
 
 Git hooks run on your machine. `pre-commit` runs Biome on staged files, `commit-msg` runs
 commitlint, and `pre-push` runs `npm run verify`.

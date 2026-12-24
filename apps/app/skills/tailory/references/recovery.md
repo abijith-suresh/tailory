@@ -61,15 +61,3 @@ Exit 1 with a message that names the field (for example `Unknown field "excludes
 ## Export link expired or refused
 
 Download links last one hour and stop working when Tailory stops (they are signed with a key made at start). Run `export-resume` again.
-
-## Update refuses (`unsupported-install`)
-
-`tailory update` only works on a global npm install. For npx runs, local checkouts, pnpm/bun/yarn globals it prints the exact command instead, e.g. `npm install -g tailory@dev`, and exits 1 with `--json` code `unsupported-install`. Install that way once; `npx tailory@dev` keeps working meanwhile but cannot self-update. Never retry with sudo.
-
-## Update refuses (`no-stable-release` / `downgrade`)
-
-The `stable` channel (npm `latest`) still points at a `0.0.0` / `0.0.0-dev.…` placeholder because no stable release exists yet (`no-stable-release`), or the target is older than the installed version (`downgrade`). Use the default channel (`tailory update` on a dev install tracks `dev`), or pass `--channel dev`. An explicit `--channel` is also how you deliberately downgrade a real release. `tailory update --check` works from any install and reports the refusal as a note without failing. And ask the user before running `tailory update` at all: it stops a running Tailory and replaces the global binary.
-
-## Skill install failed (offline / npx unavailable)
-
-The one-time first-run offer prints a hint and stores nothing, so it may ask again next interactive run; run `tailory skill install` later when online. In a terminal, install shows the Skills CLI's agent picker — the user picks which agents get the skill; non-interactive installs reuse that stored pick. Check `tailory skill status --json` afterwards: `installed: true` with `matchesCli: true` is healthy; `matchesCli: false` means the canonical copy in `~/.agents/skills/tailory` differs from this CLI's bundled skill — reinstall. `tailory skill remove` clears the skill and records the decline — ask the user before running it. The env var `TAILORY_NO_SKILL_PROMPT=1` (also `true`/`yes`) suppresses the offer without recording a choice.

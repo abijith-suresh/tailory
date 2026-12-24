@@ -7,7 +7,6 @@ import { renderHtml } from "./render.testing";
 import { Segmented } from "./Segmented";
 import { Select } from "./Select";
 import { SideNav } from "./SideNav";
-import { STATUSES, StatusBadge } from "./StatusBadge";
 import { BOARD_STATUSES, OfferTag, OUTCOMES, OutcomeTag, StatusTag } from "./StatusTag";
 import { Switch } from "./Switch";
 
@@ -91,15 +90,6 @@ describe("Select", () => {
       ["drafting", false],
       ["applied", true],
     ]);
-  });
-});
-
-describe("StatusBadge", () => {
-  it("shows the word for each of the four statuses", () => {
-    const words = STATUSES.map(
-      (status) => renderHtml(() => <StatusBadge status={status} />).body.textContent
-    );
-    expect(words).toEqual(["Drafting", "Applied", "Interviewing", "Closed"]);
   });
 });
 
