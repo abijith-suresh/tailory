@@ -23,7 +23,7 @@ export function buildMinimalRenderModel(
       label: resume.basics.label,
       contactItems: contactItems(resume.basics),
     },
-    sections: buildSections(resume, { subtitleMode: "inline", groupSeparator: ", " }),
+    sections: buildSections(resume, { subtitleMode: "inline" }),
   };
 }
 

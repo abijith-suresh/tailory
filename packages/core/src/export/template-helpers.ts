@@ -11,6 +11,8 @@ import type {
 } from "../types/resume.ts";
 
 const A4_PAGE_WIDTH = 595.28;
+/** Between items on one line. The space before the bar doesn't break, so no line starts with it. */
+export const SEPARATOR = "\u00a0| ";
 const countries = new Intl.DisplayNames(["en"], {
   type: "region",
   style: "short",
@@ -233,35 +235,19 @@ export function renderBulletLines(
   }));
 }
 
-export interface SkillsTextOptions {
-  groupSeparator?: string;
-}
-
-export function formatSkillsText(
-  skills: ResumeSkill[] | undefined,
-  options: SkillsTextOptions = {}
-): string | undefined {
+export function formatSkillsText(skills: ResumeSkill[] | undefined): string | undefined {
   if (!skills || skills.length === 0) return undefined;
 
-  const separator = options.groupSeparator ?? ", ";
   const parts = skills
     .map((skill) => joinDefined([skill.name, skill.keywords?.join(", ")], ": "))
     .filter(Boolean) as string[];
 
-  return parts.length > 0 ? parts.join(separator) : undefined;
+  return parts.length > 0 ? parts.join(SEPARATOR) : undefined;
 }
 
-export interface LanguagesTextOptions {
-  groupSeparator?: string;
-}
-
-export function formatLanguagesText(
-  languages: ResumeLanguage[] | undefined,
-  options: LanguagesTextOptions = {}
-): string | undefined {
+export function formatLanguagesText(languages: ResumeLanguage[] | undefined): string | undefined {
   if (!languages || languages.length === 0) return undefined;
 
-  const separator = options.groupSeparator ?? ", ";
   const parts = languages
     .map((language) => {
       const name = language.language.trim();
@@ -275,25 +261,17 @@ export function formatLanguagesText(
     })
     .filter(Boolean) as string[];
 
-  return parts.length > 0 ? parts.join(separator) : undefined;
+  return parts.length > 0 ? parts.join(SEPARATOR) : undefined;
 }
 
-export interface InterestsTextOptions {
-  groupSeparator?: string;
-}
-
-export function formatInterestsText(
-  interests: ResumeInterest[] | undefined,
-  options: InterestsTextOptions = {}
-): string | undefined {
+export function formatInterestsText(interests: ResumeInterest[] | undefined): string | undefined {
   if (!interests || interests.length === 0) return undefined;
 
-  const separator = options.groupSeparator ?? ", ";
   const parts = interests
     .map((interest) => joinDefined([interest.name, interest.keywords?.join(", ")], ": "))
     .filter(Boolean) as string[];
 
-  return parts.length > 0 ? parts.join(separator) : undefined;
+  return parts.length > 0 ? parts.join(SEPARATOR) : undefined;
 }
 
 function getContentWidth(pageMargins: PdfMargin): number {

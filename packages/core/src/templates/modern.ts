@@ -25,15 +25,15 @@ export function buildModernRenderModel(
     },
     sections: buildSections(resume, {
       subtitleMode: "stacked",
-      groupSeparator: " | ",
+      // Points between entries: a line of body text and a little over.
       spacerAfter: {
-        work: 6,
-        volunteer: 6,
-        education: 4,
-        awards: 4,
-        publications: 4,
-        projects: 4,
-        references: 4,
+        work: 17.7,
+        volunteer: 17.7,
+        education: 15.7,
+        awards: 15.7,
+        publications: 15.7,
+        projects: 15.7,
+        references: 15.7,
       },
     }),
   };

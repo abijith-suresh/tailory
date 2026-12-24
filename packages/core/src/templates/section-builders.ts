@@ -34,8 +34,6 @@ export interface SectionStyle {
   /** Headings that differ from the usual ones. */
   titles?: Partial<Record<ResumeSectionKey, string>>;
   subtitleMode: "inline" | "stacked";
-  /** Between skill groups, languages and interests. */
-  groupSeparator: string;
   /** Space after each entry of a section. */
   spacerAfter?: Partial<Record<ResumeSectionKey, number>>;
   /** Rules off every section but the last. */
@@ -65,11 +63,8 @@ function withLink({ url, showUrl, ...entry }: Printed): ResumeEntryModel {
 
 const bullets = (highlights?: ResumeHighlight[]) => highlights?.map((highlight) => highlight.text);
 
-const labelled = (label: string, values?: string[]) =>
-  values?.length ? `${label}: ${values.join(", ")}` : undefined;
-
 export function buildSections(resume: ResumeSchema, style: SectionStyle): ResumeSectionModel[] {
-  const { subtitleMode, groupSeparator } = style;
+  const { subtitleMode } = style;
   const heading = (id: ResumeSectionKey) => ({
     id,
     title: style.titles?.[id] ?? TITLES[id],
@@ -120,7 +115,7 @@ export function buildSections(resume: ResumeSchema, style: SectionStyle): Resume
       meta: formatDateRange(school.startDate, school.endDate),
       details: [
         school.score ? `GPA: ${school.score}` : undefined,
-        labelled("Courses", school.courses),
+        school.courses?.length ? `Courses: ${school.courses.join(", ")}` : undefined,
       ].filter((detail) => detail !== undefined),
     })),
     entries("awards", resume.awards, (award) => ({
@@ -137,9 +132,9 @@ export function buildSections(resume: ResumeSchema, style: SectionStyle): Resume
       meta: formatDateRange(publication.releaseDate),
       body: publication.summary,
     })),
-    text("skills", formatSkillsText(resume.skills, { groupSeparator })),
-    text("languages", formatLanguagesText(resume.languages, { groupSeparator })),
-    text("interests", formatInterestsText(resume.interests, { groupSeparator })),
+    text("skills", formatSkillsText(resume.skills)),
+    text("languages", formatLanguagesText(resume.languages)),
+    text("interests", formatInterestsText(resume.interests)),
     entries("projects", resume.projects, (project) => ({
       title: project.name,
       url: project.url,
@@ -147,7 +142,7 @@ export function buildSections(resume: ResumeSchema, style: SectionStyle): Resume
       subtitle: joinDefined([project.roles?.join(", "), project.entity, project.type], " · "),
       meta: formatDateRange(project.startDate, project.endDate),
       body: project.description,
-      details: [labelled("Keywords", project.keywords)].filter((detail) => detail !== undefined),
+      details: project.keywords?.length ? [project.keywords.join(", ")] : [],
       bullets: bullets(project.highlights),
     })),
     entries("references", resume.references, (reference) => ({

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { CONTACT_KEYS, contactProfileKey } from "../applications/items.ts";
 import { resolveApplication } from "../applications/resolve.ts";
+import { SEPARATOR } from "../export/template-helpers.ts";
 import { resolveResumeDesignSettings } from "../resume/design.ts";
 import { loadTestPdfMake, sampleApplication } from "../test/support.ts";
 import { buildModernRenderModel, modernTemplate } from "./modern.ts";
@@ -122,19 +123,23 @@ describe("modernTemplate", () => {
     expect(headerStack).toHaveLength(3);
     expect(headerStack[2]).toEqual({
       text: [
-        "jane.doe.very.long.email@example.dev",
-        " | ",
-        "+1 (555) 123-4567",
-        " | ",
-        "San Francisco, CA, US",
-        " | ",
-        { text: "janedoe.dev", link: "https://www.janedoe.dev/" },
-        " | ",
-        { text: "github.com/janedoe", link: "https://github.com/janedoe/" },
-        " | ",
-        { text: "linkedin.com/in/jane-doe", link: "https://www.linkedin.com/in/jane-doe/" },
-        " | ",
-        { text: "blog.janedoe.dev", link: "https://blog.janedoe.dev" },
+        { text: "jane.doe.very.long.email@example.dev", noWrap: true },
+        SEPARATOR,
+        { text: "+1 (555) 123-4567", noWrap: true },
+        SEPARATOR,
+        { text: "San Francisco, CA, US", noWrap: true },
+        SEPARATOR,
+        { text: "janedoe.dev", link: "https://www.janedoe.dev/", noWrap: true },
+        SEPARATOR,
+        { text: "github.com/janedoe", link: "https://github.com/janedoe/", noWrap: true },
+        SEPARATOR,
+        {
+          text: "linkedin.com/in/jane-doe",
+          link: "https://www.linkedin.com/in/jane-doe/",
+          noWrap: true,
+        },
+        SEPARATOR,
+        { text: "blog.janedoe.dev", link: "https://blog.janedoe.dev", noWrap: true },
       ],
       style: "contactLine",
     });
@@ -193,7 +198,13 @@ describe("modernTemplate", () => {
       { text: "Jane Doe", style: "name" },
       { text: "Senior Frontend Engineer", style: "label" },
       {
-        text: "jane.doe.very.long.email@example.dev | +1 (555) 123-4567 | San Francisco, CA, US",
+        text: [
+          { text: "jane.doe.very.long.email@example.dev", noWrap: true },
+          SEPARATOR,
+          { text: "+1 (555) 123-4567", noWrap: true },
+          SEPARATOR,
+          { text: "San Francisco, CA, US", noWrap: true },
+        ],
         style: "contactLine",
       },
     ]);

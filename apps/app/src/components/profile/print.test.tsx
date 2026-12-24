@@ -1,5 +1,6 @@
 import {
   buildPdfDocument,
+  contactItems,
   EMPTY_RESUME,
   type ResumeSchema,
   TEMPLATE_IDS,
@@ -133,5 +134,39 @@ describe("every field of the profile", () => {
         : !text.includes(value.text?.replace(/\s/g, "") ?? "")
     );
     expect(missing).toEqual([]);
+  });
+});
+
+/** The first page's text, line by line. */
+const printedLines = async (of: ResumeSchema, template: TemplateId) => {
+  const pdfMake = await loadPdfMake();
+  const bytes = await pdfMake.createPdf(buildPdfDocument(of, template)).getBuffer();
+  const pdf = await getDocument({ data: new Uint8Array(bytes), verbosity: 0 }).promise;
+  const lines = new Map<number, string>();
+  for (const item of (await (await pdf.getPage(1)).getTextContent()).items) {
+    if (!("str" in item)) continue;
+    const y = Math.round(item.transform[5] as number);
+    lines.set(y, (lines.get(y) ?? "") + item.str);
+  }
+  return [...lines.values()].map((line) => line.replaceAll("\u00a0", " ").trim());
+};
+
+describe("a contact line too long for one line", () => {
+  // Addresses with a place to break after every other character, so a line's end falls on one.
+  const long = structuredClone(EMPTY_RESUME) as ResumeSchema;
+  long.basics.name = "Maya Fernandes";
+  long.basics.profiles = Array.from({ length: 40 }, (_, index) => ({
+    id: `${index}`,
+    network: "Code",
+    username: "",
+    url: `https://code.example/a-b-c-d-e-f-g-h-i-j-k-l-m-n-${"o".repeat(index % 7)}-${index}`,
+  }));
+
+  it.each(TEMPLATE_IDS)("breaks only between items in %s", async (template) => {
+    const lines = await printedLines(long, template);
+    for (const { text } of contactItems(long.basics)) {
+      expect(lines.some((line) => line.includes(text))).toBe(true);
+    }
+    expect(lines.filter((line) => line.startsWith("|"))).toEqual([]);
   });
 });

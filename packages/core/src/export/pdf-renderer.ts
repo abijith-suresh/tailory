@@ -9,6 +9,7 @@ import {
   renderBulletLines,
   renderDivider,
   renderEntryHeader,
+  SEPARATOR,
   spacing,
 } from "./template-helpers.ts";
 
@@ -43,8 +44,9 @@ function renderEntryBody(
     ),
     ...renderBulletLines(entry.bullets, { marker: "-", style: bulletStyle }),
     ...(entry.address ? [{ ...entry.address, style: "link" } satisfies Content] : []),
+    // A margin, not an empty line: at the foot of a page a line would move on and open the next one.
     ...(entry.spacerAfter
-      ? [{ text: "", margin: spacing.after(entry.spacerAfter) } satisfies Content]
+      ? [{ stack: [], margin: spacing.after(entry.spacerAfter) } satisfies Content]
       : []),
   ];
 }
@@ -183,13 +185,11 @@ function renderContactLine(
   const items = header.contactItems;
   if (!items?.length) return null;
 
-  const separator = " | ";
-  const text: Content = items.some((item) => item.link)
-    ? items.flatMap((item, index) => {
-        const part: Content = item.link ? { text: item.text, link: item.link } : item.text;
-        return index === 0 ? [part] : [separator, part];
-      })
-    : items.map((item) => item.text).join(separator);
+  const text: Content = items.flatMap(({ text, link }, index) => {
+    // An item stays on one line, unless it is too long to have a line to itself.
+    const part = { text, ...(link && { link }), noWrap: text.length <= 80 };
+    return index === 0 ? [part] : [SEPARATOR, part];
+  });
 
   return { text, style, ...(margin ? { margin } : {}) } satisfies Content;
 }
