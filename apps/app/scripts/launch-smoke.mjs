@@ -292,6 +292,22 @@ try {
   const lost = confirmed.filter((company) => !companies.includes(company));
   check(lost.length === 0, `kill -9 lost confirmed writes: ${lost.join(", ")}`);
 
+  // A data file that can't be read is named and left alone, from a start and from a command.
+  const dataFile = path.join(dataDir, "tailory.db");
+  const intact = readFileSync(dataFile);
+  const damaged = intact.subarray(0, 5_000);
+  writeFileSync(dataFile, damaged);
+  for (const args of [["ui", "--port", "0"], ["get-profile"]]) {
+    const result = await tailory(args);
+    check(result.code === 1, `tailory ${args[0]} on a damaged file exited ${result.code}`);
+    check(
+      result.stderr.includes(`can't read ${dataFile}`) && !result.stderr.includes("    at "),
+      `tailory ${args[0]} on a damaged file said: ${result.stderr}`
+    );
+  }
+  check(readFileSync(dataFile).equals(damaged), "Tailory changed a data file it can't read");
+  writeFileSync(dataFile, intact);
+
   // Idle: an open tab keeps it running; with nothing using it, it stops by itself.
   const idle = await tailory(["ui", "--port", "0"], { TAILORY_IDLE_MS: "3000" });
   const idleUrl = urlOf(idle.stdout);

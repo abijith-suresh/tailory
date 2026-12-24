@@ -70,8 +70,48 @@ const SCHEMA_STEPS = [
 /** How long to wait for another Tailory to let go, which a command does within a moment. */
 const LOCK_WAIT_MS = 2_000;
 
-const SQLITE_BUSY = 5;
-const isBusy = (error: unknown) => (error as { errcode?: number }).errcode === SQLITE_BUSY;
+// SQLite's result codes: https://www.sqlite.org/rescode.html
+const BUSY = 5;
+const DAMAGED = [11, 26];
+const FULL = 13;
+const NOT_ALLOWED = [3, 8, 14];
+
+/** SQLite's result code for an error, without its extended part. Undefined for other errors. */
+const sqliteCode = (error: unknown) => {
+  const { errcode } = error as { errcode?: number };
+  return errcode === undefined ? undefined : errcode & 0xff;
+};
+
+/**
+ * What to tell the person about an error from the data folder or its database, or null when it is
+ * something else.
+ */
+export const explainDataError = (error: unknown, dataDir: string): DatabaseError | null => {
+  if (error instanceof DatabaseError) return error;
+  const sqlite = sqliteCode(error) ?? 0;
+  const system = (error as NodeJS.ErrnoException).code ?? "";
+  if (sqlite === BUSY) {
+    return new DatabaseError(
+      `Another Tailory is using ${dataDir}. Try again in a moment, or stop it first.`
+    );
+  }
+  if (DAMAGED.includes(sqlite)) {
+    return new DatabaseError(
+      `Tailory can't read ${databaseFile(dataDir)}: the file is damaged. It was left as it is. Put a copy from a backup in its place, or move it out of the folder to start empty.`
+    );
+  }
+  if (sqlite === FULL || system === "ENOSPC") {
+    return new DatabaseError(
+      `The disk is full, so Tailory can't save to ${dataDir}. Free some space, then try again.`
+    );
+  }
+  if (NOT_ALLOWED.includes(sqlite) || ["EACCES", "EPERM", "EROFS"].includes(system)) {
+    return new DatabaseError(
+      `Tailory isn't allowed to write to ${dataDir}. Check that the folder and the files in it belong to your account and aren't read-only.`
+    );
+  }
+  return null;
+};
 
 const updateSchema = (db: Db, file: string) => {
   const { user_version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
@@ -80,6 +120,8 @@ const updateSchema = (db: Db, file: string) => {
       `${file} was saved by a newer Tailory, and this one can't read it. Update Tailory, then try again.`
     );
   }
+  // Nothing to write, so data on a full disk can still be read.
+  if (user_version === SCHEMA_STEPS.length) return;
   for (const step of SCHEMA_STEPS.slice(user_version)) db.exec(step);
   db.exec(`PRAGMA user_version = ${SCHEMA_STEPS.length}`);
 };
@@ -89,19 +131,22 @@ const updateSchema = (db: Db, file: string) => {
  * lock lasts until the database is closed or the process ends, however it ends.
  */
 export const openDatabase = (dataDir: string): Db => {
-  prepareDataDir(dataDir);
   const file = databaseFile(dataDir);
-  const db = new DatabaseSync(file, { timeout: LOCK_WAIT_MS });
+  let db: Db | undefined;
   try {
+    prepareDataDir(dataDir);
+    db = new DatabaseSync(file, { timeout: LOCK_WAIT_MS });
     chmodSync(file, 0o600);
-    // A confirmed write must survive a power cut. SQLite's default rollback journal with
-    // synchronous=EXTRA syncs the journal, the data and the folder before a commit returns, and
-    // fullfsync makes macOS empty the drive's cache too. A write-ahead log would sync less, but its
+    // A confirmed write must survive a power cut. With synchronous=FULL a commit returns once the
+    // journal, the database and the emptied journal are each synced, and fullfsync makes macOS
+    // empty the drive's cache too. TRUNCATE because in exclusive mode SQLite otherwise keeps the
+    // journal's old content, and erased text with it. A write-ahead log would sync less, but its
     // gain is readers beside a writer, which one process never has, and it keeps new writes in a
     // second file. In exclusive mode the lock this first transaction takes is never let go.
     db.exec(`
       PRAGMA locking_mode = EXCLUSIVE;
-      PRAGMA synchronous = EXTRA;
+      PRAGMA journal_mode = TRUNCATE;
+      PRAGMA synchronous = FULL;
       PRAGMA fullfsync = ON;
       BEGIN EXCLUSIVE;
     `);
@@ -109,11 +154,8 @@ export const openDatabase = (dataDir: string): Db => {
     db.exec("COMMIT");
     return db;
   } catch (error) {
-    db.close();
-    if (!isBusy(error)) throw error;
-    throw new DatabaseError(
-      `Another Tailory is using ${dataDir}. Try again in a moment, or stop it first.`
-    );
+    db?.close();
+    throw explainDataError(error, dataDir) ?? error;
   }
 };
 
@@ -125,7 +167,7 @@ export const isDatabaseOpen = (dataDir: string): boolean => {
     db.exec("PRAGMA schema_version");
     return false;
   } catch (error) {
-    return isBusy(error);
+    return sqliteCode(error) === BUSY;
   } finally {
     db?.close();
   }

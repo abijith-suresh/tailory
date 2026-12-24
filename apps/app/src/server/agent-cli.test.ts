@@ -23,7 +23,7 @@ import {
   serverFile,
 } from "./agent-cli";
 import { standardDataDir } from "./config";
-import { openDatabase } from "./db";
+import { databaseFile, openDatabase } from "./db";
 import { resetRuntime, setAgentKey } from "./runtime";
 import { driveResumeFlow, RESUME_TOOLS, type ToolAnswer } from "./testing/resume-flow";
 import { startTestServer, type TestServer } from "./testing/server";
@@ -98,6 +98,18 @@ describe("a running server", () => {
     const bad = await send("get_application", { id: 7 });
     expect(bad.status).toBe(400);
     expect(((await bad.json()) as { error: string }).error).toContain("→ at id");
+  });
+
+  it("says so when the disk is full", async () => {
+    // As small as the database already is, so SQLite fails the way it does on a full disk.
+    server.db.exec("PRAGMA max_page_count = 1");
+    try {
+      const response = await send("update_profile", { basics: { summary: "x".repeat(4_000) } });
+      const { error } = (await response.json()) as { error: string };
+      expect(error).toContain("The disk is full");
+    } finally {
+      server.db.exec("PRAGMA max_page_count = 1000000");
+    }
   });
 
   it("sends `tailory <command>` to the server named in server.json", async () => {
@@ -211,6 +223,26 @@ describe("with no server running", () => {
       expect(readFileSync(path.join(folder, "PG_VERSION"), "utf8")).toBe("17\n");
     } finally {
       rmSync(older, { recursive: true, force: true });
+    }
+  });
+
+  it("names a data file it can't read, and leaves it alone", async () => {
+    const damaged = tempHome();
+    const damagedEnv = { XDG_DATA_HOME: damaged };
+    const dataDir = standardDataDir(process.platform, damagedEnv, "/nowhere");
+    try {
+      openDatabase(dataDir).close();
+      const file = databaseFile(dataDir);
+      const truncated = readFileSync(file).subarray(0, 5_000);
+      for (const content of [Buffer.from("not a database ".repeat(500)), truncated]) {
+        writeFileSync(file, content);
+        const { io, err } = capture();
+        expect(await runAgentCommand(["get-profile"], damagedEnv, io)).toBe(1);
+        expect(err).toEqual([expect.stringContaining(`can't read ${file}`)]);
+        expect(readFileSync(file).equals(content)).toBe(true);
+      }
+    } finally {
+      rmSync(damaged, { recursive: true, force: true });
     }
   });
 

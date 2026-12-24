@@ -7,7 +7,14 @@ import { createInterface } from "node:readline";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { DatabaseError, databaseFile, isDatabaseOpen, openDatabase } from "./db";
+import {
+  DatabaseError,
+  databaseFile,
+  explainDataError,
+  isDatabaseOpen,
+  openDatabase,
+  transaction,
+} from "./db";
 
 const DB_MODULE = new URL("./db.ts", import.meta.url).href;
 
@@ -50,6 +57,8 @@ const HOLD = `console.log("open"); setInterval(() => {}, 1_000);`;
 
 describe("openDatabase", () => {
   it("lets one process at a time have the data, and the next in once that one is gone", async () => {
+    // With the schema in place already, so opening it writes nothing.
+    openDatabase(dataDir).close();
     const lines = inAnotherProcess(HOLD);
     expect((await lines.next()).value).toBe("open");
     expect(isDatabaseOpen(dataDir)).toBe(true);
@@ -108,6 +117,26 @@ describe("openDatabase", () => {
     db.close();
   });
 
+  it("says so when the disk is full, and saves nothing of that write", () => {
+    const db = openDatabase(dataDir);
+    // As small as the database already is, so SQLite fails the way it does on a full disk.
+    db.exec("PRAGMA max_page_count = 1");
+    let failed: unknown;
+    try {
+      transaction(db, () =>
+        db.prepare("INSERT INTO profile VALUES (1, '', ?)").run("x".repeat(1e5))
+      );
+    } catch (error) {
+      failed = error;
+    }
+    expect(explainDataError(failed, dataDir)?.message).toContain("The disk is full");
+    const full = Object.assign(new Error("write"), { code: "ENOSPC" });
+    expect(explainDataError(full, dataDir)?.message).toContain("The disk is full");
+    expect(explainDataError(new Error("anything else"), dataDir)).toBeNull();
+    expect(db.prepare("SELECT * FROM profile").all()).toEqual([]);
+    db.close();
+  });
+
   it.skipIf(process.platform === "win32")("keeps other accounts out of the data folder", () => {
     chmodSync(dataDir, 0o775);
     const db = openDatabase(dataDir);
@@ -115,10 +144,9 @@ describe("openDatabase", () => {
     db.exec("INSERT INTO profile VALUES (1, '', '{}')");
     const mode = (file: string) => statSync(file).mode & 0o777;
     expect(mode(dataDir)).toBe(0o700);
+    db.close();
     const files = readdirSync(dataDir);
     expect(files).toEqual(["tailory.db", "tailory.db-journal"]);
     for (const file of files) expect(mode(path.join(dataDir, file)), file).toBe(0o600);
-    db.close();
-    expect(readdirSync(dataDir)).toEqual(["tailory.db"]);
   });
 });

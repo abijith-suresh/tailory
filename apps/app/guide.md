@@ -88,7 +88,8 @@ Linux, `~/Library/Application Support/Tailory` on macOS, `%LOCALAPPDATA%\Tailory
 
 The folder and its files are readable by your account only. The lock on `tailory.db` is the operating
 system's, so it goes when the process does, even after a crash. A saved change is on the disk before
-Tailory confirms it. A `tailory.db-journal` file beside it is part of the database while Tailory runs.
+Tailory confirms it. A `tailory.db-journal` file beside it holds a save under way, and is empty
+otherwise.
 
 The schema (`src/server/db.ts`) is one profile row, the applications, and the change log. The database
 records its schema version, and a Tailory older than the data refuses to open it. Earlier dev builds

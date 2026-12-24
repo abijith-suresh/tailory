@@ -9,6 +9,8 @@ Tailory keeps its data in one SQLite file, `tailory.db`, and has no dependencies
 - A crash never locks you out: the next start or command works at once.
 - Only your account can read the data folder and its files.
 - A Tailory older than the data refuses to open it, instead of damaging it.
+- Erasing everything also clears the erased text from the data file.
+- A damaged data file, a full disk or a folder Tailory can't write to gets a plain message.
 - It starts faster and uses far less memory and disk space.
 
 Breaking:

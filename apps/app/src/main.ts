@@ -21,7 +21,7 @@ import {
   USAGE,
 } from "./server/config";
 import { localCommand } from "./server/connect";
-import { DatabaseError, type Db, olderDataNotice, openDatabase } from "./server/db";
+import { type Db, explainDataError, olderDataNotice, openDatabase } from "./server/db";
 import { createTailoryServer, IDLE_EXIT_MS, type Requests, watchIdle } from "./server/lifecycle";
 import { setAgentKey, setRuntime } from "./server/runtime";
 import {
@@ -57,15 +57,17 @@ const listen = (config: Config, listener: NodeListener, stop: () => (() => void)
   });
 
 const describeStartupError = (error: unknown, config: Config): string => {
-  const { code } = error as NodeJS.ErrnoException;
+  const { code, syscall } = error as NodeJS.ErrnoException;
   if (code === "EADDRINUSE") {
     return `Port ${config.port} is already in use. Pick another with --port.`;
   }
-  if (code === "EACCES" || code === "EPERM") {
+  if (syscall === "listen" && (code === "EACCES" || code === "EPERM")) {
     return `Not allowed to listen on ${HOST}:${config.port}. Pick another port with --port.`;
   }
-  if (error instanceof DatabaseError) return error.message;
-  return `Tailory could not start: ${(error as Error).stack ?? String(error)}`;
+  return (
+    explainDataError(error, config.dataDir)?.message ??
+    `Tailory could not start: ${(error as Error).stack ?? String(error)}`
+  );
 };
 
 /**

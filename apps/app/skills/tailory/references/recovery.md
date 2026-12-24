@@ -10,6 +10,18 @@ One process has the data open at a time, and a second one refuses. Run `tailory 
 
 The data was last opened by a newer version than this one. Nothing was changed. Ask the user to update Tailory, then retry.
 
+## "Tailory can't read ..."
+
+The data file is damaged. Tailory left it as it is and won't open it. Tell the user which file it is. If they have a backup, they can put it in its place. Never delete the file, and move it out of the folder to start empty only when the user says so.
+
+## "The disk is full"
+
+The change was not saved. Ask the user to free some space, then run the command again.
+
+## "Tailory isn't allowed to write to ..."
+
+The data folder, or a file in it, belongs to another account or is read-only. Tell the user which folder it is. Don't change its owner or permissions yourself.
+
 ## "This Tailory starts empty"
 
 An earlier version kept its data in a format this one can't read. The message names the folder it is still in, and appears once. Tell the user, and leave that folder alone. They can import a resume to start again.

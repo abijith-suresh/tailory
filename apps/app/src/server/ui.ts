@@ -1,12 +1,12 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { closeSync, openSync, readFileSync } from "node:fs";
+import { closeSync, openSync, readFileSync, writeSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { PRESENCE_PATH } from "../lib/presence";
 import { AGENT_KEY_HEADER, runningServer, SERVER_PID_HEADER, type ServerInfo } from "./agent-cli";
 import type { Config } from "./config";
-import { isDatabaseOpen, olderDataNotice, prepareDataDir } from "./db";
+import { explainDataError, isDatabaseOpen, olderDataNotice, prepareDataDir } from "./db";
 import { IDLE_EXIT_MS, STOP_PATH } from "./lifecycle";
 
 // `tailory ui` starts Tailory in the background, or finds the one already serving this data
@@ -89,7 +89,14 @@ const ensureServer = async (config: Config, options: UiOptions): Promise<Found> 
     };
   }
 
-  const child = options.launch();
+  let child: Launched;
+  try {
+    child = options.launch();
+  } catch (error) {
+    const problem = explainDataError(error, config.dataDir);
+    if (!problem) throw error;
+    return { error: problem.message };
+  }
   let exited = false;
   let launchError: Error | undefined;
   const onExit = () => {
@@ -256,6 +263,8 @@ export const launchBackground = (
   prepareDataDir(config.dataDir);
   const log = openSync(logFile(config.dataDir), "w", 0o600);
   try {
+    // On a full disk this fails here, where it can be said. The new process could only log it.
+    writeSync(log, "\n");
     return spawn(process.execPath, [bin, "--port", String(config.port)], {
       // Its own process group, so closing the terminal or pressing Ctrl+C in it leaves it be.
       detached: true,

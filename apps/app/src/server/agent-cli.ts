@@ -6,8 +6,15 @@ import path from "node:path";
 import { z } from "zod";
 
 import { type Config, ConfigError, HOST, resolveConfig } from "./config";
-import { DatabaseError, type Db, isDatabaseOpen, olderDataNotice, openDatabase } from "./db";
-import { getAgentKey, setRuntime } from "./runtime";
+import {
+  DatabaseError,
+  type Db,
+  explainDataError,
+  isDatabaseOpen,
+  olderDataNotice,
+  openDatabase,
+} from "./db";
+import { getAgentKey, getConfig, setRuntime } from "./runtime";
 import { registerResumeTools, type ToolContext, ToolError, type ToolSpec } from "./tools";
 
 // Agents use Tailory through its command line: `tailory get-profile`,
@@ -51,7 +58,7 @@ const toolSpecs = () => tools({ origin: "", agent: "" });
 const toolName = (command: string) => command.replaceAll("-", "_");
 const commandName = (tool: string) => tool.replaceAll("_", "-");
 
-/** Runs one tool as the agent. Throws ToolError for anything the agent can fix. */
+/** Runs one tool as the agent. Throws ToolError for anything the agent or the person can fix. */
 export const runTool = async (name: string, input: unknown, context: ToolContext) => {
   const tool = tools(context).get(name);
   if (!tool) throw new ToolError(`There is no command ${commandName(name)}. Run tailory help.`);
@@ -61,7 +68,13 @@ export const runTool = async (name: string, input: unknown, context: ToolContext
       `The input for ${commandName(name)} doesn't fit:\n${z.prettifyError(parsed.error)}\nRun tailory help ${commandName(name)} for its input.`
     );
   }
-  return tool.handler(parsed.data);
+  try {
+    return await tool.handler(parsed.data);
+  } catch (error) {
+    // Such as a full disk.
+    const problem = explainDataError(error, getConfig().dataDir);
+    throw problem ? new ToolError(problem.message) : error;
+  }
 };
 
 // --- The server side: commands sent to a running Tailory ---------------------------------------

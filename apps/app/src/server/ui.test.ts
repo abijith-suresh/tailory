@@ -100,6 +100,18 @@ describe("tailory ui", () => {
     expect(readFileSync(logFile(dataDir), "utf8")).toContain("already in use");
   });
 
+  // Windows has no such mode, and root may write anywhere.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "names a data folder it isn't allowed to write to",
+    async () => {
+      const { dataDir, config, io, err, options } = setup();
+      config.dataDir = path.join(dataDir, "locked", "tailory");
+      mkdirSync(path.dirname(config.dataDir), { mode: 0o500 });
+      expect(await runUi(config, false, io, options)).toBe(1);
+      expect(err).toEqual([expect.stringContaining(`isn't allowed to write to ${config.dataDir}`)]);
+    }
+  );
+
   it("gives up waiting on a Tailory that never answers", async () => {
     const { config, io, err, options } = setup("hang");
     expect(await runUi(config, false, io, { ...options, timeoutMs: 1_000 })).toBe(1);

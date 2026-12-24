@@ -683,11 +683,13 @@ describe("the data layer", () => {
       replaceProfile(you, resume("Alice"));
       createApplication(you, { company: "Stripe", role: "Engineer" });
 
-      const inFile = () => readFileSync(you.db.location() as string).includes("Stripe");
-      expect(inFile()).toBe(true);
+      const file = you.db.location() as string;
+      const onDisk = () =>
+        [file, `${file}-journal`].map((name) => readFileSync(name).includes("Stripe"));
+      expect(onDisk()).toEqual([true, false]);
       expect(eraseEverything(you.db)).toEqual({ applications: 1 });
-      // Gone from the file too, not only from the tables.
-      expect(inFile()).toBe(false);
+      // Gone from the disk too, while the database is still open, not only from the tables.
+      expect(onDisk()).toEqual([false, false]);
       expect(getProfile(you).updatedAt).toBeNull();
       expect(listApplications(you)).toEqual([]);
       expect(listChanges(you)).toEqual([]);

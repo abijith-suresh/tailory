@@ -306,7 +306,7 @@ try {
   // below check that Tailory recovers from that. The launch test covers a clean stop on Windows.
   if (!windows) {
     const left = readdirSync(first.dataDir).join(",");
-    check(left === "tailory.db", `stopping left ${left} in the data folder`);
+    check(left === "tailory.db,tailory.db-journal", `stopping left ${left} in the data folder`);
   }
 
   // With Tailory stopped, a command opens the data folder itself.
