@@ -12,7 +12,6 @@ export type IconName =
   | "globe"
   | "arrow-up"
   | "arrow-down"
-  | "trash"
   | "scissors"
   | "download"
   | "external"
@@ -21,8 +20,6 @@ export type IconName =
   | "chevron-left"
   | "chevron-right"
   | "upload"
-  | "download"
-  | "scissors"
   | "eye";
 
 /** A 16px line icon in the text colour. Decorative: label the control, not the icon. */
@@ -91,9 +88,6 @@ export function Icon(props: { name: IconName; class?: string }) {
         <Match when={props.name === "page"}>
           <path d="M4 2.5h5.5L12 5v8.5H4z" />
         </Match>
-        <Match when={props.name === "trash"}>
-          <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.5 8.5h6l.5-8.5" />
-        </Match>
         <Match when={props.name === "calendar"}>
           <rect x="2.5" y="3.5" width="11" height="10" rx="1.5" />
           <path d="M2.5 6.5h11M5.5 2v3M10.5 2v3" />
@@ -106,14 +100,6 @@ export function Icon(props: { name: IconName; class?: string }) {
         </Match>
         <Match when={props.name === "upload"}>
           <path d="M8 10.5v-8M4.5 6 8 2.5 11.5 6M3 13.5h10" />
-        </Match>
-        <Match when={props.name === "download"}>
-          <path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10" />
-        </Match>
-        <Match when={props.name === "scissors"}>
-          <circle cx="4" cy="4.5" r="2" />
-          <circle cx="4" cy="11.5" r="2" />
-          <path d="M5.6 5.7 13.5 12M5.6 10.3 13.5 4" />
         </Match>
         <Match when={props.name === "eye"}>
           <path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8Z" />
