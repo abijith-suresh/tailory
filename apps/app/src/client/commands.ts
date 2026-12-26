@@ -1,16 +1,17 @@
-import { readFileSync, writeFileSync } from "node:fs";
-import { parseArgs } from "node:util";
+import { writeFileSync } from "node:fs";
+import path from "node:path";
 
-import {
-  AGENT_PATH,
-  DEFAULT_PORT,
-  IDLE_MS,
-  OPERATIONS,
-  type Operation,
-  PRESENCE_PATH,
-  type Reply,
-} from "../protocol";
+import guide from "../../skills/tailory/SKILL.md?raw";
+import { AGENT_PATH, type ExportedFile, PRESENCE_PATH, type Reply } from "../protocol";
 import { localCommand } from "../shared/agent-prompt";
+import {
+  COMMAND_NAMES,
+  type CommandName,
+  isServerCommand,
+  type LocalCommand,
+  type ServerCommand,
+  whenUnsure,
+} from "../shared/commands";
 import {
   build,
   type Config,
@@ -19,42 +20,28 @@ import {
   Problem,
   readServer,
   resolveConfig,
-  UsageProblem,
   version,
 } from "../shared/runtime";
-import { BACKGROUND_ENV, call, stopServer, system32 } from "./connect";
+import { readArguments, type Stdin, type Values } from "./arguments";
+import { answers, BACKGROUND_ENV, call, stopServer, system32 } from "./connect";
+import { helpAll, helpFor } from "./help";
 
-// What each `tailory` command does. Agents' commands are sent to the server as they are.
+// What each `tailory` command does. The ones for the profile and the applications are sent to the
+// server; the rest run here.
 
-const USAGE = `Usage: tailory [options]
-       tailory ui [--open] [options]
-       tailory stop
-       tailory <command> [--input <json>]
+export type Io = {
+  out: (text: string) => void;
+  err: (text: string) => void;
+  stdin: () => Stdin;
+};
 
-tailory starts Tailory on this computer, in this terminal, and prints its address.
-tailory ui starts it in the background, or finds the one already running, prints its address and
-returns. --open also opens it in your browser. tailory stop stops it.
-Agents on this computer use the commands below, which start Tailory in the background if needed.
-
-Options:
-  -p, --port <port>  Port to listen on (default ${DEFAULT_PORT}, env PORT)
-      --open         With ui: open the address in your browser
-  -h, --help         Show this help
-  -v, --version      Show the version
-`;
-
-type Output = { out: (line: string) => void; err: (line: string) => void };
-
-/** The parts of dist/server/main.js this command loads: to print help, or to be the server. */
+/** The part of dist/server/main.js that runs the server. */
 type ServerModule = {
-  help: (tool?: string) => Promise<string | undefined>;
   serve: (
     config: Config,
     options: { background: boolean; idleMs?: number }
-  ) => Promise<"started" | "already running">;
+  ) => Promise<string | null>;
 };
-const loadServer = (): Promise<ServerModule> =>
-  import(/* @vite-ignore */ new URL("./server/main.js", import.meta.url).href);
 
 /**
  * The agent's name for the change log, from the environment its shell runs in. TAILORY_AGENT
@@ -70,81 +57,62 @@ export const agentName = (env: Env): string => {
   return "Tailory CLI";
 };
 
-/** get_profile is typed as get-profile on the command line; either spelling works. */
-const operationOf = (command: string): Operation => {
-  const operation = OPERATIONS.find((name) => name === command.replaceAll("-", "_"));
-  if (operation) return operation;
-  throw new UsageProblem(`There is no command ${command}. Run tailory help for the list.`);
-};
-
-const readInput = (value: string): string => {
-  let text = value;
-  if (value === "-" || value.startsWith("@")) {
-    const file = value === "-" ? 0 : value.slice(1);
-    try {
-      text = readFileSync(file, "utf8");
-    } catch (error) {
-      const missing = (error as NodeJS.ErrnoException).code === "ENOENT";
-      throw new Problem(
-        `Can't read ${file || "the input"}: ${missing ? "there is no such file" : (error as Error).message}.`
-      );
-    }
-  }
-  try {
-    JSON.parse(text);
-  } catch (error) {
-    throw new Problem(`The input isn't valid JSON: ${(error as Error).message}`);
-  }
-  return text;
-};
-
-const parseInput = (command: string, args: string[]): string => {
-  let input = "{}";
-  for (let index = 0; index < args.length; index++) {
-    const arg = args[index] as string;
-    if (arg === "--input" || arg === "-i") {
-      const value = args[++index];
-      if (value === undefined) throw new UsageProblem(`${arg} needs a value.`);
-      input = value;
-    } else if (arg.startsWith("--input=")) {
-      input = arg.slice("--input=".length);
-    } else {
-      throw new UsageProblem(`Unknown option ${arg}. Run tailory help ${command}.`);
-    }
-  }
-  return input;
-};
-
-const noteOlderData = ({ dataDir }: Config, { err }: Output) => {
+const noteOlderData = ({ dataDir }: Config, { err }: Io) => {
   const notice = olderDataNotice(dataDir);
   if (notice) err(notice);
 };
 
-/** `tailory <command> [--input <json>]`. Returns what it prints. */
-const runOperation = async (
-  command: string,
-  args: string[],
-  env: Env,
-  output: Output
-): Promise<string> => {
-  const target = `${AGENT_PATH}${operationOf(command)}`;
-  const input = parseInput(command, args);
-  const config = resolveConfig(env);
-  const text = readInput(input);
-  noteOlderData(config, output);
-  const answer = await call(config, target, text, agentName(env));
-  const reply: Reply = JSON.parse(answer.body);
-  if ("error" in reply) throw new Problem(reply.error);
-  return reply.text;
+/** Has the server run a command. Its input is sent once: see protocol.ts. */
+const runOnServer = async <T>(
+  name: ServerCommand,
+  values: Values,
+  config: Config,
+  env: Env
+): Promise<T> => {
+  const target = `${AGENT_PATH}${name.replace(" ", "/")}`;
+  try {
+    const answer = await call(config, target, JSON.stringify(values), agentName(env));
+    const reply: Reply<T> = JSON.parse(answer.body);
+    if (reply.ok) return reply.data;
+    const { reason, message, action } = reply.error;
+    throw new Problem(reason, message, action);
+  } catch (error) {
+    if (error instanceof Problem && error.reason !== "unconfirmed") throw error;
+    const { message } = error as Error;
+    throw new Problem("unconfirmed", message, whenUnsure(name, values.id as string));
+  }
 };
 
-/** Asks the system to open `url`. Some openers become the browser, so still running is success. */
-const openInBrowser = (url: string): Promise<boolean> => {
-  const [command, args] =
-    process.platform === "win32"
-      ? [system32("rundll32.exe"), ["url.dll,FileProtocolHandler", url]]
-      : [process.platform === "darwin" ? "open" : "xdg-open", [url]];
-  return new Promise((resolve) => {
+/** Writes the resume to a file. Never over another one, unless told to. */
+const runExport = async (
+  name: "profile export" | "application export",
+  { output, force, ...values }: Values,
+  config: Config,
+  env: Env
+) => {
+  const wanted = output as string | undefined;
+  const format = values.format ?? (wanted?.toLowerCase().endsWith(".json") ? "json" : "pdf");
+  const file = await runOnServer<ExportedFile>(name, { ...values, format }, config, env);
+  const target = path.resolve(wanted ?? file.name);
+  try {
+    writeFileSync(target, Buffer.from(file.base64, "base64"), { flag: force ? "w" : "wx" });
+  } catch (error) {
+    const { code, message } = error as NodeJS.ErrnoException;
+    if (code === "EEXIST") {
+      throw new Problem(
+        "exists",
+        `${target} is already there. It was left as it is.`,
+        "Give another name with --output, or replace the file with --force."
+      );
+    }
+    throw new Problem("file", `Can't write ${target}: ${message}`, "Choose a place with --output.");
+  }
+  return { path: target, format };
+};
+
+/** Runs a program that opens the browser. Some become the browser, so still running is success. */
+const opens = (command: string, args: string[]): Promise<boolean> =>
+  new Promise((resolve) => {
     const { spawn } = process.getBuiltinModule("node:child_process");
     const opener = spawn(command, args, {
       stdio: "ignore",
@@ -161,103 +129,145 @@ const openInBrowser = (url: string): Promise<boolean> => {
     opener.once("error", () => settle(false));
     opener.once("exit", (code) => settle(code === 0));
   });
+
+const openInBrowser = async (url: string): Promise<boolean> => {
+  const windowsOpener = ["url.dll,FileProtocolHandler", url];
+  if (process.platform === "win32") return opens(system32("rundll32.exe"), windowsOpener);
+  if (process.platform === "darwin") return opens("open", [url]);
+  return (
+    (await opens("xdg-open", [url])) ||
+    // In WSL, the browser is the one in Windows.
+    (await opens("/mnt/c/Windows/System32/rundll32.exe", windowsOpener))
+  );
 };
 
-const runUi = async (config: Config, open: boolean, env: Env, { out, err }: Output) => {
+const runUi = async ({ print }: Values, config: Config) => {
   const { url } = await call(config, PRESENCE_PATH);
-  out(`Tailory is running at ${url}`);
-  out(`Data: ${config.dataDir}`);
-  out(
-    `Stop it with ${localCommand(env, version)} stop. In the background, it also stops when nothing has used it for ${IDLE_MS / 60_000} minutes.`
-  );
-  if (open && !(await openInBrowser(url))) {
-    err("Couldn't open a browser. Open the address above.");
+  if (!print && !(await openInBrowser(url))) {
+    throw new Problem(
+      "no-browser",
+      `Tailory is running at ${url}, but no browser could be opened.`,
+      `Open ${url} in a browser on this computer.`
+    );
   }
+  return { url };
 };
 
-const runStop = async (config: Config, { out }: Output) => {
+const runStatus = async ({ dataDir }: Config) => {
+  const server = readServer(dataDir);
+  if (!server || !(await answers(server))) return { running: false, dataDir };
+  return { running: true, url: server.url, version: server.version, dataDir };
+};
+
+const runStop = async (config: Config) => {
   const stopped = await stopServer(config);
-  if (!stopped) return out("Tailory isn't running.");
-  out(
-    stopped.unfinished
-      ? `Tailory stopped, but ${stopped.unfinished} request(s) took too long and were cut off.`
-      : "Tailory stopped."
-  );
+  return { stopped: stopped !== null, cutOff: stopped?.unfinished || undefined };
 };
 
-/** `tailory`: the server, here. In the background it is the same process without a terminal. */
-const runServer = async (config: Config, env: Env, { out }: Output) => {
+/** The server, in this process. In the background it is the same without a terminal. */
+const runServer = async (config: Config, env: Env) => {
   const reasonFile = env[BACKGROUND_ENV];
   try {
     const running = readServer(config.dataDir);
     if (running && running.build !== build) await stopServer(config);
     // Solid picks its code by this as it loads.
     process.env.NODE_ENV ??= "production";
-    const { serve } = await loadServer();
+    const main = new URL("./server/main.js", import.meta.url).href;
+    const { serve }: ServerModule = await import(/* @vite-ignore */ main);
     // TAILORY_IDLE_MS shortens the wait for the packed-app tests.
     const idleMs = Number(env.TAILORY_IDLE_MS) || undefined;
-    if ((await serve(config, { background: reasonFile !== undefined, idleMs })) === "started")
-      return;
+    const url = await serve(config, { background: reasonFile !== undefined, idleMs });
+    if (url) return { url, dataDir: config.dataDir };
   } catch (error) {
     // The command that started this process reads the reason there.
-    if (reasonFile) writeFileSync(reasonFile, (error as Error).message, { mode: 0o600 });
+    if (reasonFile) writeFileSync(reasonFile, JSON.stringify(failureOf(error)), { mode: 0o600 });
     throw error;
   }
   const url = readServer(config.dataDir)?.url;
-  out(
-    `Tailory is already running${url ? ` at ${url}` : ""}. Open that address, or stop it with ${localCommand(env, version)} stop.`
+  // The command that started this process finds the other one, so for it this is no failure.
+  if (reasonFile) return { url };
+  throw new Problem(
+    "already-running",
+    `Tailory is already running${url ? ` at ${url}` : ""}.`,
+    "Run `tailory ui` to open it, or `tailory server stop` first."
   );
 };
 
-const runHelp = async (topic: string | undefined, { out }: Output) => {
-  const { help } = await loadServer();
-  out(topic ? ((await help(operationOf(topic))) as string) : `${USAGE}\n${await help()}`);
+const failureOf = (error: unknown) => {
+  if (!(error instanceof Problem)) {
+    return {
+      reason: "failed",
+      message: `Tailory failed: ${(error as Error).message}`,
+      action: "Run `tailory server status` to see whether Tailory runs, then try again.",
+    };
+  }
+  const { reason, message, action } = error;
+  return { reason, message, action };
 };
 
-const parseOptions = (args: string[]) =>
-  parseArgs({
-    args,
-    allowPositionals: true,
-    options: {
-      port: { type: "string", short: "p" },
-      open: { type: "boolean" },
-      help: { type: "boolean", short: "h" },
-      version: { type: "boolean", short: "v" },
-    },
-  });
+/** The command `argv` starts with. */
+const commandOf = ([first = "", second = ""]: string[]): CommandName => {
+  const name = COMMAND_NAMES.find((known) => known === first || known === `${first} ${second}`);
+  if (name) return name;
+  const group = COMMAND_NAMES.filter((known) => known.startsWith(`${first} `));
+  if (group.length === 0) {
+    throw new Problem(
+      "usage",
+      `There is no command "${first}".`,
+      "Run `tailory help` for the list."
+    );
+  }
+  throw new Problem(
+    "usage",
+    second && !second.startsWith("-")
+      ? `There is no command "${first} ${second}".`
+      : `"${first}" needs one more word.`,
+    `Use one of: ${group.map((known) => `\`tailory ${known}\``).join(", ")}.`
+  );
+};
 
-/** `tailory [ui|stop] [options]`. */
-const runOwnCommand = async (argv: string[], env: Env, output: Output) => {
-  let parsed: ReturnType<typeof parseOptions>;
+/** Runs one command line. Its answer is text to print as it is, or the data of a JSON answer. */
+const run = async (argv: string[], env: Env, io: Io): Promise<string | object> => {
+  const [first = "--help"] = argv;
+  if (first === "--version" || first === "-v") return version;
+  const command = localCommand(env, version);
+  const page = (text: string) =>
+    command === "tailory" ? text : `Where this says \`tailory\`, run \`${command}\`.\n\n${text}`;
+  if (first === "--help" || first === "-h") return page(helpAll());
+  const name = commandOf(argv);
+  const args = argv.slice(name.split(" ").length);
+  if (args.includes("--help") || args.includes("-h")) return page(helpFor(name));
+  if (name === "help") return page(args.length ? helpFor(commandOf(args)) : helpAll());
+
+  const values = await readArguments(name, args, io.stdin);
+  if (name === "guide") return page(guide.replace(/^---.*?\n---\s+/s, ""));
+  const { port, ...rest } = values as Values & { port?: string };
+  const config = resolveConfig(env, { port });
+  if (name !== "server status" && name !== "server stop") noteOlderData(config, io);
+  if (name === "profile export" || name === "application export") {
+    return runExport(name, rest, config, env);
+  }
+  if (isServerCommand(name)) return runOnServer(name, rest, config, env);
+  const local: Record<LocalCommand, () => Promise<object>> = {
+    ui: () => runUi(rest, config),
+    "server status": () => runStatus(config),
+    "server stop": () => runStop(config),
+    "server run": () => runServer(config, env),
+  };
+  return local[name]();
+};
+
+/** Runs one command line, prints its answer and returns the exit code. */
+export const main = async (argv: string[], env: Env, io: Io): Promise<number> => {
   try {
-    parsed = parseOptions(argv);
+    const answer = await run(argv, env, io);
+    io.out(typeof answer === "string" ? answer : JSON.stringify({ ok: true, data: answer }));
+    return 0;
   } catch (error) {
-    throw new UsageProblem((error as Error).message);
+    const { action, ...failure } = failureOf(error);
+    // An action's commands run as written, also when npx started this.
+    const runnable = action.replaceAll("`tailory ", `\`${localCommand(env, version)} `);
+    io.out(JSON.stringify({ ok: false, error: { ...failure, action: runnable } }));
+    return 1;
   }
-  const { values, positionals } = parsed;
-  const [command, ...extra] = positionals;
-  if (extra.length > 0) throw new UsageProblem(`Unexpected argument ${extra[0]}`);
-  if (values.help) return output.out(USAGE);
-  if (values.version) return output.out(version);
-  if (values.open && command !== "ui") throw new UsageProblem("--open works with tailory ui only");
-  const config = resolveConfig(env, { port: values.port });
-  if (command === "stop") {
-    if (values.port !== undefined) {
-      throw new UsageProblem("tailory stop finds the running Tailory itself; it takes no --port");
-    }
-    return runStop(config, output);
-  }
-  noteOlderData(config, output);
-  return command === "ui"
-    ? runUi(config, values.open ?? false, env, output)
-    : runServer(config, env, output);
-};
-
-/** Runs one command line. Anything it can't do is a thrown error. */
-export const main = async (argv: string[], env: Env, output: Output): Promise<void> => {
-  const [command, ...args] = argv;
-  if (command === "help") await runHelp(args[0], output);
-  else if (!command || command.startsWith("-") || command === "ui" || command === "stop") {
-    await runOwnCommand(argv, env, output);
-  } else output.out(await runOperation(command, args, env, output));
 };

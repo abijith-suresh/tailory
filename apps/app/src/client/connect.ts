@@ -6,8 +6,10 @@ import { fileURLToPath } from "node:url";
 
 import {
   AGENT_HEADER,
+  type Failure,
   HOST,
   KEY_HEADER,
+  PRESENCE_PATH,
   type ServerInfo,
   STOP_LIMIT_MS,
   STOP_PATH,
@@ -43,9 +45,9 @@ const WINDOWS_START = [
 const launch = (config: Config) => {
   // One file for each start, so it can't show another start's reason. It isn't in the data folder,
   // which may be what the server can't write to.
-  const reasonFile = path.join(tmpdir(), `tailory-${crypto.randomUUID()}.txt`);
+  const reasonFile = path.join(tmpdir(), `tailory-${crypto.randomUUID()}.json`);
   const { spawn } = process.getBuiltinModule("node:child_process");
-  const args = [fileURLToPath(import.meta.url), "--port", String(config.port)];
+  const args = [fileURLToPath(import.meta.url), "server", "run", "--port", String(config.port)];
   const env = { ...process.env, [BACKGROUND_ENV]: reasonFile };
   // The server outlives this command, so it mustn't keep the caller's folder in use.
   const options = {
@@ -72,11 +74,15 @@ const launch = (config: Config) => {
   /** Why the server ended without starting. */
   const whyItFailed = () => {
     try {
-      const reason = readFileSync(reasonFile, "utf8");
+      const failure: Failure = JSON.parse(readFileSync(reasonFile, "utf8"));
       rmSync(reasonFile);
-      return new Problem(reason);
+      return new Problem(failure.reason, failure.message, failure.action);
     } catch {
-      return new Problem("Tailory couldn't start. Run tailory to see why.");
+      return new Problem(
+        "failed",
+        "Tailory couldn't start.",
+        "Run `tailory server run` to see why."
+      );
     }
   };
   return { child, whyItFailed };
@@ -106,9 +112,7 @@ const send = (
     let taken = false;
     const interrupted = () =>
       reject(
-        new Interrupted(
-          "Tailory stopped before it answered. If this was a change, check whether it was saved before you send it again."
-        )
+        new Interrupted("unconfirmed", "Tailory stopped before it answered.", "Run it again.")
       );
     const outgoing = request(`${server.url}${target}`, {
       method: "POST",
@@ -151,7 +155,9 @@ const send = (
       if (!BLOCKED.includes(code)) return resolve("absent");
       reject(
         new Problem(
-          `Tailory isn't allowed to connect to ${HOST} (${code}). Allow it to listen and connect on ${HOST}, this computer's own address, then try again.`
+          "blocked",
+          `Tailory isn't allowed to connect to ${HOST} (${code}).`,
+          `Allow it to listen and connect on ${HOST}, this computer's own address, then try again.`
         )
       );
     });
@@ -198,11 +204,17 @@ export const call = async (config: Config, target: string, input?: string, agent
     if (windows) started?.child.kill();
   }
   throw new Problem(
+    "busy",
     server
-      ? `Tailory (process ${server.pid}) is still busy. Try again in a moment, or stop it first.`
-      : "Tailory didn't start in time. Try again in a moment."
+      ? `Tailory (process ${server.pid}) is still busy. It didn't take this on.`
+      : "Tailory didn't start in time.",
+    "Try again in a moment. If that doesn't help, run `tailory server stop` first."
   );
 };
+
+/** Whether the server in server.json answers. It is still running while it stops. */
+export const answers = async (server: ServerInfo) =>
+  (await send(server, PRESENCE_PATH)) !== "absent";
 
 /** Stops the server, whichever build it is. Null when none is running. */
 export const stopServer = async ({ dataDir }: Config): Promise<StopReply | null> => {
@@ -213,7 +225,11 @@ export const stopServer = async ({ dataDir }: Config): Promise<StopReply | null>
   while (readServer(dataDir)?.pid === server.pid) {
     if (answer === "absent") return null;
     if (Date.now() > deadline) {
-      throw new Problem(`Tailory (process ${server.pid}) didn't stop. Try again in a moment.`);
+      throw new Problem(
+        "busy",
+        `Tailory (process ${server.pid}) didn't stop.`,
+        "Run `tailory server stop` again in a moment."
+      );
     }
     await delay(25);
   }
