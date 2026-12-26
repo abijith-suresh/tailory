@@ -1,4 +1,5 @@
 ---
+
 name: tailory
 description: Use when the user wants a resume tailored for a job posting, to set up or update their career profile, to create or track a job application, to check whether a resume fits its pages, or to export a PDF or JSON Resume. Drives Tailory with the `tailory` command on this computer.
 ---

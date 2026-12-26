@@ -26,17 +26,17 @@ Status: dev builds only (`<next version>-dev.<date>.<run number>` on npm `dev`).
 
 ## Sources of Truth
 
-| Fact                                 | Where                                           |
-| ------------------------------------ | ----------------------------------------------- |
-| Product intent                       | § The Project (this file)                       |
-| Runtime behavior                     | code + tests                                    |
-| Commands & deps                      | `package.json`                                  |
-| Tool versions                        | `mise.toml`                                     |
-| Commit rules                         | `commitlint.config.ts`                          |
-| How to work here                     | `CONTRIBUTING.md`                               |
-| App behavior, data, development      | `apps/app/guide.md`                             |
-| Commands, their options and help     | `apps/app/src/shared/commands.ts`               |
-| Overview for users                   | `README.md`                                     |
-| Resume model, JSON Resume, templates | `packages/core` + tests                         |
+| Fact                                 | Where                             |
+| ------------------------------------ | --------------------------------- |
+| Product intent                       | § The Project (this file)         |
+| Runtime behavior                     | code + tests                      |
+| Commands & deps                      | `package.json`                    |
+| Tool versions                        | `mise.toml`                       |
+| Commit rules                         | `commitlint.config.ts`            |
+| How to work here                     | `CONTRIBUTING.md`                 |
+| App behavior, data, development      | `apps/app/guide.md`               |
+| Commands, their options and help     | `apps/app/src/shared/commands.ts` |
+| Overview for users                   | `README.md`                       |
+| Resume model, JSON Resume, templates | `packages/core` + tests           |
 
 Code and tests are the authority; this file never overrides executable truth.
