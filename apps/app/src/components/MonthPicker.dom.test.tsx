@@ -1,7 +1,7 @@
-import { createSignal, flush } from "solid-js";
+import { createSignal } from "solid-js";
 import { describe, expect, it } from "vitest";
 
-import { click, mount, press } from "../testing/dom";
+import { click, mount, press, settle } from "../testing/dom";
 import { MonthPicker } from "./MonthPicker";
 
 function Picker(props: { initial: string }) {
@@ -85,7 +85,7 @@ describe("MonthPicker", () => {
     expect(document.activeElement).toBe(month("January 2020"));
     // The browser hides it on a click outside or its own Escape.
     document.querySelector<HTMLElement>(".month-panel")?.hidePopover();
-    flush();
+    await settle();
     expect(button().getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(button());
     dispose();

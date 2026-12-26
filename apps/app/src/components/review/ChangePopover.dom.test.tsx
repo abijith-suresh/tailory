@@ -1,9 +1,9 @@
-import { createSignal, For, flush } from "solid-js";
+import { createSignal, For } from "solid-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { clearToasts, toasts } from "../../lib/toast";
 import type { ReviewItem } from "../../server/review";
-import { click, mount, press } from "../../testing/dom";
+import { click, mount, press, settle } from "../../testing/dom";
 
 const server = vi.hoisted(() => ({
   keepChanges: vi.fn(),
@@ -97,10 +97,6 @@ const openFrom = (key: string) => {
   mark(key)?.focus();
   click(mark(key));
 };
-const settle = async () => {
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  flush();
-};
 const said = () => toasts().findLast((toast) => !toast.leaving)?.message;
 
 describe("reviewing", () => {
@@ -111,13 +107,13 @@ describe("reviewing", () => {
     server.undoChanges.mockResolvedValue(answered());
   });
 
-  it("opens on Keep, and gives focus back to its mark on light dismiss", () => {
+  it("opens on Keep, and gives focus back to its mark on light dismiss", async () => {
     mount(() => <Harness />);
     openFrom("b");
     expect(document.activeElement).toBe(button("Keep"));
     // The browser hides it on Escape or a click outside.
     popover().hidePopover();
-    flush();
+    await settle();
     expect(document.activeElement).toBe(mark("b"));
   });
 
@@ -179,7 +175,7 @@ describe("reviewing", () => {
     expect(document.activeElement).toBe(button("Edit"));
   });
 
-  it("leaves focus where a click outside put it", () => {
+  it("leaves focus where a click outside put it", async () => {
     mount(() => (
       <>
         <Harness />
@@ -189,7 +185,7 @@ describe("reviewing", () => {
     openFrom("a");
     (document.getElementById("elsewhere") as HTMLElement).focus();
     popover().hidePopover();
-    flush();
+    await settle();
     expect(document.activeElement?.id).toBe("elsewhere");
   });
 
