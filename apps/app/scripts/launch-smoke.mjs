@@ -238,6 +238,32 @@ try {
     const head = await run("sh", ["-c", `"${process.execPath}" "${cli}" profile get | head -c 9`]);
     check(head.stdout === '{"ok":tru', `profile get | head printed: ${head.stdout}`);
     check(head.stderr === "", `profile get | head said: ${head.stderr}`);
+
+    // A pipe that opens and stays empty doesn't hold a write up.
+    const open = spawn(process.execPath, [cli, "application", "update", id, "--archived"], { env });
+    const opened = performance.now();
+    const code = await new Promise((resolve) => open.once("exit", resolve));
+    open.stdin.destroy();
+    const held = performance.now() - opened;
+    check(code === 0 && held < 5_000, `with an open pipe: exit ${code}, ${Math.round(held)} ms`);
+
+    const shell = async (script) => {
+      const typed = script.replace("tailory ", '"$NODE" "$CLI" ');
+      const { stdout } = await run("sh", ["-c", typed], { NODE: process.execPath, CLI: cli });
+      return JSON.parse(stdout);
+    };
+    // An export that runs out of room leaves no broken file, and the file it was to replace whole.
+    const exported = path.join(work, "exported");
+    mkdirSync(exported);
+    const pdf = path.join(exported, "resume.pdf");
+    const small = "ulimit -f 1; tailory profile export --output";
+    check((await shell(`${small} "${pdf}"`)).error?.reason === "file", "half a file was written");
+    check(readdirSync(exported).length === 0, "a failed export left a broken file");
+    check((await shell(`tailory profile export --output "${pdf}"`)).ok, "the export failed");
+    const whole = readFileSync(pdf);
+    check((await shell(`${small} "${pdf}" --force`)).error?.reason === "file", "it was replaced");
+    check(readFileSync(pdf).equals(whole), "a failed export broke the file it was to replace");
+    check(readdirSync(exported).length === 1, "a failed export left its temporary file");
   }
 
   // The files under a running server go away, as when npm replaces them. The server keeps

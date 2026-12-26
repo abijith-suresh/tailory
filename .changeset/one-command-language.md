@@ -7,11 +7,12 @@
 Commands read noun then verb, and each answers with one JSON object. `tailory` lists them all, `tailory help <command>` explains one with an example, and `tailory guide` says how to tailor a resume with them.
 
 - Simple values are options. `--job-description`, `--notes` and `--input` also take `@file`, or `-` for piped text, so apostrophes and line breaks need no escaping. Files saved with a byte order mark work.
-- A write says what it changed, and nothing else. `application get` leaves out the resume as it prints unless you add `--resume`.
+- An empty file or pipe is refused instead of clearing the notes or the posting. `--notes ""` clears them.
+- A write says what it changed, and nothing else. `application create` says what it saved. `application get` leaves out the resume as it prints unless you add `--resume`.
 - Every error has a `reason` that stays the same, a `message` and an `action`, which names the command to run next.
-- Text piped into a command that doesn't read it is refused instead of ignored.
+- Text piped into a command that doesn't read it is refused instead of ignored. Text that comes while the command is already running gives a `warning`.
 - `tailory ui` opens Tailory in the browser, from WSL too. `tailory server status` says whether it runs.
-- `application export` and `profile export` write the file and print its path. They never replace a file without `--force`.
+- `application export` and `profile export` write the file and print its path. They never replace a file without `--force`, and a failed export leaves the old one whole.
 
 Breaking: every command has a new name, and the old ones are gone.
 

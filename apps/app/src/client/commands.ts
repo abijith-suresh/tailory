@@ -1,6 +1,16 @@
-import { writeFileSync } from "node:fs";
+import {
+  accessSync,
+  chmodSync,
+  constants,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 
+import { engines } from "../../package.json";
 import guide from "../../skills/tailory/SKILL.md?raw";
 import {
   AGENT_PATH,
@@ -28,9 +38,9 @@ import {
   resolveConfig,
   version,
 } from "../shared/runtime";
-import { readArguments, type Stdin, type Values } from "./arguments";
+import { asksForHelp, readArguments, type Stdin, type Values } from "./arguments";
 import { answers, BACKGROUND_ENV, call, stopServer, system32 } from "./connect";
-import { helpAll, helpFor } from "./help";
+import { helpAll, helpFor, helpForGroup } from "./help";
 
 // What each `tailory` command does. The ones for the profile and the applications are sent to the
 // server; the rest run here.
@@ -48,6 +58,9 @@ type ServerModule = {
     options: { background: boolean; idleMs?: number }
   ) => Promise<string | null>;
 };
+
+/** As in "24.19.0". */
+const NEEDED_NODE = engines.node.replace(">=", "");
 
 /**
  * The agent's name for the change log, from the environment its shell runs in. TAILORY_AGENT
@@ -89,6 +102,26 @@ const runOnServer = async <T>(
   }
 };
 
+/**
+ * Writes all of `bytes` to `target`, or leaves everything as it was. Only `force` replaces a file:
+ * the new one is written beside it and takes its place once it is whole.
+ */
+const writeWhole = (target: string, bytes: Buffer, force: boolean) => {
+  const old = force ? statSync(target, { throwIfNoEntry: false }) : undefined;
+  if (old) accessSync(target, constants.W_OK); // Renaming would get past a read-only file.
+  const file = old ? realpathSync(target) : target; // A link stays, and the file it leads to changes.
+  const made = force ? path.join(path.dirname(file), `.tailory-${crypto.randomUUID()}.tmp`) : file;
+  try {
+    writeFileSync(made, bytes, { flag: "wx", mode: old && old.mode & 0o777 });
+    if (old) chmodSync(made, old.mode & 0o777); // Adds what the umask took off.
+    if (force) renameSync(made, file);
+  } catch (error) {
+    // When opening failed nothing was made, and a file that is there is someone else's.
+    if ((error as NodeJS.ErrnoException).syscall !== "open") rmSync(made, { force: true });
+    throw error;
+  }
+};
+
 /** Writes the resume to a file. Never over another one, unless told to. */
 const runExport = async (
   name: "profile export" | "application export",
@@ -101,8 +134,18 @@ const runExport = async (
   const file = await runOnServer<ExportedFile>(name, { ...values, format }, config, env);
   const target = path.resolve(wanted ?? file.name);
   try {
-    writeFileSync(target, Buffer.from(file.base64, "base64"), { flag: force ? "w" : "wx" });
+    const there = statSync(target, { throwIfNoEntry: false });
+    if (there && !there.isFile()) {
+      const [what, place] = there.isDirectory() ? ["a folder", target] : ["a device", ""];
+      throw new Problem(
+        "file",
+        `${target} is ${what}, not a file.`,
+        `Name a file, as in --output "${path.join(place, file.name)}".`
+      );
+    }
+    writeWhole(target, Buffer.from(file.base64, "base64"), force === true);
   } catch (error) {
+    if (error instanceof Problem) throw error;
     const { code, message } = error as NodeJS.ErrnoException;
     if (code === "EEXIST") {
       throw new Problem(
@@ -205,18 +248,24 @@ const failureOf = (error: unknown): Failure => {
     const { reason, message, action } = error as Problem;
     return { reason, message, action };
   }
+  const node = process.versions.node;
+  const older = node.localeCompare(NEEDED_NODE, undefined, { numeric: true }) < 0;
   return {
     reason: "failed",
     message: `Tailory failed: ${(error as Error).message}`,
-    action: "Run `tailory server status` to see whether Tailory runs, then try again.",
+    action: older
+      ? `Install Node.js ${NEEDED_NODE} or later, then try again. This is Node.js ${node}.`
+      : "Run `tailory server status` to see whether Tailory runs, then try again.",
   };
 };
 
-/** The command `argv` starts with. */
+/** The commands that start with `word`, such as `application`. */
+const groupOf = (word: string) => COMMAND_NAMES.filter((known) => known.startsWith(`${word} `));
+
 const commandOf = ([first = "", second = ""]: string[]): CommandName => {
   const name = COMMAND_NAMES.find((known) => known === first || known === `${first} ${second}`);
   if (name) return name;
-  const group = COMMAND_NAMES.filter((known) => known.startsWith(`${first} `));
+  const group = groupOf(first);
   if (group.length === 0) {
     throw new Problem(
       "usage",
@@ -241,12 +290,21 @@ const run = async (argv: string[], env: Env, io: Io): Promise<string | object> =
   const page = (text: string) =>
     command === "tailory" ? text : `Where this says \`tailory\`, run \`${command}\`.\n\n${text}`;
   if (first === "--help" || first === "-h") return page(helpAll());
+  const [word = "", next] = first === "help" ? argv.slice(1) : argv;
+  const group = groupOf(word);
+  if (group.length && (asksForHelp(next) || (first === "help" && !next))) {
+    return page(helpForGroup(word, group));
+  }
   const name = commandOf(argv);
   const args = argv.slice(name.split(" ").length);
-  if (args.includes("--help") || args.includes("-h")) return page(helpFor(name));
-  if (name === "help") return page(args.length ? helpFor(commandOf(args)) : helpAll());
+  if (name === "help") {
+    if (!word) return page(helpAll());
+    return page(helpFor(asksForHelp(word) ? name : commandOf(args)));
+  }
 
-  const values = await readArguments(name, args, io.stdin);
+  const read = await readArguments(name, args, io.stdin);
+  if (!read) return page(helpFor(name));
+  const { values, unread } = read;
   if (name === "guide") return page(guide.replace(/^---.*?\n---\s+/s, ""));
   const { port, ...rest } = values as Values & { port?: string };
   const config = resolveConfig(env, { port });
@@ -254,7 +312,11 @@ const run = async (argv: string[], env: Env, io: Io): Promise<string | object> =
   if (name === "profile export" || name === "application export") {
     return runExport(name, rest, config, env);
   }
-  if (isServerCommand(name)) return runOnServer(name, rest, config, env);
+  if (isServerCommand(name)) {
+    const data = await runOnServer<{ warning?: string }>(name, rest, config, env);
+    const warnings = [data.warning, unread()].filter(Boolean);
+    return warnings.length ? { ...data, warning: warnings.join(" ") } : data;
+  }
   const local: Record<LocalCommand, () => Promise<object>> = {
     ui: () => runUi(rest, config),
     "server status": () => runStatus(config),
@@ -264,7 +326,6 @@ const run = async (argv: string[], env: Env, io: Io): Promise<string | object> =
   return local[name]();
 };
 
-/** Runs one command line, prints its answer and returns the exit code. */
 export const main = async (argv: string[], env: Env, io: Io): Promise<number> => {
   try {
     const answer = await run(argv, env, io);

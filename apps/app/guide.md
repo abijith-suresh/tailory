@@ -109,8 +109,13 @@ prints its JSON once it is ready and then keeps running.
 
 Simple values are options, and an empty value clears a field that can be empty. Lists and edits go in
 `--input`, as JSON. `--input`, `--job-description` and `--notes` take `@file`, or `-` for piped text,
-with or without a byte order mark. A command that changes something refuses piped text that none of
-its options reads.
+with or without a byte order mark. An empty file or pipe is refused: only an empty value typed out,
+such as `--notes ""`, clears a text.
+
+A command that changes something refuses piped text that none of its options reads. It can't tell a
+pipe that will stay empty from one that is slow, so it waits a tenth of a second for text. When text
+comes later but before the command is done, the change is saved and the answer has a `warning`. Text
+that comes after that goes unnoticed.
 
 If you started Tailory with npx, use the versioned command from Settings › Agents wherever this guide
 says `tailory`.
@@ -126,9 +131,9 @@ Agents and the first-run screen show the message to paste into an agent, naming
 `npx tailory@<version>` when npx started Tailory, or `tailory`.
 
 `tailory profile export` and `tailory application export` get the file from the server and write it
-themselves, never over another file without `--force`. The Download buttons in the web app use links
-(`/download/<token>`) signed with a key made at start-up. They last an hour, and stop working when
-Tailory stops.
+themselves, never over another file without `--force`. With it, the old file stays until the new one
+is whole. The Download buttons in the web app use links (`/download/<token>`) signed with a key made
+at start-up. They last an hour, and stop working when Tailory stops.
 
 ## Develop
 

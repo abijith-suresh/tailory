@@ -41,6 +41,14 @@ it("prints help for every command and field", async () => {
   );
 });
 
+it("lists the commands that share a first word", async () => {
+  const { out } = await tailory(["application", "--help"]);
+  for (const name of COMMAND_NAMES) {
+    expect(out.includes(`  ${name} `), name).toBe(name.startsWith("application "));
+  }
+  expect(await help("application")).toBe(out);
+});
+
 describe("the commands in", () => {
   const root = new URL("../../../../", import.meta.url);
   it.each([

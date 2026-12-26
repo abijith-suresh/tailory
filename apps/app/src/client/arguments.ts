@@ -10,7 +10,7 @@ import { Problem } from "../shared/runtime";
 
 export type Values = Record<string, unknown>;
 /** process.stdin, or what a test pipes in. */
-export type Stdin = Readable & { isTTY?: boolean };
+export type Stdin = Readable & { isTTY?: boolean; unref?: () => void };
 
 /** A flag as typed. No field means `--input`, and a value means a switch. */
 type Flag = { field?: string; value?: boolean };
@@ -59,17 +59,23 @@ const readPipe = async (stdin: Stdin): Promise<string> => {
 };
 
 /**
- * Whether something is piped in. A pipe can stay open and empty for as long as the command runs, so
- * this only waits a moment.
+ * Listens for text that no option reads. A pipe can stay open and empty for as long as the command
+ * runs, so this waits a moment and then lets the command go on. The function it returns says
+ * whether text has come by now.
  */
-const hasPipedText = async (stdin: Stdin): Promise<boolean> => {
-  if (stdin.isTTY) return false;
-  const { promise, resolve } = Promise.withResolvers<boolean>();
-  stdin.once("data", () => resolve(true));
-  for (const end of ["end", "error", "close"]) stdin.once(end, () => resolve(false));
-  const piped = await Promise.race([promise, delay(100, false, { ref: false })]);
-  stdin.destroy(); // An open pipe would keep this command running.
-  return piped;
+const watchPipe = async (stdin: Stdin): Promise<() => boolean> => {
+  let piped = false;
+  if (stdin.isTTY) return () => piped;
+  const { promise, resolve } = Promise.withResolvers<void>();
+  stdin.once("data", () => {
+    piped = true;
+    stdin.destroy();
+    resolve();
+  });
+  for (const end of ["end", "error", "close"]) stdin.once(end, () => resolve());
+  await Promise.race([promise, delay(100, undefined, { ref: false })]);
+  stdin.unref?.(); // An open pipe would keep this command running.
+  return () => piped;
 };
 
 /** The larger edits, given together as one JSON object. */
@@ -104,12 +110,17 @@ const readJson = (name: CommandName, text: string): Values => {
   return input as Values;
 };
 
-/** Everything `args` gives the command, by field. */
+export const asksForHelp = (arg = "") => arg === "--help" || arg === "-h";
+
+/**
+ * What `args` gives the command, by field, or null when they ask for its help. `unread` is a warning
+ * about text piped in too late to refuse, once there is any.
+ */
 export const readArguments = async (
   name: CommandName,
   args: string[],
   stdin: () => Stdin
-): Promise<Values> => {
+): Promise<{ values: Values; unread: () => string | undefined } | null> => {
   const command: Command = COMMANDS[name];
   const flags = flagsOf(command);
   const wrong = (message: string) =>
@@ -128,6 +139,7 @@ export const readArguments = async (
 
   const queue = [...args];
   for (let arg = queue.shift(); arg !== undefined; arg = queue.shift()) {
+    if (asksForHelp(arg)) return null;
     if (!arg.startsWith("--")) {
       const { argument } = command;
       if (!argument || values[argument] !== undefined) {
@@ -163,8 +175,18 @@ export const readArguments = async (
     if (!spec) Object.assign(values, readJson(name, await readText(typed, value)));
     else if (spec.many) values[field] = [...((values[field] as string[]) ?? []), value];
     else if (value === "" && spec.clears) values[field] = null;
-    else if (spec.type === "long") values[field] = await readText(typed, value);
-    else values[field] = spec.type === "count" && /^\d+$/.test(value) ? Number(value) : value;
+    else if (spec.type === "long") {
+      const text = await readText(typed, value);
+      // A command that failed or the wrong file, more likely than a wish to clear the field.
+      if (text !== value && !text.trim()) {
+        throw new Problem(
+          "input",
+          `${value === "-" ? "What was piped in" : value.slice(1)} is empty, so ${typed} got no text.`,
+          `Check where the text comes from. To leave it empty on purpose, give ${typed} "".`
+        );
+      }
+      values[field] = text;
+    } else values[field] = spec.type === "count" && /^\d+$/.test(value) ? Number(value) : value;
   }
 
   if (command.argument === "id" && values.id === undefined) {
@@ -174,25 +196,34 @@ export const readArguments = async (
       "Run `tailory application list` for the ids."
     );
   }
-  if (command.writes) {
-    const readers = [...flags]
-      .filter(([, { field = "" }]) => !field || command.fields[field]?.type === "long")
-      .map(([flag]) => `${flag} -`);
-    const pipe = `Text from a pipe needs ${readers.join(" or ")}.`;
-    if (Object.keys(values).every((field) => field === command.argument)) {
-      throw new Problem(
-        "usage",
-        "Nothing to change was given.",
-        `${pipe} Run \`tailory help ${name}\` for what it takes.`
-      );
-    }
-    if (!pipedTo && (await hasPipedText(stdin()))) {
-      throw new Problem(
-        "usage",
-        "Text was piped in, but no option reads it. Nothing was changed.",
-        `${pipe} If it wasn't meant for this command, add </dev/null.`
-      );
-    }
+  if (!command.writes) return { values, unread: () => undefined };
+
+  const readers = [...flags]
+    .filter(([, { field = "" }]) => !field || command.fields[field]?.type === "long")
+    .map(([flag]) => `${flag} -`);
+  const pipe = `Text from a pipe needs ${readers.join(" or ")}.`;
+  const needsSome = Object.values(command.fields).some(({ required }) => required);
+  // Without a field it can't do without, the server refuses it and names the field.
+  if (!needsSome && Object.keys(values).every((field) => field === command.argument)) {
+    throw new Problem(
+      "usage",
+      "Nothing to change was given.",
+      `${pipe} Run \`tailory help ${name}\` for what it takes.`
+    );
   }
-  return values;
+  const piped = pipedTo ? () => false : await watchPipe(stdin());
+  if (piped()) {
+    throw new Problem(
+      "usage",
+      "Text was piped in, but no option reads it. Nothing was changed.",
+      `${pipe} If it wasn't meant for this command, add </dev/null.`
+    );
+  }
+  return {
+    values,
+    unread: () =>
+      piped()
+        ? `Text was piped in while this ran. No option read it, so it isn't saved. ${pipe}`
+        : undefined,
+  };
 };

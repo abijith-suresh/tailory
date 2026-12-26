@@ -37,7 +37,6 @@ const remarks = ({ type, required, many, clears }: Field) =>
     .filter(Boolean)
     .join("");
 
-/** What one command takes, with an example. */
 export const helpFor = (name: CommandName): string => {
   const command: Command = COMMANDS[name];
   const { does, fields, notes, answers, example } = command;
@@ -67,16 +66,25 @@ export const helpFor = (name: CommandName): string => {
     .join("\n\n");
 };
 
-/** Every command, for `tailory --help`. */
+const list = (names: CommandName[]) =>
+  names.map((name): [string, string] => [withArgument(name), COMMANDS[name].does]);
+
+/** The commands that share a first word. */
+export const helpForGroup = (
+  word: string,
+  names: CommandName[]
+) => `Usage: tailory ${word} <command> [options]
+
+${rows(list(names))}
+
+\`tailory help ${word} <command>\` says what a command takes, with an example.`;
+
 export const helpAll = () => `Usage: tailory <command> [options]
 
 Tailory keeps a person's career in one profile, and makes a resume from it for each job they
 apply to. It runs on this computer, and the person reviews an agent's changes in the browser.
 
-${rows([
-  ...COMMAND_NAMES.map((name): [string, string] => [withArgument(name), COMMANDS[name].does]),
-  ["--version", "Print the version"],
-])}
+${rows([...list(COMMAND_NAMES), ["--version", "Print the version"]])}
 
 Agents, run \`tailory guide\` first. \`tailory help <command>\` says what a command takes, with an
 example.

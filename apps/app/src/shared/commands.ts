@@ -22,7 +22,6 @@ export type Field = {
   /** What to call the value in help, when its type doesn't say. */
   value?: string;
   required?: true;
-  /** Can be given more than once. */
   many?: true;
   /** An empty value removes what is stored. */
   clears?: true;
@@ -273,7 +272,7 @@ EOF`,
       pageTarget: { type: "count", help: "Pages the resume should fit on" },
       template: { type: TEMPLATES, help: "How it looks. modern, unless you say otherwise" },
     },
-    answers: "id, page and url",
+    answers: "id, saved (what was given, long text cut short), page and url",
     example: `tailory application create --company "Lumen" --role "Staff engineer" --page-target 1 --job-description - <<'EOF'
 You'll lead the team's checkout work.
 
@@ -355,7 +354,6 @@ EOF`,
 
 export type CommandName = keyof typeof COMMANDS;
 
-/** The commands the server runs. */
 export type ServerCommand = Extract<CommandName, `profile ${string}` | `application ${string}`>;
 export type LocalCommand = Exclude<CommandName, ServerCommand | "guide" | "help">;
 

@@ -1,5 +1,16 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -138,6 +149,31 @@ describe("a running server", () => {
     expect((await works("application get", { id })).updatedAt).toBe(updatedAt);
   });
 
+  it("clears a text only when told to, not because a file or a pipe was empty", async () => {
+    await works("application update", { id, notes: "Mine", jobDescription: "Build it." });
+    const file = path.join(folder, "empty.txt");
+    writeFileSync(file, "\ufeff");
+    for (const flag of ["--notes", "--job-description"]) {
+      const update = ["application", "update", id, flag];
+      for (const error of [
+        await fails([...update, "-"]),
+        await fails([...update, "-"], " \r\n"),
+        await fails([...update, `@${file}`]),
+      ]) {
+        expect(error.message).toContain(`${flag} got no text`);
+        expect(error.action).toContain(`${flag} ""`);
+      }
+    }
+    const kept = await works("application get", { id });
+    expect(kept).toMatchObject({ notes: "Mine", jobDescription: "Build it." });
+    for (const flag of ["--notes", "--job-description"]) {
+      expect((await tailory(["application", "update", id, flag, ""])).code).toBe(0);
+    }
+    const cleared = await works("application get", { id });
+    expect(cleared).not.toHaveProperty("notes");
+    expect(cleared).not.toHaveProperty("jobDescription");
+  });
+
   it("isn't held up by a pipe that stays open and empty", async () => {
     const open = new PassThrough();
     const { code } = await tailory(["application", "update", id, "--notes=Hello"], open);
@@ -164,6 +200,56 @@ describe("a running server", () => {
     });
   });
 
+  it("replaces a file whole, where a link leads and with the permissions it had", async () => {
+    const into = mkdtempSync(path.join(folder, "replace-"));
+    const file = path.join(into, "real.pdf");
+    const link = path.join(into, "link.pdf");
+    writeFileSync(file, "old");
+    symlinkSync(file, link);
+    chmodSync(file, 0o660);
+    const { mode } = statSync(file);
+    const replace = ["profile", "export", "--force", "--output"];
+    expect((await tailory([...replace, link])).code).toBe(0);
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(readFileSync(file, "latin1")).toContain("%PDF-");
+    expect(statSync(file).mode).toBe(mode);
+
+    chmodSync(file, 0o440);
+    const before = readFileSync(file);
+    expect(await fails([...replace, file])).toMatchObject({ reason: "file" });
+    expect(readFileSync(file)).toEqual(before);
+    expect(readdirSync(into).sort()).toEqual(["link.pdf", "real.pdf"]);
+
+    for (const force of [[], ["--force"]]) {
+      const { message, action } = await fails(["profile", "export", "--output", into, ...force]);
+      expect(message).toBe(`${into} is a folder, not a file.`);
+      expect(action).toContain(`--output "${into}${path.sep}`);
+    }
+  });
+
+  it("takes a value that looks like an option, and prints help where an option belongs", async () => {
+    for (const notes of ["-h", "--help"]) {
+      expect((await tailory(["application", "update", id, "--notes", notes])).code).toBe(0);
+      expect((await works("application get", { id })).notes).toBe(notes);
+    }
+    const { out } = await tailory(["application", "update", id, "--notes", "Hi", "-h"]);
+    expect(out).toBe((await tailory(["help", "application", "update"])).out);
+    expect((await works("application get", { id })).notes).toBe("--help");
+  });
+
+  it("says which Node.js it needs when an older one can't run the server", async () => {
+    // There is no built server beside this file, so it fails to load, as on a Node.js without SQLite.
+    const run = () => fails(["server", "run"]);
+    expect((await run()).action).toContain("server status");
+    const versions = Object.getOwnPropertyDescriptor(process, "versions") as PropertyDescriptor;
+    onTestFinished(() => void Object.defineProperty(process, "versions", versions));
+    Object.defineProperty(process, "versions", {
+      ...versions,
+      value: { ...process.versions, node: "22.12.0" },
+    });
+    expect((await run()).action).toContain("Install Node.js 24.19.0 or later");
+  });
+
   it("says what is wrong with how a command was typed, and what to run instead", async () => {
     const wrong: [string[], string, string][] = [
       [["make-coffee"], 'no command "make-coffee"', "`tailory help`"],
@@ -177,6 +263,7 @@ describe("a running server", () => {
       [["application", "update", id, "--notes", "--offer"], "--notes needs a value", "help"],
       [["application", "update", id, "--offer", "--no-offer"], "given twice", "help"],
       [["application", "update", id], "Nothing to change", "help application update"],
+      [["application", "create"], "--company is needed", "help application create"],
       [["application", "tailor", id, "--input", "{oops"], "isn't valid JSON", "help"],
       [["application", "tailor", id, "--input", "[]"], "must be a JSON object", "help"],
       [["application", "tailor", id, "--input", '{"pageTarget":1}'], "pageTarget", "--page-target"],
@@ -231,7 +318,8 @@ describe("a server that goes away", () => {
     return inputs;
   };
 
-  const create = () => tailory(["application", "create", "--company=A", "--role=B"]);
+  const create = (piped?: PassThrough) =>
+    tailory(["application", "create", "--company=A", "--role=B"], piped);
 
   it("is never sent a command twice once it has taken it on", async () => {
     const inputs = await standIn((server, inputs) => {
@@ -250,6 +338,25 @@ describe("a server that goes away", () => {
       action: expect.stringContaining("Run `tailory application list`"),
     });
     expect(inputs).toHaveLength(1);
+  });
+
+  it("warns about text that is piped in while it works", async () => {
+    const pipe = new PassThrough();
+    await standIn((server) => {
+      server.on("checkContinue", (req, res) => {
+        res.writeContinue();
+        req.resume().on("end", () => {
+          pipe.write("The real posting");
+          setImmediate(() => res.end('{"ok":true,"data":{"id":"a","warning":"Not measured."}}'));
+        });
+      });
+    });
+    const { code, out } = await create(pipe);
+    expect(code).toBe(0);
+    expect(JSON.parse(out).data).toEqual({
+      id: "a",
+      warning: expect.stringMatching(/^Not measured\. Text was piped in .*--job-description -/),
+    });
   });
 
   it("gets the command again when it was stopping the first time", async () => {
