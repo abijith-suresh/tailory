@@ -218,8 +218,8 @@ export async function profileIds(agent: Agent) {
 
 /** Sets up the profile once; later calls leave it as it is. */
 export async function ensureProfile(agent: Agent) {
-  const { profile } = (await agent.call("profile get")) as { profile: Profile };
-  if (profile.work.length > 0) return;
+  const { profile } = (await agent.call("profile get")) as { profile: Partial<Profile> };
+  if (profile.work) return;
   await agent.call("profile update", { replace: PROFILE });
 }
 
