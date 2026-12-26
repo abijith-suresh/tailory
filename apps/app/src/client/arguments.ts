@@ -139,6 +139,8 @@ export const readArguments = async (
     const [typed] = arg.split("=", 1) as [string];
     const flag = flags.get(typed);
     if (!flag) {
+      const edit = jsonFields(command).find((name) => flagOf(name) === typed);
+      if (edit) throw wrong(`${typed} isn't an option. Give "${edit}" in the JSON of --input.`);
       const known = [...flags.keys()].join(", ");
       throw wrong(
         `Unknown option ${typed}. ${known ? `The options are: ${known}.` : "It has none."}`

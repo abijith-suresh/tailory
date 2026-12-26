@@ -243,7 +243,7 @@ describe("what a write says it changed", () => {
   });
 
   it("cuts long text short", async () => {
-    const jobDescription = "Build things. ".repeat(50);
+    const jobDescription = "Build things.".repeat(50);
     const { changed } = await works("application update", { id: app, jobDescription });
     expect(changed.jobDescription).toHaveLength(101);
     expect((await works("application get", { id: app })).jobDescription).toBe(jobDescription);

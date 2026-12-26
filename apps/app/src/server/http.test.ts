@@ -23,7 +23,7 @@ const start = async (stopLimitMs?: number) => {
 it("finishes a save before it stops, and takes no new work meanwhile", async () => {
   const { server, save, finish } = await start();
   const stopped = works("server stop");
-  await vi.waitFor(async () => expect((await fetch(`${server.url}/`)).status).toBe(503));
+  await vi.waitFor(async () => expect((await fetch(`${server.url}/favicon.svg`)).status).toBe(503));
   expect(server.db.isOpen).toBe(true);
 
   finish();

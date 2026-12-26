@@ -82,6 +82,8 @@ const slug = (...parts: (string | undefined)[]) =>
   parts
     .filter(Boolean)
     .join(" ")
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "") // An accent on its own, so é is e.
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")

@@ -148,11 +148,13 @@ const withoutEmpty = (fields: object) =>
     Object.entries(fields).filter(([, value]) => value && !(Array.isArray(value) && !value.length))
   );
 
-/** The profile without its empty texts and lists, which read back as the same profile. */
-const withoutBlanks = <T>(value: T): T =>
-  JSON.parse(JSON.stringify(value), (_, part) =>
-    part && typeof part === "object" && !Array.isArray(part) ? withoutEmpty(part) : part
-  );
+/** A resume without its empty texts, lists and objects. It reads back as the same resume. */
+const withoutBlanks = (resume: ResumeSchema): object =>
+  JSON.parse(JSON.stringify(resume), (_, part) => {
+    if (!part || typeof part !== "object" || Array.isArray(part)) return part;
+    const full = withoutEmpty(part);
+    return Object.keys(full).length ? full : undefined;
+  }) ?? {};
 
 const summary = ({
   id,

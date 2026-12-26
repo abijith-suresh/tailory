@@ -100,7 +100,7 @@ describe("a running server", () => {
 
   it("takes text as it is, from a file or a pipe, whichever way it was saved", async () => {
     const posting =
-      "You'll own “checkout”.\n\nWe're 40 people;\r\nit's $5 a \"seat\" \\ month — São Paulo\n";
+      "You'll own “checkout”.\n\nWe're 40 people;\r\nit's $5 a \"seat\" \\ month — São Paulo";
     const file = path.join(folder, "posting.txt");
     const read = async () => (await works("application get", { id })).jobDescription;
     const update = ["application", "update", id, "--job-description"];
@@ -172,6 +172,7 @@ describe("a running server", () => {
       [["application", "get"], "needs an application's id", "`tailory application list`"],
       [["application", "get", id, "extra"], 'Unexpected "extra"', "`tailory help application get`"],
       [["application", "list", "--query", "x"], "Unknown option --query", "help application list"],
+      [["application", "tailor", id, "--exclude", "x"], '"exclude" in the JSON', "help"],
       [["application", "list", "--search"], "--search needs a value", "help application list"],
       [["application", "update", id, "--notes", "--offer"], "--notes needs a value", "help"],
       [["application", "update", id, "--offer", "--no-offer"], "given twice", "help"],

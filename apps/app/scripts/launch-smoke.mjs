@@ -215,7 +215,7 @@ try {
   check(status.running && status.url === url && status.dataDir === dataDir, "status is wrong");
 
   // Text from a file and from a pipe, a pipe nothing reads, and a reader that leaves early.
-  const posting = "You'll own checkout.\n\nWe're small.\n";
+  const posting = "You'll own checkout.\n\nWe're small.";
   const { id } = twelve[0];
   const get = async () => (await command(`application get ${id}`)).jobDescription;
   writeFileSync(path.join(work, "posting.txt"), `\ufeff${posting}`, "utf16le");

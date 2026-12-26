@@ -61,7 +61,7 @@ describe("the commands in", () => {
     expect(typed).not.toHaveLength(0);
     for (const [, line = ""] of typed) {
       const name = COMMAND_NAMES.find((known) => `${line} `.startsWith(`${known} `));
-      if (!name && line.startsWith("--version")) continue;
+      if (/^--(version|help)$/.test(line)) continue;
       expect(name, `tailory ${line}`).toBeDefined();
       const page = await help(...(name as string).split(" "));
       for (const [flag] of line.matchAll(/--[a-z-]+/g)) expect(page, line).toContain(flag);

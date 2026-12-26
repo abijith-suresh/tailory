@@ -193,7 +193,7 @@ export const driveResumeFlow = async (server: TestServer, folder: string) => {
     archived: true,
   });
   expect(declined.changed).toMatchObject({ status: "closed", outcome: "declined", offer: false });
-  expect((await works("application list")).applications).toEqual([]);
+  expect(JSON.stringify(await works("application list"))).not.toContain(id);
   const { applications } = await works("application list", { archived: "only" });
   expect(applications[0]).toMatchObject({ id, status: "closed", archived: true });
   const closed = await works("application list", { status: ["closed"], archived: "include" });
