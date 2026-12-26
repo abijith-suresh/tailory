@@ -15,3 +15,9 @@ Changes in behaviour:
 - An application can no longer reword a skill level, which never printed.
 - Every template separates skill groups, languages and interests with a bar, and breaks the contact line only between items.
 - The gap after an entry in Modern no longer opens the next page, and tightens like other gaps.
+- Profile has inputs for the region, a project's type, roles and keywords, and a school's link.
+- An application can reword or leave out a school's courses and a project's roles and keywords, in Tailor and with `tailor-application`. Their ids are `<entry id>:courses`, `:roles` and `:keywords`.
+- A score that isn't a number prints as "Grade:", as the editor calls it. A number still prints as "GPA:".
+- A country already written out, such as "USA", isn't printed again as "US".
+- An entry's name stays on the page with what is under it, and projects in Compact ATS and Minimal have a gap between them. Some resumes take more room.
+- Emptying the country box saves no country.
