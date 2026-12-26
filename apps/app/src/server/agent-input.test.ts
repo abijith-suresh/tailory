@@ -146,13 +146,31 @@ describe("input a command doesn't take", () => {
       "profile update",
       "null for a text",
       () => ({ basics: { name: null } }),
-      ["basics.name", "string"],
+      ["basics.name", "must be text"],
     ],
     [
       "profile update",
       "an unknown field in a new entry",
       () => ({ add: [{ section: "work", entry: { name: "B", company: "B" } }] }),
       ['"company"', "position", "highlights"],
+    ],
+    [
+      "profile update",
+      "a new entry without its fields",
+      () => ({ add: [{ section: "work" }] }),
+      ["add[0]", "entry: is needed"],
+    ],
+    [
+      "profile update",
+      "a section that isn't one",
+      () => ({ sectionOrder: ["jobs"] }),
+      ["sectionOrder[0]", "must be one of summary, work"],
+    ],
+    [
+      "profile update",
+      "an object in place of a list",
+      () => ({ remove: { id: ran } }),
+      ["remove", "must be a list"],
     ],
     [
       "profile update",
@@ -170,7 +188,7 @@ describe("input a command doesn't take", () => {
       "profile update",
       "a year as a number",
       () => ({ change: [{ id: work.id, fields: { startDate: 2021 } }] }),
-      ["startDate", "string"],
+      ["startDate", "must be text"],
     ],
     [
       "profile update",
@@ -240,6 +258,21 @@ describe("what a write says it changed", () => {
     });
     expect(await change({ basics: { label: "Lead" } })).toEqual({ basics: ["label"] });
     expect(profile.work).toHaveLength(1);
+  });
+
+  it("says what a new application holds, so a mistyped value shows", async () => {
+    const { saved } = await works("application create", {
+      company: " Lumen ",
+      role: "Lead",
+      jobDescription: "posting.txt", // Meant as @posting.txt.
+      template: "minimal",
+    });
+    expect(saved).toEqual({
+      company: "Lumen",
+      role: "Lead",
+      jobDescription: "posting.txt",
+      template: "minimal",
+    });
   });
 
   it("cuts long text short", async () => {

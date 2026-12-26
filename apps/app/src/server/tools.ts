@@ -34,7 +34,7 @@ import {
 import { explainDataError } from "./db";
 import { exportFile } from "./downloads";
 import { compareProfiles, countItems, type EditedProfile, editProfile } from "./profile-edit";
-import { basicsInput, either, strict } from "./profile-input";
+import { basicsInput, either, inPlainWords, strict } from "./profile-input";
 import { type FittedResume, fitApplicationResult, fitProfileResult } from "./render";
 import { reviewApplication } from "./review";
 import { getConfig, getDb } from "./state";
@@ -53,7 +53,6 @@ export type ToolContext = {
 const FIELDS = z.record(z.string(), z.unknown());
 const IDS = z.array(z.string());
 
-/** The fields given in `--input`. */
 const JSON_FIELDS = {
   replace: FIELDS,
   basics: basicsInput,
@@ -77,7 +76,7 @@ const typeOf = (name: string, { type }: Field): z.ZodType => {
     case "json":
       return JSON_FIELDS[name as keyof JsonFields];
     case "text":
-      return z.string("is needed").trim().min(1, "can't be empty");
+      return z.string().trim().min(1, "can't be empty");
     case "long":
       return z.string();
     case "url":
@@ -232,22 +231,25 @@ const DETAILS = [
 const shorten = (value: unknown) =>
   typeof value === "string" && value.length > 100 ? `${value.slice(0, 100)}…` : value;
 
+/** The named fields as an answer gives them. */
+const detailsOf = (application: Application, names: (typeof DETAILS)[number][]) =>
+  Object.fromEntries(
+    names.map((name) => [name === "templateId" ? "template" : name, shorten(application[name])])
+  );
+
 const wordingKey = ({ itemId, field }: Pick<Rewording, "itemId" | "field">) =>
   JSON.stringify([itemId, field]);
 
 /** What is different in `after`: each field's new value, and the ids of the items it affects. */
 const compareApplications = (before: Application, after: Application) => {
-  const details = DETAILS.filter((name) => !sameJson(before[name], after[name])).map((name) => [
-    name === "templateId" ? "template" : name,
-    shorten(after[name]),
-  ]);
+  const details = DETAILS.filter((name) => !sameJson(before[name], after[name]));
   const [old, now] = [before, after].map(
     ({ rewordings }) => new Map(rewordings.map((made) => [wordingKey(made), made]))
   ) as [Map<string, Rewording>, Map<string, Rewording>];
   const reworded = after.rewordings.filter((made) => !sameJson(made, old.get(wordingKey(made))));
   const dropped = before.rewordings.filter((made) => !now.has(wordingKey(made)));
   return {
-    ...Object.fromEntries(details),
+    ...detailsOf(after, details),
     ...withoutEmpty({
       excluded: after.excluded.filter((id) => !before.excluded.includes(id)),
       included: before.excluded.filter((id) => !after.excluded.includes(id)),
@@ -327,9 +329,12 @@ const HANDLERS: Handlers = {
   }),
 
   "application create": async ({ template, ...details }, tool) => {
-    const record = createApplication(dataFor(tool), { ...details, templateId: template });
+    const given = { ...details, templateId: template };
+    const record = createApplication(dataFor(tool), given);
+    const names = DETAILS.filter((name) => given[name as keyof typeof given] !== undefined);
     return {
       id: record.id,
+      saved: detailsOf(record, names),
       ...(await measureApplication(tool, record)),
       url: applicationUrl(tool, record.id),
     };
@@ -392,7 +397,7 @@ const describeIssue = (command: Command, { path, message }: z.core.$ZodIssue) =>
 
 const checkInput = (name: ServerCommand, input: unknown) => {
   const command: Command = COMMANDS[name];
-  const { data, error } = schemaOf(command).safeParse(input);
+  const { data, error } = schemaOf(command).safeParse(input, { error: inPlainWords });
   if (!error) return data;
   const issues = error.issues.map((issue) => describeIssue(command, issue));
   throw new Problem(
