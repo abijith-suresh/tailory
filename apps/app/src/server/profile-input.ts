@@ -14,6 +14,21 @@ import { PROFILE_FIELDS } from "../shared/commands";
 
 // What an agent may put in each part of the profile, from the table of commands.
 
+const KINDS: Record<string, string> = {
+  string: "text",
+  boolean: "true or false",
+  array: "a list",
+  record: "an object",
+  object: "an object",
+};
+
+/** Says what a value must be. For a parse, where the field has no message of its own. */
+export const inPlainWords: z.core.$ZodErrorMap = (issue) => {
+  if (issue.code === "invalid_value") return `must be one of ${issue.values.join(", ")}`;
+  if (issue.code !== "invalid_type") return undefined;
+  return issue.input === undefined ? "is needed" : `must be ${KINDS[issue.expected]}`;
+};
+
 /** An object that refuses a field it doesn't have, naming the ones it does. */
 export const strict = <T extends z.ZodRawShape>(shape: T, hint = "") =>
   z.strictObject(shape, {
@@ -43,21 +58,21 @@ const url = text.refine((value) => !value.trim() || normalizeUrl(value) !== unde
   error: "Must be a web address such as https://example.com",
 });
 
-/** The names of the fields core's model has, by the part of the profile they belong to. */
+/** The fields in core's model, by the part of the profile they belong to. */
 type CoreFields = {
   basics: Exclude<keyof ResumeBasics, "location" | "profiles">;
   location: keyof ResumeLocation;
   link: Exclude<keyof ResumeProfile, "id">;
 } & { [S in EntrySection]: Exclude<keyof NonNullable<ResumeSchema[S]>[number], "id"> };
-type Extra = {
-  [Part in keyof CoreFields]: Exclude<keyof (typeof PROFILE_FIELDS)[Part], CoreFields[Part]>;
-}[keyof CoreFields];
-// Fails to compile when a field is added to core and not to the table, or the other way around.
-PROFILE_FIELDS satisfies { [Part in keyof CoreFields]: Record<CoreFields[Part], string> };
-null as unknown as Extra satisfies never;
+type TableFields = {
+  [Part in keyof typeof PROFILE_FIELDS]: keyof (typeof PROFILE_FIELDS)[Part];
+};
+type Within<A extends B, B> = keyof A;
+/** Fails to compile when core's model has a field the table lacks, or the other way around. */
+type Part = Within<CoreFields, TableFields> & Within<TableFields, CoreFields>;
 
 const TYPES = { text, url, list, bullets: list };
-const typesOf = (part: keyof typeof PROFILE_FIELDS): Record<string, z.ZodType> =>
+const typesOf = (part: Part): Record<string, z.ZodType> =>
   Object.fromEntries(
     Object.entries(PROFILE_FIELDS[part]).map(([name, type]) => [name, TYPES[type]])
   );
@@ -75,10 +90,8 @@ export const basicsInput = strict({
   profiles: z.array(strict({ id: text.optional(), ...optional(typesOf("link")) })).optional(),
 });
 
-/** Whether a section's entries have bullets. */
 export const hasBullets = (section: EntrySection) => "highlights" in PROFILE_FIELDS[section];
 
-/** The fields of a new entry. */
 export const newEntryInput = (section: EntrySection) => strict(optional(typesOf(section)));
 
 /** Fields to merge into an entry. Its bullets change by their own ids. */
@@ -90,7 +103,6 @@ export const entryChangeInput = (section: EntrySection) => {
   );
 };
 
-/** A bullet's new text. */
 export const bulletChangeInput = strict({
   text: text.refine((value) => value.trim(), {
     error: "A bullet needs some text. Take it out with remove.",
@@ -132,5 +144,5 @@ const resumeInput = z.object({
  * keep is no error in a file from another app: the import lists it.
  */
 export const checkResume = (document: unknown) => {
-  resumeInput.parse(document);
+  resumeInput.parse(document, { error: inPlainWords });
 };

@@ -18,6 +18,7 @@ import {
   checkResume,
   entryChangeInput,
   hasBullets,
+  inPlainWords,
   newEntryInput,
 } from "./profile-input";
 
@@ -72,7 +73,7 @@ const unknownId = (id: string) =>
   );
 
 const check = (schema: z.ZodType, fields: unknown, what: string) => {
-  const { error } = schema.safeParse(fields);
+  const { error } = schema.safeParse(fields, { error: inPlainWords });
   if (error) throw refused(`${what} doesn't fit:\n${z.prettifyError(error)}`);
 };
 
