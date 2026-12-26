@@ -9,6 +9,7 @@ import {
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { describe, expect, it } from "vitest";
 
+import { entryChangeInput } from "../../server/profile-input";
 import { loadPdfMake } from "../../server/render";
 import { renderHtml } from "../render.testing";
 import { BasicsPane } from "./ProfilePanes";
@@ -63,6 +64,9 @@ const BASICS: Record<string, (basics: ResumeSchema["basics"]) => void> = {
   City: (basics) => {
     basics.location = { ...basics.location, city: fill("basics.city") as string };
   },
+  Region: (basics) => {
+    basics.location = { ...basics.location, region: fill("basics.region") as string };
+  },
   Country: (basics) => {
     basics.location = { ...basics.location, countryCode: "NZ" };
     wanted.push({ field: "basics.countryCode", text: "New Zealand" });
@@ -76,22 +80,12 @@ const BASICS: Record<string, (basics: ResumeSchema["basics"]) => void> = {
   },
 };
 
-/** Fields the editor has no input for, which an import or an agent can fill. */
-const UNLISTED: Record<string, FieldSpec[]> = {
-  education: [{ key: "url", label: "Link", kind: "link" }],
-  projects: [
-    { key: "roles", label: "Roles", kind: "list" },
-    { key: "keywords", label: "Keywords", kind: "list" },
-    { key: "type", label: "Type" },
-  ],
-};
-
 const resume = structuredClone(EMPTY_RESUME) as ResumeSchema;
 for (const set of Object.values(BASICS)) set(resume.basics);
 resume.basics.summary = fill("basics.summary", "textarea") as string;
 for (const spec of SECTIONS) {
   const entry = blankEntry(spec, spec.key);
-  for (const field of [...spec.fields, ...(UNLISTED[spec.key] ?? [])]) {
+  for (const field of spec.fields) {
     entry[field.key] = fill(`${spec.key}.${field.key}`, field.kind);
   }
   if (spec.lines) {
@@ -126,6 +120,16 @@ describe("every field of the profile", () => {
     expect(labels).toEqual(Object.keys(BASICS));
   });
 
+  it("has an input for each field of an entry", () => {
+    // Every field the resume has, as an agent may write it. A skill level never prints.
+    const missing = SECTIONS.flatMap((spec) =>
+      Object.keys(entryChangeInput(spec.key).shape)
+        .filter((key) => !spec.fields.some((field) => field.key === key))
+        .map((key) => `${spec.key}.${key}`)
+    );
+    expect(missing).toEqual(["skills.level"]);
+  });
+
   it.each(TEMPLATE_IDS)("prints in %s", async (template) => {
     const { text, links } = await print(template);
     const missing = wanted.filter((value) =>
@@ -137,18 +141,36 @@ describe("every field of the profile", () => {
   });
 });
 
-/** The first page's text, line by line. */
+/** The text of each page line by line, and how far right the text reaches. */
 const printedLines = async (of: ResumeSchema, template: TemplateId) => {
   const pdfMake = await loadPdfMake();
   const bytes = await pdfMake.createPdf(buildPdfDocument(of, template)).getBuffer();
   const pdf = await getDocument({ data: new Uint8Array(bytes), verbosity: 0 }).promise;
-  const lines = new Map<number, string>();
-  for (const item of (await (await pdf.getPage(1)).getTextContent()).items) {
-    if (!("str" in item)) continue;
-    const y = Math.round(item.transform[5] as number);
-    lines.set(y, (lines.get(y) ?? "") + item.str);
+  const pages: string[][] = [];
+  let right = 0;
+  for (let number = 1; number <= pdf.numPages; number++) {
+    const lines = new Map<number, string>();
+    for (const item of (await (await pdf.getPage(number)).getTextContent()).items) {
+      if (!("str" in item)) continue;
+      const y = Math.round(item.transform[5] as number);
+      lines.set(y, (lines.get(y) ?? "") + item.str);
+      right = Math.max(right, (item.transform[4] as number) + item.width);
+    }
+    pages.push([...lines.values()].map((line) => line.replaceAll("\u00a0", " ").trim()));
   }
-  return [...lines.values()].map((line) => line.replaceAll("\u00a0", " ").trim());
+  return { pages, right };
+};
+
+const linked = (urls: string[]): ResumeSchema => {
+  const of = structuredClone(EMPTY_RESUME) as ResumeSchema;
+  of.basics.name = "Maya Fernandes";
+  of.basics.profiles = urls.map((url, index) => ({
+    id: `${index}`,
+    network: "Code",
+    username: "",
+    url,
+  }));
+  return of;
 };
 
 describe("a contact line too long for one line", () => {
@@ -163,10 +185,96 @@ describe("a contact line too long for one line", () => {
   }));
 
   it.each(TEMPLATE_IDS)("breaks only between items in %s", async (template) => {
-    const lines = await printedLines(long, template);
+    const lines = (await printedLines(long, template)).pages.flat();
     for (const { text } of contactItems(long.basics)) {
       expect(lines.some((line) => line.includes(text))).toBe(true);
     }
     expect(lines.filter((line) => line.startsWith("|"))).toEqual([]);
   });
+});
+
+describe("a contact item", () => {
+  const PAGE_WIDTH = 595.28;
+
+  // 81 to 100 characters: more than a count would allow, but narrow enough for one line.
+  const narrow = linked(
+    Array.from(
+      { length: 12 },
+      (_, index) => `https://il.io/${"i-".repeat(38 + (index % 7))}${index}`
+    )
+  );
+  // Under 80 characters, but wider than the page.
+  const wide = linked([`https://example.com/${"WWWW-".repeat(11)}`]);
+
+  it.each(TEMPLATE_IDS)("that fits a line stays whole in %s", async (template) => {
+    const lines = (await printedLines(narrow, template)).pages.flat();
+    const texts = contactItems(narrow.basics).map((item) => item.text);
+    expect(texts.every((text) => text.length > 80 && text.length <= 100)).toBe(true);
+    expect(texts.filter((text) => !lines.some((line) => line.includes(text)))).toEqual([]);
+  });
+
+  it.each(TEMPLATE_IDS)("wider than the page stays on it in %s", async (template) => {
+    expect((await printedLines(wide, template)).right).toBeLessThan(PAGE_WIDTH - 30);
+  });
+});
+
+describe("a page break", () => {
+  const PAIRS = [0, 1, 2].flatMap((n) => [
+    [`School ${n}`, `Degree${n}`],
+    [`Referee ${n}`, `Vouches${n}`],
+    [`Certificate ${n}`, `Issuer${n}`],
+  ]);
+  const HEADINGS = [
+    ["EDUCATION", "School 0"],
+    ["REFERENCES", "Referee 0"],
+    ["CERTIFICATIONS", "Certificate 0"],
+  ];
+
+  /** A resume whose last entries move down the page by one bullet at a time. */
+  const filled = (bullets: number) => {
+    const of = structuredClone(EMPTY_RESUME) as ResumeSchema;
+    of.basics.name = "Maya Fernandes";
+    of.work = [
+      {
+        id: "job",
+        name: "Acme",
+        position: "Engineer",
+        highlights: Array.from({ length: bullets }, (_, n) => ({ id: `${n}`, text: `Did ${n}` })),
+      },
+    ];
+    of.education = [0, 1, 2].map((n) => ({
+      id: `e${n}`,
+      institution: `School ${n}`,
+      studyType: `Degree${n}`,
+    }));
+    of.references = [0, 1, 2].map((n) => ({
+      id: `r${n}`,
+      name: `Referee ${n}`,
+      reference: `Vouches${n}`,
+    }));
+    of.certificates = [0, 1, 2].map((n) => ({
+      id: `c${n}`,
+      name: `Certificate ${n}`,
+      issuer: `Issuer${n}`,
+    }));
+    return of;
+  };
+
+  it.each(TEMPLATE_IDS)(
+    "keeps a name with what is under it, and a title with its first entry, in %s",
+    async (template) => {
+      const split: string[] = [];
+      for (let bullets = 14; bullets <= 62; bullets++) {
+        const { pages } = await printedLines(filled(bullets), template);
+        const pageOf = (start: string) =>
+          pages.findIndex((lines) => lines.some((line) => line.includes(start)));
+        for (const [above, below] of [...PAIRS, ...HEADINGS]) {
+          if (pageOf(above as string) !== pageOf(below as string)) {
+            split.push(`${bullets} bullets: ${above} / ${below}`);
+          }
+        }
+      }
+      expect(split).toEqual([]);
+    }
+  );
 });

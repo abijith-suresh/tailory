@@ -6,6 +6,8 @@ import type { Spot } from "../server/application-page";
 // Matching ignores whitespace: pdf.js splits a wrapped line into runs and may or may not give the
 // spaces between them, so "a b" on one line and "a" / "b" on two read the same.
 
+import { formatDisplayUrl } from "@tailory/core";
+
 /** A run of text on a page. Positions and sizes are fractions of the page's width and height. */
 export type TextRun = {
   page: number;
@@ -124,7 +126,13 @@ export type MarkPlace =
 
 /** Where `spot` is on the pages, or null when its text isn't on them. */
 export function placeSpot(index: TextIndex, spot: Spot): MarkPlace | null {
-  const found = findText(index, spot.text, { start: spot.start });
+  const options = { start: spot.start };
+  // An address prints without its "https://".
+  const found =
+    findText(index, spot.text, options) ??
+    (/^https?:\/\/\S+$/i.test(spot.text)
+      ? findText(index, formatDisplayUrl(spot.text) ?? "", options)
+      : null);
   if (!found) return null;
   const boxes = boxesFor(index, found.from, found.to);
   const box = spot.edge === "before" ? boxes[0] : boxes.at(-1);

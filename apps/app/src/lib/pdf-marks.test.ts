@@ -182,3 +182,9 @@ describe("marks on a printed resume", () => {
     expect(placeSpot(index, { text: "Cartwheel", edge: "after", start: true })).not.toBeNull();
   });
 });
+
+it("finds a reworded link as it prints, without its scheme", () => {
+  const index = indexRuns([run("github.com/maya/ledger", 0, 0.1)]);
+  const spot = { text: "https://github.com/maya/ledger/", edge: "on", start: false } as const;
+  expect(placeSpot(index, spot)?.kind).toBe("line");
+});

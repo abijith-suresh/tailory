@@ -134,3 +134,33 @@ describe("CountryPicker", () => {
     expect(input().value).toBe("Spain");
   });
 });
+
+describe("an emptied CountryPicker", () => {
+  const empty = () => {
+    mount(() => <Picker initial="GB" />);
+    input().focus();
+    type(input(), "");
+  };
+
+  it.each(["Tab", "Enter"])("saves no country on %s", (key) => {
+    empty();
+    press(key);
+    expect(value()).toBe("");
+    expect(input().value).toBe("");
+  });
+
+  it("saves no country on blur", () => {
+    empty();
+    input().blur();
+    flush();
+    expect(value()).toBe("");
+  });
+
+  it("chooses nothing on Enter from a list nobody has moved through", () => {
+    mount(() => <Picker />);
+    input().focus();
+    click(input());
+    press("Enter");
+    expect(value()).toBe("");
+  });
+});

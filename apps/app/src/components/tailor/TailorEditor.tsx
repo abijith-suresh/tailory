@@ -1,10 +1,11 @@
 import { useSearchParams } from "@solidjs/router";
 import {
-  BASICS_ITEM_ID,
-  ENTRY_SECTIONS,
+  indexProfileItems,
   type ResumeSchema,
   type ResumeSectionKey,
+  readProfileText,
   sameText,
+  writeProfileText,
 } from "@tailory/core";
 import { createMemo, createSignal, createStore, flush, onSettled, Show, snapshot } from "solid-js";
 
@@ -93,21 +94,8 @@ const draftOf = (tailoring: Tailoring) =>
   });
 
 /** The profile's own text for a line Tailor can reword. */
-const profileTextOf = (profile: ResumeSchema, itemId: string, field: string): string => {
-  if (itemId === BASICS_ITEM_ID) {
-    const value = profile.basics[field as "label" | "summary"];
-    return typeof value === "string" ? value : "";
-  }
-  for (const section of ENTRY_SECTIONS) {
-    for (const entry of (profile[section] ?? []) as {
-      highlights?: { id: string; text: string }[];
-    }[]) {
-      const line = entry.highlights?.find((highlight) => highlight.id === itemId);
-      if (line) return line.text;
-    }
-  }
-  return "";
-};
+const profileTextOf = (profile: ResumeSchema, itemId: string, field: string): string =>
+  readProfileText(indexProfileItems(profile), itemId, field) ?? "";
 
 const isWebAddress = (value: string) => !value.trim() || /^https?:\/\/\S+\.\S+/i.test(value.trim());
 
@@ -201,18 +189,7 @@ export function TailorEditor(props: { initial: TailorState }) {
       if (save.kind !== "profile") return;
       // The profile has the words now; the application no longer needs its own.
       setProfile((draft) => {
-        if (save.itemId === BASICS_ITEM_ID) {
-          draft.basics[save.field as "label" | "summary"] = save.text;
-          return;
-        }
-        for (const section of ENTRY_SECTIONS) {
-          for (const entry of (draft[section] ?? []) as {
-            highlights?: { id: string; text: string }[];
-          }[]) {
-            const line = entry.highlights?.find((highlight) => highlight.id === save.itemId);
-            if (line) line.text = save.text;
-          }
-        }
+        writeProfileText(draft, save.itemId, save.field, save.text);
       });
       update((draft) => {
         draft.rewordings = draft.rewordings.filter(

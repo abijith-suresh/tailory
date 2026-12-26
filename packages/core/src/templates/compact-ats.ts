@@ -37,6 +37,8 @@ export function buildCompactAtsRenderModel(
       },
       subtitleMode: "stacked",
       dividers: true,
+      // Sets a project's name apart from the link above it.
+      spacerAfter: { projects: 4 },
     }),
   };
 }

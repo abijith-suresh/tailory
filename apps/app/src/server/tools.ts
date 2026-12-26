@@ -357,6 +357,7 @@ const registerResumeTools = (register: RegisterTool, tool: ToolContext) => {
       description: [
         "Tailors an application's resume. exclude/include take profile entry or bullet ids,",
         `contact keys (${Object.values(CONTACT_KEYS).join(", ")}, contact:profile:<link id>) and ${SUMMARY_KEY}.`,
+        "An entry's courses, and a project's roles and keywords, are lines too, with the ids <entry id>:courses, <project id>:roles and <project id>:keywords; the text of each is its list, comma-separated.",
         "reword sets this application's wording for one field of an item (a bullet's field is text; 'basics' is the item for summary and label); rewording to the profile's own text drops the rewording.",
         "sectionOrder lists sections first to last; the rest follow.",
         "pageTarget is pages to fit on (null for none); autoFit lets Tailory tighten spacing to meet it, at the smallest density that fits.",

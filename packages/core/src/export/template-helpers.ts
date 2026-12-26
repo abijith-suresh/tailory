@@ -1,5 +1,6 @@
 import type { Content, Margins } from "pdfmake/interfaces";
 import { CONTACT_KEYS, contactProfileKey } from "../applications/items.ts";
+import { countryName, isCountry } from "../resume/countries.ts";
 import type { PdfMargin } from "../resume/design.ts";
 import type { ResumeLink } from "../templates/render-model.ts";
 import type {
@@ -13,11 +14,6 @@ import type {
 const A4_PAGE_WIDTH = 595.28;
 /** Between items on one line. The space before the bar doesn't break, so no line starts with it. */
 export const SEPARATOR = "\u00a0| ";
-const countries = new Intl.DisplayNames(["en"], {
-  type: "region",
-  style: "short",
-  fallback: "code",
-});
 
 function getMarginValues(margin: Margins): [number, number, number, number] {
   if (typeof margin === "number") {
@@ -69,17 +65,13 @@ export function toClickableHref(url?: string): string | undefined {
   }
 }
 
-/** A country as a resume names it: "UK", "US", "Germany". Text that isn't a code stays as it is. */
-export function countryName(code: string): string {
-  return /^[a-z]{2}$/i.test(code) ? (countries.of(code.toUpperCase()) ?? code) : code;
-}
-
 /** "London, UK" or "Portland, OR, US". A country already written out isn't repeated. */
 function formatPlace(location: ResumeLocation = {}): string | undefined {
-  const country = countryName(location.countryCode?.trim() ?? "");
+  const code = location.countryCode?.trim() ?? "";
   const place = joinDefined([location.city, location.region], ", ");
-  const repeated = place?.split(", ").at(-1)?.toLowerCase() === country.toLowerCase();
-  return joinDefined([place, repeated ? "" : country], ", ");
+  // Written out already, by any of its names: "Austin, TX, USA".
+  const written = code && isCountry(place?.split(",").at(-1) ?? "", code);
+  return joinDefined([place, written ? "" : countryName(code)], ", ");
 }
 
 /** A contact detail as it prints, with the key an application leaves it out by. */
@@ -117,6 +109,8 @@ export function contactItems(basics: ResumeBasics): ContactItem[] {
 export interface EntryHeaderOptions {
   dateStyle: string;
   dateText?: string;
+  /** Lines print under the header, so it must not be left alone at the foot of a page. */
+  hasBody?: boolean;
   margin?: Margins;
   pageMargins?: PdfMargin;
   subtitle?: string;
@@ -132,6 +126,7 @@ export function renderEntryHeader(options: EntryHeaderOptions): Content[] {
   const {
     dateStyle,
     dateText,
+    hasBody = false,
     margin = [0, 6, 0, 0],
     pageMargins,
     subtitle,
@@ -180,7 +175,20 @@ export function renderEntryHeader(options: EntryHeaderOptions): Content[] {
     nodes.push({ text: subtitle, style: subtitleStyle, unbreakable: true });
   }
 
-  return nodes;
+  // All but the last thing the entry prints move on with what follows them.
+  return nodes.map((node, index) =>
+    hasBody || index < nodes.length - 1 ? keepWithNext(node) : node
+  );
+}
+
+/**
+ * Marks a block as one that may not end a page (see keepHeadingsWithContent). The cells of a row
+ * carry their own mark, so that they don't count as what the row is kept with.
+ */
+function keepWithNext(node: Content): Content {
+  const block = node as unknown as { columns?: object[] };
+  const columns = block.columns?.map((column) => ({ ...column, headlineLevel: 2 }));
+  return { ...block, ...(columns && { columns }), headlineLevel: 1 } as unknown as Content;
 }
 
 export interface DividerOptions {
@@ -274,7 +282,7 @@ export function formatInterestsText(interests: ResumeInterest[] | undefined): st
   return parts.length > 0 ? parts.join(SEPARATOR) : undefined;
 }
 
-function getContentWidth(pageMargins: PdfMargin): number {
+export function getContentWidth(pageMargins: PdfMargin): number {
   return A4_PAGE_WIDTH - pageMargins[0] - pageMargins[2];
 }
 

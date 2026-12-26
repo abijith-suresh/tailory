@@ -23,7 +23,11 @@ export function buildMinimalRenderModel(
       label: resume.basics.label,
       contactItems: contactItems(resume.basics),
     },
-    sections: buildSections(resume, { subtitleMode: "inline" }),
+    sections: buildSections(resume, {
+      subtitleMode: "inline",
+      // Sets a project's name apart from the link above it.
+      spacerAfter: { projects: 4 },
+    }),
   };
 }
 

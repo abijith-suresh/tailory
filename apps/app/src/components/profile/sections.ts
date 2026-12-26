@@ -3,6 +3,7 @@ import {
   monthRank,
   type ResumeSchema,
   type ResumeSectionKey,
+  splitList,
 } from "@tailory/core";
 
 import type { ProfileSection } from "../../server/profile-page";
@@ -95,6 +96,9 @@ export const SECTIONS: SectionSpec[] = [
       { key: "entity", label: "Where" },
       START,
       END,
+      { key: "type", label: "Type" },
+      { key: "roles", label: "Roles", kind: "list" },
+      { key: "keywords", label: "Keywords", kind: "list" },
       LINK,
       { key: "description", label: "Description", kind: "textarea" },
     ],
@@ -103,7 +107,7 @@ export const SECTIONS: SectionSpec[] = [
     dates: RANGE,
     current: "Ongoing",
     rowTitle: (e) => text(e.name),
-    rowSub: (e) => join([e.entity, e.type], " · "),
+    rowSub: (e) => join([listText(e.roles), e.entity, e.type], " · "),
   },
   {
     key: "education",
@@ -118,6 +122,7 @@ export const SECTIONS: SectionSpec[] = [
       { ...END, label: "End" },
       { key: "score", label: "Grade" },
       { key: "courses", label: "Courses", kind: "list" },
+      LINK,
     ],
     required: "institution",
     dates: REQUIRED_RANGE,
@@ -342,8 +347,4 @@ export const isProfileSection = (key: ResumeSectionKey | string): key is Profile
   SECTIONS.some((spec) => spec.key === key);
 
 /** A comma-separated line as a list, blanks dropped. */
-export const parseList = (value: string) =>
-  value
-    .split(",")
-    .map((part) => part.trim())
-    .filter(Boolean);
+export { splitList as parseList };

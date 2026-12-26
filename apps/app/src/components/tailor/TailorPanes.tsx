@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { contactItems, type ResumeSchema } from "@tailory/core";
+import { contactItems, listLines, type ResumeSchema } from "@tailory/core";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 
 import { Checkbox } from "../Checkbox";
@@ -286,7 +286,8 @@ export function TailorBasicsPane(props: PaneProps) {
                         }
                       />
                       <span class="tailor-tick__text">
-                        <span class="tailor-tick__name">{item().label}</span> {item().text}
+                        <span class="tailor-tick__name">{item().label}</span>{" "}
+                        {item().text.replace(`${item().label}: `, "")}
                       </span>
                     </label>
                   </li>
@@ -384,14 +385,18 @@ export function TailorListPane(props: ListProps) {
           <For each={entries()} keyed={(entry) => entry.id}>
             {(entry) => {
               const out = () => isOut(props.tailoring, entry().id);
-              const lines = () => entry().highlights ?? [];
-              const expandable = () => Boolean(props.spec.lines);
+              // The entry's lists that print as lines, such as its courses, then its bullets.
+              const lines = (): { id: string; label?: string; text: string }[] => [
+                ...listLines(props.spec.key, entry()),
+                ...(entry().highlights ?? []),
+              ];
+              const expandable = () => Boolean(props.spec.lines) || lines().length > 0;
               const isOpen = () => expandable() && props.open === entry().id;
               const title = () => props.spec.rowTitle(entry()) || `Untitled ${props.spec.one}`;
               const tickId = `keep-${entry().id}`;
               const state = () => {
                 if (out()) return "Left out";
-                if (!props.spec.lines || lines().length === 0) return "";
+                if (lines().length === 0) return "";
                 const kept = lines().filter((line) => !isOut(props.tailoring, line.id)).length;
                 return `${kept} of ${lines().length} lines`;
               };
@@ -466,6 +471,8 @@ export function TailorListPane(props: ListProps) {
                             const wording = () =>
                               findWording(props.tailoring.rewordings, line().id, "text");
                             const shown = () => wording()?.text ?? line().text;
+                            const named = () =>
+                              line().label ? `${line().label}: ${shown()}` : shown();
                             return (
                               <li
                                 class={["tailor-line", { "tailor-line--out": lineOut() }]}
@@ -476,7 +483,7 @@ export function TailorListPane(props: ListProps) {
                                   class="checkbox__input tailor-line__tick"
                                   checked={!lineOut()}
                                   disabled={out()}
-                                  aria-label={`Keep the line “${shown()}”`}
+                                  aria-label={`Keep the line “${named()}”`}
                                   onChange={(event) =>
                                     props.actions.setIncluded(
                                       line().id,
@@ -487,7 +494,7 @@ export function TailorListPane(props: ListProps) {
                                 <div class="tailor-line__body">
                                   <Show
                                     when={!lineOut()}
-                                    fallback={<p class="tailor-line__text">{shown()}</p>}
+                                    fallback={<p class="tailor-line__text">{named()}</p>}
                                   >
                                     <Show
                                       when={editing() === line().id}
@@ -499,7 +506,7 @@ export function TailorListPane(props: ListProps) {
                                             title="Reword for this application"
                                             onClick={() => setEditing(line().id)}
                                           >
-                                            {shown()}
+                                            {named()}
                                           </button>
                                           <Show when={wording()}>
                                             <ProfileWording
@@ -511,7 +518,7 @@ export function TailorListPane(props: ListProps) {
                                       }
                                     >
                                       <RewordBox
-                                        label="Line for this application"
+                                        label={`${line().label ?? "Line"} for this application`}
                                         autofocus
                                         value={shown()}
                                         profileText={line().text}

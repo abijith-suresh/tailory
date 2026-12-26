@@ -63,6 +63,10 @@ function withLink({ url, showUrl, ...entry }: Printed): ResumeEntryModel {
 
 const bullets = (highlights?: ResumeHighlight[]) => highlights?.map((highlight) => highlight.text);
 
+/** A number, or one out of another, is a grade point average; anything else is a grade. */
+const gradeLine = (score: string) =>
+  `${/^\s*\d+([.,]\d+)?(\s*\/\s*\d+([.,]\d+)?)?\s*$/.test(score) ? "GPA" : "Grade"}: ${score}`;
+
 export function buildSections(resume: ResumeSchema, style: SectionStyle): ResumeSectionModel[] {
   const { subtitleMode } = style;
   const heading = (id: ResumeSectionKey) => ({
@@ -114,7 +118,7 @@ export function buildSections(resume: ResumeSchema, style: SectionStyle): Resume
       subtitle: joinDefined([school.studyType, school.area], ", "),
       meta: formatDateRange(school.startDate, school.endDate),
       details: [
-        school.score ? `GPA: ${school.score}` : undefined,
+        school.score ? gradeLine(school.score) : undefined,
         school.courses?.length ? `Courses: ${school.courses.join(", ")}` : undefined,
       ].filter((detail) => detail !== undefined),
     })),

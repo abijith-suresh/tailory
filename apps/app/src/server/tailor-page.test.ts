@@ -1,4 +1,4 @@
-import { EMPTY_RESUME, type ResumeSchema } from "@tailory/core";
+import { EMPTY_RESUME, type ResumeSchema, resolveApplication } from "@tailory/core";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -12,6 +12,7 @@ import {
 import { editApplication } from "./pages";
 import { loadTailor, previewTailor, rewordInProfile, type TailorDraft } from "./tailor-page";
 import { freshDatabase } from "./testing/database";
+import { tailoringChanges } from "./tools";
 
 const profile = (): ResumeSchema => {
   const base = structuredClone(EMPTY_RESUME);
@@ -136,5 +137,45 @@ describe("the Tailor page's server side", () => {
       ok: false,
       error: "This application no longer exists.",
     });
+  });
+});
+
+describe("an entry's lists in an application", () => {
+  let you: DataContext;
+  let applicationId: string;
+
+  beforeEach(() => {
+    const db = freshDatabase();
+    you = { db, actor: { kind: "user" } };
+    const base = profile();
+    replaceProfile(you, {
+      ...base,
+      projects: [{ id: "ledger", name: "Ledger", keywords: ["Rust", "Kafka"], roles: ["Lead"] }],
+    });
+    applicationId = createApplication(you, { company: "Northwind", role: "Staff" }).id;
+  });
+
+  it("are reworded and left out by the tailor command, as bullets are", () => {
+    const { resume: saved } = getProfile(you);
+    const changes = tailoringChanges(saved, getApplication(you, applicationId), {
+      exclude: ["ledger:roles"],
+      reword: [{ itemId: "ledger:keywords", field: "text", text: "Kafka" }],
+    });
+    const { resume } = resolveApplication(saved, {
+      excluded: changes.excluded ?? [],
+      rewordings: changes.rewordings ?? [],
+    });
+    expect(resume.projects?.[0]).toMatchObject({ roles: [], keywords: ["Kafka"] });
+  });
+
+  it("save back to the profile as a list", () => {
+    const done = rewordInProfile(you, applicationId, {
+      itemId: "ledger:keywords",
+      field: "text",
+      text: "Kafka,Go",
+    });
+    expect(done).toEqual({ ok: true, value: undefined });
+    expect(getProfile(you).resume.projects?.[0]?.keywords).toEqual(["Kafka", "Go"]);
+    expect(getApplication(you, applicationId).rewordings).toEqual([]);
   });
 });

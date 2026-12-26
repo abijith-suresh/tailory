@@ -111,7 +111,7 @@ export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
     props.edit((draft) => {
       draft.basics[key] = value;
     });
-  const setLocation = (key: "city" | "countryCode", value: string | undefined) =>
+  const setLocation = (key: "city" | "region" | "countryCode", value: string | undefined) =>
     props.edit((draft) => {
       draft.basics.location ??= {};
       draft.basics.location[key] = value ?? "";
@@ -168,6 +168,14 @@ export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
             autocomplete="address-level2"
             value={basics().location?.city ?? ""}
             onInput={(event) => setLocation("city", event.currentTarget.value)}
+          />
+        </div>
+        <div class="entry-form__cell">
+          <Field
+            label="Region"
+            autocomplete="address-level1"
+            value={basics().location?.region ?? ""}
+            onInput={(event) => setLocation("region", event.currentTarget.value)}
           />
         </div>
         <div class="entry-form__cell">

@@ -71,6 +71,7 @@ export const REWORDABLE_FIELDS = {
   references: ["name", "reference"],
   projects: ["name", "description", "startDate", "endDate", "url", "entity", "type"],
   highlight: ["text"],
+  list: ["text"],
   contact: [],
   summary: [],
 } as const satisfies {
@@ -87,11 +88,48 @@ export const REWORDABLE_FIELDS = {
   references: readonly TextField<ResumeReference>[];
   projects: readonly TextField<ResumeProject>[];
   highlight: readonly TextField<ResumeHighlight>[];
+  list: readonly ["text"];
   contact: readonly never[];
   summary: readonly never[];
 };
 
 export type ItemKind = keyof typeof REWORDABLE_FIELDS;
+
+// An entry's lists that print as a line of their own. An application keeps, leaves out and rewords
+// each as it does a bullet: it is an item with an id, and its text is the list, comma-separated.
+
+const ENTRY_LISTS: Partial<Record<EntrySection, readonly (readonly [string, string])[]>> = {
+  education: [["courses", "Courses"]],
+  projects: [
+    ["roles", "Roles"],
+    ["keywords", "Keywords"],
+  ],
+};
+
+/** One such line of an entry. */
+export interface ListLine {
+  id: string;
+  field: string;
+  /** What the list is, such as "Courses". */
+  label: string;
+  text: string;
+}
+
+/** The lines the lists of an entry print: none for an empty list. */
+export function listLines(section: string, entry: { id: string }): ListLine[] {
+  return (ENTRY_LISTS[section as EntrySection] ?? []).flatMap(([field, label]) => {
+    const list = (entry as unknown as Record<string, unknown>)[field];
+    if (!Array.isArray(list) || list.length === 0) return [];
+    return [{ id: `${entry.id}:${field}`, field, label, text: list.join(", ") }];
+  });
+}
+
+/** A comma-separated line as a list, blanks dropped. */
+export const splitList = (text: string) =>
+  text
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
 
 export interface ProfileItem {
   kind: ItemKind;
@@ -121,6 +159,9 @@ export function indexProfileItems(profile: ResumeSchema): Map<string, ProfileIte
   for (const section of ENTRY_SECTIONS) {
     for (const entry of profile[section] ?? []) {
       items.set(entry.id, { kind: section, values: entry });
+      for (const { id, text } of listLines(section, entry)) {
+        items.set(id, { kind: "list", values: { text } });
+      }
       if ("highlights" in entry) {
         for (const highlight of entry.highlights ?? []) {
           items.set(highlight.id, { kind: "highlight", values: highlight });
@@ -151,4 +192,32 @@ export function readProfileText(
 
   const value = (item.values as Record<string, unknown>)[field];
   return typeof value === "string" ? value : "";
+}
+
+/**
+ * Puts new words for the headline, the summary, a bullet or a list line in the profile itself,
+ * which it changes.
+ */
+export function writeProfileText(
+  profile: ResumeSchema,
+  itemId: string,
+  field: string,
+  text: string
+): void {
+  if (itemId === BASICS_ITEM_ID) {
+    (profile.basics as unknown as Record<string, string>)[field] = text;
+    return;
+  }
+  for (const section of ENTRY_SECTIONS) {
+    for (const entry of profile[section] ?? []) {
+      for (const line of listLines(section, entry)) {
+        if (line.id === itemId) {
+          (entry as unknown as Record<string, string[]>)[line.field] = splitList(text);
+        }
+      }
+      if (!("highlights" in entry)) continue;
+      const bullet = entry.highlights?.find((highlight) => highlight.id === itemId);
+      if (bullet) bullet.text = text;
+    }
+  }
 }

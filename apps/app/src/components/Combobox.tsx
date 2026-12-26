@@ -51,7 +51,8 @@ const GAP = 4;
 /**
  * A text input that filters a list as you type, in the ARIA combobox pattern. Down and Up move
  * through the matches, Enter chooses one, Escape closes the list and puts the choice back.
- * Leaving the field keeps an exact match ("germany", "DE") and otherwise puts the choice back.
+ * Leaving the field keeps an exact match ("germany", "DE"), clears it when the box was emptied,
+ * and otherwise puts the choice back.
  * The list is a popover, so it shows above a dialog without being clipped.
  */
 export function Combobox(props: ComboboxProps) {
@@ -59,7 +60,8 @@ export function Combobox(props: ComboboxProps) {
   const listId = `${ids.id}-list`;
   const [query, setQuery] = createSignal<string | null>(null);
   const [open, setOpen] = createSignal(false);
-  const [active, setActive] = createSignal(0);
+  // The option Enter or Tab would take; -1 until the person types or arrows to one.
+  const [active, setActive] = createSignal(-1);
   let input: HTMLInputElement | undefined;
   let list: HTMLDivElement | undefined;
 
@@ -103,6 +105,7 @@ export function Combobox(props: ComboboxProps) {
   const hide = () => {
     if (!open()) return;
     setOpen(false);
+    setActive(-1);
     list?.hidePopover();
   };
 
@@ -116,6 +119,30 @@ export function Combobox(props: ComboboxProps) {
     setQuery(null);
     hide();
     if (option && option.value !== props.value) props.onChange(option.value);
+  };
+
+  /** Leaves the box as typed: emptied clears it, an exact name chooses, else it is put back. */
+  const leave = () => {
+    const typed = query();
+    if (typed === null) return hide();
+    const q = fold(typed.trim());
+    if (q === "") {
+      setQuery(null);
+      hide();
+      if (props.value !== undefined) props.onChange(undefined);
+      return;
+    }
+    const exact = props.options.find((option) =>
+      [option.label, option.also, option.badge].some((name) => name && fold(name) === q)
+    );
+    choose(exact);
+  };
+
+  /** Enter or Tab: the option the person is on, or else what they left in the box. */
+  const take = () => {
+    const option = activeOption();
+    if (option) choose(option);
+    else leave();
   };
 
   const onReposition = () => {
@@ -147,12 +174,12 @@ export function Combobox(props: ComboboxProps) {
       case "ArrowUp":
         event.preventDefault();
         if (!open()) show();
-        if (count > 0) reveal((active() - 1 + count) % count);
+        if (count > 0) reveal((Math.max(active(), 0) - 1 + count) % count);
         return;
       case "Enter":
         if (!open()) return;
         event.preventDefault();
-        choose(activeOption());
+        take();
         return;
       case "Escape":
         if (!open() && query() === null) return;
@@ -163,25 +190,9 @@ export function Combobox(props: ComboboxProps) {
         hide();
         return;
       case "Tab":
-        if (open() && query() !== null) choose(activeOption());
+        if (query() !== null) take();
         return;
     }
-  };
-
-  const onBlur = () => {
-    const typed = query();
-    if (typed === null) return hide();
-    const q = fold(typed.trim());
-    if (q === "") {
-      setQuery(null);
-      hide();
-      if (props.value !== undefined) props.onChange(undefined);
-      return;
-    }
-    const exact = props.options.find((option) =>
-      [option.label, option.also, option.badge].some((name) => name && fold(name) === q)
-    );
-    choose(exact);
   };
 
   return (
@@ -211,12 +222,16 @@ export function Combobox(props: ComboboxProps) {
           value={shown()}
           onInput={(event) => {
             setQuery(event.currentTarget.value);
-            setActive(0);
+            setActive(event.currentTarget.value.trim() ? 0 : -1);
             show();
           }}
-          onClick={() => (open() ? hide() : show())}
+          onClick={() => {
+            if (open()) return hide();
+            show();
+            setActive(matches().findIndex((option) => option.value === props.value));
+          }}
           onKeyDown={onKeyDown}
-          onBlur={onBlur}
+          onBlur={leave}
         />
         <Show when={selected()?.badge}>
           <span class="combobox__badge" aria-hidden="true">

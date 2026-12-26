@@ -54,8 +54,9 @@ function nameBlocks(content: Content, next: { index: number }, anchor?: string):
 }
 
 /**
- * Keeps a section heading on the same page as what it heads. Headings and their rules carry
- * `headlineLevel: 1`; a heading with nothing else after it on its page moves to the next page.
+ * Keeps a section heading, and an entry's name, on the same page as what is under them. Those
+ * blocks carry `headlineLevel: 1`, and one with no other kind of block after it on its page moves
+ * to the next page. `headlineLevel: 2` marks the cells of such a row.
  */
 export function keepHeadingsWithContent(
   node: Node,
@@ -67,7 +68,7 @@ export function keepHeadingsWithContent(
   if (node.headlineLevel !== 1 || node.stack) return false;
   const headsSomething = nodes
     .getFollowingNodesOnPage()
-    .some((next) => next.headlineLevel !== 1 && !next.stack);
+    .some((next) => !next.headlineLevel && !next.stack);
   // A heading already first on its page has nowhere better to go.
   return !headsSomething && nodes.getPreviousNodesOnPage().length > 0;
 }
