@@ -1,17 +1,15 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { expect } from "vitest";
 
 import { listChanges } from "../data";
-import type { TestServer } from "./server";
+import { refused, type TestServer, works } from "./server";
 
 // The whole flow, driven the way an agent would through the command line: set up the profile,
 // start an application, tailor it to one page (overflow first, then fitted), move it along, list
-// it, and download the PDF. Along the way it checks the model: every section of the profile, link
+// it, and export it. Along the way it checks the model: every section of the profile, link
 // networks, contact keys, the four statuses with outcome and offer, the profile's section order,
 // and review state.
-
-/** A command's answer: its text, and the JSON after the first line when it succeeded. */
-// biome-ignore lint/suspicious/noExplicitAny: the tests read whatever each command answers
-export type ToolAnswer = { isError: boolean; text: string; data: any };
 
 const LINE =
   "Led a cross-team migration of the billing pipeline to an event-driven design, cutting failed charges and on-call pages while keeping every invoice reconciled";
@@ -49,23 +47,13 @@ const longResume = () => ({
   languages: [{ language: "French", fluency: "Professional" }],
 });
 
-type Options = { actorClient: string };
-
-/** Calls one tool the way the agent under test does. */
-export type CallTool = (name: string, args?: Record<string, unknown>) => Promise<ToolAnswer>;
-
-/** Runs the flow and returns the application it made and a download link for it. */
-export const driveResumeFlow = async (callTool: CallTool, server: TestServer, options: Options) => {
-  const call = async (name: string, args: Record<string, unknown> = {}) => {
-    const answer = await callTool(name, args);
-    expect(answer.isError, `${name}: ${answer.text}`).toBe(false);
-    return answer;
-  };
-
+/** Runs the flow, writing its files in `folder`. */
+export const driveResumeFlow = async (server: TestServer, folder: string) => {
   // 1. Set up the profile from an old resume, then add a line to it by id.
-  const imported = await call("update_profile", { replace: longResume() });
-  expect(imported.data).toMatchObject({ entries: 12, bullets: 36, url: `${server.url}/profile` });
-  const { profile } = (await call("get_profile")).data;
+  const imported = await works("profile update", { replace: longResume() });
+  expect(imported).toMatchObject({ entries: 12, bullets: 36, url: `${server.url}/profile` });
+  expect(imported.changed).toMatchObject({ added: 48, basics: expect.arrayContaining(["name"]) });
+  const { profile } = await works("profile get");
   // Each link has an id, and its network is read from the URL.
   expect(profile.basics.profiles).toEqual([
     {
@@ -87,92 +75,69 @@ export const driveResumeFlow = async (callTool: CallTool, server: TestServer, op
   expect(profile.languages[0]).toMatchObject({ language: "French", fluency: "Professional" });
   const [github] = profile.basics.profiles;
   const [first, second, ...older] = profile.work;
-  const added = await call("update_profile", {
+  const added = await works("profile update", {
     add: [{ entryId: first.id, bullet: "Mentored four engineers." }],
     change: [{ id: first.id, fields: { position: "Staff Engineer" } }],
   });
-  expect(added.data.added).toHaveLength(1);
-  const refused = await callTool("update_profile", { remove: ["no-such-id"] });
-  expect(refused.isError).toBe(true);
-  expect(refused.text).toContain("get-profile");
+  expect(added).toMatchObject({ changed: { added: 1, edited: 1 }, newIds: [expect.any(String)] });
+  expect(await refused("profile update", { remove: ["no-such-id"] })).toContain("profile get");
 
   // The profile's section order is where new applications start.
-  await call("update_profile", { sectionOrder: ["summary", "work", "skills"] });
-  expect((await call("get_profile")).data.profile.sectionOrder.slice(0, 3)).toEqual([
+  await works("profile update", { sectionOrder: ["summary", "work", "skills"] });
+  expect((await works("profile get")).profile.sectionOrder.slice(0, 3)).toEqual([
     "summary",
     "work",
     "skills",
   ]);
 
   // 2. Start an application for a job.
-  const created = await call("create_application", {
+  const { id, ...created } = await works("application create", {
     company: "Stripe",
     role: "Backend Engineer",
     postingUrl: "https://example.com/jobs/1",
     jobDescription: "Build payment systems.",
   });
-  const id: string = created.data.application.id;
   const url = `${server.url}/applications/${id}`;
-  expect(created.data.url).toBe(url);
-  expect(created.text).toContain(url);
-  expect(created.data.application).toMatchObject({
-    status: "drafting",
-    outcome: null,
-    offer: false,
-    statusChangedAt: expect.any(String),
-  });
-  expect(created.data.page.pagesNeeded).toBeGreaterThan(1);
-  expect(created.data.page).toMatchObject({
-    lastPageFill: expect.any(Number),
-    density: { level: 0, bodyPt: expect.any(Number), marginMm: expect.any(Number) },
-  });
-  const started = (await call("get_application", { id })).data;
+  expect(created.url).toBe(url);
+  expect(created.page.pagesNeeded).toBeGreaterThan(1);
+  const started = await works("application get", { id });
+  expect(started).toMatchObject({ company: "Stripe", status: "drafting", url });
   expect(started.tailoring.sectionOrder.slice(0, 3)).toEqual(["summary", "work", "skills"]);
 
   // 3. Aim for one page with tightening off: the page result says how far over it runs.
-  const over = await call("tailor_application", { id, pageTarget: 1, autoFit: false });
-  expect(over.data.page).toMatchObject({ pageTarget: 1, fits: false });
-  expect(over.data.page.linesOver).toBeGreaterThan(0);
-  expect(over.data.page.message).toMatch(/over 1 page; tightening is off/);
-  expect(over.data.url).toBe(url);
+  const over = await works("application tailor", { id, pageTarget: 1, autoFit: false });
+  expect(over).toMatchObject({ changed: { pageTarget: 1, autoFit: false }, url });
+  expect(over.page.fits).toBe(false);
+  expect(over.page.linesOver).toBeGreaterThan(0);
+  expect(over.page.message).toMatch(/over 1 page; tightening is off/);
 
   // 4. Leave out the older jobs and reword a line: now it fits.
   const bullet = first.highlights[0];
-  const fitted = await call("tailor_application", {
+  const exclude = older.map((entry: { id: string }) => entry.id);
+  const fitted = await works("application tailor", {
     id,
-    exclude: older.map((entry: { id: string }) => entry.id),
+    exclude,
     reword: [{ itemId: bullet.id, field: "text", text: "Moved billing to events." }],
     autoFit: true,
     sectionOrder: ["skills", "work"],
   });
-  expect(fitted.data.page).toMatchObject({ pagesNeeded: 1, fits: true });
+  expect(fitted.page).toMatchObject({ pagesNeeded: 1, fits: true });
+  expect(fitted.changed).toMatchObject({ excluded: exclude, reworded: [bullet.id], autoFit: true });
 
   // Contact details leave out by key; links by their id.
-  await call("tailor_application", {
+  await works("application tailor", {
     id,
     exclude: ["contact:phone", `contact:profile:${github.id}`],
   });
-  const unknownKey = await callTool("tailor_application", {
-    id,
-    exclude: ["contact:fax"],
-  });
-  expect(unknownKey.isError).toBe(true);
-  expect(unknownKey.text).toContain("contact:fax");
-  expect(fitted.text).toContain("fits");
-
-  const badField = await callTool("tailor_application", {
-    id,
-    reword: [{ itemId: bullet.id, field: "title", text: "x" }],
-  });
-  expect(badField.isError).toBe(true);
-  expect(badField.text).toContain("its fields are: text");
+  expect(await refused("application tailor", { id, exclude: ["contact:fax"] })).toContain(
+    "contact:fax"
+  );
+  const reword = [{ itemId: bullet.id, field: "title", text: "x" }];
+  expect(await refused("application tailor", { id, reword })).toContain("fields: text");
 
   // The application prints the rewording and leaves out the older jobs.
-  const read = (await call("get_application", { id })).data;
-  expect(read.application).toMatchObject({
-    company: "Stripe",
-    jobDescription: "Build payment systems.",
-  });
+  const read = await works("application get", { id, resume: true });
+  expect(read).toMatchObject({ company: "Stripe", jobDescription: "Build payment systems." });
   expect(read.resume.work.map((entry: { name: string }) => entry.name)).toEqual([
     first.name,
     second.name,
@@ -180,7 +145,7 @@ export const driveResumeFlow = async (callTool: CallTool, server: TestServer, op
   expect(read.resume.work[0].highlights[0].text).toBe("Moved billing to events.");
   expect(read.tailoring.sectionOrder.slice(0, 2)).toEqual(["skills", "work"]);
   expect(read.page.fits).toBe(true);
-  expect(read.resume.basics.phone).toBe("");
+  expect(read.resume.basics).not.toHaveProperty("phone");
   expect(read.resume.basics.email).toBe("ada@example.com");
   expect(read.resume.basics.profiles.map((link: { network: string }) => link.network)).toEqual([
     "LinkedIn",
@@ -189,12 +154,11 @@ export const driveResumeFlow = async (callTool: CallTool, server: TestServer, op
   // Every one of the agent's writes waits for the user.
   expect(read.pendingChanges).toBeGreaterThanOrEqual(4);
 
-  // A profile change under a rewording shows up as stale.
-  await call("update_profile", {
+  // A profile change under a rewording shows up beside it.
+  await works("profile update", {
     change: [{ id: bullet.id, fields: { text: "Rewrote billing." } }],
   });
-  const stale = (await call("get_application", { id })).data.staleRewordings;
-  expect(stale).toEqual([
+  expect((await works("application get", { id })).tailoring.rewordings).toEqual([
     {
       itemId: bullet.id,
       field: "text",
@@ -204,73 +168,54 @@ export const driveResumeFlow = async (callTool: CallTool, server: TestServer, op
   ]);
 
   // 5. Move it along, then find it again.
-  const applied = await call("update_application", { id, status: "applied", notes: "Referred" });
-  expect(applied.data.application.status).toBe("applied");
-  expect(applied.data.application.appliedAt).toEqual(expect.any(String));
-  expect(applied.data.page.fits).toBe(true);
+  const applied = await works("application update", { id, status: "applied", notes: "Referred" });
+  expect(applied.changed).toEqual({
+    status: "applied",
+    appliedAt: expect.any(String),
+    notes: "Referred",
+  });
+  expect(applied).toMatchObject({ page: { fits: true }, staleRewordings: 1 });
 
-  const waiting = await call("list_applications", { status: ["applied", "interviewing"] });
-  expect(waiting.data.applications).toEqual([
-    expect.objectContaining({ id, company: "Stripe", status: "applied", url }),
+  const waiting = await works("application list", { status: ["applied", "interviewing"] });
+  expect(waiting.applications).toEqual([
+    expect.objectContaining({ id, company: "Stripe", status: "applied" }),
   ]);
-  expect((await call("list_applications", { query: "stri" })).data.applications).toHaveLength(1);
+  expect((await works("application list", { search: "stri" })).applications).toHaveLength(1);
 
-  const offer = await call("update_application", { id, status: "interviewing", offer: true });
-  expect(offer.data.application).toMatchObject({ status: "interviewing", offer: true });
-  expect(offer.text).toContain("interviewing, with an offer");
+  const offer = await works("application update", { id, status: "interviewing", offer: true });
+  expect(offer.changed).toEqual({ status: "interviewing", offer: true });
 
-  const noOutcome = await callTool("update_application", { id, status: "closed" });
-  expect(noOutcome.isError).toBe(true);
-  expect(noOutcome.text).toContain("outcome");
-
-  const declined = await call("update_application", {
+  expect(await refused("application update", { id, status: "closed" })).toContain("outcome");
+  const declined = await works("application update", {
     id,
     status: "closed",
     outcome: "declined",
     archived: true,
   });
-  expect(declined.text).toContain("closed (declined), archived");
-  expect((await call("list_applications")).data.applications).toEqual([]);
-  const archived = await call("list_applications", { archived: "only" });
-  expect(archived.data.applications[0]).toMatchObject({
-    id,
-    status: "closed",
-    outcome: "declined",
-    offer: false,
-    archived: true,
-  });
-  expect(
-    (await call("list_applications", { status: ["closed"], archived: "include" })).data.applications
-  ).toHaveLength(1);
+  expect(declined.changed).toMatchObject({ status: "closed", outcome: "declined", offer: false });
+  expect((await works("application list")).applications).toEqual([]);
+  const { applications } = await works("application list", { archived: "only" });
+  expect(applications[0]).toMatchObject({ id, status: "closed", archived: true });
+  const closed = await works("application list", { status: ["closed"], archived: "include" });
+  expect(closed.applications).toHaveLength(1);
 
-  // 6. Export: the links open on their own, with no page state.
-  const pdfLink = await call("export_resume", { applicationId: id });
-  const pdf = await fetch(pdfLink.data.url);
-  expect(pdf.status).toBe(200);
-  expect(pdf.headers.get("content-type")).toBe("application/pdf");
-  expect(pdf.headers.get("content-disposition")).toContain(
-    "ada-example-stripe-backend-engineer.pdf"
+  // 6. Export: a PDF of the application, and the whole profile as JSON Resume.
+  const pdf = await works("application export", { id, output: path.join(folder, "stripe.pdf") });
+  expect(pdf).toEqual({ path: path.join(folder, "stripe.pdf"), format: "pdf" });
+  expect(readFileSync(pdf.path, "latin1").slice(0, 5)).toBe("%PDF-");
+  const json = await works("profile export", { output: path.join(folder, "ada.json") });
+  expect(json.format).toBe("json");
+  const document = JSON.parse(readFileSync(json.path, "utf8"));
+  expect(document.basics.name).toBe("Ada Example");
+  expect(document.work).toHaveLength(7);
+
+  expect(await refused("application get", { id: "no-such-application" })).toContain(
+    "`tailory application list"
   );
-  expect(
-    Buffer.from(await pdf.arrayBuffer())
-      .subarray(0, 5)
-      .toString()
-  ).toBe("%PDF-");
-
-  const jsonLink = await call("export_resume", { format: "json" });
-  const json = await (await fetch(jsonLink.data.url)).json();
-  expect(json.basics.name).toBe("Ada Example");
-  expect(json.work).toHaveLength(7);
-
-  const missing = await callTool("get_application", { id: "no-such-application" });
-  expect(missing).toMatchObject({ isError: true });
-  expect(missing.text).toContain("list-applications");
 
   // Every write was logged as the agent, by its name.
   const [latest] = listChanges({ db: server.db }, undefined, { limit: 1 });
   expect(latest).toMatchObject({
-    actor: { kind: "agent", client: options.actorClient },
+    actor: { kind: "agent", client: "Claude Code" },
   });
-
-  return { applicationId: id, downloadUrl: pdfLink.data.url as string };
 };

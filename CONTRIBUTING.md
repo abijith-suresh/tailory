@@ -112,11 +112,11 @@ none. Do not edit versions by hand.
 ## Writing copy
 
 The [project](README.md) and [npm](apps/app/README.md) READMEs are for people trying Tailory:
-one example, how to hand it to an agent, and where data lives. Keep the two in step. Commands and
-their inputs live in `apps/app/src/server/tools.ts`, which `tailory help` prints, and the steps
-for agents in `agentHelp` in `apps/app/src/server/help.ts`. Don't copy either into a doc.
-The shipped agent skill (`apps/app/skills/tailory`) states the commands and inputs standalone so
-an agent with it loaded never needs `tailory help`; keep it in step with `tools.ts`.
+one example, how to hand it to an agent, and where data lives. Keep the two in step. The commands,
+their options and one example each live in `apps/app/src/shared/commands.ts`: parsing, help and the
+server's checks come from it, and a test runs the examples and checks the commands these docs name.
+The steps for agents are the shipped skill (`apps/app/skills/tailory/SKILL.md`), which
+`tailory guide` prints. Don't copy either into a doc.
 Test command behavior and schemas. Keep the wording and order of guidance out of tests.
 
 - Use sentence case, short sentences and "you".

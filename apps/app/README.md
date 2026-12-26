@@ -35,19 +35,19 @@ anonymous usage data to its maker, unless you set `DISABLE_TELEMETRY=1`.
 Then start it:
 
 ```sh
-tailory ui --open
+tailory ui
 ```
 
-Tailory starts in the background and opens in your browser at `http://127.0.0.1:4413`. Without
-`--open`, it prints the address for you to open.
+Tailory starts in the background and opens in your browser at `http://127.0.0.1:4413`.
 
 1. Import a PDF, Word or JSON Resume file, or let your agent set up your profile.
 2. Copy the message on the first screen, or in Settings › Agents, into a coding agent on this
    computer. It tells the agent which `tailory` command to run, for the version you started.
 3. Ask for a tailored resume, as in the example.
 
-`tailory stop` stops Tailory. It also stops by itself after 30 minutes with no Tailory tab in view and
-no agent using it. To run it in your terminal instead, use `tailory` and press Ctrl+C to stop it.
+`tailory server stop` stops Tailory. It also stops by itself after 30 minutes with no Tailory tab in
+view and no agent using it. To run it in your terminal instead, use `tailory server run` and press
+Ctrl+C to stop it. `tailory --help` lists every command.
 
 ## Where your data lives
 

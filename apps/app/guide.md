@@ -13,9 +13,9 @@ npx skills add -g abijith-suresh/tailory
 `-g` installs the skill for every project, not only the current folder.
 
 ```sh
-tailory ui --open   # start in the background and open it in your browser
-tailory stop        # stop it
-tailory             # or run it in this terminal; Ctrl+C stops it
+tailory ui            # start in the background and open it in your browser
+tailory server stop   # stop it
+tailory server run    # or run it in this terminal; Ctrl+C stops it
 ```
 
 `npx tailory@dev ui` tries Tailory without installing it.
@@ -24,20 +24,16 @@ Every push to `main` with a pending changeset publishes a dev build to npm under
 `<next version>-dev.<UTC YYYYMMDD>.<run number>`. Until the first stable release, `latest` points
 at it too. Pin one with `tailory@<that version>`.
 
-```text
--p, --port <port>  Port to listen on (default 4413, env PORT)
-    --open         With ui: open the address in your browser
--h, --help         Show the help
--v, --version      Show the version
-```
+It listens on port 4413, or the one in `PORT` or `--port`. `tailory --help` lists every command.
 
 One server does all the work: it has the data open, and serves the web app and the agent's commands.
-The first command that needs it starts it in the background, or says why it can't. `tailory` runs the
-same server in your terminal. In the background it prints to `tailory.log`. `tailory ui` prints its
-address and data folder; `--open` asks the system to open the address (`open`, `xdg-open` or
-`rundll32`), and if that fails, `tailory ui` says so and Tailory keeps running.
+The first command that needs it starts it in the background, or says why it can't.
+`tailory server run` runs the same server in your terminal. In the background it prints to
+`tailory.log`. `tailory ui` asks the system to open the address (`open`, `xdg-open` or `rundll32`),
+and if that fails, says what the address is. `tailory server status` says whether Tailory runs,
+where, and where its data is.
 
-The server stops on `tailory stop`. In a terminal it runs until then or Ctrl+C, and says when another
+The server stops on `tailory server stop`. In a terminal it runs until then or Ctrl+C, and says when another
 command stopped it. In the background it also stops once nothing has used it for 30 minutes. A
 visible Tailory tab checks in every minute (`POST /presence`); a hidden one doesn't. Time the computer
 spends asleep doesn't count. Nothing starts Tailory when you log in.
@@ -95,29 +91,44 @@ Settings › Data has separate controls to export everything as JSON or erase th
 
 ## The command line
 
-Agents run the resume tools as commands. `tailory help` lists them and explains how to work with
-Tailory, `tailory help <command>` prints one command's input as JSON Schema, and
-`tailory <command> --input <json>` runs one (`--input @file` reads a file, `--input -` reads
-stdin). Dashes and underscores both work. A command prints a line, then its result as JSON, and
-exits 0, or prints what to fix and exits 1 (2 for a usage mistake).
+`src/shared/commands.ts` is one table with every command: what it does, its options and an example.
+The command line is read by it, `tailory help` is printed from it, and the server checks its input
+against it. `tailory guide` prints the agent skill, which says how to do the work with them.
 
-`tailory help` builds the command list and each input schema from the tool definitions in
-`src/server/tools.ts`, so that file is the command reference. If you started Tailory with npx, use
-the versioned command from Settings › Agents wherever this guide says `tailory`.
+Every command except `help`, `guide` and `--version` prints one JSON object and nothing else on
+standard output. Notes for a person go to standard error.
+
+```json
+{"ok":true,"data":{}}
+{"ok":false,"error":{"reason":"not-found","message":"…","action":"…"}}
+```
+
+A failure exits with 1. `reason` is a word from the list in `src/protocol.ts`, `message` says what
+happened, and `action` what to do next, with any command to run in backticks. `tailory server run`
+prints its JSON once it is ready and then keeps running.
+
+Simple values are options, and an empty value clears a field that can be empty. Lists and edits go in
+`--input`, as JSON. `--input`, `--job-description` and `--notes` take `@file`, or `-` for piped text,
+with or without a byte order mark. A command that changes something refuses piped text that none of
+its options reads.
+
+If you started Tailory with npx, use the versioned command from Settings › Agents wherever this guide
+says `tailory`.
 
 A command reads `server.json`, starting the server first if there is none, and POSTs to
-`/cli/<command>` with the key. Without the key the server answers 403. The command trusts the file
+`/cli/profile/get` and the like with the key. Without the key the server answers 403. The command trusts the file
 only when it names `http://127.0.0.1:<port>` and a running process.
-Each write returns the page fit and a link to the profile or application you changed.
-Agent edits wait for the person to review them.
+A write answers with what it changed, how the page fits and the address where the person reviews it.
 
 The change log names the agent from its environment: `TAILORY_AGENT` if set, otherwise Claude
 Code, Codex, Gemini CLI or Cursor when their shells say so, otherwise "Tailory CLI". Settings ›
 Agents and the first-run screen show the message to paste into an agent, naming
 `npx tailory@<version>` when npx started Tailory, or `tailory`.
 
-The download links of `export-resume` (`/download/<token>`) are signed with a key made at start-up and
-last an hour, so they also stop working when Tailory stops.
+`tailory profile export` and `tailory application export` get the file from the server and write it
+themselves, never over another file without `--force`. The Download buttons in the web app use links
+(`/download/<token>`) signed with a key made at start-up. They last an hour, and stop working when
+Tailory stops.
 
 ## Develop
 
@@ -136,13 +147,14 @@ The code:
 - `src/client` is the `tailory` command, built into the one file `dist/cli.js`. It uses Node's own
   modules only, which a lint rule checks, and never opens the data. `connect.ts` finds, starts,
   replaces and stops the server.
-- `src/protocol.ts` is what the command and the server agree on. `src/shared` is code both use.
+- `src/protocol.ts` is what the command and the server agree on. `src/shared` is code both use, the
+  table of commands among it.
 - `src/server/main.ts` starts the server. `src/server/http.ts` holds the loopback check, the
   browser's files, `/cli/`, `/presence`, and stopping. `src/middleware.ts` answers `/download/`.
 - `src/server/*-functions.ts` are the server functions the pages call; each hands its work to a
   plain module (`pages.ts`, `profile-page.ts`, `tailor-page.ts`, `application-page.ts`) that tests
   drive directly.
-- `src/server/tools.ts` defines the agent's commands.
+- `src/server/tools.ts` runs the commands for the profile and the applications.
 - `src/server/render.ts` fits, prints and exports resumes with pdfmake, bundled into the build.
   The installed package has no dependencies.
 - Profile and Tailor share one section editor (`src/components/editor/SectionEditor.tsx`). The

@@ -9,6 +9,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -55,42 +56,34 @@ const get = (url, headers = {}) =>
 
 const children = [];
 
-/** Starts the installed bin and resolves with its URL and data folder once it prints them. */
+/** Runs the installed Tailory here and resolves with its URL and data folder once it prints them. */
 const start = (bin, args, env) =>
   new Promise((resolve, reject) => {
     const started = performance.now();
-    const child = spawn(process.execPath, [bin, ...args], {
+    const child = spawn(process.execPath, [bin, "server", "run", ...args], {
       env,
       stdio: ["ignore", "pipe", "pipe"],
     });
     children.push(child);
     let output = "";
+    let warnings = "";
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
-      reject(new Error(`tailory did not start in 60 s:\n${output}`));
+      reject(new Error(`tailory did not start in 60 s:\n${output}${warnings}`));
     }, 60_000);
-    const onData = (chunk) => {
+    child.stdout.on("data", (chunk) => {
       output += chunk;
-      const match = output.match(/running at (http:\/\/\S+)\r?\nData: (.+)\r?\n/);
-      if (match) {
-        clearTimeout(timer);
-        child.stdout.off("data", onData);
-        resolve({
-          child,
-          url: match[1],
-          dataDir: match[2],
-          output,
-          ms: performance.now() - started,
-        });
-      }
-    };
-    child.stdout.on("data", onData);
+      if (!output.endsWith("\n")) return;
+      clearTimeout(timer);
+      const { url, dataDir } = JSON.parse(output).data;
+      resolve({ child, url, dataDir, warnings, ms: performance.now() - started });
+    });
     child.stderr.on("data", (chunk) => {
-      output += chunk;
+      warnings += chunk;
     });
     child.on("exit", (code) => {
       clearTimeout(timer);
-      reject(new Error(`tailory exited with ${code}:\n${output}`));
+      reject(new Error(`tailory exited with ${code}:\n${output}${warnings}`));
     });
   });
 
@@ -168,7 +161,7 @@ try {
     first.dataDir.startsWith(work),
     `the data folder ${first.dataDir} is outside the test folder`
   );
-  check(!first.output.includes("Warning"), `starting printed a warning:\n${first.output}`);
+  check(!first.warnings.includes("Warning"), `starting printed a warning:\n${first.warnings}`);
   const homePage = await get(first.url);
   check(homePage.status === 200, `GET / answered ${homePage.status}`);
   check(homePage.body.includes("Ask your agent"), "GET / is missing the first-run screen");
@@ -204,58 +197,59 @@ try {
   }
 
   // An agent on this computer uses the command line, which finds the running server.
-  const tailory = (cliArgs) =>
+  const tailory = (...cliArgs) =>
     execFileSync(process.execPath, [bin, ...cliArgs], {
+      cwd: work,
       env,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     });
-  check(tailory(["help"]).includes("export-resume"), "tailory help lists no resume commands");
-  const call = async (name, args) => {
+  const call = (...cliArgs) => {
     let out;
     try {
-      out = tailory([name.replaceAll("_", "-"), "--input", JSON.stringify(args)]);
+      out = tailory(...cliArgs);
     } catch (error) {
-      check(false, `${name} failed: ${error.stderr}`);
+      check(false, `${cliArgs.join(" ")} failed: ${error.stdout}${error.stderr}`);
     }
-    return JSON.parse(out.slice(out.indexOf("\n") + 1));
+    return JSON.parse(out).data;
   };
+  check(tailory("--help").includes("application export <id>"), "tailory --help lists no commands");
+  check(tailory("guide").startsWith("# Tailory"), "tailory guide doesn't print the skill");
   // The installed package fits and prints: this resume needs two pages as designed, and the PDF of
   // the fitted one has a single page.
-  await call("update_profile", { replace: twoPageResume() });
-  const created = await call("create_application", {
-    company: "Acme",
-    role: "Engineer",
-    pageTarget: 1,
-  });
+  call("profile", "update", "--input", JSON.stringify({ replace: twoPageResume() }));
+  const job = ["--company", "Acme", "--role", "Engineer", "--page-target", "1"];
+  const created = call("application", "create", ...job);
   check(
     created.page.message === "1 page, fits with tighter spacing",
     `fit said "${created.page.message}"`
   );
-  const print = async () => {
+  const print = (...options) => {
     const printStarted = performance.now();
-    const exported = await call("export_resume", { applicationId: created.application.id });
-    const download = await fetch(exported.url);
-    const bytes = Buffer.from(await download.arrayBuffer());
-    check(download.status === 200, `the download answered ${download.status}`);
-    check(bytes.subarray(0, 5).toString() === "%PDF-", "the download isn't a PDF");
+    const exported = call("application", "export", created.id, ...options);
+    check(
+      path.basename(exported.path) === "ada-smoke-acme-engineer.pdf",
+      `it exported to ${exported.path}`
+    );
+    const bytes = readFileSync(path.join(work, path.basename(exported.path)));
+    check(bytes.subarray(0, 5).toString() === "%PDF-", "the file isn't a PDF");
     const pages = bytes.toString("latin1").match(/\/Type \/Page\b/g)?.length;
     check(pages === 1, `the fitted PDF has ${pages} pages`);
     return performance.now() - printStarted;
   };
-  const firstPrintMs = await print();
-  const warmPrintMs = await print();
+  const firstPrintMs = print();
+  const warmPrintMs = print("--force");
 
   // The built app shows the new application: in the list on the home screen, and on its own page
   // with the page result and the resume to preview.
   const list = await get(first.url);
   check(list.status === 200, `GET / answered ${list.status} after creating an application`);
   check(
-    list.body.includes(`href="/applications/${created.application.id}"`),
+    list.body.includes(`href="/applications/${created.id}"`),
     "the applications list doesn't link to the new application"
   );
   check(list.body.includes("Drafting"), "the applications list has no Drafting group");
-  const page = await get(`${first.url}/applications/${created.application.id}`);
+  const page = await get(`${first.url}/applications/${created.id}`);
   check(page.status === 200, `GET the application answered ${page.status}`);
   check(page.body.includes("1 page"), "the application page shows no page result");
   check(page.body.includes("Acme"), "the application page doesn't name the company");
@@ -284,7 +278,7 @@ try {
     `| npm install (empty cache) | ${s(installMs)} |`,
     `| First start (creates the database) | ${s(first.ms)} |`,
     `| Warm start | ${s(warm.ms)} |`,
-    `| Export a fitted resume and download it (first, then warm) | ${s(firstPrintMs)}, ${s(warmPrintMs)} |`,
+    `| Export a fitted resume (first, then warm) | ${s(firstPrintMs)}, ${s(warmPrintMs)} |`,
     "",
   ].join("\n");
   console.log(summary);

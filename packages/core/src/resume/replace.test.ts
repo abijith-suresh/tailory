@@ -49,7 +49,7 @@ describe("replaceResume", () => {
     expect(reimported(profile())).toEqual(profile());
   });
 
-  it("keeps each end date as it was, from an export or from get-profile", () => {
+  it("keeps each end date as it was, from an export or from profile get", () => {
     const before = resume({
       basics: { name: "Maya" },
       work: [

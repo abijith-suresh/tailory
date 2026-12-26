@@ -44,8 +44,8 @@ export async function changeApplication(id: string, edit: unknown) {
 }
 
 /**
- * A link that downloads an application's resume, the same kind export_resume gives agents. The
- * path is relative, so it works on whatever loopback address the page was opened at.
+ * A link that downloads an application's resume, good for an hour. The path is
+ * relative, so it works on whatever loopback address the page was opened at.
  */
 export async function getDownloadUrl(id: string, format: "pdf" | "json") {
   return createDownloadLink("", {

@@ -14,10 +14,9 @@ const rows = (pairs: [string, string][]) => {
   return pairs.map(([left, right]) => `  ${left.padEnd(width)}  ${right}`).join("\n");
 };
 
-const usageOf = (name: CommandName) => {
-  const { argument, fields }: Command = COMMANDS[name];
-  const parts = [name, argument && `<${argument}>`, Object.keys(fields).length && "[options]"];
-  return parts.filter(Boolean).join(" ");
+const withArgument = (name: CommandName) => {
+  const { argument }: Command = COMMANDS[name];
+  return argument ? `${name} <${argument}>` : name;
 };
 
 const flagWithValue = (name: string, { type, value, off }: Field) => {
@@ -56,7 +55,7 @@ export const helpFor = (name: CommandName): string => {
     ]);
   }
   return [
-    `Usage: tailory ${usageOf(name)}\n\n${does}.`,
+    `Usage: tailory ${withArgument(name)}${all.length ? " [options]" : ""}\n\n${does}.`,
     options.length && rows(options),
     edits.length &&
       `The fields of --input, each of them optional:\n${rows(edits.map(([field, { help }]) => [field, help]))}`,
@@ -74,8 +73,10 @@ export const helpAll = () => `Usage: tailory <command> [options]
 Tailory keeps a person's career in one profile, and makes a resume from it for each job they
 apply to. It runs on this computer, and the person reviews an agent's changes in the browser.
 
-${rows(COMMAND_NAMES.map((name) => [usageOf(name), COMMANDS[name].does]))}
-${rows([["--version", "Print the version"]])}
+${rows([
+  ...COMMAND_NAMES.map((name): [string, string] => [withArgument(name), COMMANDS[name].does]),
+  ["--version", "Print the version"],
+])}
 
 Agents, run \`tailory guide\` first. \`tailory help <command>\` says what a command takes, with an
 example.

@@ -63,7 +63,7 @@ function parseEndDate(entry: Record<string, unknown>): string | undefined {
 }
 
 /**
- * A job with a start and no end is the current one. An entry with Tailory's id, as get-profile
+ * A job with a start and no end is the current one. An entry with Tailory's id, as `profile get`
  * returns it, means what it says.
  */
 function parseJobEndDate(entry: Record<string, unknown>): string | undefined {

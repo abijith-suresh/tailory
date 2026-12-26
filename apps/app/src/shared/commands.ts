@@ -139,7 +139,7 @@ ${Object.entries(entries)
   .map(([section, fields]) => `  ${section.padEnd(13)} ${names(fields)}`)
   .join("\n")}
 highlights are the bullets. They, keywords, roles and courses are lists of text; the rest is text.
-Write dates as "2022-03", "Mar 2022" or "2022". A job without an endDate is the current one.
+Write dates as "2022-03", "Mar 2022" or "2022", and "Present" for the end of what still goes on.
 
 All edits are saved together, or none is. Clear a text with "". Ids come from tailory profile get.`;
 

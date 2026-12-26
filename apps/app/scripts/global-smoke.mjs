@@ -71,11 +71,11 @@ const tailory = (args) =>
     );
   });
 
-/** Runs a command that must work, and returns what it printed. */
+/** Runs a command that must work, and returns its data. */
 const works = async (...args) => {
   const { code, stdout, stderr } = await tailory(args);
-  check(code === 0, `tailory ${args.join(" ")} exited with ${code}: ${stderr}`);
-  return stdout;
+  check(code === 0, `tailory ${args.join(" ")} exited with ${code}: ${stdout}${stderr}`);
+  return JSON.parse(stdout).data;
 };
 
 let dataDir;
@@ -117,25 +117,28 @@ try {
     check(existsSync(path.join(pkgDir, file)), `the package has no ${file}`);
   }
   check(existsSync(shim), `npm made no global command at ${shim}`);
-  check((await works("--version")).trim().length > 0, "tailory --version printed nothing");
+  check((await tailory(["--version"])).stdout.trim(), "tailory --version printed nothing");
 
-  const started = await works("ui");
-  dataDir = started.match(/^Data: (.+)$/m)?.[1]?.trim();
+  ({ dataDir } = await works("server", "status"));
   check(dataDir?.startsWith(work), `the data folder ${dataDir} is outside the test folder`);
-  writeFileSync(path.join(work, "input.json"), '{"company":"Kept","role":"Engineer"}');
-  await works("create-application", "--input", "@input.json");
+  writeFileSync(path.join(work, "posting.txt"), "\ufeffYou'll own checkout.\r\n\r\nWe're small.");
+  const job = ["--company", "Kept", "--role", "Engineer", "--job-description", "@posting.txt"];
+  const { id } = await works("application", "create", ...job);
 
   const old = serverInfo();
   install(packNextBuild(old.build));
   check(isRunning(old.pid), "installing over it ended the running Tailory");
 
-  const list = await works("list-applications");
-  check(list.includes('"Kept"'), `the newer build lost what was saved: ${list}`);
+  const { jobDescription } = await works("application", "get", id);
+  check(
+    jobDescription === "You'll own checkout.\r\n\r\nWe're small.",
+    `the newer build lost what was saved: ${jobDescription}`
+  );
   const next = serverInfo();
   check(next.build === "next-build", "the newer build still uses the old server");
   check(!isRunning(old.pid), "the old server is still running");
 
-  check((await works("stop")).includes("Tailory stopped."), "tailory stop didn't stop it");
+  check((await works("server", "stop")).stopped, "tailory server stop didn't stop it");
 
   console.log("Global install smoke test passed.");
 } finally {

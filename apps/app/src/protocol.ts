@@ -54,9 +54,7 @@ export type Reason =
 /** An error: what happened, and what to do about it. */
 export type Failure = { reason: Reason; message: string; action: string };
 /** What every command prints, and what the server answers it with. */
-export type Reply<T = Record<string, unknown>> =
-  | { ok: true; data: T }
-  | { ok: false; error: Failure };
+export type Reply<T = object> = { ok: true; data: T } | { ok: false; error: Failure };
 export type StopReply = { unfinished: number };
 /** `profile export` and `application export`: the command writes the file. */
 export type ExportedFile = { name: string; base64: string };

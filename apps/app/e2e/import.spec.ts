@@ -15,7 +15,7 @@ test.skip(({ viewport }) => (viewport?.width ?? 0) < 720, "Reading a file is the
 test.skip(({ colorScheme }) => colorScheme === "dark", "Reading a file is the same in the dark");
 
 // The other specs share this profile and only write it when it has no work.
-test.afterAll(() => runCommand("Claude", "update_profile", { replace: PROFILE }));
+test.afterAll(() => runCommand("Claude", "profile update", { replace: PROFILE }));
 
 type Upload = string | { name: string; mimeType: string; buffer: Buffer };
 
@@ -36,7 +36,7 @@ async function importResume(page: Page, name: string) {
   await dialog.getByRole("button", { name: "Replace my profile" }).click();
   await expect(dialog).toBeHidden();
 
-  const { profile } = (await runCommand("Claude", "get_profile")) as { profile: Profile };
+  const { profile } = (await runCommand("Claude", "profile get")) as { profile: Profile };
   const strings: string[] = [];
   JSON.stringify(profile, (key, value) => {
     if (typeof value === "string" && key !== "id") strings.push(value);
@@ -182,6 +182,6 @@ test("a role's location and description from JSON Resume can be edited", async (
   const saved = page.waitForResponse((response) => response.url().includes("saveProfileEdit"));
   await row.getByLabel("Location", { exact: true }).fill("Hamburg");
   await saved;
-  const { profile } = (await runCommand("Claude", "get_profile")) as { profile: Profile };
+  const { profile } = (await runCommand("Claude", "profile get")) as { profile: Profile };
   expect(profile.work[0]).toMatchObject({ location: "Hamburg", description: "Series B fintech" });
 });

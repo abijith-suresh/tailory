@@ -6,7 +6,7 @@ describe("localCommand", () => {
   it("pins the running version when npx started Tailory", () => {
     expect(localCommand({ npm_command: "exec" }, "0.0.0-dev.1")).toBe("npx tailory@0.0.0-dev.1");
     expect(agentPrompt(localCommand({ npm_command: "exec" }, "0.0.0-dev.1"))).toContain(
-      "`npx tailory@0.0.0-dev.1 help`"
+      "`npx tailory@0.0.0-dev.1 guide`"
     );
   });
 

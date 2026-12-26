@@ -11,4 +11,4 @@ export const localCommand = (env: Env, version: string) =>
 
 /** The message the person pastes into their agent. */
 export const agentPrompt = (command: string) =>
-  `Use Tailory for my resume and job applications. It runs on this computer: run \`${command} help\` first and follow it.`;
+  `Use Tailory for my resume and job applications. It runs on this computer: run \`${command} guide\` first and follow it.`;

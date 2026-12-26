@@ -9,7 +9,7 @@ printed page and keeps or undoes it.
 The name comes from the tailor. People adjust one resume for each job, the way a tailor cuts a
 suit for one person.
 
-How it runs: `npx tailory@dev ui` (in the background) or `npx tailory@dev` (in a terminal) on the
+How it runs: `npx tailory@dev ui` (in the background) or `npx tailory@dev server run` (in a terminal) on the
 person's own computer. There is no account and no hosted version. It listens on loopback only,
 keeps its data in the OS data folder, and one process owns that folder at a time. Agents on the same computer use the `tailory` command line.
 
@@ -35,7 +35,7 @@ Status: dev builds only (`<next version>-dev.<date>.<run number>` on npm `dev`).
 | Commit rules                         | `commitlint.config.ts`                          |
 | How to work here                     | `CONTRIBUTING.md`                               |
 | App behavior, data, development      | `apps/app/guide.md`                             |
-| Agent commands and inputs            | `apps/app/src/server/tools.ts` (`tailory help`) |
+| Commands, their options and help     | `apps/app/src/shared/commands.ts`               |
 | Overview for users                   | `README.md`                                     |
 | Resume model, JSON Resume, templates | `packages/core` + tests                         |
 
