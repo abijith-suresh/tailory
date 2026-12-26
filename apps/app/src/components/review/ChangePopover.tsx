@@ -1,6 +1,7 @@
 import { createEffect, createSignal, createUniqueId, For, onCleanup, Show } from "solid-js";
 
 import { timeAgo } from "../../lib/applications";
+import { focusIsAdrift } from "../../lib/focus";
 import { listWords } from "../../lib/review";
 import type { ReviewItem } from "../../server/review";
 import { Button } from "../Button";
@@ -11,8 +12,9 @@ const EDGE = 8;
 
 /**
  * What one mark's changes did, beside it: what was there before, with Undo and Keep for each. A
- * popover in the top layer; a click outside or Escape closes it. However it closes, focus goes back
- * to the mark (or the next one, when the mark went).
+ * popover in the top layer; a click outside or Escape closes it, and so does the last answer. While
+ * some are left, focus goes on to the next. However it closes, focus goes back to the mark (or the
+ * next one, when the mark went).
  */
 export function ChangePopover<Item extends ReviewItem>(props: {
   review: Review<Item>;
@@ -21,10 +23,16 @@ export function ChangePopover<Item extends ReviewItem>(props: {
 }) {
   const labelId = createUniqueId();
   let element: HTMLDivElement | undefined;
+  /** Where the change stood that was last answered here, and so where the next one is now. */
+  let next = 0;
 
   const place = () => {
-    const anchor = props.review.open()?.anchor;
-    if (!element || !anchor?.isConnected) return;
+    const open = props.review.open();
+    // The page draws its marks anew after an answer, which may take the one this opened from.
+    const anchor = open?.anchor.isConnected
+      ? open.anchor
+      : props.review.focus.find(open?.items[0]?.key ?? "");
+    if (!element || !anchor) return;
     const box = anchor.getBoundingClientRect();
     const width = element.offsetWidth;
     const height = element.offsetHeight;
@@ -40,18 +48,29 @@ export function ChangePopover<Item extends ReviewItem>(props: {
   };
 
   createEffect(
-    () => props.review.open(),
-    (open, was) => {
+    () => ({ open: props.review.open(), busy: props.review.busy() }),
+    ({ open, busy }, before) => {
       if (!element) return;
+      const was = before?.open;
       if (!open) {
         if (element.matches(":popover-open")) element.hidePopover();
         if (was) props.review.focus.restore(element);
         return;
       }
-      props.review.focus.from(open.anchor);
-      if (!element.matches(":popover-open")) element.showPopover();
+      // The browser hides it on Escape before the state says so: opened again by then, it is new.
+      const hidden = !element.matches(":popover-open");
+      if (hidden) element.showPopover();
       place();
-      element.querySelector<HTMLElement>("[data-autofocus]")?.focus({ preventScroll: true });
+      const opening = hidden || was?.anchor !== open.anchor;
+      if (opening) props.review.focus.from(open.anchor);
+      const gone = opening
+        ? 0
+        : was.items.findIndex(({ key }) => open.items.every((item) => item.key !== key));
+      if (gone >= 0) next = gone;
+      // Its buttons can't take focus while an answer is on its way.
+      if (!opening && (busy || !focusIsAdrift())) return;
+      const keeps = element.querySelectorAll<HTMLElement>("[data-autofocus]");
+      keeps[Math.min(next, keeps.length - 1)]?.focus({ preventScroll: opening });
     }
   );
 
@@ -76,13 +95,13 @@ export function ChangePopover<Item extends ReviewItem>(props: {
       role="dialog"
       aria-labelledby={labelId}
       onToggle={(event: ToggleEvent) => {
-        if (event.newState === "closed" && props.review.open()) props.review.close();
+        if (event.newState === "closed") props.review.close();
       }}
     >
-      <For each={props.review.open()?.items ?? []}>
+      <For each={props.review.open()?.items ?? []} keyed={(item) => item.key}>
         {(item, index) => (
           <ChangeCard
-            item={item}
+            item={item()}
             labelId={index() === 0 ? labelId : undefined}
             marked={props.review.open()?.marked ?? false}
             review={props.review}
@@ -124,7 +143,7 @@ function ChangeCard<Item extends ReviewItem>(props: {
   };
   const save = async () => {
     const { wording } = props.item;
-    if (wording && draft().trim() && (await props.onEdit?.(wording, draft()))) props.review.close();
+    if (wording && draft().trim() && (await props.onEdit?.(wording, draft()))) stopEdit();
   };
 
   const sides = () => [

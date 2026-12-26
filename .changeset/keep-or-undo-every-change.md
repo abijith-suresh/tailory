@@ -7,7 +7,7 @@ You can keep or undo everything an agent changes.
 - Profile and applications show the same bar whenever something waits. It names every agent and says what changed, notes, status, job details, template and page target included.
 - Undo all restores everything the agents changed. What you edited since stays, and Tailory says when you both changed the same thing.
 - Writing in an entry or an application an agent added keeps your words. The rest of it still waits.
-- Changes in the same profile entry share one button, so a long list leaves your profile in view.
+- Changes in the same profile entry share one button, so a long list leaves your profile in view. Answer one and the next is ready.
 - Keep all covers what the page showed. A change made after you opened the page still waits.
 - Every change has its own Keep and Undo, and a Keep can be undone.
 - Lines left out at the same spot share one tab with a count.

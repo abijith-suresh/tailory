@@ -75,7 +75,13 @@ const undoOneByOne = async (page: Page) => {
     const keys = () => marks(page).evaluateAll((all) => all.map((mark) => mark.dataset.mark));
     const [first] = await keys();
     await marks(page).first().click();
-    await popover(page).getByRole("button", { name: "Undo" }).first().click();
+    await expect(popover(page)).toBeVisible();
+    // The popover stays until each change in it has its answer.
+    const undos = popover(page).getByRole("button", { name: "Undo" });
+    for (let here = await undos.count(); here > 0; here--) {
+      await undos.first().click();
+      await expect(undos).toHaveCount(here - 1);
+    }
     await expect.poll(keys).not.toContain(first);
   }
 };
@@ -528,15 +534,22 @@ test("writing in an agent's new entry keeps those words, and the rest still wait
     "Claude Code added the name of Driftwood",
     "Claude Code added the link of Driftwood",
   ]);
+  // Keep one by keyboard: the rest stay open, on the next.
+  const cards = popover(page).locator(".change-pop__change");
+  await cards.nth(1).getByRole("button", { name: "Keep" }).press("Enter");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(1)).toContainText("added the link of Driftwood");
+  await expect(cards.nth(1).getByRole("button", { name: "Keep" })).toBeFocused();
   await page.keyboard.press("Escape");
+  await expect(marks(page)).toBeFocused();
 
   await bar(page).getByRole("button", { name: "Undo all" }).click();
   await expect(toast(page)).toContainText("Your own change");
   await expect(page.getByLabel("Line 1", { exact: true })).toHaveValue("Built the parser.");
   const { projects } = (await profile()) as { projects: Record<string, unknown>[] };
-  expect(projects.find(({ name }) => !name)).toMatchObject({
-    highlights: [{ text: "Built the parser." }],
-  });
+  const kept = projects.find(({ name }) => name === "Driftwood");
+  expect(kept).toMatchObject({ highlights: [{ text: "Built the parser." }] });
+  expect(kept?.url || "").toBe("");
 });
 
 test("writing in an agent's new application keeps that, and the rest still waits", async ({

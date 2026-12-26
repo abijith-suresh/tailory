@@ -22,6 +22,9 @@ export function createMarkFocus(home: () => HTMLElement | null) {
       keys: mark.dataset.mark?.split("\n") ?? [],
     }));
 
+  /** The mark that opens a change, as the page draws it now. */
+  const find = (key: string) => marks().find(({ keys }) => keys.includes(key))?.mark;
+
   if (typeof window !== "undefined") {
     const letGo = () => {
       tries = null;
@@ -31,6 +34,7 @@ export function createMarkFocus(home: () => HTMLElement | null) {
   }
 
   return {
+    find,
     /** A popover opened from this mark. */
     from(anchor: HTMLElement) {
       const order = marks();
@@ -47,11 +51,10 @@ export function createMarkFocus(home: () => HTMLElement | null) {
     /** Focuses the mark, or its nearest neighbour, if focus is adrift (or still in `within`). */
     restore(within?: Element | null) {
       if (!tries || !focusIsAdrift(within)) return;
-      const there = marks();
       for (const key of tries) {
-        const found = there.find(({ keys }) => keys.includes(key));
-        if (found) {
-          found.mark.focus();
+        const mark = find(key);
+        if (mark) {
+          mark.focus();
           return;
         }
       }

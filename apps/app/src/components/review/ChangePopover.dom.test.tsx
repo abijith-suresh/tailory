@@ -64,6 +64,13 @@ function Harness() {
   return (
     <>
       <ReviewBar review={review} chips={[]} />
+      <button
+        type="button"
+        id="together"
+        onClick={(event) =>
+          review.toggle({ items: review.items(), anchor: event.currentTarget, marked: false })
+        }
+      />
       <For each={review.items()}>
         {(item) => (
           <button
@@ -127,6 +134,31 @@ describe("reviewing", () => {
     click(button("Undo"));
     await settle();
     expect(document.activeElement).toBe(mark("a"));
+  });
+
+  it("stays open on the next change until each has its answer", async () => {
+    mount(() => <Harness />);
+    click(document.getElementById("together"));
+    const keeps = () => [...popover().querySelectorAll<HTMLElement>("[data-autofocus]")];
+    const titles = () =>
+      [...popover().querySelectorAll(".change-pop__was")].map((side) => side.textContent);
+    expect(document.activeElement).toBe(keeps()[0]);
+
+    keeps()[1]?.focus();
+    click(keeps()[1]);
+    await settle();
+    expect(titles()).toEqual(["BeforeOld a", "NowNew a", "BeforeOld c", "NowNew c"]);
+    expect(document.activeElement).toBe(keeps()[1]);
+
+    // The last in the list: the one before it is next.
+    click(keeps()[1]);
+    await settle();
+    expect(titles()).toEqual(["BeforeOld a", "NowNew a"]);
+    expect(document.activeElement).toBe(keeps()[0]);
+
+    click(keeps()[0]);
+    await settle();
+    expect(popover().matches(":popover-open")).toBe(false);
   });
 
   it("goes back to Edit when editing is cancelled, by Cancel or Escape", async () => {

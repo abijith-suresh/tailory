@@ -1,4 +1,4 @@
-import { createEffect, createSignal } from "solid-js";
+import { createEffect, createMemo, createSignal } from "solid-js";
 
 import { possessive, reviewers } from "../../lib/review";
 import { toast } from "../../lib/toast";
@@ -52,7 +52,7 @@ const staying = (names: readonly string[]) => {
 export function createReview<Item extends ReviewItem>(page: Page<Item>) {
   // Changes someone just answered go at once; the next load has them gone for real.
   const [settling, setSettling] = createSignal<ReadonlySet<string>>(new Set());
-  const [open, setOpen] = createSignal<Opened<Item> | null>(null);
+  const [opened, setOpened] = createSignal<Opened<Item> | null>(null);
   const focus = createMarkFocus(page.home);
 
   createEffect(page.items, () => {
@@ -61,9 +61,16 @@ export function createReview<Item extends ReviewItem>(page: Page<Item>) {
 
   const items = () => page.items().filter((item) => !settling().has(item.key));
 
+  /** What the popover shows: those it opened with that still wait. */
+  const open = createMemo((): Opened<Item> | null => {
+    const at = opened();
+    const left = items().filter((item) => at?.items.some(({ key }) => key === item.key));
+    return at && left.length > 0 ? { ...at, items: left } : null;
+  });
+
   const answer = async (verdict: "keep" | "undo", chosen: readonly Item[], all: boolean) => {
     if (all) focus.fromBar();
-    setOpen(null);
+    if (all || open()?.items.length === 1) setOpened(null);
     setSettling(new Set(chosen.map((item) => item.key)));
     const send = verdict === "keep" ? keepChanges : undoChanges;
     const shown = chosen.map(({ path, version }) => ({ path, version }));
@@ -110,13 +117,13 @@ export function createReview<Item extends ReviewItem>(page: Page<Item>) {
     busy: page.busy,
     open,
     focus,
-    close: () => setOpen(null),
-    /** Opens the popover for `opened`, or closes it when it is open there already. */
-    toggle(opened: Opened<Item>) {
+    close: () => setOpened(null),
+    /** Opens the popover for `next`, or closes it when it is open there already. */
+    toggle(next: Opened<Item>) {
       // Ask the page, not only the state: after Escape the popover is hidden a task before its
       // toggle event clears the state, and an Enter in between must open it again.
       const shown = document.querySelector(".change-pop:popover-open") !== null;
-      setOpen(shown && open()?.items[0]?.key === opened.items[0]?.key ? null : opened);
+      setOpened(shown && open()?.items[0]?.key === next.items[0]?.key ? null : next);
     },
     keep: (item: Item) => answer("keep", [item], false),
     undo: (item: Item) => answer("undo", [item], false),
