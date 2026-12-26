@@ -2,7 +2,13 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 
 import guide from "../../skills/tailory/SKILL.md?raw";
-import { AGENT_PATH, type ExportedFile, PRESENCE_PATH, type Reply } from "../protocol";
+import {
+  AGENT_PATH,
+  type ExportedFile,
+  type Failure,
+  PRESENCE_PATH,
+  type Reply,
+} from "../protocol";
 import { localCommand } from "../shared/agent-prompt";
 import {
   COMMAND_NAMES,
@@ -193,16 +199,17 @@ const runServer = async (config: Config, env: Env) => {
   );
 };
 
-const failureOf = (error: unknown) => {
-  if (!(error instanceof Problem)) {
-    return {
-      reason: "failed",
-      message: `Tailory failed: ${(error as Error).message}`,
-      action: "Run `tailory server status` to see whether Tailory runs, then try again.",
-    };
+const failureOf = (error: unknown): Failure => {
+  // By name: the server's bundle has its own copy of the class.
+  if ((error as Error).name === "Problem") {
+    const { reason, message, action } = error as Problem;
+    return { reason, message, action };
   }
-  const { reason, message, action } = error;
-  return { reason, message, action };
+  return {
+    reason: "failed",
+    message: `Tailory failed: ${(error as Error).message}`,
+    action: "Run `tailory server status` to see whether Tailory runs, then try again.",
+  };
 };
 
 /** The command `argv` starts with. */
