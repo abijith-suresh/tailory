@@ -224,6 +224,28 @@ describe("the data layer", () => {
       expect(declined).toMatchObject({ offer: false, outcome: "declined" });
     });
 
+    it("starts from a section order that waits in the profile, and has it wait too", () => {
+      replaceProfile(you, { ...resume("Alice"), sectionOrder: ["work", "skills"] });
+      const accepted = getProfile(you).resume.sectionOrder;
+      const by: DataContext = { ...you, actor: agent };
+      updateProfile(by, (current) => ({ ...current, sectionOrder: ["skills", "work"] }));
+      const { sectionOrder } = getProfile(you).resume;
+      const { id, ...created } = createApplication(you, { company: "Stripe", role: "Engineer" });
+      expect(created.sectionOrder).toEqual(sectionOrder);
+
+      const target = { kind: "application", id } as const;
+      const waits = listWaiting(you.db, target);
+      expect(waits).toMatchObject([{ path: ["sectionOrder"], agents: ["claude-code"] }]);
+      undoEdits(you, target, waits);
+      expect(getApplication(you, id).sectionOrder).toEqual(accepted);
+
+      const profile = { kind: "profile" } as const;
+      keepEdits(you, profile, listWaiting(you.db, profile));
+      const later = createApplication(you, { company: "Linear", role: "Engineer" });
+      expect(later.sectionOrder).toEqual(sectionOrder);
+      expect(listWaiting(you.db, { kind: "application", id: later.id })).toEqual([]);
+    });
+
     it("starts from the profile's section order, and keeps its own after", () => {
       replaceProfile(you, {
         ...resume("Alice"),

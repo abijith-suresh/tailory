@@ -238,7 +238,10 @@ is ready, then keeps running. Its notes go to stderr.`,
         help: "[{ id, fields }] for entries. A bullet's only field is text",
       },
       remove: { type: "json", help: "[ids] of entries and bullets" },
-      sectionOrder: { type: "json", help: "[sections], first to last, for new applications" },
+      sectionOrder: {
+        type: "json",
+        help: "[sections], first to last, for new applications",
+      },
     },
     notes: PROFILE_NOTES,
     answers: `changed (how many entries and bullets were added, edited and removed), newIds for what
