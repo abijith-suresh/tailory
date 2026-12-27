@@ -63,6 +63,7 @@
   /* ── Main navigation ────────────────────────────────────────────── */
 
   .app-nav {
+    --nav-link-height: 2.125rem;
     min-width: 0;
     height: 100%;
   }
@@ -79,7 +80,7 @@
     position: relative;
     display: inline-flex;
     align-items: center;
-    height: 2.125rem;
+    height: var(--nav-link-height);
     padding-inline: var(--space-3);
     border-radius: var(--radius-lg);
     color: var(--color-fg-muted);
@@ -116,7 +117,7 @@
     position: absolute;
     left: var(--space-3);
     right: var(--space-3);
-    bottom: calc((var(--header-height) - 2.125rem) / -2 - 1px);
+    bottom: calc((var(--header-height) - var(--nav-link-height)) / -2 - 1px);
     height: 2px;
     border-radius: var(--radius-xs);
     background: var(--color-primary);
@@ -131,11 +132,20 @@
       gap: var(--space-3);
     }
 
+    /* A target of 44 px around the mark, which stays where it is. */
+    .app-header__brand {
+      justify-content: center;
+      width: 2.75rem;
+      height: 2.75rem;
+      margin-inline: -0.8125rem;
+    }
+
     .app-header__wordmark {
       display: none;
     }
 
     .app-nav {
+      --nav-link-height: 2.75rem;
       overflow-x: auto;
       scrollbar-width: none;
     }

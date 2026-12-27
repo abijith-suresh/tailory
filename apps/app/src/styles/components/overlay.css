@@ -83,6 +83,7 @@
   }
 
   .dialog__close {
+    flex: none;
     margin-right: calc(var(--space-2) * -1);
   }
 
@@ -206,6 +207,12 @@
     text-decoration: none;
     cursor: pointer;
     transition: background-color var(--duration-hover) var(--ease-out);
+  }
+
+  @media (pointer: coarse) {
+    .menu__item {
+      min-height: 2.75rem;
+    }
   }
 
   .menu__item svg {

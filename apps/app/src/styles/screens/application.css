@@ -99,6 +99,7 @@
     /* A4 at 96 dpi, as wide as the page prints. */
     --sheet-width: 49.625rem;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     justify-items: center;
     gap: var(--space-4);
     min-width: 0;
@@ -113,6 +114,7 @@
     top: var(--header-height);
     z-index: var(--layer-stuck);
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
     width: min(100%, var(--sheet-width));
     margin-top: calc(var(--space-3) * -1);
@@ -223,7 +225,7 @@
     transition: background-color var(--duration-hover);
   }
 
-  /* At least 24 px to tap around a line, while the highlight keeps the line's own height. */
+  /* At least 24 px (44 px on touch) to tap around a line, while the highlight keeps the line's own height. */
   .mark-reach {
     position: absolute;
     pointer-events: auto;
@@ -303,6 +305,10 @@
   }
 
   @media (pointer: coarse) {
+    .mark-reach::before {
+      min-height: 2.75rem;
+    }
+
     .mark-cut::before {
       width: 2.75rem;
       height: 2.75rem;

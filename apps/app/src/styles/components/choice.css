@@ -252,4 +252,12 @@
     opacity: 0;
     cursor: pointer;
   }
+
+  @media (max-width: 45rem) {
+    .segmented__option {
+      min-width: 2.75rem;
+      height: 2.75rem;
+      justify-content: center;
+    }
+  }
 }
