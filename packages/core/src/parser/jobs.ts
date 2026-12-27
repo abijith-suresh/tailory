@@ -39,7 +39,12 @@ export interface NameOrder {
 /** A comma between two names, and not one in brackets or before "Inc". */
 const COMMA_RE = /, (?!(?:Inc|Ltd|LLC|LLP)\b|[^()]{0,80}\))/;
 /** What else stands between two names on one line. */
-const APART_RE = /\s(?:at|@|[|—–-])\s/;
+const APART_RE = /\s(?:at|@|[|·—–-])\s/;
+/** A gap between columns, or the dot that stands for one: "Analyst · Northwind". */
+const CELL_RE = /\s+[|·]\s+/;
+/** The kind of contract beside a name, as LinkedIn has it: "Northwind · Full-time". */
+const CONTRACT_RE =
+  /\s+[|·]\s+((?:full|part)[- ]time|permanent|contract|temporary|freelance|seasonal|internship|apprenticeship)(?=\s+[|·]|$)/gi;
 
 /** What the headings of a section have in common. */
 interface Shape {
@@ -53,6 +58,14 @@ interface Shape {
 function endsOf(line: string): Heading["names"] {
   const parts = splitPlace(line).name.split(COMMA_RE);
   return [parts[0] ?? "", parts.length > 1 ? (parts.at(-1) ?? "") : ""];
+}
+
+/** Moves the kind of contract from an entry's names to its notes. */
+function takeContract(entry: Entry): Entry {
+  const kinds = entry.headings.flatMap((line) => [...line.matchAll(CONTRACT_RE)]);
+  if (!kinds.length) return entry;
+  const headings = entry.headings.map((line) => line.replace(CONTRACT_RE, ""));
+  return { ...entry, headings, notes: [...kinds.map(([, kind = ""]) => kind), ...entry.notes] };
 }
 
 function readShape(entries: readonly Entry[]): Shape {
@@ -80,7 +93,7 @@ function readHeading(entry: Entry, cities: Set<string>, shape: Shape): Heading {
     const rest = others.filter((line) => line !== place);
     return { entry, names, isOneLine: true, isPlain: false, location: place, rest };
   }
-  const rows = [first, ...others].map((line) => line.split(/\s+\|\s+/));
+  const rows = [first, ...others].map((line) => line.split(CELL_RE));
   // A place on its own under a line with both names: "Analyst, Northwind" and "Portland, OR".
   const isPair = APART_RE.test(first);
   const at = rows.findIndex(([cell = "", ...more], index) => {
@@ -279,7 +292,8 @@ const covers = (company: Entry, role: Entry) =>
  * the company. `orders` is what another section showed, for one that shows nothing itself. A job
  * is `unsure` when nothing tells its company from its role.
  */
-export function readJobs(entries: readonly Entry[], context: Context, orders: NameOrder[] = []) {
+export function readJobs(read: readonly Entry[], context: Context, orders: NameOrder[] = []) {
+  const entries = read.map(takeContract);
   const shape = readShape(entries);
   const headings = splitCommas(
     entries.map((entry) => readHeading(entry, context.cities, shape)),

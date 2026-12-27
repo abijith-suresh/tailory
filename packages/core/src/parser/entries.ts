@@ -13,7 +13,8 @@ import {
   takeDates,
   urlsOnly,
 } from "./lines.ts";
-import { isOnlyPlace } from "./places.ts";
+import { kindOf } from "./names.ts";
+import { isCity, isOnlyPlace } from "./places.ts";
 
 /** What each thing a layout doesn't explain costs a reading. */
 const COST = {
@@ -48,7 +49,7 @@ const LAYOUTS: Layout[] = [0, 1, 2, 3, 4].flatMap((datesAt) =>
 const MAX_NAMES = 40;
 
 const countNames = ({ text, dates }: Line) =>
-  (dates?.rest ?? text).split(/\s*[|,]\s*|\s[—–-]\s/).filter(Boolean).length;
+  (dates?.rest ?? text).split(/\s*[|,]\s*|\s[·—–-]\s/).filter(Boolean).length;
 
 /** The cheapest way to cut the lines into entries of one layout. */
 function cut(lines: readonly Line[], layout: Layout, paired: boolean) {
@@ -115,7 +116,7 @@ export interface Entry {
   headings: string[];
   /** How many of them stand above its dates, when those have a line of their own, or -1. */
   datesAt: number;
-  /** The place beside dates that open an entry: "2018 – 2020 Leeds, United Kingdom". */
+  /** The place that follows the dates: "2018 – 2020 Leeds, United Kingdom". */
   place: string;
   /** Paragraphs, and anything else that is neither a name nor a bullet. */
   notes: string[];
@@ -135,7 +136,19 @@ function isBesideAbout(lines: readonly Line[], index: number): boolean {
   return Boolean(isNamed && role?.names && (role.dates || (next && isDateLine(next))));
 }
 
-function readEntry(lines: readonly Line[]): Entry {
+/**
+ * Whether a line ends in a place after its dates. It does so above the names, and "2019 – 2021 ·
+ * Leeds" does under "Analyst · Northwind", which holds both. A name comes before its dates.
+ */
+function isPlaceAfterDates(lines: readonly Line[], index: number): boolean {
+  const { text = "", dates } = lines[index] ?? {};
+  if (!dates?.rest || !text.endsWith(dates.rest)) return false;
+  if (!index) return Boolean(lines[1]?.names) && isOnlyPlace(dates.rest);
+  const isPair = index === 1 && /\s[|·—–-]\s/.test(lines[0]?.text ?? "");
+  return isPair && (isOnlyPlace(dates.rest) || (isCity(dates.rest) && !kindOf(dates.rest)));
+}
+
+function readEntry(lines: readonly Line[], paired: boolean): Entry {
   const headings: string[] = [];
   // "Location: Leeds" and the "Graduated" of a date can stand between names.
   const labels: string[] = [];
@@ -150,16 +163,15 @@ function readEntry(lines: readonly Line[]): Entry {
     const links = urlsOnly(line.text);
     const isAbout = index === 2 && isBesideAbout(lines, index);
     const aboveBody = (!notes.length || isAbout) && !bullets.length && !urls.length;
-    const beside = line.dates?.rest ?? "";
     if (line.bullet) bullets.push(line.text);
     else if (links.length) urls.push(...links);
     else if (!dates && isDateLine(line)) {
       dates = line.dates;
       datesAt = headings.length;
       if (dates?.rest) labels.push(dates.rest);
-    } else if (!index && lines[1]?.names && isOnlyPlace(beside) && line.text.endsWith(beside)) {
+    } else if (paired && !dates && isPlaceAfterDates(lines, index)) {
       dates = line.dates;
-      place = beside;
+      place = dates?.rest ?? "";
     } else if (aboveBody && line.names) {
       headings.push((!dates && line.dates?.rest) || line.text);
       dates ??= line.dates;
@@ -209,5 +221,5 @@ export function readEntries(text: string, { paired = false } = {}): Entry[] {
   }
 
   const { entries } = readings.reduce((best, next) => (next.cost < best.cost ? next : best));
-  return entries.map(readEntry);
+  return entries.map((entry) => readEntry(entry, paired));
 }

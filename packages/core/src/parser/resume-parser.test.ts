@@ -638,7 +638,8 @@ Engineer
     expect(data.work).toMatchObject([
       {
         name: "Acme Corp",
-        position: "Senior Engineer · Berlin",
+        position: "Senior Engineer",
+        location: "Berlin",
         startDate: "Mar 2022",
         summary: "Series B fintech.",
         highlights: [{ text: "Cut checkout latency by 40 percent." }],
@@ -1175,6 +1176,33 @@ Engineer
       "a role and company above a city and country",
       "Maya Fernandes\nmaya@example.com\n\nExperience\nSenior Engineer | Acme Corp\nLisbon, Portugal | June 2021 – Present\n",
       { work: [{ name: "Acme Corp", position: "Senior Engineer", location: "Lisbon, Portugal" }] },
+    ],
+    [
+      "a dot between role and company, and a town after the dates",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nStaff Designer · Mosaic Health\nSep 2022 – Present · Remote\n- Own the booking flow\nDesigner · Figma\n2019 – 2022 · San Francisco\n- Shipped comments\n",
+      {
+        work: [
+          { name: "Mosaic Health", position: "Staff Designer", location: "Remote" },
+          { name: "Figma", position: "Designer", location: "San Francisco" },
+        ],
+      },
+    ],
+    [
+      "a role after the dates",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nMosaic Health | Leeds\n2022 – Present | Staff Designer\n- Own the booking flow\n",
+      { work: [{ name: "Mosaic Health", position: "Staff Designer", location: "Leeds" }] },
+    ],
+    [
+      "the kind of contract beside a company",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nData Analyst\nNorthwind · Full-time\nJan 2020 – Present\n- Wrote reports\n",
+      {
+        work: [{ name: "Northwind", position: "Data Analyst", location: "", summary: "Full-time" }],
+      },
+    ],
+    [
+      "a place after the dates of a project",
+      "Maya Fernandes\nmaya@example.com\n\nProjects\nRiver Map – A guide for walkers\n2021 – 2022 · Leeds\n",
+      { projects: [{ name: "River Map – A guide for walkers", description: "Leeds" }] },
     ],
   ])("reads %s", async (_, text, expected) => {
     const { data } = await parseResume(text);

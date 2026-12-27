@@ -372,7 +372,7 @@ function splitPrimaryAndSecondary(line: string): { primary: string; secondary: s
     };
   }
 
-  const delimiterMatch = cleaned.match(/^(.*?)\s(?:[|–—-])\s(.*)$/);
+  const delimiterMatch = cleaned.match(/^(.*?)\s[|·–—-]\s(.*)$/);
   if (delimiterMatch) {
     return {
       primary: delimiterMatch[1]?.trim() ?? cleaned,
@@ -483,7 +483,7 @@ function parseEducation(text: string): ResumeEducation[] {
   /** "BSc Geology, University of Lagos" as a school and its degree. */
   const split = (line: string) => {
     const { name, place } = splitPlace(line);
-    const dashed = line.split(/\s(?:[|—–-])\s/);
+    const dashed = line.split(/\s[|·—–-]\s/);
     const cells = name.split(", ");
     const last = cells.at(-1) ?? "";
     // "Master of Music, Violin, University of Redlands"
