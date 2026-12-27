@@ -1,0 +1,1544 @@
+{
+  "harvard-serif.pdf": {
+    "basics": {
+      "name": "Dana R. Whitlock",
+      "email": "dana.whitlock@example.com",
+      "phone": "(614) 555-0142"
+    },
+    "work": [
+      {
+        "position": "Operations Analyst",
+        "name": "Meridian Freight Partners",
+        "startDate": "Jun 2021",
+        "endDate": "Present",
+        "highlights": [
+          "Rebuilt the weekly lane forecast in Python, which cut empty miles by 11% across 340 trucks.",
+          "Trained nine dispatchers on the new booking console and wrote its handbook.",
+          "Negotiated fuel surcharges with four regional carriers."
+        ]
+      },
+      {
+        "position": "Summer Analyst",
+        "name": "Hollis & Crane LLP",
+        "startDate": "May 2020",
+        "endDate": "Aug 2020",
+        "highlights": [
+          "Prepared discounted cash flow models for two mid-market packaging deals.",
+          "Checked 1,200 invoices against purchase orders and recovered $48,000."
+        ]
+      },
+      {
+        "position": "Student Supervisor",
+        "name": "Ohio State Dining Services",
+        "startDate": "Sep 2018",
+        "endDate": "Apr 2020",
+        "highlights": [
+          "Scheduled 35 student workers over three dining halls.",
+          "Reduced food waste by weighing plates and changing portion sizes."
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution": "The Ohio State University, Columbus, OH",
+        "studyType": "Bachelor of Science in Industrial Engineering",
+        "startDate": "May 2021"
+      }
+    ],
+    "volunteer": [
+      {
+        "organization": "Mid-Ohio Food Collective",
+        "position": "Volunteer Coordinator",
+        "startDate": "Jan 2019",
+        "endDate": "Dec 2019",
+        "highlights": ["Ran Saturday sorting shifts for groups of up to 60 people."]
+      }
+    ],
+    "text": ["high school robotics", "Tableau", "conversational"]
+  },
+  "jakes-resume.pdf": {
+    "basics": {
+      "name": "Tobias Fairweather",
+      "email": "tobias.fairweather@example.com",
+      "phone": "206-555-0173"
+    },
+    "work": [
+      {
+        "position": "Software Engineer II",
+        "name": "Cobalt Harbor Systems",
+        "startDate": "Jul 2023",
+        "endDate": "Present",
+        "highlights": [
+          "Profiled the traffic classifier and shaved 45% off its memory use, which let it fit on the smallest office firewall",
+          "Refined a workflow for certificate rotation so that no office needs a night shift",
+          "Offered weekly office hours for engineers new to Rust"
+        ]
+      },
+      {
+        "position": "Software Engineer",
+        "name": "Affinity Freight",
+        "startDate": "Aug 2021",
+        "endDate": "Jun 2023",
+        "highlights": [
+          "Built a tracking API in Kotlin that serves 3,000 shippers, with offline support for drivers who lose their signal between mountain passes and dispatch offices",
+          "Simplified a flaky nightly job by splitting it into five smaller jobs"
+        ]
+      },
+      {
+        "position": "Undergraduate Research Assistant",
+        "name": "Western Washington University",
+        "startDate": "Jun 2020",
+        "endDate": "Jun 2021",
+        "highlights": ["Simulated snowfall over the North Cascades and published the data set"]
+      }
+    ],
+    "education": [
+      {
+        "institution": "Western Washington University, Bellingham, WA",
+        "studyType": "Bachelor of Science in Computer Science, Minor in Physics",
+        "startDate": "Sep 2017",
+        "endDate": "Jun 2021"
+      }
+    ],
+    "projects": [
+      {
+        "name": "Trailhead",
+        "startDate": "Jun 2020",
+        "endDate": "Present",
+        "highlights": [
+          "Find a hike by drive time, difficulty and snow level",
+          "Collected 2,100 trail reports from volunteers"
+        ]
+      },
+      {
+        "name": "Tiny Synth",
+        "startDate": "May 2018",
+        "endDate": "May 2020",
+        "highlights": ["A software synthesizer with four oscillators and a filter"]
+      }
+    ],
+    "text": ["Buildkite", "PostGIS", "JUCE"]
+  },
+  "french-dates-left.pdf": {
+    "basics": {
+      "name": "Éloïse Marchand-Lefèvre"
+    },
+    "text": [
+      "Société Générale des Eaux du Rhône",
+      "Cheffe de projet numérique",
+      "Pilotage de la refonte du portail client, utilisé par 420 000 abonnés.",
+      "Encadrement d’une équipe de huit développeurs répartis entre Lyon et Grenoble.",
+      "Réduction de 30 % des appels grâce à la facture en ligne.",
+      "Atelier Bréval",
+      "Développeuse web",
+      "Création de boutiques en ligne pour des artisans de la région.",
+      "Mise en place des tests automatisés et de l’intégration continue.",
+      "Médiathèque de Chambéry",
+      "Stagiaire informatique",
+      "Numérisation du fonds ancien et rédaction de la documentation.",
+      "Université Grenoble Alpes",
+      "Master Informatique, parcours Génie logiciel",
+      "Lycée Vaugelas",
+      "Baccalauréat scientifique, mention bien",
+      "l’accessibilité",
+      "Symfony",
+      "langue maternelle",
+      "Randonnée"
+    ]
+  },
+  "german-lebenslauf.pdf": {
+    "text": [
+      "Jürgen Großmann",
+      "Kessler Maschinenbau GmbH",
+      "Leiter Einkauf",
+      "Verantwortung für ein Einkaufsvolumen von 18 Mio. Euro und sechs Mitarbeitende.",
+      "Einführung eines digitalen Bestellprozesses mit SAP Ariba.",
+      "Nordlicht Logistik AG",
+      "Strategischer Einkäufer",
+      "Verhandlung von Rahmenverträgen mit Lieferanten in Polen und Tschechien.",
+      "Aufbau eines Kennzahlensystems für die Liefertreue.",
+      "Backhaus Lüders KG",
+      "Kaufmännischer Mitarbeiter",
+      "Bearbeitung von Bestellungen und Prüfung von Rechnungen.",
+      "Hochschule Bremen",
+      "B.A. Betriebswirtschaftslehre",
+      "Gymnasium an der Weser",
+      "Abitur",
+      "Rosenweg 7",
+      "Muttersprache",
+      "Segeln",
+      "SAP MM"
+    ]
+  },
+  "sidebar-left-chips.pdf": {
+    "basics": {
+      "name": "Noor Haddad",
+      "email": "noor.haddad@example.com",
+      "phone": "+1 503 555 0188"
+    },
+    "work": [
+      {
+        "position": "Senior Product Designer",
+        "name": "Brightloom · Remote",
+        "startDate": "Feb 2022",
+        "endDate": "Present",
+        "highlights": [
+          "Led the redesign of the onboarding flow, raising week-one retention from 38% to 51%.",
+          "Set up a shared component library used by five product teams.",
+          "Mentored two junior designers through their first launches."
+        ]
+      },
+      {
+        "position": "Product Designer",
+        "name": "Pocket Atlas · Portland, OR",
+        "startDate": "Apr 2019",
+        "endDate": "Jan 2022",
+        "highlights": [
+          "Designed offline maps for iOS and Android with 2 million downloads.",
+          "Ran 40 usability sessions with hikers and delivery drivers."
+        ]
+      },
+      {
+        "position": "Junior Designer",
+        "name": "Studio Fenwick · Portland, OR",
+        "startDate": "Jul 2017",
+        "endDate": "Mar 2019",
+        "highlights": ["Produced brand kits and landing pages for local restaurants."]
+      }
+    ],
+    "education": [
+      {
+        "institution": "Pacific Northwest College of Art",
+        "studyType": "BFA Communication Design",
+        "startDate": "2013",
+        "endDate": "2017"
+      }
+    ],
+    "certificates": [
+      {
+        "name": "Certified Usability Analyst",
+        "issuer": "Human Factors International",
+        "date": "2020"
+      }
+    ],
+    "awards": [
+      {
+        "title": "Best Mobile App",
+        "awarder": "Portland Design Week",
+        "date": "2021"
+      }
+    ],
+    "text": ["Workshop facilitation", "outdoors", "Arabic", "Portland, Oregon"]
+  },
+  "sidebar-right-two-pages.pdf": {
+    "basics": {
+      "name": "Marcus Oyelaran",
+      "email": "marcus.oyelaran@example.co",
+      "phone": "617-555-0119"
+    },
+    "work": [
+      {
+        "position": "Engineering Manager",
+        "name": "Tamarind Health",
+        "startDate": "03/2021",
+        "endDate": "Present",
+        "highlights": [
+          "Manage three squads that own scheduling, billing and patient messaging.",
+          "Moved a decade-old monolith to services without a maintenance window.",
+          "Cut the on-call load in half by deleting noisy alerts and writing runbooks.",
+          "Hired eleven engineers and introduced a structured interview.",
+          "Started a monthly review of incidents that the whole company can attend."
+        ]
+      },
+      {
+        "position": "Staff Engineer",
+        "name": "Quillwork Software",
+        "startDate": "08/2016",
+        "endDate": "02/2021",
+        "highlights": [
+          "Designed the sync engine that keeps documents consistent across devices.",
+          "Reduced p95 save latency from 900 ms to 120 ms.",
+          "Wrote the migration tooling used by 2,300 customers.",
+          "Represented engineering in quarterly planning with sales and support.",
+          "Reviewed designs for every service that touched customer files."
+        ]
+      },
+      {
+        "position": "Software Engineer",
+        "name": "Larkspur Robotics",
+        "startDate": "06/2012",
+        "endDate": "07/2016",
+        "highlights": [
+          "Built the path planner for a warehouse robot.",
+          "Added simulation tests that caught 70% of regressions before hardware trials.",
+          "Maintained the C++ driver for a lidar sensor."
+        ]
+      },
+      {
+        "position": "Junior Developer",
+        "name": "Finch & Daughters",
+        "startDate": "06/2010",
+        "endDate": "05/2012",
+        "highlights": [
+          "Kept a chain of nine bookshops selling online.",
+          "Replaced a spreadsheet of stock levels with a small Rails app."
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution": "Brown University",
+        "studyType": "B.Sc. Computer Science",
+        "startDate": "2006",
+        "endDate": "2010"
+      }
+    ],
+    "text": ["boring deployments", "Incident response", "jazz piano"]
+  },
+  "several-roles.pdf": {
+    "basics": {
+      "name": "Priscilla Tran",
+      "email": "priscilla.tran@example.com",
+      "phone": "860.555.0177"
+    },
+    "work": [
+      {
+        "position": "Director of Claims",
+        "name": "Castellan Insurance Group",
+        "startDate": "Jan 2022",
+        "endDate": "Present",
+        "highlights": [
+          "Own a claims operation of 85 people in three offices.",
+          "Launched photo-based car claims, now 44% of all intake."
+        ]
+      },
+      {
+        "position": "Claims Manager",
+        "name": "Castellan Insurance Group",
+        "startDate": "May 2018",
+        "endDate": "Dec 2021",
+        "highlights": ["Shortened the average settlement from 23 to 14 days."]
+      },
+      {
+        "position": "Senior Claims Adjuster",
+        "name": "Castellan Insurance Group",
+        "startDate": "Feb 2015",
+        "endDate": "Apr 2018",
+        "highlights": [
+          "Handled complex property claims of up to $2 million.",
+          "Coached new adjusters during storm season."
+        ]
+      },
+      {
+        "position": "Claims Adjuster",
+        "name": "Pruitt Mutual",
+        "startDate": "Jul 2012",
+        "endDate": "Jan 2015",
+        "highlights": ["Inspected storm damage across rural Connecticut."]
+      }
+    ],
+    "education": [
+      {
+        "institution": "University of Connecticut",
+        "studyType": "BA Economics",
+        "startDate": "2012"
+      }
+    ],
+    "certificates": [
+      {
+        "name": "Chartered Property Casualty Underwriter",
+        "issuer": "The Institutes",
+        "date": "2017"
+      },
+      {
+        "name": "Associate in Claims",
+        "issuer": "The Institutes",
+        "date": "2014"
+      }
+    ]
+  },
+  "linkedin-export.pdf": {
+    "basics": {
+      "name": "Ravi Subramanian"
+    },
+    "work": [
+      {
+        "position": "Data Scientist",
+        "name": "Orchard Bank",
+        "startDate": "Jan 2020",
+        "endDate": "Present",
+        "highlights": [
+          "Replaced a rules engine with a gradient boosted model",
+          "Present results to the risk committee every quarter"
+        ]
+      },
+      {
+        "position": "Data Analyst",
+        "name": "Telmont Wireless",
+        "startDate": "Jun 2017",
+        "endDate": "Dec 2019"
+      },
+      {
+        "position": "Marketing Intern",
+        "name": "Telmont Wireless",
+        "startDate": "May 2016",
+        "endDate": "Aug 2016"
+      }
+    ],
+    "education": [
+      {
+        "institution": "University of Waterloo",
+        "studyType": "Bachelor of Mathematics, Statistics",
+        "startDate": "2012",
+        "endDate": "2017"
+      }
+    ],
+    "certificates": [
+      {
+        "name": "AWS Certified Machine Learning"
+      },
+      {
+        "name": "Tableau Desktop Specialist"
+      }
+    ],
+    "text": [
+      "I build credit models for small businesses and explain them to people who lend money.",
+      "2 years 11 months",
+      "Worked on churn analysis and campaign measurement for the prepaid brand.",
+      "loan was refused",
+      "Tamil",
+      "explainability"
+    ]
+  },
+  "word-header-contact.docx": {
+    "work": [
+      {
+        "position": "Senior Accountant",
+        "name": "Glasswing Analytics",
+        "startDate": "Oct 2020",
+        "endDate": "Present",
+        "highlights": [
+          "Close the books for four entities within five working days.",
+          "Led the move from QuickBooks to NetSuite.",
+          "Prepare schedules for the yearly audit."
+        ]
+      },
+      {
+        "position": "Staff Accountant",
+        "name": "Harbor & Pine",
+        "startDate": "Mar 2017",
+        "endDate": "Sep 2020",
+        "highlights": [
+          "Reconciled 15 bank accounts each month.",
+          "Automated expense approvals for 200 employees."
+        ]
+      },
+      {
+        "position": "Accounting Clerk",
+        "name": "City of Savannah",
+        "startDate": "Aug 2014",
+        "endDate": "Feb 2017",
+        "highlights": ["Processed payroll for the parks department."]
+      }
+    ],
+    "education": [
+      {
+        "institution": "Georgia Southern University",
+        "studyType": "Bachelor of Business Administration",
+        "startDate": "2014"
+      }
+    ],
+    "certificates": [
+      {
+        "name": "Certified Public Accountant (CPA)",
+        "issuer": "State of Georgia",
+        "date": "2018"
+      }
+    ]
+  },
+  "word-table-headings-left.docx": {
+    "basics": {
+      "name": "Rosalind Achterberg",
+      "email": "rosalind.a@example.com",
+      "phone": "509-555-0122"
+    },
+    "work": [
+      {
+        "position": "School Counselor",
+        "name": "Ferris Valley School District",
+        "startDate": "Aug 2018",
+        "endDate": "Present",
+        "highlights": [
+          "Counsel a caseload of 310 students in grades 6 to 8.",
+          "Started a peer mediation programme that halved suspensions."
+        ]
+      },
+      {
+        "position": "Case Manager",
+        "name": "Bright Harbor Youth Services",
+        "startDate": "Jan 2015",
+        "endDate": "Jul 2018",
+        "highlights": [
+          "Matched families with housing, food and health care.",
+          "Kept records for state audits."
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution": "Central Washington University",
+        "studyType": "M.Ed. School Counseling",
+        "startDate": "2014"
+      },
+      {
+        "institution": "Gonzaga University",
+        "studyType": "B.A. Psychology",
+        "startDate": "2011"
+      }
+    ],
+    "certificates": [
+      {
+        "name": "Washington ESA Certificate",
+        "issuer": "School Counselor",
+        "date": "2015"
+      }
+    ],
+    "text": ["restorative practice", "504 plans"]
+  },
+  "prose-no-bullets.pdf": {
+    "basics": {
+      "name": "Imogen Pryce-Jones",
+      "email": "imogen@example.org",
+      "phone": "07700 900123"
+    },
+    "work": [
+      {
+        "position": "Production Manager",
+        "name": "The Alder Street Theatre, Bristol",
+        "startDate": "Aug 2019",
+        "endDate": "Present",
+        "summary": "Responsible for a season of six productions, a crew of 22 and an annual budget of £310,000. Introduced shared calendars so that lighting and set could plan around each other."
+      },
+      {
+        "position": "Stage Manager",
+        "name": "Bright Tent Festivals, Bath",
+        "startDate": "Apr 2016",
+        "endDate": "Jul 2019",
+        "summary": "Ran the main stage at four summer festivals and looked after visiting companies from arrival to load-out."
+      },
+      {
+        "position": "Lighting Technician",
+        "name": "Freelance",
+        "startDate": "Sep 2013",
+        "endDate": "Mar 2016",
+        "summary": "Toured with small dance companies across Wales and the south west of England."
+      }
+    ],
+    "education": [
+      {
+        "institution": "Royal Welsh College of Music & Drama",
+        "studyType": "BA Stage Management",
+        "area": "First Aid at Work, IPAF 3a and 3b, Working at Height",
+        "startDate": "2010",
+        "endDate": "2013"
+      }
+    ],
+    "text": ["Available on request"]
+  },
+  "canva-drawn.pdf": {
+    "basics": {
+      "name": "JOSEPHINE ABARA",
+      "email": "josephine@example.com",
+      "phone": "512-555-0164"
+    },
+    "work": [
+      {
+        "position": "Social Media Manager",
+        "name": "Wildflower Agency, Austin",
+        "startDate": "2021",
+        "endDate": "Present",
+        "highlights": [
+          "Grew the audience of eleven clients by 240% in two years without paid promotion.",
+          "Write, film and edit three short videos a week."
+        ]
+      },
+      {
+        "position": "Marketing Assistant",
+        "name": "Paper Lantern Books, Dallas",
+        "startDate": "2018",
+        "endDate": "2021",
+        "highlights": [
+          "Planned forty author events and their newsletters.",
+          "Kept the online shop up to date."
+        ]
+      },
+      {
+        "position": "Presenter",
+        "name": "Campus Radio KXYZ, Austin",
+        "startDate": "2016",
+        "endDate": "2018",
+        "highlights": ["Hosted a weekly show about new music."]
+      }
+    ],
+    "education": [
+      {
+        "institution": "University of Texas at Austin",
+        "studyType": "BA in Communication",
+        "startDate": "2014",
+        "endDate": "2018"
+      }
+    ],
+    "text": [
+      "answer every comment myself",
+      "Community management",
+      "Igbo",
+      "Henrietta Voss",
+      "samuel@example.com"
+    ]
+  },
+  "academic-cv.pdf": {
+    "basics": {
+      "name": "Ingrid Sølvberg",
+      "email": "ingrid.solvberg@example.no",
+      "phone": "+47 55 55 01 23"
+    },
+    "work": [
+      {
+        "position": "Associate Professor",
+        "name": "University of Bergen",
+        "startDate": "2021",
+        "endDate": "Present",
+        "summary": "Department of Geosciences",
+        "highlights": [
+          "Lead a group of four doctoral students and two postdoctoral fellows working on subglacial drainage in Svalbard and Greenland.",
+          "Principal investigator of a five-year grant of 11 million kroner for fibre-optic sensing in difficult terrain.",
+          "Organise the annual field school on Hardangerjøkulen."
+        ]
+      },
+      {
+        "position": "Postdoctoral Fellow",
+        "name": "ETH Zürich",
+        "startDate": "2018",
+        "endDate": "2021",
+        "summary": "Laboratory of Hydraulics, Hydrology and Glaciology",
+        "highlights": [
+          "Installed forty geophones on the Aletsch glacier and developed an efficient classification of icequakes, avalanches and helicopter flights.",
+          "Supervised six master’s theses."
+        ]
+      },
+      {
+        "position": "Doctoral Researcher",
+        "name": "University of Oslo",
+        "startDate": "2014",
+        "endDate": "2018",
+        "summary": "Department of Physics",
+        "highlights": ["Wrote a finite element model of water pressure in sealed cavities."]
+      },
+      {
+        "position": "Lecturer",
+        "name": "University of Bergen",
+        "startDate": "2021",
+        "endDate": "Present",
+        "summary": "Introduction to Geophysics, 90 students",
+        "highlights": ["Rewrote the laboratory exercises around open data."]
+      },
+      {
+        "position": "Teaching Assistant",
+        "name": "University of Oslo",
+        "startDate": "2015",
+        "endDate": "2017",
+        "summary": "Classical Mechanics",
+        "highlights": ["Held two exercise classes a week."]
+      }
+    ],
+    "education": [
+      {
+        "institution": "University of Oslo",
+        "studyType": "Ph.D. in Physics",
+        "area": "Thesis: Water under pressure: cavities beneath temperate glaciers",
+        "startDate": "2018"
+      },
+      {
+        "institution": "Uppsala University",
+        "studyType": "M.Sc. in Geophysics",
+        "startDate": "2014"
+      },
+      {
+        "institution": "University of Tromsø",
+        "studyType": "B.Sc. in Physics",
+        "startDate": "2012"
+      }
+    ],
+    "awards": [
+      {
+        "title": "Young Researcher Prize",
+        "awarder": "Norwegian Geophysical Society",
+        "date": "2019"
+      },
+      {
+        "title": "Outstanding Teaching Award",
+        "awarder": "University of Bergen",
+        "date": "2023"
+      }
+    ],
+    "publications": [
+      {
+        "name": "Listening to meltwater with buried fibre",
+        "publisher": "Journal of Glaciology, 68(270), 1–14",
+        "releaseDate": "2022"
+      },
+      {
+        "name": "Telling icequakes from helicopters",
+        "publisher": "Geophysical Research Letters, 47, e2020GL088",
+        "releaseDate": "2020"
+      },
+      {
+        "name": "Cavities that breathe",
+        "publisher": "Annals of Glaciology, 58, 112–120",
+        "releaseDate": "2017"
+      }
+    ],
+    "text": [
+      "survive a winter",
+      "communities living downstream",
+      "The Cryosphere",
+      "Norwegian Polar Institute"
+    ]
+  },
+  "word-heading-styles.docx": {
+    "basics": {
+      "name": "Ximena Baca",
+      "email": "ximena.baca@example.com",
+      "phone": "505-555-0131"
+    },
+    "work": [
+      {
+        "position": "General Manager",
+        "name": "Blue Kettle Restaurants",
+        "startDate": "May 2021",
+        "endDate": "Present",
+        "highlights": [
+          "Run a 180-seat restaurant with 64 employees.",
+          "Lowered staff turnover from 90% to 41%."
+        ]
+      },
+      {
+        "position": "Restaurant Manager",
+        "name": "Hotel Alcázar",
+        "startDate": "Sep 2017",
+        "endDate": "Apr 2021",
+        "highlights": [
+          "Planned weddings and conferences for up to 400 guests.",
+          "Renegotiated produce contracts with local farms."
+        ]
+      },
+      {
+        "position": "Shift Supervisor",
+        "name": "Hotel Alcázar",
+        "startDate": "Jun 2015",
+        "endDate": "Aug 2017",
+        "highlights": ["Opened and closed the dining room."]
+      }
+    ],
+    "text": [
+      "Santa Fe Community College",
+      "A.A.S. Culinary Arts",
+      "ServSafe Manager",
+      "National Restaurant Association",
+      "free lunch for fifty neighbours",
+      "Toast POS",
+      "Health codes"
+    ]
+  },
+  "two-column-paracol.pdf": {
+    "basics": {
+      "name": "MATTEO RINALDI",
+      "email": "m.rinaldi@example.it",
+      "phone": "+39 010 555 0145"
+    },
+    "work": [
+      {
+        "position": "Lead Marine Engineer",
+        "name": "Cantieri Ligure",
+        "startDate": "Apr 2020",
+        "endDate": "Ongoing",
+        "highlights": [
+          "Specified the hybrid propulsion for three coastal ferries.",
+          "Coordinated class approval with two societies and finished five weeks early."
+        ]
+      },
+      {
+        "position": "Marine Engineer",
+        "name": "Adriatic Offshore",
+        "startDate": "Jan 2016",
+        "endDate": "Mar 2020",
+        "highlights": [
+          "Inspected gas platforms and wrote the corrosion plan.",
+          "Modified the ballast system of a supply ship during a single dry dock."
+        ]
+      },
+      {
+        "position": "Third Engineer",
+        "name": "Tirrenia Cargo",
+        "startDate": "Sep 2013",
+        "endDate": "Dec 2015",
+        "highlights": ["Kept watch over main engines and auxiliary boilers."]
+      }
+    ],
+    "education": [
+      {
+        "institution": "Università di Genova",
+        "studyType": "M.Sc. Naval Architecture",
+        "startDate": "Sep 2011",
+        "endDate": "Jul 2013"
+      },
+      {
+        "institution": "Politecnico di Torino",
+        "studyType": "B.Sc. Mechanical Engineering",
+        "startDate": "Sep 2008",
+        "endDate": "Jul 2011"
+      }
+    ],
+    "projects": [
+      {
+        "name": "Solar Dinghy"
+      }
+    ],
+    "text": ["At sea", "first crossing to Sardinia", "Class rules", "Italian"]
+  },
+  "scanned.pdf": {
+    "message": "No selectable text was found in this PDF. It may be a scanned PDF, so try a text-based PDF or DOCX file."
+  },
+  "google-docs-sidebar.pdf": {
+    "basics": {
+      "name": "Callum Birtwistle",
+      "email": "callum.b@example.co.uk",
+      "phone": "0113 555 0166"
+    },
+    "work": [
+      {
+        "position": "Lead Teacher",
+        "name": "Juniper Schools Trust, Leeds",
+        "startDate": "Sep 2020",
+        "endDate": "Present",
+        "highlights": [
+          "Teach mathematics to years 7 to 11 and lead a department of six.",
+          "Raised the share of students passing at grade 5 from 48% to 63%.",
+          "Run the after-school coding club."
+        ]
+      },
+      {
+        "position": "Mathematics Teacher",
+        "name": "Hartwell Academy, York",
+        "startDate": "Sep 2015",
+        "endDate": "Aug 2020",
+        "highlights": [
+          "Planned and taught lessons for mixed-ability classes.",
+          "Organised the school’s first maths week."
+        ]
+      },
+      {
+        "position": "Tutor",
+        "name": "Kumon, York",
+        "startDate": "Jan 2014",
+        "endDate": "Jun 2015",
+        "highlights": ["Tutored twenty children a week in reading and arithmetic."]
+      }
+    ],
+    "education": [
+      {
+        "institution": "University of York, York",
+        "studyType": "PGCE Secondary Mathematics",
+        "startDate": "Sep 2014",
+        "endDate": "Jun 2015"
+      },
+      {
+        "institution": "University of Hull, Hull",
+        "studyType": "BSc Mathematics",
+        "startDate": "Sep 2011",
+        "endDate": "Jun 2014"
+      }
+    ],
+    "awards": [
+      {
+        "title": "Teacher of the Year",
+        "awarder": "Leeds Schools Forum",
+        "date": "2022"
+      }
+    ],
+    "projects": [
+      {
+        "name": "Number Sense"
+      }
+    ],
+    "text": ["builds things with students", "Behaviour support", "Welsh"]
+  },
+  "word-chronological.pdf": {
+    "basics": {
+      "name": "GLORIA ESPINOZA",
+      "email": "gloria.espinoza@example.com",
+      "phone": "414-555-0101"
+    },
+    "work": [
+      {
+        "position": "Head of Sales",
+        "name": "Fabrikon Tools",
+        "startDate": "Jun 2019",
+        "endDate": "Present",
+        "summary": "Grew annual revenue from $4.1M to $9.8M with a team of seven. Opened distribution in Mexico and Canada."
+      },
+      {
+        "position": "Regional Sales Manager",
+        "name": "Lakeside Packaging",
+        "startDate": "Mar 2014",
+        "endDate": "May 2019",
+        "summary": "Managed 60 accounts across the Midwest. Won the largest contract in the company’s history."
+      },
+      {
+        "position": "Sales Representative",
+        "name": "Lakeside Packaging",
+        "startDate": "Jan 2011",
+        "endDate": "Feb 2014",
+        "summary": "Exceeded quota in eleven of twelve quarters."
+      }
+    ],
+    "education": [
+      {
+        "institution": "Marquette University",
+        "studyType": "B.B.A. Marketing",
+        "startDate": "May 2010"
+      }
+    ],
+    "text": ["youth softball", "Forecasting", "Public speaking", "Treasurer of the Rotary Club"]
+  },
+  "executive-three-pages.pdf": {
+    "basics": {
+      "name": "THEODORE J. BLACKWOOD, P.E.",
+      "email": "t.blackwood@example.com",
+      "phone": "303-555-0190"
+    },
+    "work": [
+      {
+        "position": "Vice President, Grid Operations",
+        "name": "SOLVANE ENERGY",
+        "startDate": "Feb 2020",
+        "endDate": "Present",
+        "highlights": [
+          "Directed the restoration of service to 12 thousand homes after the 2001 storm.",
+          "Approved a capital plan of $15 million and defended it before the state commission.",
+          "Standardised relay settings across 18 substations, which ended a run of false trips.",
+          "Built a control room training programme that 21 operators have completed.",
+          "Signed joint-use agreements with 24 telecom companies.",
+          "Oversaw contractors who replaced 27 miles of conductor without a lost-time injury."
+        ]
+      },
+      {
+        "position": "Senior Director, Transmission",
+        "name": "SOLVANE ENERGY",
+        "startDate": "Jun 2016",
+        "endDate": "Jan 2020",
+        "highlights": [
+          "Directed the restoration of service to 19 thousand homes after the 2006 storm.",
+          "Approved a capital plan of $22 million and defended it before the state commission.",
+          "Standardised relay settings across 25 substations, which ended a run of false trips.",
+          "Built a control room training programme that 28 operators have completed.",
+          "Signed joint-use agreements with 31 telecom companies.",
+          "Oversaw contractors who replaced 34 miles of conductor without a lost-time injury."
+        ]
+      },
+      {
+        "position": "Director of Engineering",
+        "name": "PIKES PEAK POWER COOPERATIVE",
+        "startDate": "Sep 2011",
+        "endDate": "May 2016",
+        "highlights": [
+          "Directed the restoration of service to 26 thousand homes after the 2011 storm.",
+          "Approved a capital plan of $29 million and defended it before the state commission.",
+          "Standardised relay settings across 32 substations, which ended a run of false trips.",
+          "Built a control room training programme that 35 operators have completed.",
+          "Signed joint-use agreements with 38 telecom companies.",
+          "Oversaw contractors who replaced 41 miles of conductor without a lost-time injury."
+        ]
+      },
+      {
+        "position": "Engineering Manager",
+        "name": "HARROW ELECTRIC COMPANY",
+        "startDate": "Mar 2006",
+        "endDate": "Aug 2011",
+        "highlights": [
+          "Directed the restoration of service to 33 thousand homes after the 2016 storm.",
+          "Approved a capital plan of $36 million and defended it before the state commission.",
+          "Standardised relay settings across 39 substations, which ended a run of false trips.",
+          "Built a control room training programme that 42 operators have completed.",
+          "Signed joint-use agreements with 45 telecom companies.",
+          "Oversaw contractors who replaced 48 miles of conductor without a lost-time injury."
+        ]
+      },
+      {
+        "position": "Project Engineer",
+        "name": "HARROW ELECTRIC COMPANY",
+        "startDate": "Jul 2001",
+        "endDate": "Feb 2006",
+        "highlights": [
+          "Directed the restoration of service to 40 thousand homes after the 2021 storm.",
+          "Approved a capital plan of $43 million and defended it before the state commission.",
+          "Standardised relay settings across 46 substations, which ended a run of false trips.",
+          "Built a control room training programme that 49 operators have completed.",
+          "Signed joint-use agreements with 52 telecom companies.",
+          "Oversaw contractors who replaced 55 miles of conductor without a lost-time injury."
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution": "University of Tulsa",
+        "studyType": "M.S. Electrical Engineering",
+        "startDate": "2001"
+      },
+      {
+        "institution": "Oklahoma State University",
+        "studyType": "B.S. Electrical Engineering",
+        "startDate": "1999"
+      }
+    ],
+    "certificates": [
+      {
+        "name": "Professional Engineer",
+        "issuer": "State of Colorado",
+        "date": "2012"
+      }
+    ],
+    "volunteer": [
+      {
+        "organization": "Mile High Science Museum",
+        "position": "Trustee",
+        "startDate": "2018",
+        "endDate": "Present"
+      }
+    ],
+    "text": ["patient regulators", "NERC compliance", "Union relations"]
+  },
+  "student-one-line.pdf": {
+    "basics": {
+      "name": "Wen Li Castillo",
+      "email": "wen.castillo@example.edu",
+      "phone": "713-555-0136"
+    },
+    "work": [
+      {
+        "position": "Software Engineering Intern",
+        "name": "Copperline Labs",
+        "startDate": "Summer 2025",
+        "highlights": [
+          "Shipped a rate limiter in Go that handles 40,000 requests per second.",
+          "Wrote load tests and a dashboard for the on-call team."
+        ]
+      },
+      {
+        "position": "IT Assistant",
+        "name": "Rice University Library",
+        "startDate": "Sep 2023",
+        "endDate": "Apr 2025",
+        "highlights": ["Fixed printers, reset passwords and answered 15 tickets a day."]
+      }
+    ],
+    "education": [
+      {
+        "institution": "Rice University, Houston, TX",
+        "studyType": "B.S. Computer Science, Minor in Music",
+        "area": "Relevant Coursework: Operating Systems, Distributed Systems, Linear Algebra",
+        "endDate": "Expected May 2026"
+      }
+    ],
+    "projects": [
+      {
+        "name": "Tidepool",
+        "highlights": [
+          "A tide forecasting site built with TypeScript, React and NOAA data.",
+          "Used by a local kayaking club every weekend."
+        ]
+      },
+      {
+        "name": "Chess Clock",
+        "highlights": ["An Arduino chess clock with a 3D printed case."]
+      }
+    ],
+    "volunteer": [
+      {
+        "organization": "Rice Hackathon",
+        "position": "Logistics Lead",
+        "startDate": "Jan 2024",
+        "endDate": "Mar 2025",
+        "highlights": ["Booked rooms and food for 600 participants."]
+      },
+      {
+        "organization": "Houston Youth Symphony",
+        "position": "Section Leader",
+        "startDate": "2019",
+        "endDate": "2021",
+        "highlights": ["Led cello rehearsals before each concert."]
+      }
+    ],
+    "text": ["Dean’s List", "National Merit Scholar", "github.com/wencastillo/tidepool"]
+  },
+  "nurse-small-caps.pdf": {
+    "basics": {
+      "name": "Bernadette Kowalczyk, RN, BSN",
+      "email": "bkowalczyk@example.com",
+      "phone": "216.555.0148"
+    },
+    "work": [
+      {
+        "position": "Registered Nurse, Cardiac ICU",
+        "name": "St. Brigid Medical Center",
+        "startDate": "02/2019",
+        "endDate": "Present",
+        "highlights": [
+          "Care for two to three critically ill patients per shift.",
+          "Precept new graduate nurses during a twelve-week orientation.",
+          "Serve on the falls prevention committee."
+        ]
+      },
+      {
+        "position": "Staff Nurse",
+        "name": "Lakewood Rehabilitation Hospital",
+        "startDate": "08/2016",
+        "endDate": "01/2019",
+        "highlights": [
+          "Coordinated discharge plans with families, therapists and insurers.",
+          "Charge nurse for a 24-bed unit on alternate weekends."
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution": "Cleveland State University",
+        "studyType": "Bachelor of Science in Nursing",
+        "startDate": "2016"
+      }
+    ],
+    "certificates": [
+      {
+        "name": "Critical Care Registered Nurse (CCRN)",
+        "issuer": "AACN",
+        "date": "2021"
+      },
+      {
+        "name": "Advanced Cardiac Life Support",
+        "issuer": "American Heart Association",
+        "date": "2024"
+      },
+      {
+        "name": "Registered Nurse License, Ohio",
+        "issuer": "Ohio Board of Nursing",
+        "date": "2016"
+      }
+    ],
+    "text": ["Ventilator management", "member since 2019"]
+  },
+  "dates-right-column.pdf": {
+    "basics": {
+      "name": "Achieng Odhiambo",
+      "email": "achieng@example.net",
+      "phone": "+254 700 555 012"
+    },
+    "work": [
+      {
+        "position": "Programme Officer, East Africa",
+        "name": "Inter-Agency Relief Fund",
+        "startDate": "Jan 2021",
+        "endDate": "Present",
+        "highlights": [
+          "Oversee grants worth 12 million dollars to local partners in Kenya, Uganda and South Sudan, and travel to each site at least twice a year to check progress with community committees.",
+          "Drafted the fund’s first policy on safeguarding, which three other agencies have since adopted for their own programmes in the region."
+        ]
+      },
+      {
+        "position": "Monitoring and Evaluation Adviser",
+        "name": "Wellspring International",
+        "startDate": "Apr 2017",
+        "endDate": "Dec 2020",
+        "highlights": [
+          "Designed household surveys for 4,000 families and trained enumerators in Swahili and English.",
+          "Published open data sets that ministries now use to plan water points."
+        ]
+      },
+      {
+        "position": "Junior Consultant",
+        "name": "UN Volunteers",
+        "startDate": "Jun 2015",
+        "endDate": "Mar 2017",
+        "highlights": ["Supported the registration of refugees at the Rwamwanja settlement."]
+      }
+    ],
+    "education": [
+      {
+        "institution": "SOAS University of London",
+        "studyType": "MSc Development Economics",
+        "startDate": "2015"
+      },
+      {
+        "institution": "Makerere University",
+        "studyType": "BA Economics",
+        "startDate": "2013"
+      }
+    ],
+    "publications": [
+      {
+        "name": "Counting Water: Household Surveys in Dry Regions",
+        "publisher": "Journal of Rural Studies",
+        "releaseDate": "2020"
+      }
+    ],
+    "text": ["Dholuo"]
+  },
+  "dates-left-labels.pdf": {
+    "basics": {
+      "name": "Jordan Grossman",
+      "email": "j.grossman@example.com",
+      "phone": "0113 555 0123"
+    },
+    "work": [
+      {
+        "position": "Head of Purchasing",
+        "name": "Kessler Engineering Ltd, Leeds",
+        "startDate": "07/2021",
+        "endDate": "Present",
+        "highlights": [
+          "Own a purchasing budget of 18 million pounds and a team of six.",
+          "Introduced a digital ordering process."
+        ]
+      },
+      {
+        "position": "Strategic Buyer",
+        "name": "Northlight Logistics, Hull",
+        "startDate": "03/2018",
+        "endDate": "06/2021",
+        "highlights": [
+          "Negotiated contracts with suppliers in Poland.",
+          "Built a scorecard for on-time delivery."
+        ]
+      },
+      {
+        "position": "Purchasing Clerk",
+        "name": "Backhouse Foods, York",
+        "startDate": "10/2015",
+        "endDate": "02/2018",
+        "highlights": ["Processed orders and checked invoices."]
+      }
+    ],
+    "education": [
+      {
+        "institution": "University of Hull",
+        "studyType": "BA Business Administration",
+        "startDate": "10/2011",
+        "endDate": "09/2015"
+      }
+    ]
+  },
+  "headings-in-margin.pdf": {
+    "basics": {
+      "name": "Priya Raman",
+      "email": "priya@example.com",
+      "phone": "0113 555 0199"
+    },
+    "work": [
+      {
+        "position": "Ward Manager",
+        "name": "St James Hospital",
+        "startDate": "2019",
+        "endDate": "Present",
+        "highlights": ["Lead 34 nurses on a surgical ward.", "Cut agency spending by a third."]
+      },
+      {
+        "position": "Staff Nurse",
+        "name": "Leeds General Infirmary",
+        "startDate": "2014",
+        "endDate": "2019",
+        "highlights": ["Cared for patients after heart surgery."]
+      }
+    ],
+    "education": [
+      {
+        "institution": "University of Leeds",
+        "studyType": "BSc Nursing",
+        "startDate": "2014"
+      }
+    ]
+  },
+  "name-on-two-lines.pdf": {
+    "basics": {
+      "name": "OLIVIA MARTINEZ-BROWN",
+      "email": "olivia@example.com",
+      "phone": "512-555-0101"
+    },
+    "work": [
+      {
+        "position": "Interior Designer",
+        "name": "Studio Marrow",
+        "startDate": "2020",
+        "endDate": "Present",
+        "highlights": ["Furnished 40 homes and two hotels."]
+      },
+      {
+        "position": "Design Assistant",
+        "name": "Harlan & Finch",
+        "startDate": "2017",
+        "endDate": "2020",
+        "highlights": ["Drew plans and ordered samples."]
+      }
+    ]
+  },
+  "page-1-of-1.pdf": {
+    "basics": {
+      "name": "Alex Doe",
+      "email": "alex@example.com",
+      "phone": "555-123-4567"
+    },
+    "work": [
+      {
+        "position": "Analyst",
+        "name": "Northwind Ltd",
+        "startDate": "2020",
+        "endDate": "Present",
+        "highlights": ["Wrote reports."]
+      },
+      {
+        "position": "Clerk",
+        "name": "Acme Ltd",
+        "startDate": "2018",
+        "endDate": "2020",
+        "highlights": ["Filed invoices."]
+      }
+    ],
+    "education": [
+      {
+        "institution": "University of Leeds",
+        "studyType": "BSc Physics",
+        "startDate": "2018"
+      }
+    ]
+  },
+  "education-last-then-experience.pdf": {
+    "basics": {
+      "name": "Alex Doe",
+      "email": "alex@example.com",
+      "phone": "555-123-4567"
+    },
+    "work": [
+      {
+        "position": "Analyst",
+        "name": "Northwind Ltd",
+        "startDate": "2020",
+        "endDate": "Present",
+        "highlights": ["Wrote reports."]
+      },
+      {
+        "position": "Clerk",
+        "name": "Acme Ltd",
+        "startDate": "2018",
+        "endDate": "2020",
+        "highlights": ["Filed invoices."]
+      }
+    ],
+    "education": [
+      {
+        "institution": "University of Leeds",
+        "studyType": "BSc Physics",
+        "startDate": "2018"
+      }
+    ]
+  },
+  "hebrew.pdf": {
+    "basics": {
+      "name": "דנה לוי",
+      "email": "dana@example.com",
+      "phone": "050-555-1234"
+    },
+    "text": ["ניסיון תעסוקתי", "מהנדסת תוכנה, אלביט"]
+  },
+  "rotate-flag.pdf": {
+    "basics": {
+      "name": "Alex Doe",
+      "email": "alex@example.com",
+      "phone": "555-123-4567"
+    },
+    "work": [
+      {
+        "position": "Analyst",
+        "name": "Northwind Ltd",
+        "startDate": "2020",
+        "endDate": "Present",
+        "highlights": ["Wrote reports."]
+      },
+      {
+        "position": "Clerk",
+        "name": "Acme Ltd",
+        "startDate": "2018",
+        "endDate": "2020",
+        "highlights": ["Filed invoices."]
+      }
+    ],
+    "education": [
+      {
+        "institution": "University of Leeds",
+        "studyType": "BSc Physics",
+        "startDate": "2018"
+      }
+    ]
+  },
+  "drawn-sideways.pdf": {
+    "text": ["555-123-4567", "Analyst, Northwind Ltd", "Wrote reports."]
+  },
+  "word-textbox.docx": {
+    "work": [
+      {
+        "position": "Senior Accountant",
+        "name": "Glasswing Analytics",
+        "startDate": "Oct 2020",
+        "endDate": "Present",
+        "highlights": [
+          "Close the books for four entities within five working days.",
+          "Led the move from QuickBooks to NetSuite.",
+          "Prepare schedules for the yearly audit."
+        ]
+      },
+      {
+        "position": "Staff Accountant",
+        "name": "Harbor & Pine",
+        "startDate": "Mar 2017",
+        "endDate": "Sep 2020",
+        "highlights": [
+          "Reconciled 15 bank accounts each month.",
+          "Automated expense approvals for 200 employees."
+        ]
+      },
+      {
+        "position": "Accounting Clerk",
+        "name": "City of Savannah",
+        "startDate": "Aug 2014",
+        "endDate": "Feb 2017",
+        "highlights": ["Processed payroll for the parks department."]
+      }
+    ],
+    "education": [
+      {
+        "institution": "Georgia Southern University",
+        "studyType": "Bachelor of Business Administration",
+        "startDate": "2014"
+      }
+    ],
+    "certificates": [
+      {
+        "name": "Certified Public Accountant (CPA)",
+        "issuer": "State of Georgia",
+        "date": "2018"
+      }
+    ]
+  },
+  "word-textbox-no-fallback.docx": {
+    "work": [
+      {
+        "position": "Senior Accountant",
+        "name": "Glasswing Analytics",
+        "startDate": "Oct 2020",
+        "endDate": "Present",
+        "highlights": [
+          "Close the books for four entities within five working days.",
+          "Led the move from QuickBooks to NetSuite.",
+          "Prepare schedules for the yearly audit."
+        ]
+      },
+      {
+        "position": "Staff Accountant",
+        "name": "Harbor & Pine",
+        "startDate": "Mar 2017",
+        "endDate": "Sep 2020",
+        "highlights": [
+          "Reconciled 15 bank accounts each month.",
+          "Automated expense approvals for 200 employees."
+        ]
+      },
+      {
+        "position": "Accounting Clerk",
+        "name": "City of Savannah",
+        "startDate": "Aug 2014",
+        "endDate": "Feb 2017",
+        "highlights": ["Processed payroll for the parks department."]
+      }
+    ],
+    "education": [
+      {
+        "institution": "Georgia Southern University",
+        "studyType": "Bachelor of Business Administration",
+        "startDate": "2014"
+      }
+    ],
+    "certificates": [
+      {
+        "name": "Certified Public Accountant (CPA)",
+        "issuer": "State of Georgia",
+        "date": "2018"
+      }
+    ]
+  },
+  "same-role-tops-two-pages.pdf": {
+    "basics": {
+      "name": "Alex Doe",
+      "email": "alex@example.com"
+    },
+    "work": [
+      {
+        "position": "Principal Consultant",
+        "name": "Northwind Ltd",
+        "startDate": "2020",
+        "endDate": "Present",
+        "highlights": [
+          "Finished project 1-0 for a client in the region.",
+          "Finished project 1-1 for a client in the region.",
+          "Finished project 1-2 for a client in the region."
+        ]
+      },
+      {
+        "position": "Senior Consultant",
+        "name": "Acme Ltd",
+        "startDate": "2016",
+        "endDate": "2020",
+        "highlights": [
+          "Finished project 2-0 for a client in the region.",
+          "Finished project 2-1 for a client in the region.",
+          "Finished project 2-2 for a client in the region."
+        ]
+      },
+      {
+        "position": "Consultant",
+        "name": "Hooli Ltd",
+        "startDate": "2014",
+        "endDate": "2016",
+        "highlights": [
+          "Finished project 3-0 for a client in the region.",
+          "Finished project 3-1 for a client in the region.",
+          "Finished project 3-2 for a client in the region."
+        ]
+      },
+      {
+        "position": "Senior Consultant",
+        "name": "Globex Ltd",
+        "startDate": "2010",
+        "endDate": "2014",
+        "highlights": [
+          "Finished project 4-0 for a client in the region.",
+          "Finished project 4-1 for a client in the region.",
+          "Finished project 4-2 for a client in the region."
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution": "University of Leeds",
+        "studyType": "BSc Physics",
+        "startDate": "2009"
+      }
+    ]
+  }
+}

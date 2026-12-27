@@ -100,12 +100,25 @@ const plain = (json: string) =>
 
 const people = plain(readFileSync(join(fixtures, "layouts", "people.json"), "utf8"));
 
+/** Whether the profile holds these details, and in each section these entries and no others. */
+function expectProfile(profile: Profile, { basics = {}, ...sections }: Partial<Profile>) {
+  expect(profile.basics).toMatchObject(basics);
+  for (const [section, entries] of Object.entries(sections as Record<string, Entry[]>)) {
+    const expected = entries.map(({ highlights, ...entry }) => ({
+      ...entry,
+      ...(highlights ? { highlights: highlights.map((text) => ({ text })) } : {}),
+    }));
+    expect(profile[section]).toHaveLength(entries.length);
+    expect(profile[section]).toMatchObject(expected);
+  }
+}
+
 /** Who each file in layouts/ is about, and the section it leaves out. */
 for (const [name, person, ...without] of [
   ["browser-print.pdf", "nurse"],
   ["web-app-sidebar.pdf", "developer"],
   ["web-app-grid.pdf", "chef"],
-  ["google-docs-style.pdf", "marketer"],
+  ["google-docs-style.pdf", "marketer", "volunteer"],
   ["latex-article.pdf", "graduate"],
   ["latex-moderncv.pdf", "researcher", "publications"],
   ["latex-two-column.pdf", "nurse"],
@@ -113,8 +126,8 @@ for (const [name, person, ...without] of [
   ["word-headings.pdf", "researcher"],
   ["word-table-columns.docx", "chef"],
   ["word-table-columns.pdf", "chef"],
-  ["word-plain.docx", "marketer"],
-  ["word-plain.pdf", "marketer"],
+  ["word-plain.docx", "marketer", "volunteer"],
+  ["word-plain.pdf", "marketer", "volunteer"],
 ] as const) {
   test(`layouts/${name} puts every entry and sentence where it belongs`, async ({ page }) => {
     const imported = await importResume(page, join("layouts", name));
@@ -123,22 +136,40 @@ for (const [name, person, ...without] of [
     const { basics, skills, ...sections } = people[person];
     const { location, ...header } = basics;
     if (name === "latex-moderncv.pdf") delete header.summary;
-    expect(profile.basics).toMatchObject(header);
-    if (skills) expect(profile.skills?.map((skill) => skill.name)).toEqual(skills);
-    for (const [section, entries] of Object.entries<Entry[]>(sections)) {
-      if (without.some((left) => left === section)) continue;
-      const expected = entries.map(({ location, authors, highlights, ...entry }) => ({
-        ...entry,
-        ...(highlights ? { highlights: highlights.map((text) => ({ text })) } : {}),
-      }));
-      expect(profile[section]).toHaveLength(entries.length);
-      expect(profile[section]).toMatchObject(expected);
+    if (person === "marketer") {
+      // No field fits "Beyond Work", so the summary keeps it.
+      expect(profile.basics.summary).toMatch(/^beyond work$/im);
+      const kept = [header.summary, ...sections.volunteer.flatMap(Object.values)].flat();
+      for (const words of kept) expect(profile.basics.summary).toContain(words);
+      delete header.summary;
     }
+    if (skills) expect(profile.skills?.map((skill) => skill.name)).toEqual(skills);
+    for (const section of without) delete sections[section];
+    for (const [section, entries] of Object.entries<Entry[]>(sections))
+      sections[section] = entries.map(({ location, authors, ...entry }) => entry);
+    expectProfile(profile, { basics: header, ...sections });
+  });
+}
+
+const resumes = plain(readFileSync(join(fixtures, "resumes", "expected.json"), "utf8"));
+
+for (const [name, { message, text = [], ...expected }] of Object.entries<
+  Partial<Profile> & { message?: string; text?: string[] }
+>(resumes)) {
+  test(`resumes/${name} reads as expected.json says`, async ({ page }) => {
+    if (message) {
+      const dialog = await chooseFile(page, join(fixtures, "resumes", name));
+      await expect(dialog.getByText(message)).toBeVisible();
+      return;
+    }
+    const imported = await importResume(page, join("resumes", name));
+    expectProfile(plain(JSON.stringify(imported.profile)), expected);
+    for (const words of text) expect(imported.text.replaceAll("’", "'")).toContain(words);
   });
 }
 
 test("Word layouts keep tabbed headings, tables and named links", async ({ page }) => {
-  const { profile, text } = await importResume(page, "word-layout.docx");
+  const { profile } = await importResume(page, "word-layout.docx");
 
   expect(profile.basics).toMatchObject({
     name: "Maya Fernandes",
@@ -155,7 +186,9 @@ test("Word layouts keep tabbed headings, tables and named links", async ({ page 
     },
     { position: "Engineer", name: "Globex", startDate: "2019", endDate: "2022" },
   ]);
-  expect(profile.work.map((job) => job.highlights?.length)).toEqual([3, 1]);
+  expect(profile.work[0]?.highlights).toHaveLength(3);
+  // The file breaks this line by hand.
+  expect(profile.work[1]?.highlights).toMatchObject([{ text: "Shipped the first mobile app." }]);
   expect(profile.education).toMatchObject([
     {
       institution: "University of Porto",
@@ -165,7 +198,6 @@ test("Word layouts keep tabbed headings, tables and named links", async ({ page 
     },
   ]);
   expect(profile.skills).toMatchObject([{ name: "Languages", keywords: ["TypeScript", "Go"] }]);
-  expect(text).toContain("Shipped the first mobile app.");
 });
 
 test("a file that holds no resume, or too much, leaves the profile alone", async ({ page }) => {
