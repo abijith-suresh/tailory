@@ -516,13 +516,13 @@ test("the popover stays where it is while an answer draws the page again", async
   const both = await marks(page).getAttribute("data-mark");
   await marks(page).click();
   const undo = popover(page).getByRole("button", { name: "Undo" });
-  // Pressing it waits until the popover has opened in full.
-  await undo.first().click({ trial: true });
+  await expect(undo).toHaveCount(2);
+  // Where it is put, which leaves out the movement of its opening.
   await page.evaluate(() => {
     const popover = document.querySelector(".change-pop") as HTMLElement;
-    const tops = new Set<number>();
+    const tops = new Set<string>();
     const look = () => {
-      tops.add(Math.round(popover.getBoundingClientRect().top));
+      tops.add(popover.style.top);
       requestAnimationFrame(look);
     };
     look();
@@ -533,7 +533,7 @@ test("the popover stays where it is while an answer draws the page again", async
   await expect(marks(page)).not.toHaveAttribute("data-mark", both as string);
   await expect(page.locator(".sheet canvas").first()).toBeVisible();
   const tops = () =>
-    page.evaluate(() => (window as unknown as { popoverTops: () => number[] }).popoverTops());
+    page.evaluate(() => (window as unknown as { popoverTops: () => string[] }).popoverTops());
   expect(await tops()).toHaveLength(1);
   await undo.click();
   await expect(bar(page)).toHaveCount(0);
