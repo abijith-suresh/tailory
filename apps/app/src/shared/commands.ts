@@ -143,6 +143,7 @@ ${Object.entries(entries)
 highlights are the bullets. They, keywords, roles and courses are lists of text; the rest is text.
 A skill with keywords is a group, which prints as "name: keywords". A skill on its own takes only a name.
 Write dates as "2022-03", "Mar 2022" or "2022", and "Present" for the end of what still goes on.
+A new entry goes where its dates put it, newest first.
 
 ${SECTION_ORDER_NOTE}
 

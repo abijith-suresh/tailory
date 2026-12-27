@@ -60,6 +60,43 @@ describe("editProfile", () => {
     expect(resume.work?.[0]?.highlights?.at(-1)).toEqual({ id: added[1], text: "Hired the team" });
   });
 
+  it("puts a new entry where its dates place it, and moves no other", () => {
+    const job = (id: string, startDate: string, endDate: string) => ({
+      id,
+      name: id,
+      position: "Engineer",
+      startDate,
+      endDate,
+    });
+    const profile = normalizeResume({
+      ...base(),
+      work: [
+        job("now", "2020-04", "Present"),
+        job("oldest", "2012-08", "2014-05"),
+        job("middle", "2017-01", "2020-03"),
+      ],
+    });
+    const orderWith = (entry: Record<string, unknown>) =>
+      editProfile(profile, { add: [{ section: "work", entry }] }).resume.work?.map(
+        ({ name }) => name
+      );
+    expect(orderWith({ name: "new", startDate: "2026-09", endDate: "Present" })).toEqual([
+      "new",
+      "now",
+      "oldest",
+      "middle",
+    ]);
+    expect(orderWith({ name: "new", startDate: "2010", endDate: "2011" })?.at(-1)).toBe("new");
+    expect(orderWith({ name: "new" })?.at(-1)).toBe("new");
+    const certificates = editProfile(base(), {
+      add: ["2021", "2026", "2018"].map((date) => ({
+        section: "certificates",
+        entry: { name: date, date },
+      })),
+    }).resume.certificates;
+    expect(certificates?.map(({ name }) => name)).toEqual(["2026", "2021", "2018"]);
+  });
+
   it("refuses empty additions and bullets where there are none", () => {
     expect(() => editProfile(base(), { add: [{ section: "skills", entry: {} }] })).toThrow("empty");
     expect(() => editProfile(base(), { add: [{ entryId: "w1", bullet: "  " }] })).toThrow(

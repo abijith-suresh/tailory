@@ -12,6 +12,7 @@ import {
 } from "@tailory/core";
 import { z } from "zod";
 
+import { type SectionSpec, sectionSpec, sortEntries } from "../components/profile/sections";
 import { sameJson } from "../lib/edits";
 import { Problem } from "../shared/runtime";
 import {
@@ -111,6 +112,13 @@ const readReplacement = (document: unknown) => {
   }
 };
 
+/** Puts `entry` before the first one its dates sort it before, and moves none of the others. */
+const placeByDate = (spec: SectionSpec, entries: Entry[], entry: Entry) => {
+  const others = entries.filter((other) => other !== entry);
+  const at = others.findIndex((other) => sortEntries(spec, [other, entry])[0] === entry);
+  return at < 0 ? [...others, entry] : others.toSpliced(at, 0, entry);
+};
+
 export type EditedProfile = {
   resume: ResumeSchema;
   /** Ids of the entries and bullets it added, in order. */
@@ -152,10 +160,13 @@ export const editProfile = (current: ResumeSchema, edit: ProfileEdit): EditedPro
         item.entry as Entry,
       ];
       resume = normalizeResume(resume);
-      const fresh = sections(resume)[item.section]?.find((entry) => !before.has(entry.id));
+      const entries = sections(resume)[item.section] ?? [];
+      const fresh = entries.find((entry) => !before.has(entry.id));
       if (!fresh) {
         throw refused(`The new ${item.section} entry is empty; give it some text.`);
       }
+      const spec = sectionSpec(item.section);
+      if (spec) sections(resume)[item.section] = placeByDate(spec, entries, fresh);
       added.push(fresh.id);
       continue;
     }
