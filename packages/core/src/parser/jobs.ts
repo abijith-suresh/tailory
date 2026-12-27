@@ -36,8 +36,9 @@ export interface NameOrder {
   isMixed: boolean;
 }
 
-/** A comma between two names, and not one in brackets or before "Inc". */
-const COMMA_RE = /, (?!(?:Inc|Ltd|LLC|LLP)\b|[^()]{0,80}\))/;
+/** A comma between two names, and not one in brackets or before "Inc", "CORP." or "S.A." */
+const COMMA_RE =
+  /, (?!(?:inc|ltd|llc|llp|lp|pllc|plc|corp|gmbh|pty)\b|co\.|(?:[a-z]\.){2}(?:,|$)|[^()]{0,80}\))/i;
 /** What else stands between two names on one line. */
 const APART_RE = /\s(?:at|@|[|·—–-])\s/;
 /** A gap between columns, or the dot that stands for one: "Analyst · Northwind". */
