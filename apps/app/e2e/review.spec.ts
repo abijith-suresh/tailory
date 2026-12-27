@@ -86,7 +86,24 @@ const undoOneByOne = async (page: Page) => {
 };
 
 type Ids = Awaited<ReturnType<typeof profileIds>>;
+/** The ids of the list lines of a school and a project. */
+const listIds = ({ profile }: Ids) => {
+  const [, school] = profile.education;
+  const [project] = profile.projects;
+  return [`${school?.id}:courses`, `${project?.id}:roles`, `${project?.id}:keywords`];
+};
+
+/** Gives them courses, roles and keywords, which the seeded profile has none of. */
+const addLists = ({ profile }: Ids) => ({
+  change: [
+    { id: profile.education[1]?.id, fields: { courses: ["Algorithms", "Databases"] } },
+    { id: profile.projects[0]?.id, fields: { roles: ["Maintainer"], keywords: ["React"] } },
+  ],
+});
+
 type Write = {
+  /** The write is about an entry's lists, so the profile gets some. */
+  lists?: boolean;
   /** What it takes to get there, kept before the write under test. */
   first?: (ids: Ids) => Record<string, unknown>;
   input: (ids: Ids) => Record<string, unknown>;
@@ -184,6 +201,22 @@ const TAILOR_WRITES: Record<string, Write> = {
       ],
     }),
     says: "reworded 2 lines",
+  },
+  "leaves out each list of an entry": {
+    lists: true,
+    input: (ids) => ({ exclude: listIds(ids) }),
+    says: "left out 3",
+  },
+  "rewords each list of an entry": {
+    lists: true,
+    input: (ids) => ({
+      reword: listIds(ids).map((itemId, at) => ({
+        itemId,
+        field: "text",
+        text: ["Algorithms", "Author", "TypeScript, React"][at],
+      })),
+    }),
+    says: "reworded 3 lines",
   },
   "changes how it prints": {
     input: () => ({
@@ -317,8 +350,9 @@ for (const [command, writes] of [
 ] as const) {
   test.describe(`undoing what ${command} did`, () => {
     oncePerWidth();
-    for (const [what, { first, input, says }] of Object.entries(writes)) {
+    for (const [what, { lists, first, input, says }] of Object.entries<Write>(writes)) {
       test(what, async ({ page }) => {
+        if (lists) await claude("update-profile", addLists(await profileIds(agent)));
         const id = await newApplication(page, "Tidewater");
         const ids = await profileIds(agent);
         if (first) {

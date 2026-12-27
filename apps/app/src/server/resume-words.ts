@@ -1,10 +1,10 @@
 // How sections, entries and items of the profile are named, on every page and in the change log.
 
 import {
-  CONTACT_KEYS,
-  contactProfileKey,
+  contactItems,
   ENTRY_SECTIONS,
   type EntrySection,
+  listLines,
   type ResumeSchema,
   type ResumeSectionKey,
   SUMMARY_KEY,
@@ -77,31 +77,18 @@ export const entryTitle = (section: EntrySection, entry: AnyEntry) => {
   }
 };
 
-/** The contact details an application can leave out, by key, with what each says. */
-export const contactsOf = ({ basics }: ResumeSchema) => [
-  { key: CONTACT_KEYS.email as string, text: str(basics.email) },
-  { key: CONTACT_KEYS.phone as string, text: str(basics.phone) },
-  {
-    key: CONTACT_KEYS.location as string,
-    text: joined(", ", basics.location?.city, basics.location?.region),
-  },
-  { key: CONTACT_KEYS.url as string, text: str(basics.url) },
-  ...(basics.profiles ?? []).map((link) => ({
-    key: contactProfileKey(link.id),
-    text: str(link.url) || str(link.username),
-  })),
-];
-
 /** What a profile item says: an entry's title, or the text of a line. Null when it is gone. */
 export const itemText = (profile: ResumeSchema, id: string): string | null => {
   if (id === SUMMARY_KEY) return str(profile.basics.summary);
-  const contact = contactsOf(profile).find(({ key }) => key === id);
+  const contact = contactItems(profile.basics).find(({ key }) => key === id);
   if (contact) return contact.text;
   for (const section of ENTRY_SECTIONS) {
     for (const entry of entriesOf(profile, section)) {
       if (entry.id === id) return entryTitle(section, entry) || "Untitled";
       const bullet = entry.highlights?.find((highlight) => highlight.id === id);
       if (bullet) return bullet.text;
+      const list = listLines(section, entry).find((line) => line.id === id);
+      if (list) return `${list.label}: ${list.text}`;
     }
   }
   return null;

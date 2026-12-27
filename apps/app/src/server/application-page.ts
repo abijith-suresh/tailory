@@ -5,10 +5,12 @@
 import {
   type Application,
   buildResumeRenderModel,
+  contactItems,
   type EntrySection,
   findRewording,
   formatDateRange,
   indexProfileItems,
+  listLines,
   ResumeExportValidationError,
   type ResumeSchema,
   readProfileText,
@@ -26,7 +28,7 @@ import {
 } from "./data";
 import type { WriteResult } from "./pages";
 import { fitApplicationResult, type PageResult, printApplication } from "./render";
-import { contactsOf, entriesOf, isEntrySection, itemText, str } from "./resume-words";
+import { entriesOf, isEntrySection, itemText, str } from "./resume-words";
 import { type ReviewItem, reviewApplication } from "./review";
 
 type ReadContext = Pick<DataContext, "db">;
@@ -34,9 +36,17 @@ type ReadContext = Pick<DataContext, "db">;
 /**
  * Where on the page an agent's change shows: on the text it left there, or in the margin just
  * after or before `text` for something that is gone. `start` says the text begins a run of its own
- * on the page, such as an entry's title, so a match inside a longer line doesn't count.
+ * on the page, such as an entry's title, so a match inside a longer line doesn't count. A list's
+ * words are short enough to print elsewhere too: `after` names what they are looked for under, and
+ * `whole` says they fill their lines.
  */
-export type Spot = { text: string; edge: "on" | "after" | "before"; start: boolean };
+export type Spot = {
+  text: string;
+  edge: "on" | "after" | "before";
+  start: boolean;
+  after?: string;
+  whole?: boolean;
+};
 
 /** An agent's change, and where it shows. Null for one that isn't about a line, like a status. */
 export type PlacedItem = ReviewItem & { spot: Spot | null };
@@ -55,7 +65,14 @@ export type ApplicationPage = {
   review: PlacedItem[];
 };
 
-type Placed = { id: string; text: string | null; start: boolean };
+type Placed = Omit<Spot, "text" | "edge"> & { id: string; text: string | null };
+
+/** The spot on or beside an item that prints. */
+const spotAt = ({ id: _, text, ...where }: Placed, edge: Spot["edge"]): Spot => ({
+  ...where,
+  text: text ?? "",
+  edge,
+});
 
 /**
  * Every item that can be left out, in the order the page prints it, with the text each prints
@@ -81,7 +98,7 @@ const printOrder = (profile: ResumeSchema, application: Application, resume: Res
   }
 
   const order: Placed[] = [{ id: "basics:name", text: str(profile.basics.name), start: true }];
-  for (const contact of contactsOf(profile)) {
+  for (const contact of contactItems(profile.basics)) {
     order.push({ id: contact.key, text: null, start: false });
   }
   for (const key of application.sectionOrder) {
@@ -99,6 +116,20 @@ const printOrder = (profile: ResumeSchema, application: Application, resume: Res
         "";
       const label = key === "languages" ? str(entry.language) : title;
       order.push({ id: entry.id, text: out ? null : label || null, start: true });
+      for (const line of listLines(key, entry)) {
+        const gone = out || excluded.has(line.id);
+        const text = gone ? "" : printed(line.id, "text");
+        // As each prints: courses after their name, keywords on a line of their own, and roles
+        // under the entry's name or, in one template, beside it.
+        const shown = line.field === "courses" ? `${line.label}: ${text}` : text;
+        order.push({
+          id: line.id,
+          text: text ? shown : null,
+          start: line.field !== "roles",
+          whole: line.field === "keywords",
+          after: label,
+        });
+      }
       for (const bullet of entry.highlights ?? []) {
         const gone = out || excluded.has(bullet.id);
         order.push({
@@ -117,15 +148,18 @@ const gapFor = (order: Placed[], id: string): Spot => {
   const at = order.findIndex((placed) => placed.id === id);
   for (let index = at - 1; index >= 0; index--) {
     const placed = order[index] as Placed;
-    if (placed.text) return { text: placed.text, edge: "after", start: placed.start };
+    if (placed.text) return spotAt(placed, "after");
   }
   const next = order.slice(at + 1).find((placed) => placed.text);
-  if (next?.text) return { text: next.text, edge: "before", start: next.start };
-  return { text: (order[0] as Placed).text ?? "", edge: "after", start: true };
+  if (next) return spotAt(next, "before");
+  return spotAt(order[0] as Placed, "after");
 };
 
 const spotFor = (item: ReviewItem, order: Placed[], profile: ResumeSchema): Spot | null => {
   if (item.group === "reworded") {
+    const line = order.find((placed) => placed.id === item.wording?.itemId);
+    // Only a list line has `after`.
+    if (line?.after !== undefined) return spotAt(line, "on");
     const text = item.after ?? "";
     // A date prints reformatted.
     const printed = /date$/i.test(item.wording?.field ?? "") ? formatDateRange(text) : text;
@@ -135,8 +169,8 @@ const spotFor = (item: ReviewItem, order: Placed[], profile: ResumeSchema): Spot
   if (item.group === "left out") return gapFor(order, id);
   if (item.group !== "put back") return null;
   const placed = order.find((other) => other.id === id);
-  const text = placed?.text ?? itemText(profile, id) ?? "";
-  return { text, edge: "on", start: placed?.start ?? false };
+  if (placed?.text) return spotAt(placed, "on");
+  return { text: itemText(profile, id) ?? "", edge: "on", start: placed?.start ?? false };
 };
 
 /** Everything the Application page shows. Null when the user has no application `id`. */
