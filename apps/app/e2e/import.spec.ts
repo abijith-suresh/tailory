@@ -15,6 +15,7 @@ test.skip(({ viewport }) => (viewport?.width ?? 0) < 720, "Reading a file is the
 test.skip(({ colorScheme }) => colorScheme === "dark", "Reading a file is the same in the dark");
 
 // The other specs share this profile and only write it when it has no work.
+test.beforeAll(() => runCommand("Claude", "profile update", { replace: PROFILE }));
 test.afterAll(() => runCommand("Claude", "profile update", { replace: PROFILE }));
 
 type Upload = string | { name: string; mimeType: string; buffer: Buffer };
@@ -34,7 +35,7 @@ type Profile = Record<string, Entry[]> & { basics: Record<string, unknown> };
 async function importResume(page: Page, name: string) {
   const dialog = await chooseFile(page, join(fixtures, name));
   await expect(dialog.getByText(`Found in ${basename(name)}`)).toBeVisible();
-  await dialog.getByRole("button", { name: /^(Replace my profile|Import)$/ }).click();
+  await dialog.getByRole("button", { name: "Replace my profile" }).click();
   await expect(dialog).toBeHidden();
 
   const { profile } = (await runCommand("Claude", "profile get")) as { profile: Profile };
@@ -249,7 +250,7 @@ test("a role's location and description from JSON Resume can be edited", async (
     buffer: Buffer.from(JSON.stringify(resume)),
   });
   await expect(dialog.getByText("work.keywords")).toBeVisible();
-  await dialog.getByRole("button", { name: /^(Replace my profile|Import)$/ }).click();
+  await dialog.getByRole("button", { name: "Replace my profile" }).click();
   await expect(dialog).toBeHidden();
 
   await page.goto("/profile?sec=work");

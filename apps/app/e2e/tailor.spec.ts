@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type Agent, connectAgent } from "./agent";
+import { type Agent, connectAgent, ensureProfile } from "./agent";
 import { expect, type Page, test } from "./test";
 
 /**
@@ -36,6 +36,7 @@ let before: unknown;
 test.beforeAll(async ({ baseURL }) => {
   agent = await connectAgent(baseURL as string);
   before = (await agent.call("profile get")).profile;
+  await ensureProfile(agent);
 });
 
 /** A profile as profile get gives it, as the JSON Resume `replace` reads: lines as text. */
@@ -60,7 +61,7 @@ test.beforeEach(async ({ page }) => {
   await page.getByRole("button", { name: "Import a resume" }).first().click();
   const dialog = page.getByRole("dialog", { name: "Import a resume" });
   await dialog.locator('input[type="file"]').setInputFiles(fixture("maya.json"));
-  await dialog.getByRole("button", { name: /^(Replace my profile|Import)$/ }).click();
+  await dialog.getByRole("button", { name: "Replace my profile" }).click();
   await expect(dialog).toBeHidden();
 
   await page.goto("/");

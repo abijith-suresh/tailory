@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { connectAgent, ensureProfile } from "./agent";
 import { expect, type Page, test } from "./test";
 
 /**
@@ -20,8 +21,7 @@ async function importFile(page: Page, name: string) {
   const dialog = page.getByRole("dialog", { name: "Import a resume" });
   await dialog.locator('input[type="file"]').setInputFiles(fixture(name));
   await expect(dialog.getByText(`Found in ${name}`)).toBeVisible();
-  // An empty profile has nothing to replace.
-  await dialog.getByRole("button", { name: /^(Replace my profile|Import)$/ }).click();
+  await dialog.getByRole("button", { name: "Replace my profile" }).click();
   await expect(dialog).toBeHidden();
 }
 
@@ -58,6 +58,8 @@ const sectionStartInView = (page: Page) =>
 /** Waits for the autosave to reach the server. */
 const saved = (page: Page) =>
   page.waitForResponse((response) => response.url().includes("saveProfileEdit"));
+
+test.beforeAll(async ({ baseURL }) => ensureProfile(await connectAgent(baseURL as string)));
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/profile");

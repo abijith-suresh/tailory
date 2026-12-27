@@ -2,6 +2,7 @@ import { PROFILE, runCommand } from "./agent";
 import { expect, test } from "./test";
 
 // The other specs share this profile and only write it when it has no work.
+test.beforeAll(() => runCommand("Claude", "profile update", { replace: PROFILE }));
 test.afterAll(() => runCommand("Claude", "profile update", { replace: PROFILE }));
 
 test("a file that doesn't say which name is the company lets you swap them", async ({ page }) => {
@@ -25,7 +26,7 @@ test("a file that doesn't say which name is the company lets you swap them", asy
   await expect(swap).toBeFocused();
   await expect(dialog.getByRole("status")).toHaveText("Swapped. First job: Lumen at Vega");
 
-  await dialog.getByRole("button", { name: /^(Replace my profile|Import)$/ }).click();
+  await dialog.getByRole("button", { name: "Replace my profile" }).click();
   await expect(dialog).toBeHidden();
   const { profile } = (await runCommand("Claude", "profile get")) as { profile: object };
   expect(profile).toMatchObject({
