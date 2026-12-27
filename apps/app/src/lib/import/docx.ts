@@ -1,4 +1,5 @@
 import { isSectionHeading } from "@tailory/core/parser";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 
 import { findHeadings, type StyledLine } from "./headings";
 import { MAX_EXTRACTED_TEXT_LENGTH } from "./limits";
@@ -119,15 +120,48 @@ async function getMammoth(): Promise<MammothModule> {
   return mammothPromise;
 }
 
+const DOCUMENT = "word/document.xml";
+
+/**
+ * Word saves each text box twice, once for older programs, and mammoth reads only that copy. Other
+ * programs leave it out, so this adds it where it is missing.
+ */
+function copyTextBoxes(file: ArrayBuffer): ArrayBuffer {
+  const bytes = new Uint8Array(file);
+  const part = unzipSync(bytes, { filter: ({ name }) => name === DOCUMENT })[DOCUMENT];
+  if (!part) return file;
+  const [CLOSE, BOX, BOX_END] = ["</mc:AlternateContent>", "<w:txbxContent", "</w:txbxContent>"];
+  const document = strFromU8(part);
+  const copied = document
+    .split(CLOSE)
+    .map((block, index, { length }) => {
+      const content = block.slice(block.lastIndexOf("<mc:AlternateContent"));
+      if (index === length - 1 || content.includes("<mc:Fallback")) return block;
+      const boxes = content.split(BOX_END).flatMap((text) => {
+        const start = text.lastIndexOf(BOX);
+        return start < 0 ? [] : [text.slice(start) + BOX_END];
+      });
+      return `${block}<mc:Fallback><w:pict>${boxes.join("")}</w:pict></mc:Fallback>`;
+    })
+    .join(CLOSE);
+  if (copied === document) return file;
+  return zipSync({ ...unzipSync(bytes), [DOCUMENT]: strToU8(copied) }, { level: 0 }).buffer;
+}
+
 /**
  * Extract the text of a DOCX file, keeping its structure.
  * Assumes the file has already been validated by validateUploadFile(), which rejects legacy .doc.
  */
 export async function extractTextFromDOCX(file: File): Promise<string> {
   const mammoth = await getMammoth();
-  const arrayBuffer = await file.arrayBuffer();
-  const result = await mammoth
-    .convertToHtml({ arrayBuffer }, { ignoreEmptyParagraphs: false })
+  const result = await file
+    .arrayBuffer()
+    .then((content) =>
+      mammoth.convertToHtml(
+        { arrayBuffer: copyTextBoxes(content) },
+        { ignoreEmptyParagraphs: false }
+      )
+    )
     .catch((error: unknown) => {
       throw new Error(
         "This Word file looks damaged and couldn't be opened. Save it again as .docx, or try a PDF or JSON file.",

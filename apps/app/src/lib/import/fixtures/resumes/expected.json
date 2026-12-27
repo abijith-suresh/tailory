@@ -1394,6 +1394,8 @@
     "text": ["555-123-4567", "Analyst, Northwind Ltd", "Wrote reports."]
   },
   "word-textbox.docx": {
+    "basics": { "phone": "555-000-9999" },
+    "text": ["Boxed Sidebar", "Control Text Kept"],
     "work": [
       {
         "position": "Senior Accountant",
@@ -1440,6 +1442,8 @@
     ]
   },
   "word-textbox-no-fallback.docx": {
+    "basics": { "phone": "555-000-9999" },
+    "text": ["Boxed Sidebar", "Control Text Kept"],
     "work": [
       {
         "position": "Senior Accountant",
