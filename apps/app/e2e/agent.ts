@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { argumentsFor } from "../src/server/testing/arguments";
-import type { CommandName } from "../src/shared/commands";
+import { COMMANDS, type CommandName, PROFILE_FIELDS } from "../src/shared/commands";
 
 // An agent for the browser tests: it runs `tailory <command>` the way Claude Code does on this
 // computer, against the server Playwright started, so its writes wait for review on the
@@ -36,33 +36,18 @@ export async function connectAgent(_baseURL: string, name = "Claude"): Promise<A
   return { call: (command, input) => runCommand(name, command, input), close: async () => {} };
 }
 
-type Schema = { properties?: Record<string, Schema>; items?: Schema; anyOf?: Schema[] };
-
-/** The fields a schema names, as paths like `basics.location.city`. A list adds nothing. */
-const fields = (schema: Schema, path: string): string[] => {
-  if (schema.properties)
-    return Object.entries(schema.properties).flatMap(([name, part]) =>
-      fields(part, path ? `${path}.${name}` : name)
-    );
-  if (schema.items) return fields(schema.items, path);
-  return schema.anyOf?.flatMap((part) => fields(part, path)) ?? [path];
-};
-
-/** What `tailory help` lists: every command, with the fields its input takes. */
-export async function commandInputs(): Promise<Record<string, string[]>> {
-  const help = async (...args: string[]) =>
-    (await run(process.execPath, [bin, "help", ...args])).stdout;
-  const listed = (await help()).match(/Commands for agents[^\n]*\n\n([\s\S]*?)\n\n/)?.[1] ?? "";
-  const names = [...listed.matchAll(/^ {2}([a-z-]+) /gm)].map((match) => match[1] as string);
-  const inputs = await Promise.all(
-    names.map(async (name) => {
-      const text = await help(name);
-      const schema = JSON.parse(text.slice(text.indexOf("\n{\n"), text.lastIndexOf("}") + 1));
-      return [name, [...new Set(fields(schema, ""))]] satisfies [string, string[]];
-    })
+/** The fields a command takes, as paths like `basics.location.city`. */
+export const fieldsOf = (name: CommandName): string[] => {
+  const { basics, location, link } = PROFILE_FIELDS;
+  const inBasics = [
+    ...Object.keys(basics),
+    ...Object.keys(location).map((field) => `location.${field}`),
+    ...Object.keys(link).map((field) => `profiles.${field}`),
+  ];
+  return Object.keys(COMMANDS[name].fields).flatMap((field) =>
+    field === "basics" ? inBasics.map((inner) => `basics.${inner}`) : field
   );
-  return Object.fromEntries(inputs);
-}
+};
 
 const bullets = (...lines: string[]) => lines;
 
@@ -205,7 +190,12 @@ type Entry = {
   position?: string;
   highlights?: { id: string; text: string }[];
 };
-type Profile = { work: Entry[]; projects: Entry[]; education: Entry[]; volunteer: Entry[] };
+type Profile = {
+  work: Entry[];
+  projects: Entry[];
+  education: Entry[];
+  volunteer: Entry[];
+} & Record<string, Entry[] | undefined>;
 
 /** The profile's ids, by what they say. */
 export async function profileIds(agent: Agent) {

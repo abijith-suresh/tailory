@@ -1,4 +1,10 @@
-import { commandInputs, PROFILE, profileIds, runCommand } from "./agent";
+import {
+  COMMAND_NAMES,
+  type CommandName,
+  isServerCommand,
+  PROFILE_FIELDS,
+} from "../src/shared/commands";
+import { fieldsOf, PROFILE, profileIds, runCommand } from "./agent";
 import { expect, type Page, test } from "./test";
 
 /**
@@ -7,7 +13,7 @@ import { expect, type Page, test } from "./test";
  */
 
 const AGENT = "Claude Code";
-const claude = (command: string, input: Record<string, unknown> = {}) =>
+const claude = (command: CommandName, input: Record<string, unknown> = {}) =>
   runCommand(AGENT, command, input);
 const agent = { call: claude, close: async () => {} };
 
@@ -22,19 +28,16 @@ const popover = (page: Page) => page.locator(".change-pop:popover-open");
 /** What opens a change: a mark on the resume, or a chip under the bar. */
 const marks = (page: Page) => page.locator("button[data-mark]");
 
-const profile = async () => (await claude("get-profile")).profile;
+const profile = async () => (await claude("profile get")).profile;
 
-/** What an application is and how it prints, but for when it was last written. */
+/** What an application is and how it prints, but for when it was last written and what waits. */
 const application = async (id: string) => {
-  const read = (await claude("get-application", { id })) as {
-    application: { updatedAt: string };
-    tailoring: { excluded: string[] };
-    resume: unknown;
-  };
-  const { updatedAt: _, ...rest } = read.application;
+  const read = await claude("application get", { id, resume: true });
+  const { updatedAt: _, pendingChanges: __, ...rest } = read;
+  expect(rest.resume, "the resume as it prints").toHaveProperty("basics");
   // What is left out is a set, listed in the order it was left out.
-  const tailoring = { ...read.tailoring, excluded: read.tailoring.excluded.toSorted() };
-  return { ...rest, tailoring, resume: read.resume };
+  const tailoring = rest.tailoring as { excluded: string[] };
+  return { ...rest, tailoring: { ...tailoring, excluded: tailoring.excluded.toSorted() } };
 };
 
 const openProfile = async (page: Page) => {
@@ -54,8 +57,8 @@ const keepAll = async (page: Page) => {
 
 /** An application with nothing to review. */
 const newApplication = async (page: Page, company: string) => {
-  const made = await claude("create-application", { company, role: "Engineer" });
-  const { id } = made.application as { id: string };
+  const made = await claude("application create", { company, role: "Engineer" });
+  const { id } = made as { id: string };
   await openApplication(page, id);
   await keepAll(page);
   return id;
@@ -109,6 +112,8 @@ type Write = {
   input: (ids: Ids) => Record<string, unknown>;
   /** What the bar says the agent did. */
   says: string | RegExp;
+  /** What the profile has afterwards. */
+  gives?: Record<string, unknown>;
 };
 
 const lead = ({ work, bullet }: Ids) => bullet(work("Cartwheel"), "Lead the web platform");
@@ -178,6 +183,40 @@ const PROFILE_WRITES: Record<string, Write> = {
     says: "changed the section order",
   },
 };
+
+const { basics: _, location: __, link: ___, ...SECTIONS } = PROFILE_FIELDS;
+
+/** A value for each field a section's entries have, a different one for each `version`. */
+const entryWith = (section: keyof typeof SECTIONS, version: 1 | 2) =>
+  Object.fromEntries(
+    Object.entries(SECTIONS[section]).map(([field, kind]) => {
+      if (kind === "url") return [field, `https://${section}.example.org/${version}`];
+      if (/date$/i.test(field)) return [field, `202${version}-0${version}`];
+      const text = `The ${field}, version ${version}`;
+      return [field, kind === "text" ? text : [text]];
+    })
+  );
+
+// Every field an entry can have, from the table of commands, so a new one is covered by being there.
+for (const section of Object.keys(SECTIONS) as (keyof typeof SECTIONS)[]) {
+  const { highlights, ...fields } = entryWith(section, 2);
+  PROFILE_WRITES[`changes every field in ${section}`] = {
+    first: () => ({ add: [{ section, entry: entryWith(section, 1) }] }),
+    input: ({ profile }) => {
+      const entry = profile[section]?.at(-1);
+      const line = entry?.highlights?.[0];
+      return {
+        change: [
+          { id: entry?.id, fields },
+          ...(line ? [{ id: line.id, fields: { text: highlights?.[0] } }] : []),
+        ],
+      };
+    },
+    says: /changed \w+/,
+    // The command took every one of them.
+    gives: { [section]: expect.arrayContaining([expect.objectContaining(fields)]) },
+  };
+}
 
 const TAILOR_WRITES: Record<string, Write> = {
   "leaves things out": {
@@ -266,19 +305,25 @@ const CREATE_INPUT = {
 };
 
 /** Every command that writes, with what it can change. The rest only read. */
-const WRITES: Record<string, (ids: Ids) => Record<string, unknown>[]> = {
-  "update-profile": (ids) => Object.values(PROFILE_WRITES).map(({ input }) => input(ids)),
-  "create-application": () => [CREATE_INPUT],
-  "tailor-application": (ids) => Object.values(TAILOR_WRITES).map(({ input }) => input(ids)),
-  "update-application": (ids) => Object.values(UPDATE_WRITES).map(({ input }) => input(ids)),
+const WRITES: Partial<Record<CommandName, (ids: Ids) => Record<string, unknown>[]>> = {
+  "profile update": (ids) => Object.values(PROFILE_WRITES).map(({ input }) => input(ids)),
+  "application create": () => [CREATE_INPUT],
+  "application tailor": (ids) => Object.values(TAILOR_WRITES).map(({ input }) => input(ids)),
+  "application update": (ids) => Object.values(UPDATE_WRITES).map(({ input }) => input(ids)),
 };
-const READS = ["get-profile", "list-applications", "get-application", "export-resume"];
+const READS = [
+  "profile get",
+  "profile export",
+  "application list",
+  "application get",
+  "application export",
+];
 
 test.beforeEach(async () => {
-  await claude("update-profile", { replace: PROFILE });
+  await claude("profile update", { replace: PROFILE });
 });
 
-/** The fields an input sets, as the paths `commandInputs` gives. */
+/** The fields an input sets, as the paths `fieldsOf` gives. */
 const fieldsSet = (value: unknown, path = ""): string[] => {
   if (Array.isArray(value)) return value.flatMap((part) => fieldsSet(part, path));
   if (typeof value !== "object" || value === null) return [path];
@@ -287,22 +332,16 @@ const fieldsSet = (value: unknown, path = ""): string[] => {
   );
 };
 
-/**
- * A new command, or a new field anywhere the help names one, fails here until it is in the table
- * above. The help doesn't name the fields inside an entry (`replace`, `add.entry` and
- * `change.fields` take any), so a new one of those passes unnoticed.
- */
-test("every command, and every field the help names, is checked here", async () => {
-  const commands = await commandInputs();
-  expect(Object.keys(commands).sort()).toEqual([...Object.keys(WRITES), ...READS].sort());
+/** A new command, or a new field of one, fails here until it is in the tables above. */
+test("every command that writes, and every field it takes, is checked here", async () => {
+  expect(COMMAND_NAMES.filter(isServerCommand).sort()).toEqual(
+    [...Object.keys(WRITES), ...READS].sort()
+  );
   const ids = await profileIds(agent);
   for (const [command, inputs] of Object.entries(WRITES)) {
     const set = inputs(ids).flatMap((input) => fieldsSet(input));
-    const missed = commands[command]?.filter(
-      (field) =>
-        // An id says which one, and changes nothing.
-        !/(^|\.)id$/.test(field) &&
-        !set.some((path) => path === field || path.startsWith(`${field}.`))
+    const missed = fieldsOf(command as CommandName).filter(
+      (field) => !set.some((path) => path === field || path.startsWith(`${field}.`))
     );
     expect(missed, command).toEqual([]);
   }
@@ -315,18 +354,19 @@ const oncePerWidth = () =>
     "Checked in the other theme"
   );
 
-test.describe("undoing what update-profile did", () => {
+test.describe("undoing what profile update did", () => {
   oncePerWidth();
-  for (const [what, { first, input, says }] of Object.entries(PROFILE_WRITES)) {
+  for (const [what, { first, input, says, gives = {} }] of Object.entries(PROFILE_WRITES)) {
     test(what, async ({ page }) => {
+      if (first) await claude("profile update", first(await profileIds(agent)));
       const ids = await profileIds(agent);
-      if (first) await claude("update-profile", first(ids));
       await openProfile(page);
       if ((await bar(page).count()) > 0) await keepAll(page);
       const before = await profile();
-      await claude("update-profile", input(ids));
+      await claude("profile update", input(ids));
       const after = await profile();
       expect(after).not.toEqual(before);
+      expect(after).toMatchObject(gives);
 
       await openProfile(page);
       await expect(bar(page)).toContainText(AGENT);
@@ -345,8 +385,8 @@ test.describe("undoing what update-profile did", () => {
 });
 
 for (const [command, writes] of [
-  ["tailor-application", TAILOR_WRITES],
-  ["update-application", UPDATE_WRITES],
+  ["application tailor", TAILOR_WRITES],
+  ["application update", UPDATE_WRITES],
 ] as const) {
   test.describe(`undoing what ${command} did`, () => {
     oncePerWidth();
@@ -381,16 +421,16 @@ for (const [command, writes] of [
   });
 }
 
-test("undoing what create-application did", async ({ page }) => {
-  const made = await claude("create-application", CREATE_INPUT);
-  const { id } = made.application as { id: string };
+test("undoing what application create did", async ({ page }) => {
+  const made = await claude("application create", CREATE_INPUT);
+  const { id } = made as { id: string };
   await openApplication(page, id);
   await expect(bar(page)).toContainText("added this application");
   const before = await application(id);
   await bar(page).getByRole("button", { name: "Undo all" }).click();
   await expect(page).toHaveURL(/\/$/);
   await holdToast(page, "Undid Claude Code’s changes");
-  await expect(claude("get-application", { id })).rejects.toThrow("not found");
+  await expect(claude("application get", { id })).rejects.toThrow("not found");
 
   await toast(page).getByRole("button", { name: "Redo" }).click();
   await expect(page).toHaveURL(new RegExp(id));
@@ -400,9 +440,9 @@ test("undoing what create-application did", async ({ page }) => {
 
 test("keeps only what the page showed, and Keep can be undone", async ({ page }) => {
   const id = await newApplication(page, "Tidewater");
-  await claude("update-application", { id, notes: "One" });
+  await claude("application update", { id, notes: "One" });
   await openApplication(page, id);
-  await claude("update-application", { id, status: "applied" });
+  await claude("application update", { id, status: "applied" });
 
   await bar(page).getByRole("button", { name: "Keep all" }).click();
   await holdToast(page, "Kept Claude Code’s changes");
@@ -424,8 +464,8 @@ test("the board says an application waits only while its page has something to r
   await expect(card).toBeVisible();
   await expect(waiting).toHaveCount(0);
 
-  await claude("update-application", { id, notes: "Ask about the team." });
-  await runCommand("Codex", "tailor-application", { id, pageTarget: 2 });
+  await claude("application update", { id, notes: "Ask about the team." });
+  await runCommand("Codex", "application tailor", { id, pageTarget: 2 });
   await page.goto("/");
   await expect(waiting).toContainText("Changes from 2 agents");
   await openApplication(page, id);
@@ -446,7 +486,7 @@ test("the board says an application waits only while its page has something to r
 test("undoing a profile change keeps what the person edited since", async ({ page }) => {
   await openProfile(page);
   if ((await bar(page).count()) > 0) await keepAll(page);
-  await claude("update-profile", { basics: { label: "Agent headline", phone: "555 0100" } });
+  await claude("profile update", { basics: { label: "Agent headline", phone: "555 0100" } });
   await openProfile(page);
   await page.getByLabel("City").fill("Porto");
   await page.getByLabel("Headline").fill("My headline");
@@ -498,7 +538,7 @@ test("marks at one spot share a tab, and every mark is in reach", async ({ page 
   const id = await newApplication(page, "Tidewater");
   const ids = await profileIds(agent);
   const { work, bullet } = ids;
-  await claude("tailor-application", {
+  await claude("application tailor", {
     id,
     exclude: [
       bullet(work("Cartwheel"), "Mentored"),
@@ -573,7 +613,7 @@ test("writing in an agent's new entry keeps those words, and the rest still wait
 }) => {
   await openProfile(page);
   if ((await bar(page).count()) > 0) await keepAll(page);
-  await claude("update-profile", {
+  await claude("profile update", {
     add: [
       {
         section: "projects",
@@ -622,8 +662,8 @@ test("writing in an agent's new entry keeps those words, and the rest still wait
 test("writing in an agent's new application keeps that, and the rest still waits", async ({
   page,
 }) => {
-  const made = await claude("create-application", CREATE_INPUT);
-  const { id } = made.application as { id: string };
+  const made = await claude("application create", CREATE_INPUT);
+  const { id } = made as { id: string };
   await openApplication(page, id);
   await page.getByRole("textbox", { name: "Notes" }).fill("Met them in May");
   await expect(bar(page)).toContainText(
@@ -641,7 +681,7 @@ test("writing in an agent's new application keeps that, and the rest still waits
 test("typing while an undo runs keeps both the typing and the undo", async ({ page }) => {
   await openProfile(page);
   if ((await bar(page).count()) > 0) await keepAll(page);
-  await claude("update-profile", { basics: { phone: "555 0100", label: "Agent headline" } });
+  await claude("profile update", { basics: { phone: "555 0100", label: "Agent headline" } });
   await openProfile(page);
   // The undo reaches the server, and its answer waits until something is typed.
   let answer = () => {};
@@ -674,7 +714,7 @@ test("keeping edits leaves what an agent changed meanwhile to review", async ({ 
   await openProfile(page);
   if ((await bar(page).count()) > 0) await keepAll(page);
   await openProfile(page);
-  await claude("update-profile", { basics: { phone: "555 0100" } });
+  await claude("profile update", { basics: { phone: "555 0100" } });
   await page.getByLabel("Headline").fill("My headline");
   await page.getByRole("dialog").getByRole("button", { name: "Keep my edits" }).click();
   await expect(marks(page)).toHaveText(["Changed the phone"]);
@@ -688,7 +728,7 @@ test("keeping edits leaves what an agent changed meanwhile to review", async ({ 
 test("keeping edits leaves alone what another tab undid", async ({ page, context }) => {
   await openProfile(page);
   if ((await bar(page).count()) > 0) await keepAll(page);
-  await claude("update-profile", { basics: { phone: "555 0100" } });
+  await claude("profile update", { basics: { phone: "555 0100" } });
   await openProfile(page);
   const other = await context.newPage();
   await openProfile(other);
@@ -709,7 +749,7 @@ test("however many changes wait, what they are in stays in view", async ({ page 
   await openProfile(page);
   if ((await bar(page).count()) > 0) await keepAll(page);
   const lines = ids.profile.work.flatMap((entry) => entry.highlights ?? []);
-  await claude("update-profile", {
+  await claude("profile update", {
     change: [
       ...lines.map((line) => ({ id: line.id, fields: { text: `${line.text} More.` } })),
       ...ids.profile.work.map((entry) => ({ id: entry.id, fields: { location: "Lisbon" } })),
@@ -733,7 +773,7 @@ test("answering in a tab that is behind says it was reviewed already", async ({
   context,
 }) => {
   const id = await newApplication(page, "Tidewater");
-  await claude("update-application", { id, notes: "One", role: "Staff engineer" });
+  await claude("application update", { id, notes: "One", role: "Staff engineer" });
   await openApplication(page, id);
   const behind = await context.newPage();
   await openApplication(behind, id);
@@ -747,7 +787,7 @@ test("answering in a tab that is behind says it was reviewed already", async ({
 test("focus goes to the heading once nothing is left to review", async ({ page }) => {
   await openProfile(page);
   if ((await bar(page).count()) > 0) await keepAll(page);
-  await claude("update-profile", { basics: { phone: "555 0100" } });
+  await claude("profile update", { basics: { phone: "555 0100" } });
   await openProfile(page);
   await marks(page).focus();
   await page.keyboard.press("Enter");
@@ -756,7 +796,7 @@ test("focus goes to the heading once nothing is left to review", async ({ page }
   await expect(page.locator("#pane-title")).toBeFocused();
 
   const id = await newApplication(page, "Tidewater");
-  await claude("update-application", { id, notes: "One" });
+  await claude("application update", { id, notes: "One" });
   await openApplication(page, id);
   await bar(page).getByRole("button", { name: "Keep all" }).press("Enter");
   await expect(bar(page)).toHaveCount(0);
