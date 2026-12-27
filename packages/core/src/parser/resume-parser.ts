@@ -313,15 +313,15 @@ function parseHeader(text: string, cities: Set<string>): { basics: ResumeBasics;
     row.words.some(isTitle)
   );
   const alone = lines.filter((row) => !row.contact);
-  // "Leeds" beside a phone number is where the person lives.
-  const isHeadline = (row: HeaderRow) =>
-    row.words.some(
-      (word) => isTitle(word) && !(row.contact && wordCount(word) === 1 && kindOf(word) <= 0)
-    );
+  // "Austin, Texas" is where the person lives, and so is "Leeds" beside a phone number.
+  const isHome = (word: string, contact: boolean) =>
+    kindOf(word) <= 0 && (mayBePlace(word) || (contact && wordCount(word) === 1));
+  const isHeadline = ({ words, contact }: HeaderRow) =>
+    words.some((word) => isTitle(word) && !isHome(word, contact));
   const headline =
     beside && isHeadline(beside)
       ? beside
-      : (alone.find((row) => !row.words.every(mayBePlace)) ?? alone[0] ?? lines.find(isHeadline));
+      : (alone.find((row) => !row.words.every(mayBePlace)) ?? lines.find(isHeadline));
   // Beside contact details only the first words are the headline: a city may follow.
   const label = headline?.words.filter(isTitle).slice(0, headline.contact ? 1 : undefined) ?? [];
   if (headline) headline.words = headline.words.filter((word) => !label.includes(word));

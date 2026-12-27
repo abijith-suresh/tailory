@@ -1210,6 +1210,26 @@ Engineer
       { certificates: [{ name: "CAMS", issuer: "ACAMS", date: "Mar 2016" }] },
     ],
     [
+      "a home town under the name",
+      "Maya Fernandes\nTucson, Arizona\nmaya@example.com\n",
+      { basics: { label: "", location: { city: "Tucson", region: "Arizona" } } },
+    ],
+    [
+      "a home town beside the phone number",
+      "Maya Fernandes\nHobart, Tasmania | 0491 570 156\n",
+      { basics: { label: "", location: { city: "Hobart", region: "Tasmania" } } },
+    ],
+    [
+      "a home town above the headline",
+      "Maya Fernandes\nMoncton, New Brunswick\nmaya@example.com\nNight Porter\n",
+      { basics: { label: "Night Porter", location: { city: "Moncton" } } },
+    ],
+    [
+      "a headline that looks like a town and its region",
+      "Maya Fernandes\nTranslator, Editor\nmaya@example.com\n",
+      { basics: { label: "Translator, Editor", location: {} } },
+    ],
+    [
       "numbered headings",
       "Maya Fernandes\nmaya@example.com\n\n# 4. Prizes\nMooting Prize, Gray's Inn, 2018\n",
       { awards: [{ title: "Mooting Prize", awarder: "Gray's Inn", date: "2018" }] },
