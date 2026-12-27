@@ -1,4 +1,4 @@
-import type { Content, Margins, TDocumentDefinitions } from "pdfmake/interfaces";
+import type { Content, Margins, Style, TDocumentDefinitions } from "pdfmake/interfaces";
 import type {
   ResumeEntryModel,
   ResumeRenderModel,
@@ -16,6 +16,12 @@ import { textWidth } from "./text-width.ts";
 
 /** The font family every template renders with; the browser registers its files before export. */
 export const PDF_FONT_FAMILY = "Roboto";
+
+/**
+ * Ligatures are off: some PDF readers drop letters of a joined "fi" ("fnance"). The font engine
+ * takes this form; pdfmake's types know only a list of features to turn on.
+ */
+const FONT = { font: PDF_FONT_FAMILY, fontFeatures: { liga: false } } as unknown as Style;
 
 /**
  * Marks nodes with the part of the resume they print: a section key, or `section/itemId` for one
@@ -239,7 +245,7 @@ export function renderPdfResumeModel(model: ResumeRenderModel): TDocumentDefinit
         bullet: { fontSize: 10, color: "#111827", lineHeight: 1.4 },
         link: { fontSize: 9, color: model.design.accentColor, decoration: "underline" },
       },
-      defaultStyle: { font: PDF_FONT_FAMILY, fontSize: 10 },
+      defaultStyle: { ...FONT, fontSize: 10 },
       pageMargins: model.pageMargins,
       pageSize: "A4",
     };
@@ -282,7 +288,7 @@ export function renderPdfResumeModel(model: ResumeRenderModel): TDocumentDefinit
         body: { fontSize: 9.5, color: "#111827", lineHeight: 1.35 },
         link: { fontSize: 9, color: model.design.accentColor, decoration: "underline" },
       },
-      defaultStyle: { font: PDF_FONT_FAMILY, fontSize: 9.5 },
+      defaultStyle: { ...FONT, fontSize: 9.5 },
       pageMargins: model.pageMargins,
       pageSize: "A4",
     };
@@ -316,7 +322,7 @@ export function renderPdfResumeModel(model: ResumeRenderModel): TDocumentDefinit
       body: { fontSize: 10, color: "#374151", lineHeight: 1.4 },
       link: { fontSize: 9, color: model.design.accentColor, decoration: "underline" },
     },
-    defaultStyle: { font: PDF_FONT_FAMILY, fontSize: 10 },
+    defaultStyle: { ...FONT, fontSize: 10 },
     pageMargins: model.pageMargins,
     pageSize: "A4",
   };

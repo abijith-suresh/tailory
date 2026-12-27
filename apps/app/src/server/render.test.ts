@@ -1,3 +1,4 @@
+import { inflateSync } from "node:zlib";
 import {
   EMPTY_RESUME,
   type FitResult,
@@ -23,6 +24,15 @@ import {
   renderJsonResume,
   renderPdf,
 } from "./render";
+
+/** A stream of a PDF as text, or "" for one that isn't deflated. */
+const inflate = (body: string) => {
+  try {
+    return inflateSync(Buffer.from(body, "latin1")).toString("latin1");
+  } catch {
+    return "";
+  }
+};
 
 const modern = (overrides: Parameters<typeof sampleApplication>[0] = {}) =>
   sampleApplication({ templateId: "modern", ...overrides });
@@ -134,6 +144,21 @@ describe("renderPdf", () => {
   it("prints a PDF", async () => {
     const pdf = await renderPdf(sampleProfile(), modern());
     expect(new TextDecoder().decode(pdf.subarray(0, 5))).toBe("%PDF-");
+  });
+
+  // A reader that takes one glyph for one letter reads "fnance" where "fi" prints as one.
+  it.each(TEMPLATE_IDS)("prints a glyph for each letter in %s", async (template) => {
+    const words = "First-rate finance officer: efficient workflow, offline staff";
+    const profile = parseJsonResumeDocument({
+      basics: { name: "Fifi Offley", label: words, summary: words, url: "https://fifi.example" },
+      work: [{ name: words, position: words, highlights: [words] }],
+    });
+    const pdf = Buffer.from(await renderPdf(profile, null, { template })).toString("latin1");
+    const maps = [...pdf.matchAll(/stream\r?\n(.*?)\r?\nendstream/gs)]
+      .map(([, body = ""]) => inflate(body))
+      .filter((text) => text.includes("beginbfrange"));
+    expect(maps.length).toBeGreaterThan(0);
+    for (const map of maps) expect(map).not.toMatch(/<[0-9a-f]{4} [0-9a-f]{4}/i);
   });
 
   it("refuses a resume with nothing to print", async () => {
