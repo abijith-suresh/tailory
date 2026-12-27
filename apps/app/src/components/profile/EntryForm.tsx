@@ -1,5 +1,5 @@
 import { createId, isPresent, PRESENT, splitList } from "@tailory/core";
-import { For, Match, Switch as Pick, snapshot } from "solid-js";
+import { createSignal, For, Match, Switch as Pick, snapshot } from "solid-js";
 
 import { toast } from "../../lib/toast";
 import { Button } from "../Button";
@@ -70,16 +70,12 @@ export function EntryForm(props: EntryFormProps) {
             />
           </Match>
           <Match when={spec.kind === "list"}>
-            <Field
+            <ListField
               id={id(spec.key)}
               label={spec.label}
-              autocomplete="off"
-              value={Array.isArray(value(spec.key)) ? (value(spec.key) as string[]).join(", ") : ""}
-              onChange={(event) => {
-                const list = splitList(event.currentTarget.value);
-                event.currentTarget.value = list.join(", ");
-                set(spec.key, list);
-              }}
+              path={path(spec.key)}
+              list={(value(spec.key) as string[] | undefined) ?? []}
+              onList={(list) => set(spec.key, list)}
             />
           </Match>
           <Match when={spec.kind === "link"}>
@@ -158,6 +154,31 @@ export function EntryForm(props: EntryFormProps) {
         />
       ) : null}
     </div>
+  );
+}
+
+/** A list as one line with commas. It reports what is typed as it is typed, and tidies it after. */
+function ListField(props: {
+  id: string;
+  label: string;
+  path?: string;
+  list: string[];
+  onList: (list: string[]) => void;
+}) {
+  const [typed, setTyped] = createSignal<string | null>(null);
+  return (
+    <Field
+      id={props.id}
+      label={props.label}
+      data-path={props.path}
+      autocomplete="off"
+      value={typed() ?? props.list.join(", ")}
+      onInput={(event) => {
+        setTyped(event.currentTarget.value);
+        props.onList(splitList(event.currentTarget.value));
+      }}
+      onBlur={() => setTyped(null)}
+    />
   );
 }
 
