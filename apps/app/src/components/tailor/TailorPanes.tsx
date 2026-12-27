@@ -64,6 +64,7 @@ export function JobPane(props: {
         <div class="entry-form__cell">
           <Field
             label="Company"
+            data-path="application/company"
             value={props.tailoring.company}
             error={props.errors.company}
             onInput={(event) => props.onChange("company", event.currentTarget.value)}
@@ -72,6 +73,7 @@ export function JobPane(props: {
         <div class="entry-form__cell">
           <Field
             label="Role"
+            data-path="application/role"
             value={props.tailoring.role}
             error={props.errors.role}
             onInput={(event) => props.onChange("role", event.currentTarget.value)}
@@ -80,6 +82,7 @@ export function JobPane(props: {
         <div class="entry-form__cell entry-form__cell--wide">
           <LinkField
             label="Job posting link"
+            data-path="application/postingUrl"
             placeholder="https://"
             value={props.tailoring.postingUrl}
             error={props.errors.postingUrl}
@@ -89,6 +92,7 @@ export function JobPane(props: {
         <div class="entry-form__cell entry-form__cell--wide">
           <TextArea
             label="Job description"
+            data-path="application/jobDescription"
             class="tailor-job__description"
             rows={10}
             value={props.tailoring.jobDescription}
@@ -140,6 +144,7 @@ function RewordBox(props: {
         box = element;
       }}
       class={["reword", { "reword--field": props.visibleLabel }]}
+      data-hold=""
       // A click on anything in the box that takes no focus, like a checkbox's words, leaves focus
       // on the box instead of closing it.
       tabindex={-1}

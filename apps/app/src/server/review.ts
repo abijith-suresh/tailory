@@ -144,7 +144,10 @@ const describeStanding = (was: Standing, now: Standing): Words => {
   });
 };
 
-const APPLICATION_FIELDS: Record<string, { name: string; text?: (value: unknown) => string }> = {
+export const APPLICATION_FIELDS: Record<
+  string,
+  { name: string; text?: (value: unknown) => string }
+> = {
   company: { name: "the company" },
   role: { name: "the role" },
   postingUrl: { name: "the posting link" },
@@ -287,7 +290,7 @@ const describeBasics = ([, field = "", id]: Path, { before, after }: Change): Wo
 };
 
 /** A profile edit in words. Null when it is about an entry or a line that is gone from both sides. */
-const describeProfileEdit = (change: Change, resume: ResumeSchema): Words | null => {
+export const describeProfileEdit = (change: Change, resume: ResumeSchema): Words | null => {
   const { path, before, after } = change;
   const [section = "", id, field, lineId] = path;
   if (section === "sectionOrder") {

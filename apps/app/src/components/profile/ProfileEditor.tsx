@@ -1,32 +1,40 @@
 import { useSearchParams } from "@solidjs/router";
-import { profileSectionOrder, type ResumeSchema, type ResumeSectionKey } from "@tailory/core";
+import {
+  normalizeResume,
+  profileSectionOrder,
+  type ResumeSchema,
+  type ResumeSectionKey,
+} from "@tailory/core";
 import {
   createEffect,
   createMemo,
   createSignal,
   createStore,
-  flush,
   onSettled,
   Show,
   snapshot,
+  untrack,
 } from "solid-js";
 
-import { type AutosaveStatus, createAutosave } from "../../lib/autosave";
-import { carry, diff, type Tree } from "../../lib/edits";
+import { type AutosaveStatus, createAutosave, type SaveOutcome } from "../../lib/autosave";
+import { carry, merge, sameJson, type Tree, valueAt } from "../../lib/edits";
+import { inPlace, keepField } from "../../lib/focus";
 import type { ImportPreview } from "../../lib/import/import-file";
-import { dismissToast, toast } from "../../lib/toast";
+import { check, stopped, wrote } from "../../lib/live";
+import { failedSaveToast, toast, UNREACHABLE } from "../../lib/toast";
+import { keepUnsaved } from "../../lib/unsaved";
 import {
   getProfileState,
   importProfileFile,
   previewProfile,
   saveProfileEdit,
 } from "../../server/profile-functions";
-import type { ProfileState } from "../../server/profile-page";
+import type { ProfileState, SaveResult } from "../../server/profile-page";
 import type { PrintedPreview } from "../../server/render";
 import { undoLoggedChange } from "../../server/review-functions";
 import { Button } from "../Button";
+import { ConflictDialog, createConflict } from "../ConflictDialog";
 import { CopyButton } from "../CopyButton";
-import { Dialog } from "../Dialog";
 import { ResumePreview } from "../editor/ResumePreview";
 import { type EditorSection, flipSections, SectionEditor } from "../editor/SectionEditor";
 import { Icon } from "../Icon";
@@ -51,6 +59,25 @@ const AGENT_PROMPT = "Set up my Tailory profile from my resume.";
 
 const pageCount = (pages: number) => `${pages} page${pages === 1 ? "" : "s"}`;
 
+/** `typed`, an edit of `base`, on top of `latest`. */
+const onTop = (base: ResumeSchema, typed: ResumeSchema, latest: ResumeSchema) => {
+  const [was, mine, theirs] = [base, typed, latest].map((resume) => plain(resume));
+  return merge(...([was, mine, theirs] as unknown as [Tree, Tree, Tree]));
+};
+
+type ProfileConflict = Extract<SaveResult, { reason: "conflict" }>;
+
+/** How many of the profiles sent without an answer are kept. */
+const KEPT = 5;
+
+/** Whether what stands in the way of a save is only what this page sent before, in `lost`. */
+const isOwn = ({ latest, clashes }: ProfileConflict, lost: ResumeSchema[]) => {
+  const sent = lost.map(normalizeResume);
+  return clashes.every(({ path }) =>
+    sent.some((resume) => sameJson(valueAt(resume, path), valueAt(latest.resume, path)))
+  );
+};
+
 /** A profile with nothing in it yet: no name, no summary, no entries. */
 export const isEmptyProfile = (resume: ResumeSchema) =>
   !resume.basics.name?.trim() &&
@@ -70,13 +97,15 @@ export const sidebarSections = (resume: ResumeSchema): ResumeSectionKey[] =>
 
 /**
  * The profile in the section editor. Every edit saves on its own a moment later and the preview
- * prints it again. Saving says nothing while it works; a failure is a red toast with Retry, and
- * a change made elsewhere meanwhile asks whether to load it or keep this version.
+ * prints it again. Saving says nothing while it works; a failure is a red toast with Retry. What
+ * an agent or another tab changes comes in as it happens, under what is being typed; when both
+ * changed the same thing, a dialog has both versions.
  */
-export function ProfileEditor(props: { initial: ProfileState }) {
-  // What the editor shows. It follows `loaded`, which changes only when the whole profile is
-  // replaced (import, undo, reload); saves don't touch it, so typing is never overwritten.
-  const [loaded, setLoaded] = createSignal(() => props.initial);
+export function ProfileEditor(props: { state: ProfileState }) {
+  const first = untrack(() => props.state);
+  // What the editor shows. It follows `loaded`, which changes only when someone else's changes
+  // come in; saves don't touch it, so typing is never overwritten.
+  const [loaded, setLoaded] = createSignal(first);
   const [resume, setResume] = createStore(() => structuredClone(loaded().resume));
   const [waiting, setWaiting] = createSignal(() => loaded().review);
   const [status, setStatus] = createSignal<AutosaveStatus>("saved");
@@ -86,24 +115,22 @@ export function ProfileEditor(props: { initial: ProfileState }) {
   const [open, setOpen] = createSignal<string | null>(null);
   const [landed, setLanded] = createSignal<string | null>(null);
   const [printed, setPrinted] = createSignal<PrintedPreview | null | undefined>(undefined);
-  // Escape on the conflict question puts it aside; a toast brings it back.
-  const [conflictAside, setConflictAside] = createSignal(false);
+  const conflict = createConflict<ProfileConflict>();
   const [params, setParams] = useSearchParams<{ sec?: string }>();
 
   // The profile the server has, as this page last saw it. Saves send it so the server can tell
   // when someone else changed the profile meanwhile.
-  let base: ResumeSchema | undefined;
-  const currentBase = () => base ?? props.initial.resume;
+  let base = first.resume;
 
   // ── Preview ──────────────────────────────────────────────────────────────────────────────
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
   let previewRun = 0;
-  /** Prints `from`, or what the editor shows now. */
-  const printNow = async (from?: ResumeSchema) => {
+  /** Prints what the editor shows. */
+  const printNow = async () => {
     clearTimeout(previewTimer);
     const run = ++previewRun;
     try {
-      const next = await previewProfile(plain(from ?? snapshot(resume)));
+      const next = await previewProfile(plain(snapshot(resume)));
       if (run === previewRun) setPrinted(next);
     } catch {
       // The pages on screen stay; the next edit tries again.
@@ -115,52 +142,62 @@ export function ProfileEditor(props: { initial: ProfileState }) {
   };
 
   // ── Saving ───────────────────────────────────────────────────────────────────────────────
-  let errorToast: number | null = null;
-  const onStatus = (next: AutosaveStatus) => {
-    const before = status();
-    setStatus(next);
-    if (next === "error" && before !== "error") {
-      errorToast = toast("Couldn’t save your last change. It’s only in this tab for now.", {
-        tone: "error",
-        action: { label: "Retry", run: () => void saver.flush() },
-      });
-    }
-    if (next === "conflict") setConflictAside(false);
-    if (next === "saved" && errorToast !== null) {
-      dismissToast(errorToast);
-      errorToast = null;
-    }
-  };
+  const sayFailed = failedSaveToast(
+    "Couldn’t save your last change. It’s only in this tab for now.",
+    () => void saver.flush()
+  );
 
   /** The review under way. A save waits for it, so that it goes on top of what the review left. */
   let reviewing: Promise<void> | undefined;
 
+  /** The profiles sent without an answer. They may be saved all the same. */
+  let unanswered: ResumeSchema[] = [];
+  const save = async (): Promise<SaveOutcome> => {
+    await reviewing;
+    const sent = plain(snapshot(resume));
+    const lost = unanswered;
+    unanswered = [...lost, sent].slice(-KEPT);
+    const result = await saveProfileEdit(plain(base), sent);
+    unanswered = [];
+    if (result.ok) {
+      // What someone else changed, and what this answered of an agent's changes, is for the next
+      // check to bring.
+      base = result.merged ? sent : result.resume;
+      wrote();
+      void check();
+      return "saved";
+    }
+    if (result.reason === "invalid") {
+      unanswered = lost;
+      return { refused: result.message };
+    }
+    if (isOwn(result, lost)) {
+      putOnTop(result, "yours");
+      return save();
+    }
+    conflict.ask(result);
+    return "conflict";
+  };
   const saver = createAutosave({
     delay: SAVE_DELAY_MS,
-    onStatus,
-    save: async () => {
-      await reviewing;
-      const result = await saveProfileEdit(plain(currentBase()), plain(snapshot(resume)));
-      if (result.ok) {
-        base = result.resume;
-        // Writing over an agent's change answers it.
-        setWaiting(result.review);
-        return "saved";
-      }
-      if (result.reason === "invalid") {
-        toast(result.message, { tone: "error" });
-        return "failed";
-      }
-      return "conflict";
+    onStatus: (next, refused) => {
+      setStatus(next);
+      sayFailed(next, refused);
     },
+    save,
   });
+
+  /** Puts `state` in the editor. */
+  const put = (state: ProfileState) => {
+    inPlace(() => setLoaded(state));
+    void printNow();
+  };
 
   const show = (state: ProfileState) => {
     base = state.resume;
+    unanswered = [];
     saver.reset();
-    setLoaded(() => state);
-    // The store follows `loaded` at the next flush; print what came back.
-    void printNow(state.resume);
+    put(state);
   };
 
   const edit: Edit = (change) => {
@@ -168,70 +205,78 @@ export function ProfileEditor(props: { initial: ProfileState }) {
       change(draft);
     });
     saver.changed();
+    conflict.remind();
     printSoon();
   };
+
+  // What an agent or another tab changed. It comes only while nothing here is unsaved.
+  createEffect(
+    () => props.state,
+    (state) => {
+      if (state === first) return;
+      if (sameJson(state.resume, base)) setWaiting(state.review);
+      else show(state);
+    }
+  );
+  // A preview that failed because the server stopped prints once it is back.
+  createEffect(stopped, (start, before) => {
+    if (before && !start) void printNow();
+  });
 
   onSettled(() => {
     void printNow();
     // "Import a resume" on the first-run screen links to /profile?import.
     if (new URLSearchParams(window.location.search).has("import")) setImporting(true);
-    const warn = (event: BeforeUnloadEvent) => {
-      if (saver.pending()) event.preventDefault();
-    };
-    const hide = () => {
-      if (document.visibilityState === "hidden") void saver.flush();
-    };
-    window.addEventListener("beforeunload", warn);
-    document.addEventListener("visibilitychange", hide);
+    const done = keepUnsaved({
+      pending: saver.pending,
+      save: () => {
+        conflict.open();
+        return saver.flush();
+      },
+      refused: saver.refused,
+    });
     return () => {
-      window.removeEventListener("beforeunload", warn);
-      document.removeEventListener("visibilitychange", hide);
+      done();
       clearTimeout(previewTimer);
       previewRun++;
-      void saver.flush();
       saver.dispose();
     };
   });
 
   // ── Conflicts ────────────────────────────────────────────────────────────────────────────
-  const loadLatest = async () => {
-    setBusy(true);
-    try {
-      show(await getProfileState());
-    } catch {
-      toast("Couldn’t load the latest profile. Try again.", { tone: "error" });
-    } finally {
-      setBusy(false);
+  /** Shows both sides' changes, with one side's version of what both changed. */
+  const putOnTop = ({ latest, clashes }: ProfileConflict, keep: "yours" | "theirs") => {
+    let next = onTop(base, snapshot(resume), latest.resume).merged;
+    if (keep === "theirs") {
+      const paths = clashes.map(({ path }) => path);
+      next = carry(paths, plain(latest.resume) as unknown as Tree, next);
     }
+    base = latest.resume;
+    put({ ...latest, resume: next as unknown as ResumeSchema });
   };
 
-  // Keep this page's edits: they go on top of the latest profile, and nothing else of this page's.
-  const keepMine = async () => {
-    setBusy(true);
-    try {
-      showUnder(await getProfileState());
-      await saver.retry();
-    } catch {
-      toast("Couldn’t save your edits. Try again.", { tone: "error" });
-    } finally {
-      setBusy(false);
-    }
+  const settle = (keep: "yours" | "theirs") => {
+    const asked = conflict.settle();
+    if (!asked) return;
+    putOnTop(asked, keep);
+    void saver.retry();
   };
 
   // ── What agents changed ──────────────────────────────────────────────────────────────────
-  /** Shows the profile a write left, with what was typed meanwhile on top, for the next save. */
+  /**
+   * Shows the profile a write left, with what was typed meanwhile on top, for the next save. When
+   * someone else changed what is being typed, that save asks; when they changed the field the person
+   * is in, the next check for changes brings it once they have left it.
+   */
   const showUnder = (state: ProfileState) => {
-    if (!saver.pending()) {
-      show(state);
-      return;
-    }
-    const typed = plain(snapshot(resume)) as unknown as Tree;
-    const paths = diff(plain(currentBase()), typed).map((change) => change.path);
-    const next = carry(paths, typed, state.resume as unknown as Tree) as unknown as ResumeSchema;
-    base = state.resume;
-    setLoaded(() => ({ ...state, resume: next }));
-    flush();
-    void printNow(next);
+    const { merged, clashes } = onTop(base, snapshot(resume), state.resume);
+    const next = { ...state, resume: merged as unknown as ResumeSchema };
+    if (clashes.length > 0 || keepField(next) !== next) {
+      inPlace(() => setWaiting(state.review));
+    } else if (saver.pending()) {
+      base = state.resume;
+      put(next);
+    } else show(state);
   };
 
   /** Saves what is typed, runs a write, then shows the profile it left. */
@@ -244,11 +289,12 @@ export function ProfileEditor(props: { initial: ProfileState }) {
     setBusy(true);
     try {
       const result = await work();
+      wrote();
       if (!result.ok) toast(result.error, { tone: "error" });
       showUnder(await getProfileState());
       return result.ok ? result.value : null;
     } catch {
-      toast("Couldn’t reach Tailory. Check that it’s running and try again.", { tone: "error" });
+      toast(UNREACHABLE, { tone: "error" });
       return null;
     } finally {
       setBusy(false);
@@ -274,6 +320,7 @@ export function ProfileEditor(props: { initial: ProfileState }) {
         toast(result.message, { tone: "error" });
         return false;
       }
+      wrote();
       show(result);
       setByHand(false);
       const { changeId } = result;
@@ -427,25 +474,27 @@ export function ProfileEditor(props: { initial: ProfileState }) {
           <div class="profile-review">
             <ReviewBar review={review} chips={chips()} />
           </div>
-          <Show when={current() === "basics"}>
-            <BasicsPane resume={resume} edit={edit} />
-          </Show>
-          <Show when={current() === "summary"}>
-            <SummaryPane resume={resume} edit={edit} moves={moves("summary", "Summary")} />
-          </Show>
-          <Show when={sectionSpec(current())} keyed>
-            {(spec) => (
-              <ListPane
-                spec={spec}
-                resume={resume}
-                edit={edit}
-                moves={moves(spec.key, spec.title)}
-                open={open()}
-                onOpen={setOpen}
-                onLanded={markLanded}
-              />
-            )}
-          </Show>
+          <div class="profile-pane" data-still="">
+            <Show when={current() === "basics"}>
+              <BasicsPane resume={resume} edit={edit} />
+            </Show>
+            <Show when={current() === "summary"}>
+              <SummaryPane resume={resume} edit={edit} moves={moves("summary", "Summary")} />
+            </Show>
+            <Show when={sectionSpec(current())} keyed>
+              {(spec) => (
+                <ListPane
+                  spec={spec}
+                  resume={resume}
+                  edit={edit}
+                  moves={moves(spec.key, spec.title)}
+                  open={open()}
+                  onOpen={setOpen}
+                  onLanded={markLanded}
+                />
+              )}
+            </Show>
+          </div>
         </SectionEditor>
       </Show>
 
@@ -457,34 +506,7 @@ export function ProfileEditor(props: { initial: ProfileState }) {
         onConfirm={confirmImport}
       />
 
-      <Dialog
-        open={status() === "conflict" && !conflictAside()}
-        onClose={() => {
-          setConflictAside(true);
-          toast("Your profile changed somewhere else. Your edits aren’t saved.", {
-            tone: "error",
-            action: { label: "Choose", run: () => setConflictAside(false) },
-          });
-        }}
-        title="Your profile changed somewhere else"
-        size="small"
-        footer={
-          <>
-            <Button disabled={busy()} onClick={() => void keepMine()}>
-              Keep my edits
-            </Button>
-            <Button variant="primary" disabled={busy()} onClick={() => void loadLatest()}>
-              Load the latest
-            </Button>
-          </>
-        }
-      >
-        <p>
-          Your agent, or Tailory in another tab, changed it while you were editing here. Keep your
-          edits to put them on top of that change, or load the latest to drop your edits since the
-          last save.
-        </p>
-      </Dialog>
+      <ConflictDialog conflict={conflict} onSettle={settle} />
     </>
   );
 }

@@ -13,18 +13,19 @@ export const THEME_KEY = "tailory-theme";
 /** The browser bar's colour for each theme: the page canvas. */
 export const THEME_COLORS = { light: "#f4f3ef", dark: "#141518" } as const;
 
-// The theme pinned on this page, for the theme-color meta tags. "system" on the server and until
-// the browser reads the saved choice, so both sides render the same tags.
-const [pinned, setPinned] = createSignal<Theme>("system");
+/**
+ * The theme this page shows. "system" on the server and until the browser reads the saved choice,
+ * so both sides render the same page.
+ */
+const [theme, show] = createSignal<Theme>("system");
+
+export { theme };
 
 /** The colour for the theme-color tag that matches `scheme`, honouring a pinned theme. */
 export const themeColor = (scheme: "light" | "dark") => {
-  const theme = pinned();
-  return THEME_COLORS[theme === "system" ? scheme : theme];
+  const pinned = theme();
+  return THEME_COLORS[pinned === "system" ? scheme : pinned];
 };
-
-/** Tells the theme-color tags which theme the page has. Call once in the browser. */
-export const syncThemeColor = () => setPinned(readTheme());
 
 const isTheme = (value: unknown): value is Theme =>
   typeof value === "string" && (THEMES as readonly string[]).includes(value);
@@ -39,14 +40,26 @@ export function readTheme(): Theme {
   }
 }
 
+const apply = (next: Theme) => {
+  if (next === "system") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = next;
+  show(next);
+};
+
+/** Shows the saved theme, and follows it when another tab changes it. Returns what stops that. */
+export const followTheme = () => {
+  const onStorage = () => apply(readTheme());
+  onStorage();
+  window.addEventListener("storage", onStorage);
+  return () => window.removeEventListener("storage", onStorage);
+};
+
 /** Applies a theme to the page and saves it. */
-export function setTheme(theme: Theme) {
-  if (theme === "system") delete document.documentElement.dataset.theme;
-  else document.documentElement.dataset.theme = theme;
-  setPinned(theme);
+export function setTheme(next: Theme) {
+  apply(next);
   try {
-    if (theme === "system") localStorage.removeItem(THEME_KEY);
-    else localStorage.setItem(THEME_KEY, theme);
+    if (next === "system") localStorage.removeItem(THEME_KEY);
+    else localStorage.setItem(THEME_KEY, next);
   } catch {
     // Storage blocked: the theme holds until the page reloads.
   }

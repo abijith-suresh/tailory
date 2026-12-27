@@ -8,8 +8,7 @@ import { click, mount, press, type } from "../../testing/dom";
 const server = vi.hoisted(() => ({
   changeApplication: vi.fn(),
   undoLoggedChange: vi.fn(),
-  getPageResults: vi.fn(),
-  getCardPdf: vi.fn(),
+  getCardPrint: vi.fn(),
   newApplication: vi.fn(),
 }));
 
@@ -39,6 +38,7 @@ const row = (id: string, company: string, overrides: Partial<ApplicationRow> = {
   statusChangedAt: new Date(Date.now() - day).toISOString(),
   updatedAt: new Date(Date.now() - day).toISOString(),
   waiting: null,
+  print: id,
   ...overrides,
 });
 
@@ -71,8 +71,7 @@ const settle = async () => {
 
 describe("Board", () => {
   beforeEach(() => {
-    server.getPageResults.mockResolvedValue({});
-    server.getCardPdf.mockResolvedValue(null);
+    server.getCardPrint.mockResolvedValue(null);
     server.changeApplication.mockResolvedValue({
       ok: true,
       value: { changeId: "change-1", statusChangedAt: new Date().toISOString(), waiting: null },

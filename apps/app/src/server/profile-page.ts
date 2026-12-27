@@ -1,7 +1,8 @@
-import { profileSectionOrder, type ResumeSchema } from "@tailory/core";
+import { normalizeResume, profileSectionOrder, type ResumeSchema } from "@tailory/core";
 
-import { sameJson } from "../lib/edits";
+import { type Edit, merge, type Path, sameJson, type Tree, valueAt } from "../lib/edits";
 import { listWords } from "../lib/review";
+import { type Clash, Clashed, type Conflict, conflictOf } from "./conflicts";
 import {
   type DataContext,
   DataError,
@@ -11,7 +12,7 @@ import {
   updateProfile,
 } from "./data";
 import { SECTION_NAMES } from "./resume-words";
-import { type ReviewItem, reviewProfile } from "./review";
+import { describeProfileEdit as describeEdit, type ReviewItem, reviewProfile } from "./review";
 
 // What the Profile page reads and writes, on top of the data layer. The "use server" functions in
 // profile-functions.ts check who is calling and hand these a context that acts as that user.
@@ -43,14 +44,19 @@ export type ProfileState = {
   review: ReviewItem[];
 };
 
+/** What both changed, and where. */
+export type ProfileClash = Clash & { path: Path };
+
+/** What a save came to. `merged` when someone else's changes to other parts are in the result too. */
 export type SaveResult =
-  | ({ ok: true } & ProfileState)
-  | { ok: false; reason: "conflict" | "invalid"; message: string };
+  | ({ ok: true; merged: boolean } & ProfileState)
+  | { ok: false; reason: "invalid"; message: string }
+  | ({ ok: false; reason: "conflict"; latest: ProfileState } & Conflict<ProfileClash>);
 
 /** An import's result, and the change to undo. Null when the profile was the same already. */
 export type ImportResult =
-  | (SaveResult & { ok: false })
-  | (SaveResult & { ok: true; changeId: string | null });
+  | { ok: false; message: string }
+  | ({ ok: true; changeId: string | null } & ProfileState);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -91,34 +97,60 @@ export const loadProfile = (ctx: DataContext): ProfileState => ({
   review: reviewProfile(ctx),
 });
 
-const failure = (error: unknown): SaveResult & { ok: false } => {
-  if (error instanceof DataError && (error.code === "conflict" || error.code === "invalid")) {
-    return { ok: false, reason: error.code, message: error.message };
-  }
-  throw error;
+const describeClash = ({ path, before, after }: Edit, profile: ResumeSchema): ProfileClash => {
+  const said = describeEdit({ path, before, after }, profile);
+  return {
+    path,
+    name: said?.name ?? "a part of it",
+    yours: said?.after ?? null,
+    theirs: said?.before ?? null,
+  };
 };
 
 /**
- * Saves an edit from the profile page. `base` is the profile the page last loaded or saved; when
- * the stored profile is no longer that (an agent changed it meanwhile), nothing is written and
- * the result says so, so the page never overwrites someone else's change unseen.
+ * Saves an edit from the profile page. `base` is the profile the page last had; what changed from
+ * it goes on top of the profile as it is now. Where someone else changed the same thing meanwhile,
+ * nothing is written, and the result has both versions for the person to choose from.
  */
 export const saveProfile = (ctx: DataContext, base: unknown, next: unknown): SaveResult => {
+  let merged = false;
   try {
-    const resume = toResumeInput(next);
+    // As they would be stored: a space typed at the end of a line changes nothing.
+    const [before, mine] = [base, next].map(
+      (resume) => normalizeResume(toResumeInput(resume)) as unknown as Tree
+    ) as [Tree, Tree];
     updateProfile(
       ctx,
       (current) => {
-        if (!sameJson(current, base)) {
-          throw new DataError("conflict", "The profile changed somewhere else since you opened it");
+        const result = merge(before, mine, current as unknown as Tree);
+        const resume = result.merged as unknown as ResumeSchema;
+        if (result.clashes.length > 0) {
+          throw new Clashed<ProfileClash>(
+            result.clashes.map((edit) => ({
+              clash: describeClash(edit, resume),
+              sources: [{ target: { kind: "profile" }, read: (all) => valueAt(all, edit.path) }],
+            }))
+          );
         }
+        merged = !sameJson(before, current);
         return resume;
       },
       describeProfileEdit
     );
-    return { ok: true, ...loadProfile(ctx) };
+    return { ok: true, merged, ...loadProfile(ctx) };
   } catch (error) {
-    return failure(error);
+    if (error instanceof Clashed) {
+      return {
+        ok: false,
+        reason: "conflict",
+        ...conflictOf(ctx, error as Clashed<ProfileClash>),
+        latest: loadProfile(ctx),
+      };
+    }
+    if (error instanceof DataError && error.code === "invalid") {
+      return { ok: false, reason: "invalid", message: error.message };
+    }
+    throw error;
   }
 };
 
@@ -142,6 +174,9 @@ export const importProfile = (
     const [latest] = listChanges(ctx, { kind: "profile" }, { limit: 1 });
     return { ok: true, changeId: changed ? (latest?.id ?? null) : null, ...loadProfile(ctx) };
   } catch (error) {
-    return failure(error);
+    if (error instanceof DataError && error.code === "invalid") {
+      return { ok: false, message: error.message };
+    }
+    throw error;
   }
 };

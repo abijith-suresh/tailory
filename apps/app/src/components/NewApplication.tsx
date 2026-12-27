@@ -1,5 +1,6 @@
 import { createSignal } from "solid-js";
 
+import { UNREACHABLE } from "../lib/toast";
 import { newApplication } from "../server/functions";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
@@ -11,6 +12,9 @@ type FieldName = (typeof FIELDS)[number];
 
 const fieldId = (name: FieldName) => `new-application-${name}`;
 const isField = (name: string | undefined): name is FieldName => FIELDS.includes(name as FieldName);
+
+const create = (input: Record<FieldName, string>) =>
+  newApplication(input).catch(() => ({ ok: false as const, error: UNREACHABLE, field: undefined }));
 
 /**
  * "New application", for people who don't use an agent: a button that opens a dialog asking for
@@ -34,7 +38,7 @@ export function NewApplication() {
     setPending(true);
     setError("");
     setFieldError(undefined);
-    const result = await newApplication({
+    const result = await create({
       company: String(data.get("company") ?? ""),
       role: String(data.get("role") ?? ""),
       postingUrl: String(data.get("postingUrl") ?? "").trim(),

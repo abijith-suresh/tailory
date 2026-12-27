@@ -1,5 +1,5 @@
 import { createId, isPresent, PRESENT, splitList } from "@tailory/core";
-import { For, Match, Switch as Pick, snapshot } from "solid-js";
+import { createSignal, For, Match, Switch as Pick, snapshot } from "solid-js";
 
 import { toast } from "../../lib/toast";
 import { Button } from "../Button";
@@ -19,6 +19,8 @@ type EntryFormProps = {
   change: EntryChange;
   /** Starts every field id, so two forms on one page don't collide. */
   idPrefix: string;
+  /** Where the entry is in the page's data, for its fields' `data-path`. */
+  path?: string;
   /** What's wrong, by field key. */
   errors?: Record<string, string>;
   /** Applies a date change, which may re-sort the list. The caller can run it through FLIP. */
@@ -30,6 +32,7 @@ const WIDE_KINDS = new Set(["textarea", "list", "link"]);
 /** The fields of one entry, laid out two to a row, and its lines. */
 export function EntryForm(props: EntryFormProps) {
   const id = (key: string) => `${props.idPrefix}-${key}`;
+  const path = (key: string) => props.path && `${props.path}/${key}`;
   const value = (key: string) => props.entry[key];
   const set = (key: string, next: unknown) =>
     props.change((entry) => {
@@ -48,6 +51,7 @@ export function EntryForm(props: EntryFormProps) {
             <Field
               id={id(spec.key)}
               label={spec.label}
+              data-path={path(spec.key)}
               autocomplete="off"
               value={text(value(spec.key))}
               error={error(spec.key)}
@@ -59,28 +63,26 @@ export function EntryForm(props: EntryFormProps) {
             <TextArea
               id={id(spec.key)}
               label={spec.label}
+              data-path={path(spec.key)}
               rows={2}
               value={text(value(spec.key))}
               onInput={(event) => set(spec.key, event.currentTarget.value)}
             />
           </Match>
           <Match when={spec.kind === "list"}>
-            <Field
+            <ListField
               id={id(spec.key)}
               label={spec.label}
-              autocomplete="off"
-              value={Array.isArray(value(spec.key)) ? (value(spec.key) as string[]).join(", ") : ""}
-              onChange={(event) => {
-                const list = splitList(event.currentTarget.value);
-                event.currentTarget.value = list.join(", ");
-                set(spec.key, list);
-              }}
+              path={path(spec.key)}
+              list={(value(spec.key) as string[] | undefined) ?? []}
+              onList={(list) => set(spec.key, list)}
             />
           </Match>
           <Match when={spec.kind === "link"}>
             <LinkField
               id={id(spec.key)}
               label={spec.label}
+              data-path={path(spec.key)}
               placeholder="https://"
               value={text(value(spec.key))}
               onInput={(next) => set(spec.key, next)}
@@ -144,9 +146,40 @@ export function EntryForm(props: EntryFormProps) {
         <For each={props.spec.fields}>{field}</For>
       </div>
       {props.spec.lines ? (
-        <Lines entry={props.entry} change={props.change} idPrefix={props.idPrefix} />
+        <Lines
+          entry={props.entry}
+          change={props.change}
+          idPrefix={props.idPrefix}
+          path={path("highlights")}
+        />
       ) : null}
     </div>
+  );
+}
+
+/** A list as one line with commas. It reports what is typed as it is typed, and tidies it after. */
+function ListField(props: {
+  id: string;
+  label: string;
+  path?: string;
+  list: string[];
+  onList: (list: string[]) => void;
+}) {
+  const [typed, setTyped] = createSignal<string | null>(null);
+  return (
+    <Field
+      id={props.id}
+      label={props.label}
+      data-path={props.path}
+      data-list=""
+      autocomplete="off"
+      value={typed() ?? props.list.join(", ")}
+      onInput={(event) => {
+        setTyped(event.currentTarget.value);
+        props.onList(splitList(event.currentTarget.value));
+      }}
+      onBlur={() => setTyped(null)}
+    />
   );
 }
 
@@ -155,7 +188,7 @@ const focusSoon = (elementId: string) =>
   requestAnimationFrame(() => document.getElementById(elementId)?.focus());
 
 /** The lines (bullets) under an entry. Enter starts a new line under the current one. */
-function Lines(props: { entry: Entry; change: EntryChange; idPrefix: string }) {
+function Lines(props: { entry: Entry; change: EntryChange; idPrefix: string; path?: string }) {
   const lines = () => props.entry.highlights ?? [];
   const lineId = (key: string) => `${props.idPrefix}-line-${key}`;
   const update = (apply: (lines: { id: string; text: string }[]) => void) =>
@@ -204,6 +237,7 @@ function Lines(props: { entry: Entry; change: EntryChange; idPrefix: string }) {
                 rows={1}
                 value={line().text}
                 data-line={line().id}
+                data-path={props.path && `${props.path}/${line().id}/text`}
                 onInput={(event) => {
                   const value = event.currentTarget.value.replace(/\n/g, " ");
                   const key = line().id;

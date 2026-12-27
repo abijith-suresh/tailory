@@ -197,6 +197,17 @@
     text-transform: uppercase;
   }
 
+  /* The conflict dialog, with both sides of each clash. */
+  .clash + .clash {
+    margin-top: var(--space-4);
+  }
+
+  .clash__name {
+    margin-bottom: var(--space-2);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
   .change-pop__edit {
     width: 100%;
     min-height: 5rem;

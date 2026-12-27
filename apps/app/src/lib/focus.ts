@@ -1,4 +1,9 @@
-// Focus helpers shared by the dialogs, popovers and the preview drawer.
+// Focus helpers for the pages, dialogs, popovers and the preview drawer.
+
+import { splitList } from "@tailory/core";
+import { flush } from "solid-js";
+
+import { sameJson, type Tree, valueAt } from "./edits";
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -49,4 +54,57 @@ export const trapTab = (event: KeyboardEvent, root: HTMLElement) => {
 export const focusIsAdrift = (within?: Element | null) => {
   const at = document.activeElement;
   return !at || at === document.body || Boolean(within?.contains(at));
+};
+
+/** The text field the person is in. None while they are in another window, wherever the caret is. */
+export const textField = () => {
+  const field = document.activeElement;
+  return document.hasFocus() &&
+    field?.matches("textarea, input:not([type=checkbox], [type=radio], [type=file])")
+    ? (field as HTMLInputElement | HTMLTextAreaElement)
+    : null;
+};
+
+/**
+ * Makes a change to the page that leaves what the person looks at where it is on the screen: the
+ * field they are in, or else what the page marks with `data-still`, whatever comes in above it.
+ */
+export const inPlace = (change: () => void) => {
+  const at = document.activeElement;
+  const still = document.querySelector("[data-still]");
+  const watched = [!still || textField() || still.contains(at) ? at : null, still].flatMap(
+    (element) => (element ? [{ element, top: element.getBoundingClientRect().top }] : [])
+  );
+  change();
+  flush();
+  const kept = watched.find(({ element }) => element.isConnected);
+  if (!kept) return;
+  let scroller = kept.element.parentElement;
+  while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) {
+    scroller = scroller.parentElement;
+  }
+  const moved = kept.element.getBoundingClientRect().top - kept.top;
+  if (moved) (scroller ?? document.documentElement).scrollTop += moved;
+};
+
+/**
+ * `data` with the text of the field the person is in as the field has it: `data` itself when that
+ * is what it says, and undefined when what the field is for is gone. The field says where its text
+ * is with `data-path`: keys, and the ids of items in lists, with slashes between. `data-list` marks
+ * one that holds a list, with commas between.
+ */
+export const keepField = <T>(data: T): T | undefined => {
+  const field = textField();
+  const path = field?.dataset.path?.split("/");
+  const key = path?.pop();
+  // Without data, what the page is about is gone, and the page says so.
+  if (!data || !field || !path || !key) return data;
+  const kept = structuredClone(data);
+  const holder = valueAt(kept, path) as Tree | null | undefined;
+  if (!holder) return undefined;
+  const isList = field.dataset.list !== undefined;
+  const own = isList ? splitList(field.value) : field.value;
+  if (sameJson(holder[key] ?? (isList ? [] : ""), own)) return data;
+  holder[key] = own;
+  return kept;
 };

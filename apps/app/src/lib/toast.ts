@@ -10,6 +10,9 @@ import { createSignal } from "solid-js";
 
 import { duration } from "./motion";
 
+/** What a page says when the server didn't answer. */
+export const UNREACHABLE = "Couldn’t reach Tailory. Check that it’s running and try again.";
+
 export type ToastAction = { label: string; run: () => void };
 
 export type ToastOptions = {
@@ -76,6 +79,9 @@ export function toast(message: string, options: ToastOptions = {}): number {
   return id;
 }
 
+/** Whether the toast is still on screen, and not on its way out. */
+export const isShown = (id: number) => current.some((item) => item.id === id && !item.leaving);
+
 /** Plays the toast's exit, then removes it. */
 export function dismissToast(id: number) {
   const item = current.find((toast) => toast.id === id);
@@ -85,6 +91,26 @@ export function dismissToast(id: number) {
   commit(current.map((toast) => (toast.id === id ? { ...toast, leaving: true } : toast)));
   setTimeout(() => commit(current.filter((toast) => toast.id !== id)), duration("exit") + 20);
 }
+
+/**
+ * The toast for saves that fail. Give it each status of the save: it shows on "error", with Retry,
+ * or with the reason when Tailory refused and trying again can't help. It goes once a save works.
+ */
+export const failedSaveToast = (message: string, retry: () => void) => {
+  let shown: number | null = null;
+  return (status: string, refused?: string) => {
+    if (status === "error") {
+      shown = toast(refused ?? message, {
+        tone: "error",
+        action: refused ? undefined : { label: "Retry", run: retry },
+      });
+    }
+    if (status === "saved" && shown !== null) {
+      dismissToast(shown);
+      shown = null;
+    }
+  };
+};
 
 /** Runs the toast's action, then dismisses it. */
 export function actOnToast(id: number) {

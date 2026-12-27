@@ -15,6 +15,7 @@ const row = (id: string, overrides: Partial<ApplicationRow> = {}): ApplicationRo
   statusChangedAt: new Date(Date.now() - Number(id) * day).toISOString(),
   updatedAt: new Date().toISOString(),
   waiting: null,
+  print: id,
   ...overrides,
 });
 

@@ -27,3 +27,13 @@ export async function eraseAll(page: Page) {
   await page.waitForURL((url) => url.pathname === "/");
   await expect(page.getByRole("heading", { level: 1, name: FIRST_RUN })).toBeVisible();
 }
+
+/** Holds the page's saves back until the function this returns is called. */
+export const holdSaves = async (page: Page, name = "changeApplication") => {
+  const { promise: released, resolve: release } = Promise.withResolvers<void>();
+  await page.route(`**/*${name}*`, async (route) => {
+    await released;
+    await route.continue();
+  });
+  return release;
+};

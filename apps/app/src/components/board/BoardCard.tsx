@@ -1,22 +1,18 @@
 import type { ApplicationStatus } from "@tailory/core";
-import { Loading, Show } from "solid-js";
+import { createUniqueId, Show } from "solid-js";
 
 import { fullTime, timeAgo } from "../../lib/applications";
-import { type CardPage, COLUMNS } from "../../lib/board";
+import { COLUMNS } from "../../lib/board";
 import { possessive } from "../../lib/review";
 import type { ApplicationRow } from "../../server/pages";
 import { Icon } from "../Icon";
 import { Menu } from "../Menu";
 import { BOARD_STATUS_LABELS, OfferTag, OutcomeTag } from "../StatusTag";
-import { CardThumb } from "./CardThumb";
+import { createCardPrint } from "./card-print";
 import { PageFit } from "./PageFit";
 
 export type BoardCardProps = {
   row: ApplicationRow;
-  /** The page result. Reading it may wait on the results loading. */
-  page: () => CardPage | null | undefined;
-  /** Where the thumbnail is drawn from: the row as the board loaded it. */
-  version: string;
   /** Picked up with the keyboard. */
   lifted: boolean;
   /** Being dragged: the card is the gap the ghost lands in. */
@@ -46,6 +42,8 @@ export const cardLinkSelector = (id: string) => `[data-flip-key="${id}"] .board-
  */
 export function BoardCard(props: BoardCardProps) {
   const name = () => props.row.company || "No company";
+  const thumbId = createUniqueId();
+  const print = createCardPrint(() => props.row, thumbId);
   return (
     <li
       class={[
@@ -59,7 +57,10 @@ export function BoardCard(props: BoardCardProps) {
       data-flip-key={props.row.id}
       onPointerDown={(event) => props.onPointerDown(event)}
     >
-      <CardThumb id={props.row.id} version={props.version} />
+      {/* Page one of the resume, small. Blank paper until it is drawn. */}
+      <span class="board-thumb" id={thumbId} aria-hidden="true">
+        <Show when={print()?.picture}>{(url) => <img src={url()} alt="" draggable={false} />}</Show>
+      </span>
       <div class="board-card__body">
         <h3 class="board-card__company">
           <a
@@ -89,9 +90,9 @@ export function BoardCard(props: BoardCardProps) {
           </p>
         </Show>
         <p class="board-card__foot">
-          <Loading fallback={<span class="page-fit page-fit--none">Fitting…</span>}>
-            <PageFit page={props.page()} />
-          </Loading>
+          <Show when={print()} fallback={<span class="page-fit page-fit--none">Fitting…</span>}>
+            {(shown) => <PageFit page={shown().page} />}
+          </Show>
           <time
             class="board-card__moved"
             datetime={props.row.statusChangedAt}

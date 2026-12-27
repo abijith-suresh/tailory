@@ -31,6 +31,19 @@ type Step =
   | { kind: "reading"; name: string }
   | { kind: "found"; preview: ImportPreview };
 
+const readFile = async (file: File) => {
+  try {
+    const { readResumeFile } = await import("../../lib/import/import-file");
+    return await readResumeFile(file);
+  } catch {
+    // What reads files loads on first use, from the server.
+    return {
+      ok: false as const,
+      error: "Couldn’t open that file. Reload the page, then try again.",
+    };
+  }
+};
+
 /**
  * Import a resume: pick or drop a PDF, DOCX or JSON Resume file, see what was found in it, then
  * replace the profile. The file is read in the browser; only what you confirm is saved.
@@ -47,8 +60,7 @@ export function ImportDialog(props: ImportDialogProps) {
     if (!file) return;
     const attempt = ++latest;
     setStep({ kind: "reading", name: file.name });
-    const { readResumeFile } = await import("../../lib/import/import-file");
-    const outcome = await readResumeFile(file);
+    const outcome = await readFile(file);
     if (attempt !== latest) return;
     setStep(
       outcome.ok

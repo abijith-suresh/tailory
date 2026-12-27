@@ -145,11 +145,6 @@
     display: grid;
     gap: var(--space-5);
     width: min(100%, var(--sheet-width));
-    transition: opacity var(--duration-hover);
-  }
-
-  .sheets--stale {
-    opacity: 0.6;
   }
 
   .sheet {

@@ -8,7 +8,6 @@ import {
   AGENT_HEADER,
   AGENT_PATH,
   KEY_HEADER,
-  PRESENCE_PATH,
   type Reason,
   type Reply,
   STOP_LIMIT_MS,
@@ -152,7 +151,6 @@ export const createTailoryServer = (options: {
     });
     if (req.headers.expect) res.writeContinue();
 
-    if (target === PRESENCE_PATH) return res.writeHead(204).end();
     if (command) return answerCommand(req, res, target.slice(AGENT_PATH.length));
     const file = files.get(target);
     if (file && (req.method === "GET" || req.method === "HEAD")) {

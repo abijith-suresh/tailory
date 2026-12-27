@@ -1,7 +1,5 @@
-import { createSignal, onSettled } from "solid-js";
-
 import { Segmented } from "../../components/Segmented";
-import { readTheme, setTheme, type Theme } from "../../lib/theme";
+import { setTheme, theme } from "../../lib/theme";
 
 const OPTIONS = [
   { value: "system", label: "System" },
@@ -10,12 +8,6 @@ const OPTIONS = [
 ] as const;
 
 export default function General() {
-  // The saved theme lives in this browser, so the server renders System and the page corrects it.
-  const [theme, choose] = createSignal<Theme>("system");
-  onSettled(() => {
-    choose(readTheme());
-  });
-
   return (
     <>
       <h2 class="settings__title">General</h2>
@@ -26,15 +18,7 @@ export default function General() {
               Theme
             </span>
           </div>
-          <Segmented
-            label="Theme"
-            options={OPTIONS}
-            value={theme()}
-            onChange={(value) => {
-              choose(value);
-              setTheme(value);
-            }}
-          />
+          <Segmented label="Theme" options={OPTIONS} value={theme()} onChange={setTheme} />
         </div>
       </div>
     </>

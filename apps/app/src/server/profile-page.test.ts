@@ -1,9 +1,10 @@
 import { EMPTY_RESUME, type ResumeSchema } from "@tailory/core";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { type DataContext, getProfile, listChanges, replaceProfile } from "./data";
+import { type DataContext, getProfile, listChanges, replaceProfile, updateProfile } from "./data";
 import {
   describeProfileEdit,
+  type ImportResult,
   importProfile,
   loadProfile,
   MAX_PROFILE_BYTES,
@@ -30,8 +31,8 @@ const resume = (name: string, bullets: string[] = []): ResumeSchema => ({
 /** A copy as the browser sends it: plain JSON. */
 const json = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
-const ok = <T extends SaveResult>(result: T) => {
-  if (!result.ok) throw new Error(`expected ok, got ${result.reason}: ${result.message}`);
+const ok = <T extends SaveResult | ImportResult>(result: T) => {
+  if (!result.ok) throw new Error(`expected ok, got ${JSON.stringify(result)}`);
   return result as T & { ok: true };
 };
 
@@ -73,13 +74,92 @@ describe("the Profile page's server side", () => {
       expect(summaries()).toHaveLength(1);
     });
 
-    it("refuses to overwrite a change made somewhere else since the page loaded", () => {
-      const page = loadProfile(you);
-      replaceProfile(agent, resume("Ada, by the agent"));
+    /** What is stored, a page that had it before `theirs` was written, and its save of `mine`. */
+    const both = (theirs: (draft: ResumeSchema) => void, mine: (draft: ResumeSchema) => void) => {
+      replaceProfile(you, resume("Ada", ["Built", "Shipped"]));
+      const page = json(loadProfile(you).resume);
+      const next = json(page);
+      mine(next);
+      updateProfile(agent, (draft) => {
+        theirs(draft);
+        return draft;
+      });
+      return saveProfile(you, page, next);
+    };
+    const lines = (draft: ResumeSchema) => draft.work?.[0]?.highlights ?? [];
 
-      const result = saveProfile(you, json(page.resume), json(resume("Ada, by you")));
-      expect(result).toMatchObject({ ok: false, reason: "conflict" });
+    it("saves an edit on top of someone else's to another part, down to the line", () => {
+      const saved = ok(
+        both(
+          (draft) => {
+            draft.basics.label = "Staff engineer";
+            lines(draft).push({ id: "b2", text: "Hired" });
+          },
+          (draft) => {
+            draft.basics.name = "Ada Lovelace";
+            Object.assign(lines(draft)[0] ?? {}, { text: "Built it" });
+          }
+        )
+      );
+      expect(saved.merged).toBe(true);
+      expect(saved.resume.basics).toMatchObject({ name: "Ada Lovelace", label: "Staff engineer" });
+      expect(lines(saved.resume).map(({ text }) => text)).toEqual(["Built it", "Shipped", "Hired"]);
+      expect(summaries()[0]).toBe("Edited the basics and work");
+      // What the agent changed still waits.
+      expect(saved.review.map(({ label }) => label)).toEqual([
+        "added the headline",
+        "added: Hired",
+      ]);
+    });
+
+    it("writes nothing when both changed the same field, and says what each has", () => {
+      const result = both(
+        (draft) => {
+          draft.basics.name = "Ada, by the agent";
+          draft.basics.label = "Engineer";
+        },
+        (draft) => {
+          draft.basics.name = "Ada, by you";
+        }
+      );
+      expect(result).toMatchObject({
+        ok: false,
+        reason: "conflict",
+        who: "Claude Code",
+        clashes: [
+          {
+            path: ["basics", "name"],
+            name: "the name",
+            yours: "Ada, by you",
+            theirs: "Ada, by the agent",
+          },
+        ],
+        latest: { resume: { basics: { name: "Ada, by the agent", label: "Engineer" } } },
+      });
       expect(getProfile(you).resume.basics.name).toBe("Ada, by the agent");
+    });
+
+    it("asks about the whole entry when one side removed it and the other changed a line in it", () => {
+      const remove = (draft: ResumeSchema) => {
+        draft.work = [];
+      };
+      const reword = (draft: ResumeSchema) => {
+        Object.assign(lines(draft)[0] ?? {}, { text: "Built it" });
+      };
+      const entry = { path: ["work", "job-1"], name: "Engineer, Acme" };
+      expect(both(remove, reword)).toMatchObject({
+        clashes: [{ ...entry, yours: "Engineer, Acme\n• Built it\n• Shipped", theirs: null }],
+      });
+      expect(both(reword, remove)).toMatchObject({
+        clashes: [{ ...entry, yours: null, theirs: "Engineer, Acme\n• Built it\n• Shipped" }],
+      });
+    });
+
+    it("has nothing to ask when both made the same edit", () => {
+      const rename = (draft: ResumeSchema) => {
+        draft.basics.name = "Ada Lovelace";
+      };
+      expect(both(rename, rename).ok).toBe(true);
     });
 
     it("saves on top of the latest profile once the page has it", () => {

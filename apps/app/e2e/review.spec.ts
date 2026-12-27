@@ -40,6 +40,14 @@ const application = async (id: string) => {
   return { ...rest, tailoring: { ...tailoring, excluded: tailoring.excluded.toSorted() } };
 };
 
+/** From here on the page hears nothing of what is written elsewhere. */
+const missUpdates = async (page: Page) => {
+  const body = await (await page.waitForResponse("**/presence")).text();
+  await page.route("**/presence", (route) =>
+    route.fulfill({ body, contentType: "application/json" })
+  );
+};
+
 const openProfile = async (page: Page) => {
   await page.goto("/profile");
   await expect(page.getByRole("navigation", { name: "Profile sections" })).toBeVisible();
@@ -447,6 +455,7 @@ test("keeps only what the page showed, and Keep can be undone", async ({ page })
   const id = await newApplication(page, "Tidewater");
   await claude("application update", { id, notes: "One" });
   await openApplication(page, id);
+  await missUpdates(page);
   await claude("application update", { id, status: "applied" });
 
   await bar(page).getByRole("button", { name: "Keep all" }).click();
@@ -711,17 +720,16 @@ test("typing while an undo runs keeps both the typing and the undo", async ({ pa
   await expect
     .poll(async () => (await profile()) as object)
     .toMatchObject({ basics: { phone, label, location: { ...location, city: "Porto" } } });
-  await expect(page.getByRole("dialog", { name: /changed somewhere else/ })).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(bar(page)).toHaveCount(0);
 });
 
-test("keeping edits leaves what an agent changed meanwhile to review", async ({ page }) => {
+test("typing leaves what an agent changed meanwhile to review", async ({ page }) => {
   await openProfile(page);
   if ((await bar(page).count()) > 0) await keepAll(page);
   await openProfile(page);
   await claude("profile update", { basics: { phone: "555 0100" } });
   await page.getByLabel("Headline").fill("My headline");
-  await page.getByRole("dialog").getByRole("button", { name: "Keep my edits" }).click();
   await expect(marks(page)).toHaveText(["Changed the phone"]);
   await expect(page.getByLabel("Phone")).toHaveValue("555 0100");
   const { basics } = PROFILE;
@@ -730,7 +738,7 @@ test("keeping edits leaves what an agent changed meanwhile to review", async ({ 
     .toMatchObject({ basics: { phone: "555 0100", label: "My headline", email: basics.email } });
 });
 
-test("keeping edits leaves alone what another tab undid", async ({ page, context }) => {
+test("typing leaves alone what another tab undid", async ({ page, context }) => {
   await openProfile(page);
   if ((await bar(page).count()) > 0) await keepAll(page);
   await claude("profile update", { basics: { phone: "555 0100" } });
@@ -741,7 +749,6 @@ test("keeping edits leaves alone what another tab undid", async ({ page, context
   await expect(bar(other)).toHaveCount(0);
 
   await page.getByLabel("Headline").fill("My headline");
-  await page.getByRole("dialog").getByRole("button", { name: "Keep my edits" }).click();
   await expect(page.getByLabel("Phone")).toHaveValue(PROFILE.basics.phone);
   await expect(bar(page)).toHaveCount(0);
   await expect
@@ -782,6 +789,7 @@ test("answering in a tab that is behind says it was reviewed already", async ({
   await openApplication(page, id);
   const behind = await context.newPage();
   await openApplication(behind, id);
+  await missUpdates(behind);
   await bar(page).getByRole("button", { name: "Undo all" }).click();
   await expect(bar(page)).toHaveCount(0);
   await bar(behind).getByRole("button", { name: "Keep all" }).click();

@@ -35,8 +35,8 @@ where, and where its data is.
 
 The server stops on `tailory server stop`. In a terminal it runs until then or Ctrl+C, and says when another
 command stopped it. In the background it also stops once nothing has used it for 30 minutes. A
-visible Tailory tab checks in every minute (`POST /presence`); a hidden one doesn't. Time the computer
-spends asleep doesn't count. Nothing starts Tailory when you log in.
+visible Tailory tab counts as use; a hidden one doesn't. Time the computer spends asleep doesn't
+count. Nothing starts Tailory when you log in.
 
 However it stops, it first finishes the requests under way, such as a save or an export, for up to 15
 seconds, and answers new ones 503 meanwhile. In a terminal, a second Ctrl+C stops it at once.
@@ -97,6 +97,36 @@ What a restore replaced stays in the database so that you can undo it. There is 
 second restore with nothing changed in between keeps it, and otherwise the dialog names the copy it
 will delete before you agree. Erase deletes it too, and says so. Restoring is done in the app, and
 there is no command for it.
+
+## Open pages
+
+Every page follows what is written elsewhere, by an agent or in another tab. A visible tab checks in
+every two seconds, and at once when you return to it (`POST /presence`, `src/lib/live.ts`). The
+answer changes with every write, and the page then asks for its data again. A hidden tab doesn't
+check in.
+
+Nothing moves under you. While something isn't saved, or a dialog, menu or change is open, the page
+stays as it is and catches up after. A field you are in keeps its text until you leave it or go to
+another window, and everything around it comes in. It says with `data-path` where in the page's data
+its text is (`src/lib/focus.ts`). What the page asked for before it saved something is asked for
+again, so it never shows older text than yours.
+
+When you and someone else both changed the profile or an application, Tailory saves both. Only when
+it is the same field, or the same line in Tailor, does it ask, with both versions. For the text of an
+application, the page sends the versions of it you have seen (`src/lib/seen.ts`), and the server
+refuses to write over any other, also when the text was cleared or a line was put back to the
+profile's words (`src/server/conflicts.ts`). The change log says who wrote the other version. A
+restore, its undo and an erase count too: an open tab shows what they left, and asks before it saves
+over it.
+
+When Tailory isn't running, the app says so and keeps what you typed. Leaving a page waits until it
+is saved (`src/lib/unsaved.ts`). Once Tailory is back, the page saves and carries on. What Tailory
+refuses to save, such as notes that are too long, it says why, and you can leave without it. If an
+update replaced Tailory, the tab loads the new build once nothing in it is unsaved, open or being
+typed in, or when you go to another page. Until then it says that Tailory was updated.
+
+An application's printed page is kept until something it prints changes (`src/server/prints.ts`). The
+board prints one at a time and lets commands go first between layouts.
 
 ## The command line
 
@@ -164,7 +194,7 @@ The code:
 - `src/protocol.ts` is what the command and the server agree on. `src/shared` is code both use, the
   table of commands among it.
 - `src/server/main.ts` starts the server. `src/server/http.ts` holds the loopback check, the
-  browser's files, `/cli/`, `/presence`, and stopping. `src/middleware.ts` answers `/download/`.
+  browser's files, `/cli/`, and stopping. `src/middleware.ts` answers `/download/` and `/presence`.
 - `src/server/*-functions.ts` are the server functions the pages call; each hands its work to a
   plain module (`pages.ts`, `profile-page.ts`, `tailor-page.ts`, `application-page.ts`) that tests
   drive directly.

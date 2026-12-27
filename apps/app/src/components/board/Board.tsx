@@ -16,10 +16,12 @@ import {
 } from "solid-js";
 
 import { COLUMNS, columnsOf, moveTo, type Preview, type Standing } from "../../lib/board";
+import { wrote } from "../../lib/live";
 import { flip, play, prefersReducedMotion } from "../../lib/motion";
 import { toast } from "../../lib/toast";
-import { changeApplication, getPageResults } from "../../server/functions";
-import type { ApplicationRow } from "../../server/pages";
+import { keepUnsaved } from "../../lib/unsaved";
+import { changeApplication } from "../../server/functions";
+import type { ApplicationRow, WriteResult } from "../../server/pages";
 import { undoLoggedChange } from "../../server/review-functions";
 import { Button } from "../Button";
 import { Dialog } from "../Dialog";
@@ -73,12 +75,6 @@ export function Board(props: { rows: ApplicationRow[] }) {
   const [closing, setClosing] = createSignal<{ id: string; refocus: boolean } | null>(null);
   const [announcement, setAnnouncement] = createSignal("");
 
-  // Page results take a moment to fit, so the cards show first.
-  const pages = createMemo(() => getPageResults(props.rows.map((row) => row.id)));
-  const versions = createMemo(
-    () => new Map(props.rows.map((row) => [row.id, row.updatedAt] as const))
-  );
-
   const columns = createMemo(() =>
     columnsOf(rows(), { query: query(), showArchived: showArchived(), preview: preview() })
   );
@@ -117,6 +113,24 @@ export function Board(props: { rows: ApplicationRow[] }) {
   };
 
   // ── Saving ────────────────────────────────────────────────────────────────────────────────
+
+  /** The writes under way. Until they land, the board is ahead of the server. */
+  const sending = new Set<Promise<unknown>>();
+  const send = async <T,>(work: Promise<WriteResult<T>>): Promise<WriteResult<T>> => {
+    sending.add(work);
+    try {
+      const result = await work;
+      if (result.ok) wrote();
+      return result;
+    } catch {
+      return { ok: false, error: OFFLINE };
+    } finally {
+      sending.delete(work);
+    }
+  };
+  onSettled(() =>
+    keepUnsaved({ pending: () => sending.size > 0, save: () => Promise.allSettled(sending) })
+  );
 
   /**
    * Moves a card to `status` and saves it. Closing needs to know how it ended, so without an
@@ -161,11 +175,13 @@ export function Board(props: { rows: ApplicationRow[] }) {
       if (refocus) focusCard(id);
     });
 
-    const result = await changeApplication(id, {
-      type: "status",
-      status: next.status,
-      ...(next.status === "closed" ? { outcome: next.outcome } : {}),
-    }).catch(() => ({ ok: false as const, error: OFFLINE }));
+    const result = await send(
+      changeApplication(id, {
+        type: "status",
+        status: next.status,
+        ...(next.status === "closed" ? { outcome: next.outcome } : {}),
+      })
+    );
 
     if (!result.ok) {
       // Loud: the card goes back where it was, and the toast says why.
@@ -198,10 +214,7 @@ export function Board(props: { rows: ApplicationRow[] }) {
       Object.keys(before).map((key) => [key, row[key as keyof ApplicationRow]])
     ) as Partial<ApplicationRow>;
     await animate(() => patch(id, before));
-    const result = await undoLoggedChange(changeId).catch(() => ({
-      ok: false as const,
-      error: OFFLINE,
-    }));
+    const result = await send(undoLoggedChange(changeId));
     if (!result.ok) {
       await animate(() => patch(id, after));
       toast(`Couldn’t undo for ${name}. ${result.error}`, { tone: "error" });
@@ -213,10 +226,7 @@ export function Board(props: { rows: ApplicationRow[] }) {
     if (!row) return;
     const name = row.company || "The application";
     await animate(() => patch(id, { archived }));
-    const result = await changeApplication(id, { type: "archive", archived }).catch(() => ({
-      ok: false as const,
-      error: OFFLINE,
-    }));
+    const result = await send(changeApplication(id, { type: "archive", archived }));
     if (!result.ok) {
       await animate(() => patch(id, { archived: !archived }));
       toast(`Couldn’t ${archived ? "archive" : "unarchive"} ${name}. ${result.error}`, {
@@ -651,8 +661,6 @@ export function Board(props: { rows: ApplicationRow[] }) {
                   {(row) => (
                     <BoardCard
                       row={row()}
-                      page={() => pages()[row().id]}
-                      version={versions().get(row().id) ?? row().updatedAt}
                       lifted={lifted() === row().id}
                       slot={dragging() === row().id}
                       describedBy={helpId}

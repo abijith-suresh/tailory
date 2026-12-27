@@ -1,11 +1,15 @@
 import type { ApplicationOutcome, ApplicationStatus } from "@tailory/core";
-import { createEffect, createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, onSettled, Show } from "solid-js";
 
 import { fullTime, timeAgo } from "../../lib/applications";
 import { createAutosave } from "../../lib/autosave";
-import { toast } from "../../lib/toast";
+import { createSeen } from "../../lib/seen";
+import { failedSaveToast } from "../../lib/toast";
+import { keepUnsaved } from "../../lib/unsaved";
 import type { ApplicationRecord } from "../../server/data";
+import type { WriteResult } from "../../server/pages";
 import type { PageResult } from "../../server/render";
+import { ConflictDialog, createConflict } from "../ConflictDialog";
 import { Icon } from "../Icon";
 import { Segmented } from "../Segmented";
 import { Switch } from "../Switch";
@@ -20,8 +24,8 @@ type JobDetailsProps = {
   application: ApplicationRecord;
   page: PageResult | null;
   onFit: (fit: { pageTarget?: number | null; autoFit?: boolean }) => void;
-  /** Saves the notes. Resolves true once they are saved. */
-  saveNotes: (notes: string) => Promise<boolean>;
+  /** Saves the notes, over any of those in `seen`. */
+  saveNotes: (notes: string, seen: string[]) => Promise<WriteResult<unknown>>;
 };
 
 const shortDate = (iso: string) =>
@@ -45,27 +49,61 @@ export function JobDetails(props: JobDetailsProps) {
   const [jdOpen, setJdOpen] = createSignal(false);
   const [notes, setNotes] = createSignal(props.application.notes);
 
+  const first = props.application.notes;
+  const texts = createSeen();
+  const conflict = createConflict();
   const autosave = createAutosave({
-    save: async () => ((await props.saveNotes(notes())) ? "saved" : "failed"),
-    onStatus: (status) => {
-      if (status === "error") {
-        toast("Couldn’t save your notes. They’re still here.", {
-          tone: "error",
-          action: { label: "Retry", run: () => void autosave.flush() },
-        });
+    save: async () => {
+      const typed = notes();
+      const seen = texts.of("notes", first);
+      texts.add("notes", typed);
+      const result = await props.saveNotes(typed, seen);
+      if (result.ok) {
+        texts.settle("notes", typed);
+        return "saved";
       }
+      if (!result.conflict) return { refused: result.error };
+      conflict.ask(result.conflict);
+      return "conflict";
     },
+    onStatus: failedSaveToast(
+      "Couldn’t save your notes. They’re still here.",
+      () => void autosave.flush()
+    ),
   });
-  // An undo can change the notes under this field. What is being typed stays.
+  // The notes can change under this field. What is being typed stays.
   createEffect(
-    () => props.application.notes,
-    (saved) => {
-      if (!autosave.pending()) setNotes(saved);
+    () => props.application,
+    ({ notes: saved }) => {
+      if (autosave.pending()) return;
+      texts.settle("notes", saved);
+      setNotes(saved);
     }
   );
-  onCleanup(() => {
-    void autosave.flush();
-    autosave.dispose();
+
+  const settle = (keep: "yours" | "theirs") => {
+    const theirs = conflict.settle()?.clashes[0]?.theirs ?? "";
+    texts.add("notes", theirs);
+    if (keep === "yours") void autosave.retry();
+    else {
+      setNotes(theirs);
+      autosave.reset();
+    }
+  };
+
+  onSettled(() => {
+    const done = keepUnsaved({
+      pending: autosave.pending,
+      save: () => {
+        conflict.open();
+        return autosave.flush();
+      },
+      refused: autosave.refused,
+    });
+    return () => {
+      done();
+      autosave.dispose();
+    };
   });
 
   const targets = () => {
@@ -152,6 +190,7 @@ export function JobDetails(props: JobDetailsProps) {
         </label>
         <textarea
           id="job-notes"
+          data-path="application/notes"
           class="input textarea job__notes"
           rows={4}
           placeholder="Interview dates, people, salary…"
@@ -159,10 +198,13 @@ export function JobDetails(props: JobDetailsProps) {
           onInput={(event) => {
             setNotes(event.currentTarget.value);
             autosave.changed();
+            conflict.remind();
           }}
           onBlur={() => void autosave.flush()}
         />
       </section>
+
+      <ConflictDialog conflict={conflict} onSettle={settle} />
 
       <section class="job__section" aria-labelledby="job-timeline">
         <h2 class="job__title" id="job-timeline">

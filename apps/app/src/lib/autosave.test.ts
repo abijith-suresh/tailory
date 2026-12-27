@@ -3,13 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type AutosaveStatus, createAutosave, type SaveOutcome } from "./autosave";
 
 /** A save the test settles by hand, recording what each call sent. */
-const harness = (outcomes: SaveOutcome[] = []) => {
+const harness = (outcomes: (SaveOutcome | Error)[] = []) => {
   const statuses: AutosaveStatus[] = [];
   const sent: number[] = [];
   let version = 0;
   const save = vi.fn(async () => {
     sent.push(version);
-    return outcomes.shift() ?? "saved";
+    const outcome = outcomes.shift() ?? "saved";
+    if (outcome instanceof Error) throw outcome;
+    return outcome;
   });
   const autosave = createAutosave({ save, onStatus: (s) => statuses.push(s), delay: 800 });
   const edit = () => {
@@ -67,7 +69,7 @@ describe("createAutosave", () => {
   });
 
   it("keeps a failed save's edits for the next edit, without retrying on its own", async () => {
-    const { autosave, save, statuses, edit } = harness(["failed"]);
+    const { autosave, save, statuses, edit } = harness([new Error("offline")]);
     edit();
     await vi.advanceTimersByTimeAsync(800);
     expect(statuses.at(-1)).toBe("error");
@@ -80,15 +82,22 @@ describe("createAutosave", () => {
     expect(statuses.at(-1)).toBe("saved");
   });
 
-  it("treats a save that throws as failed", async () => {
-    const statuses: AutosaveStatus[] = [];
-    const autosave = createAutosave({
-      save: () => Promise.reject(new Error("offline")),
-      onStatus: (s) => statuses.push(s),
-    });
+  it("says why a save was refused until the next edit", async () => {
+    const save = vi.fn(async (): Promise<SaveOutcome> => ({ refused: "Too long" }));
+    const onStatus = vi.fn();
+    const autosave = createAutosave({ save, onStatus });
     autosave.changed();
+    expect(autosave.refused()).toBeNull();
     await autosave.flush();
-    expect(statuses.at(-1)).toBe("error");
+    expect(onStatus).toHaveBeenLastCalledWith("error", "Too long");
+    expect(autosave.pending()).toBe(true);
+    expect(autosave.refused()).toBe("Too long");
+
+    save.mockResolvedValue("saved");
+    autosave.changed();
+    expect(autosave.refused()).toBeNull();
+    await autosave.flush();
+    expect(autosave.pending()).toBe(false);
   });
 
   it("stops on a conflict until the editor resets or retries", async () => {

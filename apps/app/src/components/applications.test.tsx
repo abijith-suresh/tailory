@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CardPage } from "../lib/board";
 import type { ApplicationRow } from "../server/pages";
 import { BoardCard } from "./board/BoardCard";
+import { PageFit } from "./board/PageFit";
 import { renderHtml } from "./render.testing";
 
 const row = (
@@ -19,6 +20,7 @@ const row = (
   statusChangedAt: new Date().toISOString(),
   updatedAt: new Date().toISOString(),
   waiting: null,
+  print: id,
   ...overrides,
 });
 
@@ -31,13 +33,11 @@ const fits: CardPage = {
 };
 
 describe("BoardCard", () => {
-  const card = (overrides: Partial<ApplicationRow>, page = fits) =>
+  const card = (overrides: Partial<ApplicationRow>) =>
     renderHtml(() => (
       <ul>
         <BoardCard
           row={row("a", "applied", overrides)}
-          page={() => page}
-          version="v1"
           lifted={false}
           slot={false}
           describedBy="help"
@@ -51,21 +51,22 @@ describe("BoardCard", () => {
       </ul>
     ));
 
-  it("links the company to the application and shows the role, page fit and last move", () => {
+  it("links the company to the application and shows the role and last move", () => {
     const doc = card({});
     const link = doc.querySelector(".board-card__link");
     expect(link?.getAttribute("href")).toBe("/applications/a");
     expect(link?.textContent).toBe("Company a");
     expect(link?.getAttribute("aria-describedby")).toBe("help");
     expect(doc.querySelector(".board-card__role")?.textContent).toBe("Engineer");
-    expect(doc.querySelector(".page-fit")?.textContent).toBe("1 page");
+    expect(doc.querySelector(".page-fit")?.textContent).toBe("Fitting…");
     expect(doc.querySelector(".board-card__moved")?.textContent).toBe("Moved just now");
     expect(doc.querySelector(".board-card__agent")).toBeNull();
     expect(doc.querySelector(".board-card__tags")).toBeNull();
   });
 
   it("says how far over the page target it runs", () => {
-    const doc = card({}, { ...fits, fits: false, pageTarget: 1, pagesNeeded: 2, linesOver: 3 });
+    const over = { ...fits, fits: false, pageTarget: 1, pagesNeeded: 2, linesOver: 3 };
+    const doc = renderHtml(() => <PageFit page={over} />);
     const fit = doc.querySelector(".page-fit");
     expect(fit?.textContent).toBe("3 lines over 1 page");
     expect(fit?.getAttribute("data-state")).toBe("over");

@@ -1,22 +1,22 @@
 import { Title } from "@solidjs/meta";
 import { useParams } from "@solidjs/router";
-import { createMemo, Loading, Show } from "solid-js";
+import { Loading, Show } from "solid-js";
 
 import { LinkButton } from "../components/Button";
 import { EmptyState } from "../components/EmptyState";
 import { EditorSkeleton } from "../components/Skeleton";
 import { TailorEditor } from "../components/tailor/TailorEditor";
+import { live } from "../lib/live";
 import { getTailorState } from "../server/tailor-functions";
 
 /** Tailor one application in the section editor: /applications/:id/tailor. */
 export default function Tailor() {
   const params = useParams<{ id: string }>();
-  const state = createMemo(() => getTailorState(params.id));
+  const [state] = live(() => params.id, getTailorState);
   return (
     <Loading fallback={<EditorSkeleton />}>
       <Show
         when={state()}
-        keyed
         fallback={
           <>
             <Title>Not found · Tailory</Title>
@@ -36,11 +36,12 @@ export default function Tailor() {
           </>
         }
       >
-        {(initial) => (
-          <>
-            <Title>{`Tailor · ${initial.application.company || "Application"} · Tailory`}</Title>
-            <TailorEditor initial={initial} />
-          </>
+        {(shown) => (
+          // A new id is a new editor: nothing from the last application carries over.
+          <Show when={shown().application.id} keyed>
+            <Title>{`Tailor · ${shown().application.company || "Application"} · Tailory`}</Title>
+            <TailorEditor state={shown()} />
+          </Show>
         )}
       </Show>
     </Loading>

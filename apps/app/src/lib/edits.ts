@@ -80,6 +80,13 @@ export const diff = (before: unknown, after: unknown, path: Path = []): Edit[] =
   return [{ path, before, after }];
 };
 
+/** What `document` has at `path`. */
+export const valueAt = (document: unknown, path: Path): unknown =>
+  path.reduce<unknown>((value, key) => {
+    if (!Array.isArray(value)) return (value as Tree | null | undefined)?.[key];
+    return key === ORDER ? value.map(({ id }) => id) : value.find(({ id }) => id === key);
+  }, document);
+
 /** Whether one path is the other, or is inside it. */
 export const overlaps = (a: Path, b: Path) =>
   a.slice(0, b.length).every((key, index) => key === b[index]);
@@ -128,6 +135,26 @@ const carryPath = (path: Path, from: unknown, onto: unknown): unknown => {
 /** `onto`, with what `from` has at each of `paths`. */
 export const carry = (paths: readonly Path[], from: Tree, onto: Tree): Tree =>
   paths.reduce((tree, path) => carryPath(path, from, tree) as Tree, onto);
+
+/**
+ * `theirs` with what changed from `base` to `mine` on top, and where the two changed the same thing
+ * differently: `before` is theirs, `after` is mine.
+ */
+export const merge = (base: Tree, mine: Tree, theirs: Tree): { merged: Tree; clashes: Edit[] } => {
+  const others = diff(base, theirs).map(({ path }) => path);
+  // A line changed here in an entry that is gone there brings the whole entry.
+  const paths = diff(base, mine).map(({ path }) =>
+    others.reduce(
+      (whole, other) => (overlaps(whole, other) && other.length < whole.length ? other : whole),
+      path
+    )
+  );
+  const merged = carry(paths, mine, theirs);
+  const clashes = diff(theirs, merged).filter(({ path }) =>
+    others.some((other) => overlaps(other, path))
+  );
+  return { merged, clashes };
+};
 
 /**
  * `document` with the edits from `before` to `after` taken back. What has changed again since
