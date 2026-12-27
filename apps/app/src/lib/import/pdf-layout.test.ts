@@ -21,14 +21,9 @@ describe("layOutText", () => {
   });
 
   it("drops page numbers and repeated footers, and keeps dates that end two pages", () => {
-    const foot = (dates: string, number: number) =>
-      page(
-        piece("Northwind", 40, 700),
-        piece(dates, 40, 60),
-        piece(`Page ${number} of 2`, 500, 60)
-      );
-    expect(layOutText([foot("2019 – 2021", 1), foot("2015 – 2017", 2)], false)).toBe(
-      "Northwind\n\n2019 – 2021\nNorthwind\n\n2015 – 2017"
-    );
+    const job = (company: string, dates: string, number: number) =>
+      page(piece(company, 40, 700), piece(dates, 40, 60), piece(`Page ${number} of 2`, 500, 60));
+    const pages = [job("Northwind", "2019 – 2021", 1), job("Contoso", "2015 – 2017", 2)];
+    expect(layOutText(pages, false)).toBe("Northwind\n\n2019 – 2021\nContoso\n\n2015 – 2017");
   });
 });

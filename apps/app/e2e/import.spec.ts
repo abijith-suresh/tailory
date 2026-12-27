@@ -94,7 +94,11 @@ for (const name of ["libreoffice.docx", "libreoffice.pdf", "chromium.pdf"]) {
   });
 }
 
-const people = JSON.parse(readFileSync(join(fixtures, "layouts", "people.json"), "utf8"));
+/** The store writes months short, and LaTeX prints its own apostrophe. */
+const plain = (json: string) =>
+  JSON.parse(json.replaceAll("’", "'").replace(/"([A-Z][a-z]{2})[a-z]+ (\d{4})"/g, '"$1 $2"'));
+
+const people = plain(readFileSync(join(fixtures, "layouts", "people.json"), "utf8"));
 
 /** Who each file in layouts/ is about, and the section it leaves out. */
 for (const [name, person, ...without] of [
@@ -113,7 +117,8 @@ for (const [name, person, ...without] of [
   ["word-plain.pdf", "marketer"],
 ] as const) {
   test(`layouts/${name} puts every entry and sentence where it belongs`, async ({ page }) => {
-    const { profile } = await importResume(page, join("layouts", name));
+    const imported = await importResume(page, join("layouts", name));
+    const profile: Profile = plain(JSON.stringify(imported.profile));
 
     const { basics, skills, ...sections } = people[person];
     const { location, ...header } = basics;

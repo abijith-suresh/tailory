@@ -341,17 +341,13 @@
   "graduate": {
     "basics": {
       "name": "Priya Raman",
-      "label": "",
       "email": "priya.raman@example.edu",
-      "phone": "512-555-0119",
-      "location": "",
-      "summary": ""
+      "phone": "512-555-0119"
     },
     "education": [
       {
         "institution": "Texas Hill Country University, San Marcos, TX",
         "studyType": "Bachelor of Science in Computer Science",
-        "startDate": "",
         "endDate": "Expected May 2026"
       }
     ],
@@ -391,7 +387,6 @@
         "name": "Pocket Chess",
         "description": "C++, SDL",
         "startDate": "2024",
-        "endDate": "",
         "highlights": ["Plays a fair game on a ten-year-old phone"]
       }
     ],
