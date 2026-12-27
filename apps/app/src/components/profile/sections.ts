@@ -28,7 +28,7 @@ export type FieldSpec = {
 export type SectionSpec = {
   key: ProfileSection;
   title: string;
-  /** One entry and many, in "4 roles" and "Delete role". */
+  /** One entry and many, in "4 roles" and "Add role". */
   one: string;
   many: string;
   fields: FieldSpec[];

@@ -382,7 +382,7 @@ export function ListPane(props: ListPaneProps) {
     if (at < 0) return;
     const removed = structuredClone(snapshot(entry)) as Entry;
     const label = props.spec.rowTitle(entry) || `this ${props.spec.one}`;
-    // Focus was on Delete, which goes with the row: it moves to the next row, else the one
+    // Focus was on Remove, which goes with the row: it moves to the next row, else the one
     // before, else Add.
     const shown = rows();
     const here = shown.findIndex((item) => item.id === entry.id);
@@ -400,7 +400,7 @@ export function ListPane(props: ListPaneProps) {
         : pane?.querySelector<HTMLElement>("[data-add-entry]")
       )?.focus()
     );
-    toast(`Deleted ${label}`, {
+    toast(`Removed ${label}`, {
       action: {
         label: "Undo",
         run: () => {
@@ -542,7 +542,7 @@ export function ListPane(props: ListPaneProps) {
                       />
                       <div class="entry-row__foot">
                         <Button variant="danger" size="small" onClick={() => remove(entry())}>
-                          Delete
+                          Remove
                         </Button>
                         <Button size="small" onClick={() => done(entry())}>
                           Done
