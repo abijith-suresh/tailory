@@ -626,10 +626,6 @@ export function normalizeResume(data: ResumeSchema): ResumeSchema {
   };
 }
 
-export function serializeNormalizedResume(data: ResumeSchema): string {
-  return JSON.stringify(normalizeResume(data));
-}
-
 export function validateResumeForExport(data: ResumeSchema): ResumeExportValidationResult {
   const normalizedResume = normalizeResume(data);
 

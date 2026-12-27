@@ -144,18 +144,6 @@ function parseObjectArray<T>(
   });
 }
 
-export function parseJsonResumeString(source: string): ResumeSchema {
-  return parseJsonResumeDocument(parseJsonSource(source));
-}
-
-function parseJsonSource(source: string): unknown {
-  try {
-    return JSON.parse(source);
-  } catch {
-    throw new Error("This isn't valid JSON.");
-  }
-}
-
 /**
  * The paths of values the import doesn't keep: fields Tailory has no place for, such as `meta` or
  * `work.team`, and fields of the wrong type. `read` is what the import took from `value`.
@@ -433,8 +421,4 @@ export function exportJsonResumeDocument(resume: ResumeSchema): Record<string, u
     references: stripIds<ResumeReference>(normalized.references),
     projects: stripIds<ResumeProject>(normalized.projects),
   }) as Record<string, unknown>;
-}
-
-export function exportJsonResumeString(resume: ResumeSchema): string {
-  return JSON.stringify(exportJsonResumeDocument(resume), null, 2);
 }

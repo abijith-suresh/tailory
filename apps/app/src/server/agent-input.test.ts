@@ -1,4 +1,4 @@
-import { exportJsonResumeString, parseJsonResumeString } from "@tailory/core";
+import { exportJsonResumeDocument, parseJsonResumeDocument } from "@tailory/core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { CommandName } from "../shared/commands";
@@ -399,8 +399,8 @@ describe("replacing the profile", () => {
 
   it("keeps what applications print when the person imports the profile's own export", async () => {
     const before = await tailored();
-    const file = exportJsonResumeString(getProfile(you).resume);
-    const imported = importProfile(you, parseJsonResumeString(file), "maya.json", true);
+    const file = exportJsonResumeDocument(getProfile(you).resume);
+    const imported = importProfile(you, parseJsonResumeDocument(file), "maya.json", true);
     expect(imported).toMatchObject({ ok: true, changeId: null });
     expect(await printed()).toEqual(before);
   });

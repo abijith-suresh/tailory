@@ -81,17 +81,13 @@ export function sameText(a: string, b: string): boolean {
   return a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
 }
 
-function isStale(items: Map<string, ProfileItem>, rewording: Rewording): boolean {
-  const current = readProfileText(items, rewording.itemId, rewording.field);
-  return current !== null && !sameText(current, rewording.baseText);
-}
-
 /**
  * True when the profile text has changed since the application reworded it. A rewording of an
  * item the profile no longer has is not stale; it no longer prints.
  */
-export function isRewordingStale(profile: ResumeSchema, rewording: Rewording): boolean {
-  return isStale(indexProfileItems(profile), rewording);
+function isStale(items: Map<string, ProfileItem>, rewording: Rewording): boolean {
+  const current = readProfileText(items, rewording.itemId, rewording.field);
+  return current !== null && !sameText(current, rewording.baseText);
 }
 
 export function findRewording(

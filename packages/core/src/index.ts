@@ -4,7 +4,6 @@
 // The text parser lives at `@tailory/core/parser` so callers can load it lazily, and test fixtures
 // live at `@tailory/core/testing`.
 export * from "./applications/application.ts";
-export * from "./applications/counts.ts";
 export * from "./applications/items.ts";
 export * from "./applications/resolve.ts";
 export * from "./applications/section-order.ts";

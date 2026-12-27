@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { exportJsonResumeDocument } from "../resume/json.ts";
 import { normalizeResume } from "../resume/normalize.ts";
 import { bullet, job, sampleApplication, sampleProfile } from "../test/support.ts";
-import { findRewording, isRewordingStale, resolveApplication, sameText } from "./resolve.ts";
+import { findRewording, resolveApplication, sameText } from "./resolve.ts";
 
 function reworded(itemId: string, field: string, text: string, baseText: string) {
   return { itemId, field, text, baseText };
@@ -193,6 +193,13 @@ describe("resolveApplication", () => {
 });
 
 describe("rewording helpers", () => {
+  const isStale = (
+    profile: ReturnType<typeof sampleProfile>,
+    rewording: ReturnType<typeof reworded>
+  ) =>
+    resolveApplication(profile, { excluded: [], rewordings: [rewording] }).staleRewordings.length >
+    0;
+
   it("finds an application's wording for a field", () => {
     const rewording = reworded("work-a", "position", "Design lead", "Senior designer");
     const application = sampleApplication({ rewordings: [rewording] });
@@ -205,19 +212,19 @@ describe("rewording helpers", () => {
     const profile = sampleProfile();
     const rewording = reworded("bullet-a1", "text", "Rebuilt scheduling", "Redesigned scheduling");
 
-    expect(isRewordingStale(profile, rewording)).toBe(false);
+    expect(isStale(profile, rewording)).toBe(false);
 
     bullet(profile, 0, 0).text = "Redesigned scheduling for 4,000 teams";
-    expect(isRewordingStale(profile, rewording)).toBe(true);
+    expect(isStale(profile, rewording)).toBe(true);
   });
 
   it("does not flag spacing-only changes or rewordings of deleted items", () => {
     const profile = sampleProfile();
 
-    expect(
-      isRewordingStale(profile, reworded("basics", "label", "Lead", "  Product   designer "))
-    ).toBe(false);
-    expect(isRewordingStale(profile, reworded("gone", "text", "New", "Old"))).toBe(false);
+    expect(isStale(profile, reworded("basics", "label", "Lead", "  Product   designer "))).toBe(
+      false
+    );
+    expect(isStale(profile, reworded("gone", "text", "New", "Old"))).toBe(false);
     expect(sameText(" a  b ", "a b")).toBe(true);
   });
 
@@ -225,8 +232,8 @@ describe("rewording helpers", () => {
     const profile = sampleProfile();
     const rewording = reworded("work-b", "summary", "Ran research.", "");
 
-    expect(isRewordingStale(profile, rewording)).toBe(false);
+    expect(isStale(profile, rewording)).toBe(false);
     job(profile, 1).summary = "Research and prototypes.";
-    expect(isRewordingStale(profile, rewording)).toBe(true);
+    expect(isStale(profile, rewording)).toBe(true);
   });
 });
