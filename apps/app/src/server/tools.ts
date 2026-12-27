@@ -457,7 +457,7 @@ export const tailoringChanges = (
     if (both.length) {
       throw new Problem(
         "input",
-        `Both excluded and included: ${both.join(", ")}.`,
+        `In both exclude and include: ${both.join(", ")}.`,
         "Give each id in one of the two."
       );
     }
