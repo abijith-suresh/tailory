@@ -1204,6 +1204,16 @@ Engineer
       "Maya Fernandes\nmaya@example.com\n\nProjects\nRiver Map – A guide for walkers\n2021 – 2022 · Leeds\n",
       { projects: [{ name: "River Map – A guide for walkers", description: "Leeds" }] },
     ],
+    [
+      "a certificate with Issued before its date",
+      "Maya Fernandes\nmaya@example.com\n\nLicenses & certifications\nCAMS\nACAMS\nIssued Mar 2016\n",
+      { certificates: [{ name: "CAMS", issuer: "ACAMS", date: "Mar 2016" }] },
+    ],
+    [
+      "numbered headings",
+      "Maya Fernandes\nmaya@example.com\n\n# 4. Prizes\nMooting Prize, Gray's Inn, 2018\n",
+      { awards: [{ title: "Mooting Prize", awarder: "Gray's Inn", date: "2018" }] },
+    ],
   ])("reads %s", async (_, text, expected) => {
     const { data } = await parseResume(text);
 

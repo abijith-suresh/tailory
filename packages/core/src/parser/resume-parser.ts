@@ -655,7 +655,9 @@ function parseCertificates(text: string): ResumeCertificate[] {
   if (isStacked) {
     return read.map((entry) => {
       const [name = "", ...others] = entry.headings;
-      const issuer = [...others, ...entry.notes].join(", ").replace(/^issued by\s+|,$/gi, "");
+      const issuer = [...others, ...entry.notes]
+        .join(", ")
+        .replace(/^issued by\s+|,?(?: issued)?$/gi, "");
       return { id: id(), name, issuer, date: oneDate(entry), url: entry.urls[0] ?? "" };
     });
   }
