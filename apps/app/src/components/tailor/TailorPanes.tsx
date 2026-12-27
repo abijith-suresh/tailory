@@ -140,6 +140,9 @@ function RewordBox(props: {
         box = element;
       }}
       class={["reword", { "reword--field": props.visibleLabel }]}
+      // A click on anything in the box that takes no focus, like a checkbox's words, leaves focus
+      // on the box instead of closing it.
+      tabindex={-1}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         event.preventDefault();
