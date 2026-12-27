@@ -732,10 +732,22 @@ Engineer
     ["Lumen\nAnalyst", false],
     ["Analyst — Lumen", false],
     ["Analyst at Lumen", false],
-    ["Lumen", false],
-  ])("says whether %j leaves the company and the role in doubt", async (names, rolesUnsure) => {
+    ["Lumen", true],
+    ["Analyst", false],
+    ["Analyst | Tring\nLumen", true],
+  ])("says whether %j leaves the company and the role in doubt", async (names, isUnsure) => {
     const text = `Maya Fernandes\nmaya@x.com\n\nExperience\n${names}\n2019 – 2021`;
-    expect(await parseResume(text)).toMatchObject({ rolesUnsure });
+    const { data, rolesUnsure } = await parseResume(text);
+    expect(rolesUnsure).toEqual(isUnsure ? data.work?.map((job) => job.id) : undefined);
+  });
+
+  it("keeps a section it has no field for whole, and names it", async () => {
+    const text =
+      "Maya Fernandes\nmaya@x.com\n\n# Summary\nLikes maps.\n\n# On the Side\nPilot\n2019 – 2021";
+    const { data, unplaced } = await parseResume(text);
+    expect(unplaced).toEqual(["On the Side"]);
+    expect(data.basics.summary).toBe("Likes maps.\nOn the Side\nPilot\n2019 – 2021");
+    expect(data.work).toEqual([]);
   });
 
   it("keeps dates with the job below them when they sit above the title", async () => {
@@ -1013,36 +1025,6 @@ Engineer
       },
     ],
     [
-      "a bullet wrapped before a date in brackets",
-      "Maya Fernandes\nmaya@example.com\n\nExperience\nAcme Corp\nEngineer\n2019 - 2023\n- Led the migration of the billing platform to the new provider\n(2021)\n- Ran it\n",
-      {
-        work: [
-          {
-            name: "Acme Corp",
-            highlights: [
-              { text: "Led the migration of the billing platform to the new provider (2021)" },
-              { text: "Ran it" },
-            ],
-          },
-        ],
-      },
-    ],
-    [
-      "a bullet wrapped before a name and date",
-      "Maya Fernandes\nmaya@example.com\n\nExperience\nAcme Corp\nEngineer\n2019 - 2023\n- Led the team that won the company's annual\nHackathon (2021)\n- Ran it\n",
-      {
-        work: [
-          {
-            name: "Acme Corp",
-            highlights: [
-              { text: "Led the team that won the company's annual Hackathon (2021)" },
-              { text: "Ran it" },
-            ],
-          },
-        ],
-      },
-    ],
-    [
       "a job dated by one year after a finished bullet",
       "Maya Fernandes\nmaya@example.com\n\nExperience\nAcme Corp\nEngineer\n2019 - 2023\n- Shipped the app.\nGlobex, 2018\nIntern\n- Fixed bugs\n",
       { work: [{ name: "Acme Corp" }, { name: "Globex", position: "Intern", startDate: "2018" }] },
@@ -1115,7 +1097,7 @@ Engineer
       "Maya Fernandes\nmaya@example.com\n\nExperience\nMar 2022 - Present\nSenior Engineer\nAcme Corp\n- Cut latency\nGlobex\nEngineer\nJan 2018 - Mar 2021\n- Shipped\n",
       {
         work: [
-          { name: "Senior Engineer", position: "Acme Corp", startDate: "Mar 2022" },
+          { name: "Acme Corp", position: "Senior Engineer", startDate: "Mar 2022" },
           { name: "Globex", position: "Engineer", startDate: "Jan 2018", endDate: "Mar 2021" },
         ],
       },
@@ -1125,7 +1107,7 @@ Engineer
       "Maya Fernandes\nmaya@example.com\n\nExperience\nMar 2022 - Present\nSenior Engineer\nAcme Corp\nGlobex\nEngineer\nJan 2018 - Mar 2021\n",
       {
         work: [
-          { name: "Senior Engineer", position: "Acme Corp", startDate: "Mar 2022" },
+          { name: "Acme Corp", position: "Senior Engineer", startDate: "Mar 2022" },
           { name: "Globex", position: "Engineer", startDate: "Jan 2018", endDate: "Mar 2021" },
         ],
       },

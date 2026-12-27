@@ -112,6 +112,7 @@ export function takeDates(value: string): Dates | null {
     endDate: planned ? `${planned[1]} ${startDate}` : endDate,
     rest: `${isSince ? "" : planned ? before.slice(0, planned.index) : before} ${line.slice(match.index + match[0].length)}`
       .replace(/\(\s*\)\.?/g, " ")
+      .replace(/\(\s*,\s*/g, "(")
       .replace(/\s+/g, " ")
       .replace(/^[\s|,;:·–—-]+|[\s|,;:·–—-]+\.?$/g, ""),
   };
@@ -192,16 +193,23 @@ export function readLines(text: string): Line[] {
   return lines;
 }
 
-/** Rejoins a sentence a PDF wrapped: a line in lower case carries on a line that didn't end. */
+/** A sentence never ends with one of these. */
+const OPEN_END_RE = /\s(?:across|and|at|between|by|for|from|in|into|of|on|or|the|to|with)$/;
+
+/**
+ * Rejoins a sentence a PDF wrapped: a line in lower case carries on a line that didn't end, and
+ * any line carries on one that stops at a word such as "and".
+ */
 export function unwrap(text: string): string {
   return text
     .split("\n")
     .reduce<string[]>((lines, value) => {
       const line = value.trim();
       const above = lines.at(-1) ?? "";
-      const continues =
-        /^[a-z]+(?=[\s,.;:!?)]|$)/.test(line) && !isBullet(line) && isUnfinished(above);
-      if (continues && wordCount(above) >= 5 && !findUrls(line).length) {
+      const continues = OPEN_END_RE.test(above)
+        ? /^[^#\f]/.test(line)
+        : /^[a-z]+(?=[\s,.;:!?)]|$)/.test(line) && isUnfinished(above) && wordCount(above) >= 5;
+      if (continues && !isBullet(line) && !findUrls(line).length) {
         lines[lines.length - 1] = `${above} ${line}`;
       } else lines.push(line);
       return lines;

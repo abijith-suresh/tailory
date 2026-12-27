@@ -2,7 +2,7 @@
 
 import type { Entry } from "./entries.ts";
 import { kindOf, stripNameLabel } from "./names.ts";
-import { isKnownPlace, isPlace, splitPlace } from "./places.ts";
+import { isCity, isKnownPlace, isPlace, splitPlace } from "./places.ts";
 
 /** What a job's heading says, before anyone knows which name is which. */
 interface Heading {
@@ -12,6 +12,8 @@ interface Heading {
   isOneLine: boolean;
   /** "Analyst at Northwind" says it all. */
   isPlain: boolean;
+  /** The company and the place may be each other. */
+  isGuess?: boolean;
   location: string;
   rest: string[];
 }
@@ -96,7 +98,16 @@ function readHeading(entry: Entry, cities: Set<string>, shape: Shape): Heading {
 
   const cells = rows.flat();
   const hasNames = rows.length === 1 || cells.length > 2 || dashed.length === 2;
-  const place = hasNames && cells.slice(1).findLast((cell) => isPlace(cell) || cities.has(cell));
+  // A name beside another, when a role and a company are there without it: "Northwind | Leeds".
+  const pair = rows.find((row) => row.length > 1) ?? [];
+  const town = pair.slice(1).findLast((cell) => !kindOf(cell) && isCity(cell));
+  const isSpare = cells.length === 3 && cells.filter((cell) => kindOf(cell) > 0).length < 2;
+  const placed = cells.slice(1).findLast((cell) => isPlace(cell) || cities.has(cell));
+  const place = hasNames && (placed || (isSpare && town));
+  // "Analyst | Leeds" over "Northwind" looks the same as "Analyst | Northwind" over "Leeds".
+  const isGuess = Boolean(
+    town && place === town && !placed && rows.length > 1 && kindOf(pair[0] ?? "") > 0
+  );
   // "The Copper Pan, Bristol, UK" beside a role is no place, but a name with one.
   let location = alone || (place && (cells.length > 2 || !splitPlace(place).place) ? place : "");
   const left = rows.map((row) => row.filter((cell) => cell !== location)).filter((r) => r.length);
@@ -121,7 +132,16 @@ function readHeading(entry: Entry, cities: Set<string>, shape: Shape): Heading {
     const [other, ...rest] = more;
     if (other) {
       const names: Heading["names"] = [named(line), named(other)];
-      return { entry, names, isOneLine: true, isPlain: false, location, rest: [...rest, ...below] };
+      const isPlain = false;
+      return {
+        entry,
+        names,
+        isOneLine: true,
+        isPlain,
+        isGuess,
+        location,
+        rest: [...rest, ...below],
+      };
     }
   }
   const [name = "", ...below] = left.flat();
@@ -130,7 +150,7 @@ function readHeading(entry: Entry, cities: Set<string>, shape: Shape): Heading {
   const other = below.find(isOther) ?? below[0] ?? "";
   const rest = below.filter((line) => line !== other);
   const names: Heading["names"] = other ? [named(name), named(other)] : [name, ""];
-  return { entry, names, isOneLine: false, isPlain: false, location, rest };
+  return { entry, names, isOneLine: false, isPlain: false, isGuess, location, rest };
 }
 
 /** How much more the first name reads as a role than the second. */
@@ -196,14 +216,18 @@ const FREELANCE_RE = /\b(?:freelance|self-employed|independent|contract)/i;
 function shareCompanies(jobs: Job[]): Job[] {
   const shared: Job[] = [];
   let isGroup = false;
-  for (const job of jobs) {
+  for (const [index, job] of jobs.entries()) {
+    const next = jobs[index + 1];
+    const isNextCompany = Boolean(
+      job.entry.startDate && next && !next.name && next.position && covers(job.entry, next.entry)
+    );
     const above = shared.at(-1);
     const isTitle = Boolean(
       above && !above.position && !above.entry.bullets.length && covers(above.entry, job.entry)
     );
     // Among roles at one company, a name on its own is a role, if no word in it says so.
     const role: string = job.name
-      ? job.unsure && !job.position && (isTitle || isGroup)
+      ? job.unsure && !job.position && !isNextCompany && (isTitle || isGroup)
         ? job.name
         : ""
       : job.position;
@@ -214,16 +238,24 @@ function shareCompanies(jobs: Job[]): Job[] {
     }
     if (isTitle) shared.pop();
     const { notes, urls } = isTitle ? above.entry : { notes: [], urls: [] };
+    const total = isTitle ? unseenTime(above.entry, jobs.slice(index)) : [];
     shared.push({
       ...job,
       name: above.name,
       position: role,
       location: job.location || above.location,
-      rest: [...(isTitle ? above.rest : []), ...notes, ...job.rest],
+      rest: [...total, ...(isTitle ? above.rest : []), ...notes, ...job.rest],
       entry: { ...job.entry, urls: [...urls, ...job.entry.urls] },
     });
   }
   return shared;
+}
+
+/** The time at a company, when its roles don't add up to it. */
+function unseenTime({ startDate, endDate }: Entry, roles: Job[]): string[] {
+  const seen = roles.flatMap(({ entry }) => [entry.startDate, entry.endDate]);
+  const isSeen = [startDate, endDate].every((date) => !date || seen.includes(date));
+  return isSeen ? [] : [[startDate, endDate].filter(Boolean).join(" – ")];
 }
 
 const yearOf = (date: string) => Number(/\d{4}/.exec(date)?.[0] ?? Number.POSITIVE_INFINITY);
@@ -258,18 +290,29 @@ export function readJobs(entries: readonly Entry[], context: Context, orders: Na
     } else if (known) found.push(known);
   }
 
-  const jobs = headings.map(({ entry, names, isOneLine, isPlain, location, rest }): Job => {
+  const jobs = headings.map((heading): Job => {
+    const { entry, names, isOneLine, isPlain, isGuess, location, rest } = heading;
     const [first, second] = names;
     const order = found.find((other) => other.isOneLine === isOneLine);
     const own = lean(names, context.headline);
     const isCertain = isPlain || Math.abs(own) === 2 || (own !== 0 && (!second || !order));
     const roleFirst =
-      isPlain || (isCertain ? own > 0 : (order?.roleFirst ?? (isOneLine && Boolean(second))));
+      isPlain ||
+      (isCertain || (own !== 0 && order?.isMixed)
+        ? own > 0
+        : (order?.roleFirst ?? (isOneLine && Boolean(second))));
     const isFollowed = Boolean(
       second && order && (!order.isMixed || (own > 0 === order.roleFirst && own !== 0))
     );
     const [name = "", position = ""] = (roleFirst ? [second, first] : names).map(stripNameLabel);
-    return { entry, name, position, location, rest, unsure: !isCertain && !isFollowed };
+    return {
+      entry,
+      name,
+      position,
+      location,
+      rest,
+      unsure: isGuess || (!isCertain && !isFollowed),
+    };
   });
   return { jobs: shareCompanies(jobs), orders: found };
 }
