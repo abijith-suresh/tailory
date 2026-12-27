@@ -726,6 +726,18 @@ Engineer
     ]);
   });
 
+  it.each([
+    ["Lumen\nVega", true],
+    ["Vega — Lumen", true],
+    ["Lumen\nAnalyst", false],
+    ["Analyst — Lumen", false],
+    ["Analyst at Lumen", false],
+    ["Lumen", false],
+  ])("says whether %j leaves the company and the role in doubt", async (names, rolesUnsure) => {
+    const text = `Maya Fernandes\nmaya@x.com\n\nExperience\n${names}\n2019 – 2021`;
+    expect(await parseResume(text)).toMatchObject({ rolesUnsure });
+  });
+
   it("keeps dates with the job below them when they sit above the title", async () => {
     const data = await sectionOf(
       "Experience",
@@ -733,8 +745,8 @@ Engineer
     );
 
     expect(data.work).toMatchObject([
-      { name: "Senior Engineer", position: "Acme Corp", startDate: "Mar 2022" },
-      { name: "Engineer", position: "Globex", startDate: "Jan 2018", endDate: "Mar 2021" },
+      { name: "Acme Corp", position: "Senior Engineer", startDate: "Mar 2022" },
+      { name: "Globex", position: "Engineer", startDate: "Jan 2018", endDate: "Mar 2021" },
     ]);
   });
 
@@ -1123,7 +1135,7 @@ Engineer
       "Maya Fernandes\nmaya@example.com\n\nExperience\nMar 2022 - Present\nSenior Engineer, Acme Corp\nGlobex\nEngineer\nJan 2018 - Mar 2021\n",
       {
         work: [
-          { name: "Senior Engineer, Acme Corp", startDate: "Mar 2022" },
+          { name: "Acme Corp", position: "Senior Engineer", startDate: "Mar 2022" },
           { name: "Globex", position: "Engineer", startDate: "Jan 2018", endDate: "Mar 2021" },
         ],
       },

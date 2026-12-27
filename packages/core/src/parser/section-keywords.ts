@@ -1,6 +1,13 @@
-// Keyword maps for resume section detection
+// Keyword maps for resume section detection. "and", "&" and QUALIFIERS don't count.
 
 export const SECTION_KEYWORDS = {
+  contact: [
+    "contact",
+    "contact details",
+    "contact information",
+    "personal details",
+    "get in touch",
+  ],
   work: [
     "experience",
     "work experience",
@@ -11,6 +18,7 @@ export const SECTION_KEYWORDS = {
     "work history",
     "professional background",
     "professional history",
+    "internships",
   ],
   education: [
     "education",
@@ -19,6 +27,7 @@ export const SECTION_KEYWORDS = {
     "qualifications",
     "educational background",
     "academic credentials",
+    "academic qualifications",
   ],
   skills: [
     "skills",
@@ -36,10 +45,9 @@ export const SECTION_KEYWORDS = {
   interests: ["interests", "hobbies", "personal interests"],
   references: ["references", "professional references"],
   projects: [
+    "key projects",
     "projects",
     "personal projects",
-    "selected projects",
-    "key projects",
     "notable projects",
     "portfolio",
     "open source",
@@ -52,6 +60,11 @@ export const SECTION_KEYWORDS = {
     "professional certifications",
     "credentials",
     "accreditations",
+    "licenses certifications",
+    "certifications licenses",
+    "licences certifications",
+    "licences",
+    "courses certifications",
   ],
   summary: [
     "summary",
@@ -63,6 +76,7 @@ export const SECTION_KEYWORDS = {
     "about",
     "overview",
     "executive summary",
+    "about me",
   ],
   volunteer: [
     "volunteer",
@@ -70,6 +84,15 @@ export const SECTION_KEYWORDS = {
     "volunteer experience",
     "community involvement",
     "civic engagement",
+    "volunteer work",
+    "leadership",
+    "leadership experience",
+    "leadership activities",
+    "extracurricular activities",
+    "activities",
+    "board positions",
+    "board memberships",
+    "board experience",
   ],
   awards: [
     "awards",
@@ -77,9 +100,29 @@ export const SECTION_KEYWORDS = {
     "achievements",
     "accomplishments",
     "recognition",
-    "awards and honors",
+    "awards honors",
+    "honors awards",
+    "honours",
+    "honours awards",
   ],
   publications: ["publications", "papers", "research", "presentations", "conferences"],
 };
+
+/** Words in front of a heading that leave its meaning alone: "Selected Projects". */
+export const QUALIFIERS = new Set([
+  "academic",
+  "additional",
+  "clinical",
+  "industry",
+  "other",
+  "professional",
+  "recent",
+  "related",
+  "relevant",
+  "research",
+  "selected",
+  "teaching",
+  "technical",
+]);
 
 export type SectionType = keyof typeof SECTION_KEYWORDS;

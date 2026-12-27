@@ -1,6 +1,7 @@
 /** Reads what one line of a resume holds: its dates, its links, and whether it can name anything. */
 
-export const EMAIL_RE = /[\w.+-]+@(?:[\w-]+\.)+[a-z]{2,}/i;
+// The look behind keeps a long word from being tried again from each of its letters.
+export const EMAIL_RE = /(?<![\w.+-])[\w.+-]+@(?:[\w-]+\.)+[a-z]{2,}/i;
 export const PHONE_RE =
   /(?:\+\d{1,3}[\s.-]?(?:\(\d{1,4}\)[\s.-]?)?(?:\d[\s().-]?){6,13}\d|\(?\d{2,4}\)?[\s.-]\d{2,4}[\s.-]\d{2,4}|\b\d{5}[\s-]?\d{5,6}\b)(?:\s*(?:ext\.?|x)\s*\d{1,6}\b)?/i;
 export const URL_RE = /https?:\/\/[^\s,)]+|(?:www|linkedin|github)\.[^\s,)]+/i;
@@ -41,6 +42,11 @@ const DATE = `(?:${[
 const SHORT_END = `(?:(?:(?<=${FULL_YEAR}\\s?[-–—]\\s?)(?!0|1[0-2])|(?<=${FULL_YEAR}/))\\d{2}(?=\\s*(?:$|[|,;)])))`;
 
 const YEAR_RE = new RegExp(YEAR);
+/** "03/18 – 06/21" and "03/18 – Present": a short year counts only in a range. */
+const SHORT_RANGE_RE =
+  /(?<![\d/])((?:0?[1-9]|1[0-2])\/\d{2})\s*[-–—]\s*((?:0?[1-9]|1[0-2])\/\d{2}(?![\d/])|Present|Current|Now)\b/i;
+/** Words that say a date is still to come. They stay with it. */
+const PLANNED_RE = /\b(expected|anticipated)(?:\s+graduation)?(?::|\s+in)?\s*$/i;
 const RANGE_RE = new RegExp(`(${DATE})\\s*([-–—/]|\\bto\\b)\\s*(${DATE}|${SHORT_END})`, "i");
 // One date counts only where it is set apart: at either end of a line, or beside a separator.
 // "Census 2020 dashboard" is a name.
@@ -79,18 +85,28 @@ function findRange(line: string): RegExpExecArray | null {
   return isMonth ? null : range;
 }
 
+/** "03/18" as "03/2018". */
+const fullShortDate = (date: string) =>
+  date.replace(/\/(\d{2})$/, (_, year: string) => `/${Number(year) > 50 ? 19 : 20}${year}`);
+
 /** A line with its dates taken out, or null when it names none. */
-export function takeDates(line: string): Dates | null {
+export function takeDates(value: string): Dates | null {
+  const line = value.replace(
+    SHORT_RANGE_RE,
+    (_, start: string, end: string) => `${fullShortDate(start)} – ${fullShortDate(end)}`
+  );
   const range = findRange(line);
   const match = range ?? LONE_DATE_RE.exec(line);
   // "Present" on its own, with no year, is a word like any other.
   if (!match || !YEAR_RE.test(match[0])) return null;
 
   const startDate = range?.[1] ?? match[0];
+  const before = line.slice(0, match.index);
+  const planned = range ? null : PLANNED_RE.exec(before);
   return {
-    startDate,
-    endDate: fullEndYear(startDate, range?.[3] ?? ""),
-    rest: `${line.slice(0, match.index)} ${line.slice(match.index + match[0].length)}`
+    startDate: planned ? "" : startDate,
+    endDate: planned ? `${planned[1]} ${startDate}` : fullEndYear(startDate, range?.[3] ?? ""),
+    rest: `${planned ? before.slice(0, planned.index) : before} ${line.slice(match.index + match[0].length)}`
       .replace(/\(\s*\)\.?/g, " ")
       .replace(/\s+/g, " ")
       .replace(/^[\s|,;:·–—-]+|[\s|,;:·–—-]+\.?$/g, ""),
