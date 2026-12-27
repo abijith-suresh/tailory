@@ -5,7 +5,7 @@ import { isNameLabel } from "./names.ts";
 // The look behind keeps a long word from being tried again from each of its letters.
 export const EMAIL_RE = /(?<![\w.+-])[\w.+-]+@(?:[\w-]+\.)+[a-z]{2,}/i;
 export const PHONE_RE =
-  /(?:\+\d{1,3}[\s.-]?(?:\(\d{1,4}\)[\s.-]?)?(?:\d[\s().-]?){6,13}\d|\(?\d{2,4}\)?(?:[\s.-]\d{2,4}){2,4}|\b\d{5}[\s-]?\d{5,6}\b)(?:\s*(?:ext\.?|x)\s*\d{1,6}\b)?/i;
+  /(?:\+\d{1,3}[\s.-]?(?:\(\d{1,4}\)[\s.-]?)?(?:\d[\s().-]?){6,13}\d|(?<!\d)\(?\d{2,4}\)?(?:[\s.-]\d{2,4}){2,4}|\b\d{5}(?:[\s-]?\d{5,6}|[\s-]\d{3}[\s-]\d{3})\b(?![\s-]?\d))(?:\s*(?:ext\.?|x)\s*\d{1,6}\b)?/i;
 export const URL_RE = /https?:\/\/[^\s,)]+|(?:www|linkedin|github)\.[^\s,)]+/i;
 
 const all = (pattern: RegExp) => new RegExp(pattern.source, "gi");

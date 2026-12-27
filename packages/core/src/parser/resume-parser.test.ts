@@ -868,6 +868,16 @@ Engineer
       { basics: { name: "Maya Fernandes", label: "", phone: "9876543210" } },
     ],
     [
+      "a number that opens with five digits",
+      "Maya Fernandes\n07700 900 723\n",
+      { basics: { name: "Maya Fernandes", label: "", phone: "07700 900 723" } },
+    ],
+    [
+      "a number after a zip code",
+      "Maya Fernandes\nTulsa, OK 74104 918-555-0190\n",
+      { basics: { name: "Maya Fernandes", label: "", phone: "918-555-0190" } },
+    ],
+    [
       "a number labelled Contact",
       "Maya Fernandes\nContact: +91 98765 43210\n",
       { basics: { name: "Maya Fernandes", label: "", phone: "+91 98765 43210" } },
