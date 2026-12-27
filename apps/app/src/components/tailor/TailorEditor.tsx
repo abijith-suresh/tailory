@@ -249,7 +249,9 @@ export function TailorEditor(props: { state: TailorState }) {
     const text = conflict.settle()?.clashes[0]?.theirs ?? "";
     const save = clashed;
     if (!save) return;
-    texts.add(keyOf(save), text);
+    // A save to the profile too can clash with the words in either place, so it needs both.
+    if (save.kind === "wording" && save.toProfile) texts.add(keyOf(save), text);
+    else texts.settle(keyOf(save), text);
     if (keep === "theirs") {
       queue.drop(keyOf(save));
       update((draft) => {

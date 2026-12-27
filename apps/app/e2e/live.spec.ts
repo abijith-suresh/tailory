@@ -525,6 +525,35 @@ test("text an agent cleared isn't written over without asking, and theirs is gon
   await expect(notes).toHaveValue("Sam: 555 0100 today");
 });
 
+for (const [where, path, name, field] of [
+  ["the notes", "", "Notes", "notes"],
+  ["the job", "/tailor?sec=job", "Role", "role"],
+] as const) {
+  test(`older text put back after a choice isn't written over without asking: ${where}`, async ({
+    page,
+  }) => {
+    const id = await firstPass(claude, { company: `Kelp ${field}`, role: "Engineer" });
+    await claude.call("application update", { id, [field]: "First" });
+    await page.goto(`/applications/${id}${path}`);
+    const box = page.getByRole("textbox", { name });
+    const dialog = page.getByRole("dialog", { name: `Claude Code changed the ${field} too` });
+    await expect(box).toHaveValue("First");
+    // The page doesn't hear by itself of what comes next.
+    await page.route("**/presence", () => {});
+    const release = await holdSaves(page);
+    await box.fill("Mine");
+    await claude.call("application update", { id, [field]: "Theirs" });
+    release();
+    await dialog.getByRole("button", { name: "Use theirs" }).click();
+    await expect(box).toHaveValue("Theirs");
+
+    await claude.call("application update", { id, [field]: "First" });
+    await box.fill("Mine again");
+    await expect(dialog).toContainText("First");
+    expect(await claude.call("application get", { id })).toMatchObject({ [field]: "First" });
+  });
+}
+
 test("a line an agent put back to the profile's words isn't reworded without asking", async ({
   page,
 }) => {

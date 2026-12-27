@@ -83,7 +83,7 @@ export function JobDetails(props: JobDetailsProps) {
 
   const settle = (keep: "yours" | "theirs") => {
     const theirs = conflict.settle()?.clashes[0]?.theirs ?? "";
-    texts.add("notes", theirs);
+    texts.settle("notes", theirs);
     if (keep === "yours") void autosave.retry();
     else {
       setNotes(theirs);
