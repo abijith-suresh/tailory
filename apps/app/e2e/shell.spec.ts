@@ -1,6 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
-
 import { FIRST_RUN, fillProfile } from "./helpers";
+import { expect, type Page, test } from "./test";
 
 /**
  * Pages swap at once and leave nothing behind. After every navigation between the app's pages:

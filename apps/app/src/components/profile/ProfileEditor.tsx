@@ -205,15 +205,14 @@ export function ProfileEditor(props: { initial: ProfileState }) {
     }
   };
 
-  // Keep this page's edits over the other change: save them on top of the latest profile.
+  // Keep this page's edits: they go on top of the latest profile, and nothing else of this page's.
   const keepMine = async () => {
     setBusy(true);
     try {
-      const latest = await getProfileState();
-      base = latest.resume;
+      showUnder(await getProfileState());
       await saver.retry();
     } catch {
-      toast("Couldn’t save your version. Try again.", { tone: "error" });
+      toast("Couldn’t save your edits. Try again.", { tone: "error" });
     } finally {
       setBusy(false);
     }
@@ -265,17 +264,6 @@ export function ProfileEditor(props: { initial: ProfileState }) {
     run,
     home: () => document.getElementById("pane-title"),
   });
-  /** The changes in the section on screen, and those the sidebar has no section for. */
-  const chips = () =>
-    review.items().filter(({ section }) => section === current() || !listed(section));
-
-  // The chips are drawn anew when one goes: focus that was on it finds its way back.
-  createEffect(
-    () => (review.open() ? null : chips()),
-    (shown) => {
-      if (shown) review.focus.restore();
-    }
-  );
 
   // ── Import ───────────────────────────────────────────────────────────────────────────────
   const confirmImport = async (preview: ImportPreview) => {
@@ -312,6 +300,19 @@ export function ProfileEditor(props: { initial: ProfileState }) {
     if (key === "basics" || key === "summary") return key;
     return key && sectionSpec(key) ? key : "basics";
   };
+
+  /** The changes in the section on screen, and those the sidebar has no section for. */
+  const chips = () =>
+    review.items().filter(({ section }) => section === current() || !listed(section));
+
+  // The chips are drawn anew when one goes: focus that was on it finds its way back.
+  createEffect(
+    () => (review.open() ? null : chips()),
+    (shown) => {
+      if (shown) review.focus.restore();
+    }
+  );
+
   const select = (key: string) => {
     setOpen(null);
     setParams({ sec: key === "basics" ? undefined : key }, { replace: true, scroll: false });
@@ -470,7 +471,7 @@ export function ProfileEditor(props: { initial: ProfileState }) {
         footer={
           <>
             <Button disabled={busy()} onClick={() => void keepMine()}>
-              Keep my version
+              Keep my edits
             </Button>
             <Button variant="primary" disabled={busy()} onClick={() => void loadLatest()}>
               Load the latest
@@ -479,9 +480,9 @@ export function ProfileEditor(props: { initial: ProfileState }) {
         }
       >
         <p>
-          Your agent, or Tailory in another tab, changed it while you were editing here. Load the
-          latest to drop your edits since the last save, or keep your version to replace that
-          change.
+          Your agent, or Tailory in another tab, changed it while you were editing here. Keep your
+          edits to put them on top of that change, or load the latest to drop your edits since the
+          last save.
         </p>
       </Dialog>
     </>

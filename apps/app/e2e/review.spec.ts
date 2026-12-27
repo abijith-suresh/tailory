@@ -1,6 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
-
 import { commandInputs, PROFILE, profileIds, runCommand } from "./agent";
+import { expect, type Page, test } from "./test";
 
 /**
  * Reviewing what agents changed. For every command that writes, each thing it can change is changed
@@ -530,16 +529,16 @@ test("writing in an agent's new entry keeps those words, and the rest still wait
   await expect(bar(page)).toContainText("Claude Code changed projects");
   await marks(page).click();
   await expect(popover(page).locator(".change-pop__meta")).toContainText([
-    "Claude Code added this line",
     "Claude Code added the name of Driftwood",
+    "Claude Code added this line",
     "Claude Code added the link of Driftwood",
   ]);
   // Keep one by keyboard: the rest stay open, on the next.
   const cards = popover(page).locator(".change-pop__change");
-  await cards.nth(1).getByRole("button", { name: "Keep" }).press("Enter");
+  await cards.first().getByRole("button", { name: "Keep" }).press("Enter");
   await expect(cards).toHaveCount(2);
-  await expect(cards.nth(1)).toContainText("added the link of Driftwood");
-  await expect(cards.nth(1).getByRole("button", { name: "Keep" })).toBeFocused();
+  await expect(cards.first()).toContainText("added this line");
+  await expect(cards.first().getByRole("button", { name: "Keep" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(marks(page)).toBeFocused();
 
@@ -559,12 +558,16 @@ test("writing in an agent's new application keeps that, and the rest still waits
   const { id } = made.application as { id: string };
   await openApplication(page, id);
   await page.getByRole("textbox", { name: "Notes" }).fill("Met them in May");
-  await expect(bar(page)).toContainText("Claude Code changed 6 details");
+  await expect(bar(page)).toContainText(
+    "Claude Code changed the posting link, the job description, the template and the page target"
+  );
   await openApplication(page, id);
-  await expect(bar(page)).toContainText("Claude Code changed 6 details");
+  await expect(bar(page)).toContainText(
+    "Claude Code changed the posting link, the job description, the template and the page target"
+  );
   await undoOneByOne(page);
   await expect(page.getByRole("textbox", { name: "Notes" })).toHaveValue("Met them in May");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("No company");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tidewater");
 });
 
 test("typing while an undo runs keeps both the typing and the undo", async ({ page }) => {
@@ -597,6 +600,40 @@ test("typing while an undo runs keeps both the typing and the undo", async ({ pa
     .toMatchObject({ basics: { phone, label, location: { ...location, city: "Porto" } } });
   await expect(page.getByRole("dialog", { name: /changed somewhere else/ })).toHaveCount(0);
   await expect(bar(page)).toHaveCount(0);
+});
+
+test("keeping edits leaves what an agent changed meanwhile to review", async ({ page }) => {
+  await openProfile(page);
+  if ((await bar(page).count()) > 0) await keepAll(page);
+  await openProfile(page);
+  await claude("update-profile", { basics: { phone: "555 0100" } });
+  await page.getByLabel("Headline").fill("My headline");
+  await page.getByRole("dialog").getByRole("button", { name: "Keep my edits" }).click();
+  await expect(marks(page)).toHaveText(["Changed the phone"]);
+  await expect(page.getByLabel("Phone")).toHaveValue("555 0100");
+  const { basics } = PROFILE;
+  await expect
+    .poll(profile)
+    .toMatchObject({ basics: { phone: "555 0100", label: "My headline", email: basics.email } });
+});
+
+test("keeping edits leaves alone what another tab undid", async ({ page, context }) => {
+  await openProfile(page);
+  if ((await bar(page).count()) > 0) await keepAll(page);
+  await claude("update-profile", { basics: { phone: "555 0100" } });
+  await openProfile(page);
+  const other = await context.newPage();
+  await openProfile(other);
+  await bar(other).getByRole("button", { name: "Undo all" }).click();
+  await expect(bar(other)).toHaveCount(0);
+
+  await page.getByLabel("Headline").fill("My headline");
+  await page.getByRole("dialog").getByRole("button", { name: "Keep my edits" }).click();
+  await expect(page.getByLabel("Phone")).toHaveValue(PROFILE.basics.phone);
+  await expect(bar(page)).toHaveCount(0);
+  await expect
+    .poll(profile)
+    .toMatchObject({ basics: { phone: PROFILE.basics.phone, label: "My headline" } });
 });
 
 test("however many changes wait, what they are in stays in view", async ({ page }, info) => {

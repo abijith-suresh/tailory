@@ -1,5 +1,3 @@
-import { expect, type Page, test } from "@playwright/test";
-
 import {
   type Agent,
   connectAgent,
@@ -10,6 +8,7 @@ import {
   REWORDS,
   secondPass,
 } from "./agent";
+import { expect, type Page, test } from "./test";
 
 /**
  * The Application page with an agent's changes on it: Claude tailors a resume through the command
