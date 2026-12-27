@@ -16,3 +16,14 @@ export async function fillProfile(page: Page, name: string) {
 }
 
 export const FIRST_RUN = "Let’s get your resume in";
+
+/** Erases everything through Settings › Data, the way a person would. */
+export async function eraseAll(page: Page) {
+  await page.goto("/settings/data");
+  await page.getByRole("button", { name: "Erase…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Erase all data?" });
+  await dialog.getByLabel("Type erase to confirm").fill("erase");
+  await dialog.getByRole("button", { name: "Erase everything" }).click();
+  await page.waitForURL((url) => url.pathname === "/");
+  await expect(page.getByRole("heading", { level: 1, name: FIRST_RUN })).toBeVisible();
+}

@@ -1,11 +1,14 @@
-import { createMemo, createSignal, Loading } from "solid-js";
+import { createMemo, createSignal, Loading, Show } from "solid-js";
 
 import { Button } from "../../components/Button";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { CopyButton } from "../../components/CopyButton";
+import { type Replacement, RestoreDialog } from "../../components/RestoreDialog";
 import { RowsSkeleton } from "../../components/Skeleton";
+import { fullTime } from "../../lib/applications";
+import { MAX_EXPORT_BYTES, RESTORE_PATH, type RestoreReply, TOO_LARGE } from "../../lib/restore";
 import { toast } from "../../lib/toast";
-import { eraseAllData, exportAllData } from "../../server/functions";
+import { eraseAllData, exportAllData, undoLastRestore } from "../../server/functions";
 import { getDataInfo } from "../../server/settings-functions";
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -23,10 +26,76 @@ export function saveJson(fileName: string, data: unknown) {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
+/** Sends the picked file to be restored, or only to be looked at with `preview`. */
+async function send(file: File, preview: boolean): Promise<RestoreReply> {
+  // The server refuses it too; this one spares reading it.
+  if (file.size > MAX_EXPORT_BYTES) return { ok: false, error: TOO_LARGE };
+  const response = await fetch(`${RESTORE_PATH}${preview ? "?preview" : ""}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: file,
+  });
+  if (!response.ok) throw new Error(response.statusText);
+  return response.json();
+}
+
+// A fresh page load, so nothing on screen still shows what was replaced.
+const reload = () => window.location.reload();
+
 export default function Data() {
   const info = createMemo(() => getDataInfo());
   const [exporting, setExporting] = createSignal(false);
   const [erasing, setErasing] = createSignal(false);
+  const [reading, setReading] = createSignal(false);
+  const [replacement, setReplacement] = createSignal<Replacement | null>(null);
+  const [asking, setAsking] = createSignal(false);
+  let picker: HTMLInputElement | undefined;
+
+  const ask = (next: Replacement) => {
+    setReplacement(next);
+    setAsking(true);
+  };
+
+  const restore = async (file: File) => {
+    let reply: RestoreReply;
+    try {
+      reply = await send(file, false);
+    } catch {
+      throw new Error("Couldn’t restore. Try again.");
+    }
+    if (!reply.ok) throw new Error(reply.error);
+    reload();
+  };
+
+  const pick = async (file: File) => {
+    setReading(true);
+    try {
+      const reply = await send(file, true);
+      if (!reply.ok) toast(reply.error, { tone: "error" });
+      else if (reply.summary) {
+        ask({
+          title: "Restore this export?",
+          action: "Restore",
+          summary: reply.summary,
+          timed: "Exported",
+          run: () => restore(file),
+        });
+      }
+    } catch {
+      toast("Couldn’t read that file. Try again.", { tone: "error" });
+    } finally {
+      setReading(false);
+    }
+  };
+
+  const undo = async () => {
+    try {
+      await undoLastRestore();
+    } catch {
+      throw new Error("Couldn’t undo the restore. Try again.");
+    }
+    reload();
+  };
 
   const exportEverything = async () => {
     setExporting(true);
@@ -76,13 +145,62 @@ export default function Data() {
             <div class="settings-row__text">
               <span class="settings-row__name">Export everything</span>
               <span class="settings-row__desc">
-                Your profile and every application, in one JSON file.
+                Your profile, applications and history, in one JSON file.
               </span>
             </div>
             <Button busy={exporting()} onClick={() => void exportEverything()}>
               Export
             </Button>
           </div>
+          <div class="settings-row">
+            <div class="settings-row__text">
+              <span class="settings-row__name">Restore from an export</span>
+              <span class="settings-row__desc">Replaces what’s here with a file you exported.</span>
+            </div>
+            <Button busy={reading()} onClick={() => picker?.click()}>
+              Restore…
+            </Button>
+            <input
+              ref={(element) => {
+                picker = element;
+              }}
+              type="file"
+              accept=".json,application/json"
+              aria-label="Export file"
+              hidden
+              onChange={(event) => {
+                const [file] = event.currentTarget.files ?? [];
+                // Picking the same file again is a new pick.
+                event.currentTarget.value = "";
+                if (file) void pick(file);
+              }}
+            />
+          </div>
+          <Show when={info().replaced}>
+            {(replaced) => (
+              <div class="settings-row">
+                <div class="settings-row__text">
+                  <span class="settings-row__name">Undo the last restore</span>
+                  <span class="settings-row__desc">
+                    Brings back what was here until {fullTime(replaced().exportedAt)}.
+                  </span>
+                </div>
+                <Button
+                  onClick={() =>
+                    ask({
+                      title: "Undo the last restore?",
+                      action: "Undo restore",
+                      summary: replaced(),
+                      timed: "Here until",
+                      run: undo,
+                    })
+                  }
+                >
+                  Undo…
+                </Button>
+              </div>
+            )}
+          </Show>
           <div class="settings-row settings-row--danger">
             <div class="settings-row__text">
               <span class="settings-row__name">Erase all data</span>
@@ -106,6 +224,12 @@ export default function Data() {
         >
           <p>This deletes {what()} for good. Export first if you might want them back.</p>
         </ConfirmDialog>
+
+        <RestoreDialog
+          open={asking()}
+          replacement={replacement()}
+          onClose={() => setAsking(false)}
+        />
       </Loading>
     </>
   );

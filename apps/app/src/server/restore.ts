@@ -242,7 +242,8 @@ export const handleRestore = async (request: Request): Promise<Response> => {
     restoreEverything(getDb(), data);
     return answer(200, { ok: true });
   } catch (error) {
-    if (error instanceof DataError) return answer(422, { ok: false, error: error.message });
+    // A refused file is an answer, not a failed request.
+    if (error instanceof DataError) return answer(200, { ok: false, error: error.message });
     throw error;
   }
 };

@@ -118,6 +118,23 @@
     color: var(--color-fg-muted);
   }
 
+  /* What an export holds, before it replaces anything. */
+  .export-summary {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-1) var(--space-4);
+    margin-block: 0 var(--space-4);
+  }
+
+  .export-summary dt {
+    color: var(--color-fg-muted);
+  }
+
+  .export-summary dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
   @media (max-width: 45rem) {
     .settings {
       grid-template-columns: minmax(0, 1fr);
