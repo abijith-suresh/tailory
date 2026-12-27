@@ -179,7 +179,8 @@
     "work": [
       {
         "position": "Senior Product Designer",
-        "name": "Brightloom · Remote",
+        "name": "Brightloom",
+        "location": "Remote",
         "startDate": "Feb 2022",
         "endDate": "Present",
         "highlights": [
@@ -190,7 +191,8 @@
       },
       {
         "position": "Product Designer",
-        "name": "Pocket Atlas · Portland, OR",
+        "name": "Pocket Atlas",
+        "location": "Portland, OR",
         "startDate": "Apr 2019",
         "endDate": "Jan 2022",
         "highlights": [
@@ -200,7 +202,8 @@
       },
       {
         "position": "Junior Designer",
-        "name": "Studio Fenwick · Portland, OR",
+        "name": "Studio Fenwick",
+        "location": "Portland, OR",
         "startDate": "Jul 2017",
         "endDate": "Mar 2019",
         "highlights": ["Produced brand kits and landing pages for local restaurants."]
