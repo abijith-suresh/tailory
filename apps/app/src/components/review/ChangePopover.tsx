@@ -16,10 +16,13 @@ const EDGE = 8;
  * some are left, focus goes on to the next. However it closes, focus goes back to the mark (or the
  * next one, when the mark went).
  */
+/** New wording for a line, over what the popover shows it as. */
+export type LineEdit = NonNullable<ReviewItem["wording"]> & { text: string; seen: string[] };
+
 export function ChangePopover<Item extends ReviewItem>(props: {
   review: Review<Item>;
   /** Saves new wording for a reworded line, where the page can. */
-  onEdit?: (wording: NonNullable<ReviewItem["wording"]>, text: string) => Promise<boolean>;
+  onEdit?: (line: LineEdit) => Promise<boolean>;
 }) {
   const labelId = createUniqueId();
   let element: HTMLDivElement | undefined;
@@ -119,7 +122,7 @@ function ChangeCard<Item extends ReviewItem>(props: {
   labelId?: string;
   marked: boolean;
   review: Review<Item>;
-  onEdit?: (wording: NonNullable<ReviewItem["wording"]>, text: string) => Promise<boolean>;
+  onEdit?: (line: LineEdit) => Promise<boolean>;
   onResize: () => void;
 }) {
   const fieldId = createUniqueId();
@@ -142,8 +145,10 @@ function ChangeCard<Item extends ReviewItem>(props: {
     queueMicrotask(() => card?.querySelector<HTMLElement>("[data-edit]")?.focus());
   };
   const save = async () => {
-    const { wording } = props.item;
-    if (wording && draft().trim() && (await props.onEdit?.(wording, draft()))) stopEdit();
+    const { wording, after } = props.item;
+    if (!wording || !draft().trim()) return;
+    const line = { ...wording, text: draft(), seen: after === null ? [] : [after] };
+    if (await props.onEdit?.(line)) stopEdit();
   };
 
   const sides = () => [

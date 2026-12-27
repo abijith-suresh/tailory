@@ -144,7 +144,10 @@ const describeStanding = (was: Standing, now: Standing): Words => {
   });
 };
 
-const APPLICATION_FIELDS: Record<string, { name: string; text?: (value: unknown) => string }> = {
+export const APPLICATION_FIELDS: Record<
+  string,
+  { name: string; text?: (value: unknown) => string }
+> = {
   company: { name: "the company" },
   role: { name: "the role" },
   postingUrl: { name: "the posting link" },

@@ -8,7 +8,7 @@ import {
   indexProfileItems,
   isExcludable,
   RESUME_SECTION_KEYS,
-  type ResumeSectionKey,
+  type Rewording,
   readProfileText,
   sameText,
   TEMPLATE_IDS,
@@ -16,11 +16,13 @@ import {
   tidyWording,
 } from "@tailory/core";
 import { z } from "zod";
-import { agentsOf, latestOf, quote } from "../lib/review";
+import { agentsOf, conflictTitle, latestOf, quote } from "../lib/review";
+import { Clashed, type Conflict, conflictOf } from "./conflicts";
 import {
   type ApplicationChanges,
   type ApplicationEdit,
   type ApplicationRecord,
+  type ChangeTarget,
   createApplication,
   type DataContext,
   DataError,
@@ -32,8 +34,13 @@ import {
 } from "./data";
 import { printedInTurn, printKey } from "./prints";
 import type { PageResult } from "./render";
-import { itemText, SECTION_LABELS, str } from "./resume-words";
-import { type ReviewItem, reviewApplication, reviewApplications } from "./review";
+import { itemText, SECTION_LABELS } from "./resume-words";
+import {
+  APPLICATION_FIELDS,
+  type ReviewItem,
+  reviewApplication,
+  reviewApplications,
+} from "./review";
 
 type ReadContext = Pick<DataContext, "db">;
 
@@ -125,30 +132,55 @@ export const getCard = async (ctx: ReadContext, id: string): Promise<Card | null
 
 // ── Writes ───────────────────────────────────────────────────────────────────────────────────
 
-const text = (max: number) => z.string().max(max);
+const text = (max: number, what = "This") =>
+  z.string().max(max, `${what} can be up to ${max.toLocaleString("en-US")} characters.`);
+
+export const NOT_VALID = "That change isn't valid.";
+export const LINE_GONE = "That line isn't in your profile any more.";
+
+const versions = z.array(z.string()).max(10);
+
+/**
+ * What the page has shown of a text it writes over: as it was loaded, saved or typed. Text that
+ * isn't among them is someone else's, and the person chooses.
+ */
+const isUnseen = (now: string | null, next: string, seen: readonly string[] = []) =>
+  Boolean(now) && ![next, ...seen].some((version) => sameText(version, now ?? ""));
+
+/** The job, as it is typed. */
+const detailsInput = {
+  company: text(200, "The company").trim().min(1, "Enter the company."),
+  role: text(200, "The role").trim().min(1, "Enter the role."),
+  postingUrl: z.union([
+    z.literal(""),
+    z.url({ protocol: /^https?$/, error: "Enter a web address." }),
+  ]),
+  jobDescription: text(100_000, "The job description"),
+};
 
 /** What the New application form sends. */
 export const newApplicationInput = z.object({
-  company: text(200).trim().min(1, "Enter the company."),
-  role: text(200).trim().min(1, "Enter the role."),
-  postingUrl: z
-    .union([z.literal(""), z.url({ protocol: /^https?$/, error: "Enter a web address." })])
-    .optional(),
-  jobDescription: text(100_000).optional(),
+  ...detailsInput,
+  postingUrl: detailsInput.postingUrl.optional(),
+  jobDescription: detailsInput.jobDescription.optional(),
 });
+
+/** A line's new words. */
+export const wordingInput = {
+  itemId: z.string().max(200),
+  field: z.string().max(40),
+  text: text(2_000, "A line"),
+  seen: versions,
+};
+
+const DETAILS = ["company", "role", "postingUrl", "jobDescription", "notes"] as const;
 
 /** One edit from the Application screen. Each saves at once and is logged on its own. */
 export const applicationEditInput = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("details"),
-    company: text(200).trim().min(1).optional(),
-    role: text(200).trim().min(1).optional(),
-    postingUrl: z
-      .union([z.literal(""), z.url({ protocol: /^https?$/ })])
-      .nullable()
-      .optional(),
-    jobDescription: text(100_000).nullable().optional(),
-    notes: text(20_000).optional(),
+    ...z.object({ ...detailsInput, notes: text(20_000, "Notes") }).partial().shape,
+    seen: z.partialRecord(z.enum(DETAILS), versions).default({}),
   }),
   z.object({
     type: z.literal("status"),
@@ -160,14 +192,13 @@ export const applicationEditInput = z.discriminatedUnion("type", [
   z.object({ type: z.literal("include"), itemId: z.string(), included: z.boolean() }),
   z.object({
     type: z.literal("reword"),
-    itemId: z.string(),
-    field: z.string(),
-    text: text(2_000),
+    ...wordingInput,
   }),
   z.object({
     type: z.literal("move-section"),
     section: z.enum(RESUME_SECTION_KEYS),
-    direction: z.union([z.literal(-1), z.literal(1)]),
+    /** The whole order with the section where it goes, so that sending it twice moves it once. */
+    order: z.array(z.enum(RESUME_SECTION_KEYS)),
   }),
   z.object({ type: z.literal("template"), templateId: z.enum(TEMPLATE_IDS) }),
   z.object({
@@ -179,10 +210,25 @@ export const applicationEditInput = z.discriminatedUnion("type", [
 
 export type ApplicationEditInput = z.infer<typeof applicationEditInput>;
 
-/** A result the page can show: done, or what went wrong in words, and which field when one did. */
+/**
+ * A result the page can show: done, or what went wrong in words, with the field when one did, and
+ * both versions when someone else changed the same thing.
+ */
 export type WriteResult<T = undefined> =
   | { ok: true; value: T }
-  | { ok: false; error: string; field?: string };
+  | { ok: false; error: string; field?: string; conflict?: Conflict };
+
+/** Refuses wording of a line that would replace `now`, which the person hasn't seen. */
+export const checkSeen = (
+  target: ChangeTarget,
+  { itemId, field, text: next, seen }: z.infer<z.ZodObject<typeof wordingInput>>,
+  now: string
+) => {
+  if (!isUnseen(now, next, seen)) return;
+  const name =
+    itemId !== "basics" ? "this line" : field === "label" ? "the headline" : "the summary";
+  throw new Clashed(target, [{ name, yours: next, theirs: now }]);
+};
 
 /**
  * Turns one edit into the changes to make to the application as it is in the write, with a
@@ -193,7 +239,16 @@ export const editToChanges =
   (current, profile) => {
     switch (edit.type) {
       case "details": {
-        const { type: _, ...fields } = edit;
+        const { type: _, seen, ...fields } = edit;
+        const clashes = DETAILS.flatMap((field) => {
+          const [now, next] = [current[field], fields[field]];
+          return next !== undefined && isUnseen(now, next, seen[field])
+            ? [{ name: APPLICATION_FIELDS[field]?.name ?? field, yours: next, theirs: now }]
+            : [];
+        });
+        if (clashes.length > 0) {
+          throw new Clashed({ kind: "application", id: current.id }, clashes);
+        }
         const changes: ApplicationChanges = { ...fields };
         if (fields.postingUrl === "") changes.postingUrl = null;
         return { changes };
@@ -218,11 +273,15 @@ export const editToChanges =
       case "reword": {
         const items = indexProfileItems(profile);
         const profileText = readProfileText(items, edit.itemId, edit.field);
-        if (profileText === null) return { changes: {} };
-        const others = current.rewordings.filter(
-          (rewording) => !(rewording.itemId === edit.itemId && rewording.field === edit.field)
-        );
+        if (profileText === null) throw new DataError("invalid", LINE_GONE);
+        const isThis = ({ itemId, field }: Rewording) =>
+          itemId === edit.itemId && field === edit.field;
+        const own = current.rewordings.find(isThis);
+        const others = current.rewordings.filter((rewording) => !isThis(rewording));
+        if (own) checkSeen({ kind: "application", id: current.id }, edit, own.text);
+        else checkSeen({ kind: "profile" }, edit, profileText);
         const text = tidyWording(items.get(edit.itemId), edit.text);
+        if (own && sameText(own.text, text)) return { changes: {} };
         // Empty, or the profile's own words: go back to the profile.
         if (!text || sameText(text, profileText)) {
           return {
@@ -246,23 +305,11 @@ export const editToChanges =
         };
       }
       case "move-section": {
-        // Moves past sections with nothing to print, so each press visibly moves it one place.
-        const resumeHas = (key: ResumeSectionKey) =>
-          key === "summary"
-            ? Boolean(str(profile.basics.summary) || str(profile.basics.label))
-            : (profile[key] ?? []).length > 0;
-        const order = [...current.sectionOrder];
-        const from = order.indexOf(edit.section);
-        let to = from + edit.direction;
-        while (to >= 0 && to < order.length && !resumeHas(order[to] as ResumeSectionKey)) {
-          to += edit.direction;
-        }
-        if (from < 0 || to < 0 || to >= order.length) return { changes: {} };
-        order.splice(from, 1);
-        order.splice(to, 0, edit.section);
+        const { section, order } = edit;
+        const isUp = order.indexOf(section) < current.sectionOrder.indexOf(section);
         return {
           changes: { sectionOrder: order },
-          summary: `Moved ${SECTION_LABELS[edit.section]} ${edit.direction < 0 ? "up" : "down"}`,
+          summary: `Moved ${SECTION_LABELS[section]} ${isUp ? "up" : "down"}`,
         };
       }
       case "template": {
@@ -292,7 +339,11 @@ export const editToChanges =
     }
   };
 
-const failure = (error: unknown): { ok: false; error: string } => {
+export const failure = (ctx: DataContext, error: unknown): Extract<WriteResult, { ok: false }> => {
+  if (error instanceof Clashed) {
+    const conflict = conflictOf(ctx, error);
+    return { ok: false, error: `${conflictTitle(conflict)}. Save again to use yours.`, conflict };
+  }
   if (error instanceof DataError) {
     return {
       ok: false,
@@ -338,8 +389,8 @@ export const editApplication = (
   id: string,
   input: unknown
 ): WriteResult<EditOutcome> => {
-  const parsed = applicationEditInput.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "That change isn't valid." };
+  const parsed = applicationEditInput.safeParse(input, { error: () => NOT_VALID });
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? NOT_VALID };
   try {
     const record = updateApplication(ctx, id, editToChanges(parsed.data));
     let changeId: string | null = null;
@@ -356,6 +407,6 @@ export const editApplication = (
       },
     };
   } catch (error) {
-    return failure(error);
+    return failure(ctx, error);
   }
 };

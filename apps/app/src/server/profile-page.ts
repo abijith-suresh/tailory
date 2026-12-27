@@ -2,6 +2,7 @@ import { profileSectionOrder, type ResumeSchema } from "@tailory/core";
 
 import { type Edit, merge, type Path, sameJson, type Tree } from "../lib/edits";
 import { listWords } from "../lib/review";
+import { type Clash, Clashed, type Conflict, conflictOf } from "./conflicts";
 import {
   type DataContext,
   DataError,
@@ -43,14 +44,14 @@ export type ProfileState = {
   review: ReviewItem[];
 };
 
-/** Something the page and someone else changed differently, as text. Null for a side without it. */
-export type Clash = { path: Path; name: string; yours: string | null; theirs: string | null };
+/** What both changed, and where. */
+export type ProfileClash = Clash & { path: Path };
 
 /** What a save came to. `merged` when someone else's changes to other parts are in the result too. */
 export type SaveResult =
   | ({ ok: true; merged: boolean } & ProfileState)
   | { ok: false; reason: "invalid"; message: string }
-  | { ok: false; reason: "conflict"; who: string; clashes: Clash[]; latest: ProfileState };
+  | ({ ok: false; reason: "conflict"; latest: ProfileState } & Conflict<ProfileClash>);
 
 /** An import's result, and the change to undo. Null when the profile was the same already. */
 export type ImportResult =
@@ -96,16 +97,7 @@ export const loadProfile = (ctx: DataContext): ProfileState => ({
   review: reviewProfile(ctx),
 });
 
-/** Carries what clashed out of the write, which is then not made. */
-class Clashed extends Error {
-  readonly clashes: Clash[];
-  constructor(clashes: Clash[]) {
-    super("The same part of the profile was changed twice");
-    this.clashes = clashes;
-  }
-}
-
-const describeClash = ({ path, before, after }: Edit, profile: ResumeSchema): Clash => {
+const describeClash = ({ path, before, after }: Edit, profile: ResumeSchema): ProfileClash => {
   const said = describeEdit({ path, before, after }, profile);
   return {
     path,
@@ -131,7 +123,10 @@ export const saveProfile = (ctx: DataContext, base: unknown, next: unknown): Sav
         const result = merge(before, mine, current as unknown as Tree);
         const resume = result.merged as unknown as ResumeSchema;
         if (result.clashes.length > 0) {
-          throw new Clashed(result.clashes.map((edit) => describeClash(edit, resume)));
+          throw new Clashed<ProfileClash>(
+            { kind: "profile" },
+            result.clashes.map((edit) => describeClash(edit, resume))
+          );
         }
         merged = !sameJson(before, current);
         return resume;
@@ -141,12 +136,10 @@ export const saveProfile = (ctx: DataContext, base: unknown, next: unknown): Sav
     return { ok: true, merged, ...loadProfile(ctx) };
   } catch (error) {
     if (error instanceof Clashed) {
-      const [latest] = listChanges(ctx, { kind: "profile" }, { limit: 1 });
       return {
         ok: false,
         reason: "conflict",
-        who: latest?.actor.kind === "agent" ? (latest.actor.client ?? "Your agent") : "Another tab",
-        clashes: error.clashes,
+        ...conflictOf(ctx, error as Clashed<ProfileClash>),
         latest: loadProfile(ctx),
       };
     }

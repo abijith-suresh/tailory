@@ -79,6 +79,9 @@ export function toast(message: string, options: ToastOptions = {}): number {
   return id;
 }
 
+/** Whether the toast is still on screen, and not on its way out. */
+export const isShown = (id: number) => current.some((item) => item.id === id && !item.leaving);
+
 /** Plays the toast's exit, then removes it. */
 export function dismissToast(id: number) {
   const item = current.find((toast) => toast.id === id);
@@ -91,15 +94,15 @@ export function dismissToast(id: number) {
 
 /**
  * The toast for saves that fail. Give it each status of the save: it shows on "error", with Retry,
- * and goes once a save works.
+ * or with the reason when Tailory refused and trying again can't help. It goes once a save works.
  */
 export const failedSaveToast = (message: string, retry: () => void) => {
   let shown: number | null = null;
-  return (status: string) => {
+  return (status: string, refused?: string) => {
     if (status === "error") {
-      shown = toast(message, {
+      shown = toast(refused ?? message, {
         tone: "error",
-        action: { label: "Retry", run: retry },
+        action: refused ? undefined : { label: "Retry", run: retry },
       });
     }
     if (status === "saved" && shown !== null) {

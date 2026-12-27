@@ -106,15 +106,19 @@ answer changes with every write, and the page then asks for its data again. A hi
 check in.
 
 Nothing moves under you. While something isn't saved, or a dialog, menu or change is open, the page
-stays as it is and catches up after. A field you are in keeps its text.
+stays as it is and catches up after. A field you are in keeps its text: it says with `data-path`
+where in the page's data its text is, and the page waits when that has changed (`src/lib/focus.ts`).
 
-When you and someone else both changed the profile, Tailory saves both. Only when it is the same
-field does it ask, with both versions. Notes and job details keep the last version written.
+When you and someone else both changed the profile or an application, Tailory saves both. Only when
+it is the same field, or the same line in Tailor, does it ask, with both versions. For the text of an
+application, the page sends the versions of it you have seen, and the server refuses to write over
+any other (`src/server/conflicts.ts`).
 
 When Tailory isn't running, the app says so and keeps what you typed. Leaving a page waits until it
-is saved (`src/lib/unsaved.ts`). Once Tailory is back, the page saves and carries on. If an update
-replaced it, the tab loads the new build once nothing in it is unsaved, open or in use, or when you
-go to another page.
+is saved (`src/lib/unsaved.ts`). Once Tailory is back, the page saves and carries on. What Tailory
+refuses to save, such as notes that are too long, it says why, and you can leave without it. If an
+update replaced Tailory, the tab loads the new build once nothing in it is unsaved, open or being
+typed in, or when you go to another page. Until then it says that Tailory was updated.
 
 An application's printed page is kept until something it prints changes (`src/server/prints.ts`). The
 board prints one at a time and lets commands go first between layouts.

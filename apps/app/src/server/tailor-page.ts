@@ -25,7 +25,15 @@ import {
   getProfile,
   updateProfile,
 } from "./data";
-import { editApplication, type WriteResult } from "./pages";
+import {
+  checkSeen,
+  editApplication,
+  failure,
+  LINE_GONE,
+  NOT_VALID,
+  type WriteResult,
+  wordingInput,
+} from "./pages";
 import { applicationFitTrail, printApplicationPreview, type TailoredPreview } from "./render";
 
 type ReadContext = Pick<DataContext, "db">;
@@ -116,11 +124,9 @@ export const rewordInProfile = (
   applicationId: string,
   input: unknown
 ): WriteResult => {
-  const parsed = z
-    .object({ itemId: z.string().max(200), field: z.string().max(40), text: z.string().max(2_000) })
-    .safeParse(input);
-  if (!parsed.success) return { ok: false, error: "That change isn't valid." };
-  const { itemId, field } = parsed.data;
+  const parsed = z.object(wordingInput).safeParse(input, { error: () => NOT_VALID });
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? NOT_VALID };
+  const { itemId, field, seen } = parsed.data;
   const text = parsed.data.text.trim();
   if (!text) return { ok: false, error: "A line can't be empty in the profile." };
 
@@ -128,12 +134,21 @@ export const rewordInProfile = (
   if (!state) return { ok: false, error: "This application no longer exists." };
   const item = indexProfileItems(state.profile).get(itemId);
   if (!item || !PROFILE_FIELDS[item.kind]?.includes(field)) {
-    return { ok: false, error: "That line isn't in your profile any more." };
+    return { ok: false, error: LINE_GONE };
   }
 
   const before = (item.values as Record<string, unknown>)[field];
   // A list is kept as its parts, so compare and save it as it will read back.
   const words = tidyWording(item, text);
+  const own = state.application.rewordings.find(
+    (rewording) => rewording.itemId === itemId && rewording.field === field
+  );
+  try {
+    if (typeof before === "string") checkSeen({ kind: "profile" }, parsed.data, before);
+    if (own) checkSeen({ kind: "application", id: applicationId }, parsed.data, own.text);
+  } catch (error) {
+    return failure(ctx, error);
+  }
   if (typeof before !== "string" || !sameText(before, words)) {
     updateProfile(
       ctx,
@@ -150,6 +165,7 @@ export const rewordInProfile = (
     itemId,
     field,
     text: words,
+    seen,
   });
   if (!dropped.ok) return dropped;
   return { ok: true, value: undefined };

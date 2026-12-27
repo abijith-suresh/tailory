@@ -6,6 +6,8 @@ type Work = {
   pending: () => boolean;
   /** Tries to save it. Settles either way, and says so on the page when it didn't work. */
   save: () => Promise<unknown>;
+  /** Why Tailory won't take what is left as it is, when trying again can't help. */
+  refused?: () => string | null;
 };
 
 const parts = new Set<Work>();
@@ -23,3 +25,9 @@ const waiting = () => [...parts].filter((part) => part.pending());
 export const unsaved = () => waiting().length > 0;
 
 export const saveAll = () => Promise.all(waiting().map((part) => part.save()));
+
+/** Why nothing that is left can be saved. Null while some of it still might be. */
+export const refusal = () => {
+  const reasons = waiting().map((part) => part.refused?.() ?? null);
+  return reasons.every((reason) => reason !== null) ? (reasons[0] ?? null) : null;
+};

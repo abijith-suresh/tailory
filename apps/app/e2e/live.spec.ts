@@ -18,6 +18,16 @@ const checksIn = async (page: Page) => {
   for (let times = 0; times < 2; times++) await page.waitForResponse("**/presence");
 };
 
+/** Holds the page's saves back until the function this returns is called. */
+const holdSaves = async (page: Page, name = "changeApplication") => {
+  const { promise: released, resolve: release } = Promise.withResolvers<void>();
+  await page.route(`**/*${name}*`, async (route) => {
+    await released;
+    await route.continue();
+  });
+  return release;
+};
+
 /** Goes to the application and answers what waits there, so that only what follows shows. */
 const openApplication = async (page: Page, id: string) => {
   await page.goto(`/applications/${id}`);
@@ -194,11 +204,7 @@ test("saving the notes doesn't change the change that is open", async ({ page })
   const chip = page.getByRole("button", { name: "Changed the role" });
   await expect(chip).toBeVisible();
 
-  const { promise: released, resolve: release } = Promise.withResolvers<void>();
-  await page.route("**/*changeApplication*", async (route) => {
-    await released;
-    await route.continue();
-  });
+  const release = await holdSaves(page);
   await page.getByRole("textbox", { name: "Notes" }).fill("Call Maria on Monday");
   await claude.call("application update", { id, role: "Lead engineer" });
   await chip.click();
@@ -210,6 +216,7 @@ test("saving the notes doesn't change the change that is open", async ({ page })
   await checksIn(page);
   await expect(popover).toContainText("Staff engineer");
   await page.keyboard.press("Escape");
+  await expect(page.locator(".app-head__role")).toHaveText("Lead engineer");
   await chip.click();
   await expect(popover).toContainText("Lead engineer");
 });
@@ -337,6 +344,216 @@ for (const [choice, headline] of [
       });
   });
 }
+
+test("what is typed in a list saves as it is typed, and an agent's list doesn't replace it", async ({
+  page,
+}) => {
+  await openProfile(page, "skills");
+  await page.getByRole("button", { name: /^Languages/ }).click();
+  const field = page.getByRole("textbox", { name: "Skills", exact: true });
+  await field.fill("Go, Rust,");
+  const { profile } = await profileIds(claude);
+  const id = profile.skills?.[0]?.id as string;
+  const skills = async () => (await claude.call("profile get")).profile;
+  await expect.poll(skills).toMatchObject({ skills: [{ keywords: ["Go", "Rust"] }, {}, {}] });
+
+  await claude.call("profile update", { change: [{ id, fields: { keywords: ["COBOL"] } }] });
+  await checksIn(page);
+  await expect(field).toHaveValue("Go, Rust,");
+  await field.blur();
+  await expect(field).toHaveValue("COBOL");
+});
+
+for (const choice of ["Use yours", "Use theirs"] as const) {
+  test(`when both change the notes, a dialog has both versions: ${choice}`, async ({ page }) => {
+    const id = await firstPass(claude, { company: `Shingle ${choice}`, role: "Engineer" });
+    await openApplication(page, id);
+    const notes = page.getByRole("textbox", { name: "Notes" });
+    const release = await holdSaves(page);
+    await notes.fill("Call Maria");
+    await claude.call("application update", { id, notes: "Sam: 555 0100" });
+    release();
+
+    const dialog = page.getByRole("dialog", { name: "Claude Code changed the notes too" });
+    await expect(dialog).toContainText("Call Maria");
+    await expect(dialog).toContainText("Sam: 555 0100");
+    // Put aside, it is said again as long as someone types into it.
+    await page.keyboard.press("Escape");
+    const aside = page.locator(".toast--error", { hasText: "Your edits aren’t saved." });
+    await aside.getByRole("button", { name: "Dismiss" }).click();
+    await expect(aside).toHaveCount(0);
+    await notes.press("ControlOrMeta+End");
+    await notes.pressSequentially(" soon");
+    await aside.getByRole("button", { name: "Choose" }).click();
+    await dialog.getByRole("button", { name: choice }).click();
+
+    const kept = choice === "Use yours" ? "Call Maria soon" : "Sam: 555 0100";
+    await expect(notes).toHaveValue(kept);
+    await expect(aside).toHaveCount(0);
+    await expect.poll(() => claude.call("application get", { id })).toMatchObject({ notes: kept });
+  });
+}
+
+test("when both change the job or a line in Tailor, a dialog has both versions", async ({
+  page,
+}) => {
+  const id = await firstPass(claude, { company: "Cockle", role: "Engineer" });
+  const dialog = page.getByRole("dialog");
+  await page.goto(`/applications/${id}/tailor?sec=job`);
+  let release = await holdSaves(page);
+  await page.getByLabel("Company").fill("Cockle Ltd");
+  await claude.call("application update", { id, company: "Cockle Group" });
+  release();
+  await expect(dialog).toContainText("Claude Code changed the company too");
+  await expect(dialog).toContainText("Cockle Ltd");
+  await dialog.getByRole("button", { name: "Use theirs" }).click();
+  await expect(page.getByLabel("Company")).toHaveValue("Cockle Group");
+
+  await page.goto(`/applications/${id}/tailor?sec=work`);
+  await page.getByRole("button", { name: /^Senior frontend engineer/ }).click();
+  const { work, bullet } = await profileIds(claude);
+  const line = page.locator(".tailor-line").first();
+  await page.unrouteAll();
+  release = await holdSaves(page);
+  await line.getByRole("button").click();
+  const box = page.getByRole("textbox", { name: "Line for this application" });
+  await box.fill("Led six people.");
+  await box.press("Enter");
+  await claude.call("application tailor", {
+    id,
+    reword: [
+      {
+        itemId: bullet(work("Cartwheel"), "Lead the web"),
+        field: "text",
+        text: "Led the platform.",
+      },
+    ],
+  });
+  release();
+  await expect(dialog).toContainText("Claude Code changed this line too");
+  await expect(dialog).toContainText("Led the platform.");
+  await dialog.getByRole("button", { name: "Use yours" }).click();
+  await expect(line).toContainText("Led six people.");
+  await expect
+    .poll(() => claude.call("application get", { id }))
+    .toMatchObject({
+      company: "Cockle Group",
+      tailoring: {
+        rewordings: expect.arrayContaining([expect.objectContaining({ text: "Led six people." })]),
+      },
+    });
+});
+
+test("wording typed in a change isn't saved over newer wording unseen", async ({ page }) => {
+  const id = await firstPass(claude, { company: "Bladderwrack", role: "Engineer" });
+  await openApplication(page, id);
+  const { work, bullet } = await profileIds(claude);
+  const itemId = bullet(work("Cartwheel"), "Lead the web");
+  const reword = (text: string) =>
+    claude.call("application tailor", { id, reword: [{ itemId, field: "text", text }] });
+  await reword("Led the web platform.");
+  await page.locator("button[data-mark]").click();
+  const popover = page.locator(".change-pop:popover-open");
+  await popover.getByRole("button", { name: "Edit" }).click();
+  await popover.getByRole("textbox").fill("Led six people.");
+  await reword("Led the platform team.");
+  await popover.getByRole("button", { name: "Save" }).click();
+  await expect(page.locator(".toast--error")).toContainText("Claude Code changed this line too.");
+  await expect(popover.getByRole("textbox")).toHaveValue("Led six people.");
+  await popover.getByRole("button", { name: "Save" }).click();
+  await expect
+    .poll(async () => (await claude.call("application get", { id })).tailoring)
+    .toMatchObject({
+      rewordings: expect.arrayContaining([expect.objectContaining({ text: "Led six people." })]),
+    });
+});
+
+test("wording of a line that is gone stays on the page, which can be left without it", async ({
+  page,
+}) => {
+  const id = await firstPass(claude, { company: "Driftwood", role: "Engineer" });
+  await page.goto(`/applications/${id}/tailor?sec=work`);
+  await page.getByRole("button", { name: /^Senior frontend engineer/ }).click();
+  const { work, bullet } = await profileIds(claude);
+  const line = page.locator(".tailor-line").first();
+  await line.getByRole("button").click();
+  const box = page.getByRole("textbox", { name: "Line for this application" });
+  await box.fill("Led six people.");
+  await claude.call("profile update", { remove: [bullet(work("Cartwheel"), "Lead the web")] });
+  await box.press("Enter");
+  const refused = page.locator(".toast--error");
+  await expect(refused).toContainText("That line isn't in your profile any more.");
+  await expect(refused.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await checksIn(page);
+  await expect(line).toContainText("Led six people.");
+
+  await page.locator(".tailor-back").click();
+  await refused.getByRole("button", { name: "Leave without saving" }).click();
+  await expect(page).toHaveURL(new RegExp(`/applications/${id}$`));
+});
+
+test("notes for an application that was deleted don't hold the person on its page", async ({
+  page,
+  context,
+}) => {
+  const id = await firstPass(claude, { company: "Wrack", role: "Engineer" });
+  await openApplication(page, id);
+  const release = await holdSaves(page);
+  const notes = page.getByRole("textbox", { name: "Notes" });
+  await notes.fill("Call Maria");
+  const other = await context.newPage();
+  await other.goto(`/applications/${id}`);
+  await other.getByRole("button", { name: "More actions" }).click();
+  await other.getByRole("menuitem", { name: "Delete application" }).click();
+  await other.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expect(other).toHaveURL(/\/$/);
+  await other.close();
+  release();
+
+  const refused = page.locator(".toast--error");
+  await expect(refused).toContainText("This application no longer exists.");
+  await page.locator(".back-link").click();
+  await refused.getByRole("button", { name: "Leave without saving" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Applications" })).toBeVisible();
+});
+
+test("notes that are too long say so, and save once they are shorter", async ({ page }) => {
+  const id = await firstPass(claude, { company: "Barnacle", role: "Engineer" });
+  await openApplication(page, id);
+  const notes = page.getByRole("textbox", { name: "Notes" });
+  await notes.fill("x".repeat(20_001));
+  const refused = page.locator(".toast--error");
+  await expect(refused).toContainText("Notes can be up to 20,000 characters.");
+  await notes.fill("Call Maria");
+  await expect(refused).toHaveCount(0);
+  await expect
+    .poll(() => claude.call("application get", { id }))
+    .toMatchObject({ notes: "Call Maria" });
+});
+
+test("a section moves once, also when the answer is lost and the page sends it again", async ({
+  page,
+  pageErrors,
+}) => {
+  const id = await firstPass(claude, { company: "Kittiwake", role: "Engineer" });
+  await page.goto(`/applications/${id}/tailor?sec=skills`);
+  await page.route(
+    "**/*changeApplication*",
+    async (route) => {
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 }
+  );
+  await page.getByRole("button", { name: "Move Skills up the page" }).click();
+  const titles = page.locator(".section-editor__sections a");
+  const moved = await titles.allTextContents();
+  await page.locator(".toast--error").getByRole("button", { name: "Retry" }).click();
+  await expect(page.locator(".toast--error")).toHaveCount(0);
+  await page.reload();
+  await expect(titles).toHaveText(moved);
+  expect(pageErrors.splice(0)).toEqual(["Failed to load resource: net::ERR_FAILED"]);
+});
 
 test("tailoring from the terminal shows in Tailor, around the line that is open", async ({
   page,

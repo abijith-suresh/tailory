@@ -124,7 +124,7 @@ describe("the Applications screens' server side", () => {
       expect(waiting()).toEqual({ who: ["Claude", "Codex"], at: latest?.createdAt });
 
       // The person's own edits answer them, one by one.
-      editApplication(ada, id, { type: "details", notes: "Mine" });
+      editApplication(ada, id, { type: "details", notes: "Mine", seen: { notes: ["One"] } });
       expect(waiting()?.who).toEqual(["Codex"]);
       const last = editApplication(ada, id, { type: "fit", pageTarget: 2 });
       expect(last).toMatchObject({ ok: true, value: { waiting: null } });
@@ -266,6 +266,7 @@ describe("the Applications screens' server side", () => {
           itemId: bullets[1]?.id ?? "",
           field: "text",
           text,
+          seen: ["Wrote the first program", "Wrote the first published algorithm"],
         });
       reword("Wrote the first published algorithm");
       expect(getApplication(ada, id).rewordings).toMatchObject([
@@ -275,9 +276,15 @@ describe("the Applications screens' server side", () => {
       expect(getApplication(ada, id).rewordings).toEqual([]);
     });
 
-    it("moves sections past empty ones, and sets the template and page target", async () => {
+    it("moves a section, and sets the template and page target", async () => {
       const id = await make("Stripe", "Engineer");
-      editApplication(ada, id, { type: "move-section", section: "skills", direction: -1 });
+      const order = getApplication(ada, id).sectionOrder.flatMap((key) =>
+        key === "work" ? (["skills", "work"] as const) : key === "skills" ? [] : key
+      );
+      // The page sends an edit again when it got no answer.
+      for (let times = 0; times < 2; times++) {
+        editApplication(ada, id, { type: "move-section", section: "skills", order });
+      }
       const printed = getApplication(ada, id).sectionOrder.filter((key) =>
         ["summary", "skills", "work"].includes(key)
       );
@@ -299,6 +306,57 @@ describe("the Applications screens' server side", () => {
       expect(editApplication(ada, id, { type: "template", templateId: "fancy" })).toEqual({
         ok: false,
         error: "That change isn't valid.",
+      });
+    });
+
+    it("asks before it writes over text the page hasn't shown", async () => {
+      const id = await make("Stripe", "Engineer");
+      const agent: DataContext = { ...ada, actor: { kind: "agent", client: "Claude Code" } };
+      updateApplication(agent, id, { notes: "Sam: 555 0100", jobDescription: "All of it" });
+      const save = (seen: string[]) =>
+        editApplication(ada, id, { type: "details", notes: "Call Maria", seen: { notes: seen } });
+      expect(save([""])).toMatchObject({
+        ok: false,
+        conflict: {
+          who: "Claude Code",
+          clashes: [{ name: "the notes", yours: "Call Maria", theirs: "Sam: 555 0100" }],
+        },
+      });
+      expect(getApplication(ada, id).notes).toBe("Sam: 555 0100");
+      expect(save(["", "Sam: 555 0100"])).toMatchObject({ ok: true });
+      expect(getApplication(ada, id)).toMatchObject({
+        notes: "Call Maria",
+        jobDescription: "All of it",
+      });
+
+      const itemId = bullets[1]?.id ?? "";
+      const reword = (text: string, seen: string[]) =>
+        editApplication(ada, id, { type: "reword", itemId, field: "text", text, seen });
+      const theirs = { itemId, field: "text", text: "Theirs", baseText: "Wrote the first program" };
+      updateApplication(agent, id, { rewordings: [theirs] });
+      expect(reword("Mine", ["Wrote the first program"])).toMatchObject({
+        conflict: { clashes: [{ name: "this line", yours: "Mine", theirs: "Theirs" }] },
+      });
+      expect(getApplication(ada, id).rewordings).toMatchObject([{ text: "Theirs" }]);
+      expect(reword("Mine", ["Theirs"])).toMatchObject({ ok: true });
+    });
+
+    it("says why it doesn't take an edit", async () => {
+      const id = await make("Stripe", "Engineer");
+      const wording = { type: "reword", field: "text", text: "Mine", seen: [] };
+      for (const itemId of ["gone", `${workId}:keywords`]) {
+        expect(editApplication(ada, id, { ...wording, itemId })).toEqual({
+          ok: false,
+          error: "That line isn't in your profile any more.",
+        });
+      }
+      expect(editApplication(ada, id, { type: "details", notes: "x".repeat(20_001) })).toEqual({
+        ok: false,
+        error: "Notes can be up to 20,000 characters.",
+      });
+      expect(editApplication(ada, "gone", { type: "archive", archived: true })).toEqual({
+        ok: false,
+        error: "This application no longer exists.",
       });
     });
 

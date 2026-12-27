@@ -5,7 +5,6 @@ import {
   createMemo,
   createSignal,
   createStore,
-  For,
   onSettled,
   Show,
   snapshot,
@@ -17,7 +16,6 @@ import { carry, merge, sameJson, type Tree } from "../../lib/edits";
 import { changesField, inPlace } from "../../lib/focus";
 import type { ImportPreview } from "../../lib/import/import-file";
 import { check, stopped } from "../../lib/live";
-import { listWords, sentence } from "../../lib/review";
 import { failedSaveToast, toast, UNREACHABLE } from "../../lib/toast";
 import { keepUnsaved } from "../../lib/unsaved";
 import {
@@ -30,8 +28,8 @@ import type { ProfileState, SaveResult } from "../../server/profile-page";
 import type { PrintedPreview } from "../../server/render";
 import { undoLoggedChange } from "../../server/review-functions";
 import { Button } from "../Button";
+import { ConflictDialog, createConflict } from "../ConflictDialog";
 import { CopyButton } from "../CopyButton";
-import { Dialog } from "../Dialog";
 import { ResumePreview } from "../editor/ResumePreview";
 import { type EditorSection, flipSections, SectionEditor } from "../editor/SectionEditor";
 import { Icon } from "../Icon";
@@ -62,23 +60,7 @@ const onTop = (base: ResumeSchema, typed: ResumeSchema, latest: ResumeSchema) =>
   return merge(...([was, mine, theirs] as unknown as [Tree, Tree, Tree]));
 };
 
-type Conflict = Extract<SaveResult, { reason: "conflict" }>;
-
-/** "Claude Code changed the headline too". */
-const conflictTitle = (conflict: Conflict | null) => {
-  const names = (conflict?.clashes ?? []).map(({ name }) => name);
-  return `${conflict?.who} changed ${names.length > 2 ? `${names.length} of the same things` : listWords(names)} too`;
-};
-
-/** One side of a conflict, as the change popover shows a side of a change. */
-function Version(props: { label: string; text: string | null }) {
-  return (
-    <div class="change-pop__was">
-      <span class="change-pop__was-label">{props.label}</span>
-      {props.text || "Nothing"}
-    </div>
-  );
-}
+type ProfileConflict = Extract<SaveResult, { reason: "conflict" }>;
 
 /** A profile with nothing in it yet: no name, no summary, no entries. */
 export const isEmptyProfile = (resume: ResumeSchema) =>
@@ -117,9 +99,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
   const [open, setOpen] = createSignal<string | null>(null);
   const [landed, setLanded] = createSignal<string | null>(null);
   const [printed, setPrinted] = createSignal<PrintedPreview | null | undefined>(undefined);
-  /** What stands in the way of a save. Escape puts the question aside; a toast brings it back. */
-  const [conflict, setConflict] = createSignal<Conflict | null>(null);
-  const [conflictAside, setConflictAside] = createSignal(false);
+  const conflict = createConflict<ProfileConflict>();
   const [params, setParams] = useSearchParams<{ sec?: string }>();
 
   // The profile the server has, as this page last saw it. Saves send it so the server can tell
@@ -156,9 +136,9 @@ export function ProfileEditor(props: { state: ProfileState }) {
 
   const saver = createAutosave({
     delay: SAVE_DELAY_MS,
-    onStatus: (next) => {
+    onStatus: (next, refused) => {
       setStatus(next);
-      sayFailed(next);
+      sayFailed(next, refused);
     },
     save: async () => {
       await reviewing;
@@ -171,12 +151,8 @@ export function ProfileEditor(props: { state: ProfileState }) {
         void check();
         return "saved";
       }
-      if (result.reason === "invalid") {
-        toast(result.message, { tone: "error" });
-        return "failed";
-      }
-      setConflict(result);
-      setConflictAside(false);
+      if (result.reason === "invalid") return { refused: result.message };
+      conflict.ask(result);
       return "conflict";
     },
   });
@@ -198,6 +174,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
       change(draft);
     });
     saver.changed();
+    conflict.remind();
     printSoon();
   };
 
@@ -222,9 +199,10 @@ export function ProfileEditor(props: { state: ProfileState }) {
     const done = keepUnsaved({
       pending: saver.pending,
       save: () => {
-        setConflictAside(false);
+        conflict.open();
         return saver.flush();
       },
+      refused: saver.refused,
     });
     return () => {
       done();
@@ -237,7 +215,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
   // ── Conflicts ────────────────────────────────────────────────────────────────────────────
   /** Saves again, with one side's version of what both changed. The rest of both stays. */
   const settle = (keep: "yours" | "theirs") => {
-    const asked = conflict();
+    const asked = conflict.settle();
     if (!asked) return;
     const { latest, clashes } = asked;
     let next = onTop(base, snapshot(resume), latest.resume).merged;
@@ -247,7 +225,6 @@ export function ProfileEditor(props: { state: ProfileState }) {
     }
     base = latest.resume;
     put({ ...latest, resume: next as unknown as ResumeSchema });
-    setConflict(null);
     void saver.retry();
   };
 
@@ -492,38 +469,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
         onConfirm={confirmImport}
       />
 
-      <Dialog
-        open={conflict() !== null && !conflictAside()}
-        onClose={() => {
-          setConflictAside(true);
-          toast(`${conflictTitle(conflict())}. Your edits aren’t saved.`, {
-            tone: "error",
-            action: { label: "Choose", run: () => setConflictAside(false) },
-          });
-        }}
-        title={conflictTitle(conflict())}
-        size="small"
-        footer={
-          <>
-            <Button onClick={() => settle("theirs")}>Use theirs</Button>
-            <Button variant="primary" onClick={() => settle("yours")}>
-              Use yours
-            </Button>
-          </>
-        }
-      >
-        <For each={conflict()?.clashes ?? []}>
-          {(clash) => (
-            <section class="clash">
-              <Show when={(conflict()?.clashes.length ?? 0) > 1}>
-                <h3 class="clash__name">{sentence(clash.name)}</h3>
-              </Show>
-              <Version label="Yours" text={clash.yours} />
-              <Version label="Theirs" text={clash.theirs} />
-            </section>
-          )}
-        </For>
-      </Dialog>
+      <ConflictDialog conflict={conflict} onSettle={settle} />
     </>
   );
 }

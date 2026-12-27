@@ -1,6 +1,7 @@
 // What agents changed that waits for the person, in words: the same ones in the review bar, on
 // the marks and on the board.
 
+import type { Conflict } from "../server/conflicts";
 import type { ReviewItem } from "../server/review";
 
 export const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -19,6 +20,14 @@ export const quote = (text: string) => `“${preview(text, 48)}”`;
 
 /** "Changed the notes", from "changed the notes". */
 export const sentence = (text: string) => `${text[0]?.toUpperCase() ?? ""}${text.slice(1)}`;
+
+/** "Claude Code changed the headline too". */
+export const conflictTitle = ({ who, clashes }: Conflict) =>
+  `${who} changed ${
+    clashes.length > 2
+      ? `${clashes.length} of the same things`
+      : listWords(clashes.map(({ name }) => name))
+  } too`;
 
 /** The agents that made `items`, each once. */
 export const agentsOf = (items: readonly Pick<ReviewItem, "who">[]) => [

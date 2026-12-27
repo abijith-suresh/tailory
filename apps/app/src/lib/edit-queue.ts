@@ -1,18 +1,20 @@
 // Saves a page's edits one at a time, in order. No Solid here, so it tests with fake timers.
 //
 // Tailor saves each edit as it happens (a tick, a reworded line, a moved section), each logged as
-// its own change. The page shows an edit at once; this sends it in the background. A failure
-// stops the queue with the edit still at its head, so nothing is lost or sent out of order, and
-// the page says so with Retry.
+// its own change. The page shows an edit at once; this sends it in the background. When Tailory
+// doesn't answer, or someone else changed the same thing, the queue stops with the edit still at
+// its head, so nothing is lost or sent out of order. An edit that is refused can't be saved however
+// often it is sent: the rest goes on without it.
 
-/** What one send came to: done, or what went wrong in words. */
-export type SendResult = { ok: true } | { ok: false; error: string };
+import type { SaveOutcome } from "./autosave";
 
-export type EditQueueStatus = "saved" | "saving" | "error";
+export type EditQueueStatus = "saved" | "saving" | "error" | "conflict";
 
 export type EditQueueOptions<E> = {
-  send: (edit: E) => Promise<SendResult>;
-  onStatus: (status: EditQueueStatus, error?: string) => void;
+  /** Sends one edit; see SaveOutcome. */
+  send: (edit: E) => Promise<SaveOutcome>;
+  /** An error comes with the reason when an edit was refused. */
+  onStatus: (status: EditQueueStatus, refused?: string) => void;
   /** After each edit lands. */
   onSaved?: (edit: E) => void;
 };
@@ -23,40 +25,51 @@ export type EditQueue<E> = {
    * a field sends only its last value. Pushing after a failure tries again from the failed edit.
    */
   push: (key: string, edit: E) => void;
-  /** Tries again from the edit that failed. */
+  /** Takes out the edit with this key, waiting or refused. */
+  drop: (key: string) => void;
+  /** Tries again from the edit the queue stopped at. */
   retry: () => Promise<void>;
-  /** Resolves once every queued edit is saved, or one fails. */
+  /** Resolves once every queued edit is sent, or the queue stops. */
   flush: () => Promise<void>;
-  /** Edits are waiting or one is on its way. */
+  /** Edits aren't saved, or one is on its way. */
   pending: () => boolean;
+  /** Why an edit was refused, once only refused ones are left. */
+  refused: () => string | null;
 };
 
 export function createEditQueue<E>(options: EditQueueOptions<E>): EditQueue<E> {
   const waiting: { key: string; edit: E }[] = [];
+  /** Why each edit that was refused was, by its key. */
+  const refused = new Map<string, string>();
   let running: Promise<void> | null = null;
-  let failed = false;
+  let stopped = false;
 
   const run = async () => {
-    failed = false;
+    stopped = false;
+    let reason: string | undefined;
     options.onStatus("saving");
     while (waiting.length > 0) {
-      const head = waiting[0] as { key: string; edit: E };
-      let result: SendResult;
+      const { key, edit } = waiting[0] as { key: string; edit: E };
+      let outcome: SaveOutcome | "failed";
       try {
-        result = await options.send(head.edit);
+        outcome = await options.send(edit);
       } catch {
-        result = { ok: false, error: "Couldn't reach Tailory. Check your connection." };
+        outcome = "failed";
       }
-      if (!result.ok) {
-        failed = true;
-        options.onStatus("error", result.error);
+      if (outcome === "failed" || outcome === "conflict") {
+        stopped = true;
+        options.onStatus(outcome === "failed" ? "error" : "conflict");
         return;
       }
-      // The head may have been replaced while it was on its way; it went, so it goes.
-      if (waiting[0] === head) waiting.shift();
-      options.onSaved?.(head.edit);
+      waiting.shift();
+      if (outcome === "saved") options.onSaved?.(edit);
+      else if (!waiting.some((item) => item.key === key)) {
+        reason = outcome.refused;
+        refused.set(key, reason);
+      }
     }
-    options.onStatus("saved");
+    if (reason) options.onStatus("error", reason);
+    else if (refused.size === 0) options.onStatus("saved");
   };
 
   const start = () => {
@@ -68,18 +81,25 @@ export function createEditQueue<E>(options: EditQueueOptions<E>): EditQueue<E> {
 
   return {
     push(key, edit) {
+      refused.delete(key);
       // Only an edit that hasn't left yet can be replaced: the head is on its way while running.
-      const from = running && !failed ? 1 : 0;
+      const from = running && !stopped ? 1 : 0;
       const at = waiting.findIndex((item, index) => index >= from && item.key === key);
       if (at >= 0) waiting[at] = { key, edit };
       else waiting.push({ key, edit });
       void start();
     },
+    drop(key) {
+      refused.delete(key);
+      const at = waiting.findIndex((item) => item.key === key);
+      if (at >= 0) waiting.splice(at, 1);
+    },
     retry: () => start(),
     async flush() {
       while (running) await running;
-      if (waiting.length > 0 && !failed) await start();
+      if (waiting.length > 0 && !stopped) await start();
     },
-    pending: () => waiting.length > 0 || running !== null,
+    pending: () => waiting.length > 0 || running !== null || refused.size > 0,
+    refused: () => (waiting.length > 0 || running ? null : ([...refused.values()][0] ?? null)),
   };
 }

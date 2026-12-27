@@ -93,19 +93,34 @@ describe("the Tailor page's server side", () => {
     expect(trail.at(-1)?.linesOver).toBe(result?.page.fits ? 0 : result?.page.linesOver);
   });
 
+  const lineText = () => getProfile(you).resume.work?.[0]?.highlights?.[1]?.text ?? "";
+
   it("saves new wording to the profile too, and drops the application's own", () => {
     editApplication(you, applicationId, {
       type: "reword",
       itemId: "b1",
       field: "text",
       text: "Shipped a faster checkout.",
+      seen: [lineText()],
     });
     expect(getApplication(you, applicationId).rewordings).toHaveLength(1);
 
-    const result = rewordInProfile(you, applicationId, {
+    const wording = {
       itemId: "b1",
       field: "text",
       text: "  Shipped a faster checkout for everyone. ",
+    };
+    // Both the profile's words and the application's own go, so the page has to have shown both.
+    for (const theirs of [lineText(), "Shipped a faster checkout."]) {
+      const seen = [lineText(), "Shipped a faster checkout."].filter((text) => text !== theirs);
+      expect(rewordInProfile(you, applicationId, { ...wording, seen })).toMatchObject({
+        ok: false,
+        conflict: { clashes: [{ name: "this line", theirs }] },
+      });
+    }
+    const result = rewordInProfile(you, applicationId, {
+      ...wording,
+      seen: [lineText(), "Shipped a faster checkout."],
     });
     expect(result).toEqual({ ok: true, value: undefined });
     const { resume } = getProfile(you);
@@ -121,6 +136,7 @@ describe("the Tailor page's server side", () => {
       itemId: "basics",
       field: "label",
       text: "Staff engineer",
+      seen: [getProfile(you).resume.basics.label ?? ""],
     });
     expect(headline.ok).toBe(true);
     expect(getProfile(you).resume.basics.label).toBe("Staff engineer");
@@ -128,12 +144,14 @@ describe("the Tailor page's server side", () => {
 
   it("refuses wording it can't put in the profile", () => {
     expect(
-      rewordInProfile(you, applicationId, { itemId: "job", field: "name", text: "X" })
+      rewordInProfile(you, applicationId, { itemId: "job", field: "name", text: "X", seen: [] })
     ).toEqual({ ok: false, error: "That line isn't in your profile any more." });
     expect(
-      rewordInProfile(you, applicationId, { itemId: "b1", field: "text", text: " " })
+      rewordInProfile(you, applicationId, { itemId: "b1", field: "text", text: " ", seen: [] })
     ).toMatchObject({ ok: false });
-    expect(rewordInProfile(you, "nope", { itemId: "b1", field: "text", text: "X" })).toEqual({
+    expect(
+      rewordInProfile(you, "nope", { itemId: "b1", field: "text", text: "X", seen: [] })
+    ).toEqual({
       ok: false,
       error: "This application no longer exists.",
     });
@@ -179,7 +197,8 @@ describe("an entry's lists in an application", () => {
 
   it("are stored without their blank items, from the page and from the tailor command", () => {
     const reword = { itemId: "ledger:roles", field: "text", text: "Lead, , Designer," };
-    editApplication(you, applicationId, { type: "reword", ...reword });
+    const roles = getProfile(you).resume.projects?.[0]?.roles ?? [];
+    editApplication(you, applicationId, { type: "reword", ...reword, seen: [roles.join(", ")] });
     expect(getApplication(you, applicationId).rewordings[0]?.text).toBe("Lead, Designer");
 
     const { resume: saved } = getProfile(you);
@@ -194,6 +213,7 @@ describe("an entry's lists in an application", () => {
       itemId: "ledger:keywords",
       field: "text",
       text: "Kafka,Go",
+      seen: [getProfile(you).resume.projects?.[0]?.keywords?.join(", ") ?? ""],
     });
     expect(done).toEqual({ ok: true, value: undefined });
     expect(getProfile(you).resume.projects?.[0]?.keywords).toEqual(["Kafka", "Go"]);

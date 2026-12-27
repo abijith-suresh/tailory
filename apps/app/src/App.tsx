@@ -10,8 +10,8 @@ import { PageProblem } from "./components/PageProblem";
 import { Toaster } from "./components/Toaster";
 import { keepUp, outdated } from "./lib/live";
 import { followTheme, themeColor } from "./lib/theme";
-import { clearToasts } from "./lib/toast";
-import { saveAll, unsaved } from "./lib/unsaved";
+import { clearToasts, toast } from "./lib/toast";
+import { refusal, saveAll, unsaved } from "./lib/unsaved";
 import Application from "./routes/Application";
 import Home from "./routes/Home";
 import NotFound from "./routes/NotFound";
@@ -64,6 +64,7 @@ function Shell(props: { children?: JSX.Element }) {
   });
 
   // The next page waits until this one is saved. When it can't be, this one stays, and has said so.
+  // What Tailory refuses can never be saved, so then the person may leave without it.
   useBeforeLeave((leave) => {
     // On Back and Forward the address has changed already, and `to` is only how far.
     const { pathname } =
@@ -71,7 +72,13 @@ function Shell(props: { children?: JSX.Element }) {
     if (pathname === leave.from.pathname || !unsaved()) return;
     leave.preventDefault();
     void saveAll().then(() => {
-      if (!unsaved()) leave.retry(true);
+      if (!unsaved()) return leave.retry(true);
+      const reason = refusal();
+      if (reason === null) return;
+      toast(reason, {
+        tone: "error",
+        action: { label: "Leave without saving", run: () => leave.retry(true) },
+      });
     });
   });
 

@@ -27,11 +27,12 @@ import { play, prefersReducedMotion } from "../../lib/motion";
 import { failedSaveToast, toast } from "../../lib/toast";
 import { keepUnsaved } from "../../lib/unsaved";
 import { changeApplication, getDownloadUrl } from "../../server/functions";
-import type { ApplicationEditInput } from "../../server/pages";
+import type { ApplicationEditInput, WriteResult } from "../../server/pages";
 import type { PrintedPreview } from "../../server/render";
 import { previewTailored, saveRewordToProfile } from "../../server/tailor-functions";
 import type { TailorPreview, TailorState } from "../../server/tailor-page";
 import { Button } from "../Button";
+import { ConflictDialog, createConflict } from "../ConflictDialog";
 import { ResumePreview } from "../editor/ResumePreview";
 import { type EditorSection, flipSections, SectionEditor } from "../editor/SectionEditor";
 import { Icon } from "../Icon";
@@ -75,12 +76,21 @@ const PAGE_OPTIONS = [
   { value: "3", label: "3" },
 ] as const;
 
-/** One save: an edit to the application, or new wording put in the profile too. */
-type SaveEdit =
-  | { kind: "app"; edit: ApplicationEditInput }
-  | { kind: "profile"; itemId: string; field: string; text: string };
-
 type JobField = "company" | "role" | "postingUrl" | "jobDescription";
+
+/** A text typed here that an agent or another tab may have written too. */
+type TextEdit =
+  | { kind: "details"; field: JobField; text: string }
+  | { kind: "wording"; itemId: string; field: string; text: string; toProfile: boolean };
+
+/** One save: a text, or another edit to the application. */
+type SaveEdit = TextEdit | { kind: "app"; edit: ApplicationEditInput };
+
+const keyOf = (save: TextEdit) =>
+  save.kind === "details" ? save.field : `${save.itemId}:${save.field}`;
+
+/** How many of the versions of a text it sent, besides the latest, the page remembers. */
+const KEPT = 4;
 
 const fromState = (state: TailorState): Tailoring => {
   const app = state.application;
@@ -164,29 +174,61 @@ export function TailorEditor(props: { state: TailorState }) {
   };
 
   // ── Saving ───────────────────────────────────────────────────────────────────────────────
-  // What each line's wording was last sent as, so closing a box without a change sends nothing.
-  let sent = new Map<string, string>();
+  // The texts the person has seen, which a save may write over: as loaded, and as sent since.
+  let loaded = first;
+  const sent = new Map<string, string[]>();
+  const seenOf = (save: TextEdit) => {
+    const { application } = loaded;
+    const own =
+      save.kind === "details"
+        ? [application[save.field] ?? ""]
+        : [
+            findWording(application.rewordings, save.itemId, save.field)?.text ?? "",
+            profileTextOf(loaded.profile, save.itemId, save.field),
+          ];
+    return [...own, ...(sent.get(keyOf(save)) ?? [])];
+  };
+  const saw = (save: TextEdit, text: string) => {
+    const before = sent.get(keyOf(save)) ?? [];
+    sent.set(keyOf(save), [...before.slice(-KEPT), text]);
+  };
   /** The line whose words are being typed. They are sent when its box closes. */
   let typing: { itemId: string; field: string } | null = null;
 
+  const sendEdit = (save: SaveEdit): Promise<WriteResult<unknown>> => {
+    if (save.kind === "app") return changeApplication(id, save.edit);
+    const seen = seenOf(save);
+    // It may be saved even when no answer comes.
+    saw(save, save.text);
+    const { field, text } = save;
+    if (save.kind === "details") {
+      return changeApplication(id, { type: "details", [field]: text, seen: { [field]: seen } });
+    }
+    const line = { itemId: save.itemId, field, text, seen };
+    return save.toProfile
+      ? saveRewordToProfile(id, line)
+      : changeApplication(id, { type: "reword", ...line });
+  };
+
+  const conflict = createConflict();
+  /** The edit the conflict is about. */
+  let clashed: TextEdit | undefined;
+
   const queue = createEditQueue<SaveEdit>({
     send: async (save) => {
-      const result =
-        save.kind === "app"
-          ? await changeApplication(id, save.edit)
-          : await saveRewordToProfile(id, {
-              itemId: save.itemId,
-              field: save.field,
-              text: save.text,
-            });
-      return result.ok ? { ok: true } : { ok: false, error: result.error };
+      const result = await sendEdit(save);
+      if (result.ok) return "saved";
+      if (save.kind === "app" || !result.conflict) return { refused: result.error };
+      clashed = save;
+      conflict.ask(result.conflict);
+      return "conflict";
     },
     onStatus: failedSaveToast(
       "Couldn’t save your last change. It’s only in this tab for now.",
       () => queue.retry()
     ),
     onSaved: (save) => {
-      if (save.kind !== "profile") return;
+      if (save.kind !== "wording" || !save.toProfile) return;
       // The profile has the words now; the application no longer needs its own.
       setProfile((draft) => {
         writeProfileText(draft, save.itemId, save.field, save.text);
@@ -201,9 +243,31 @@ export function TailorEditor(props: { state: TailorState }) {
   });
 
   const save = (key: string, edit: SaveEdit) => queue.push(key, edit);
+  const saveText = (edit: TextEdit) => queue.push(keyOf(edit), edit);
   const edited = () => {
     setSeam(false);
     printSoon();
+  };
+
+  /** Saves again, with one side's version of what both changed. */
+  const settle = (keep: "yours" | "theirs") => {
+    const text = conflict.settle()?.clashes[0]?.theirs ?? "";
+    const save = clashed;
+    if (!save) return;
+    saw(save, text);
+    if (keep === "theirs") {
+      queue.drop(keyOf(save));
+      update((draft) => {
+        if (save.kind === "details") draft[save.field] = text;
+        else {
+          const { itemId, field } = save;
+          const profileText = profileTextOf(profile, itemId, field);
+          draft.rewordings = reword(draft.rewordings, itemId, field, text, profileText);
+        }
+      });
+      edited();
+    }
+    void queue.retry();
   };
 
   // ── Tailoring ────────────────────────────────────────────────────────────────────────────
@@ -224,6 +288,7 @@ export function TailorEditor(props: { state: TailorState }) {
       edited();
     },
     commitWording(itemId, field, toProfile) {
+      const wasTyped = typing !== null;
       typing = null;
       const profileText = profileTextOf(profile, itemId, field);
       const typed = findWording(tailoring.rewordings, itemId, field)?.text;
@@ -234,18 +299,9 @@ export function TailorEditor(props: { state: TailorState }) {
           draft.rewordings = reword(draft.rewordings, itemId, field, wording, profileText);
         });
       }
-      const key = `${itemId}:${field}`;
-      if (toProfile && wording.trim() && !sameText(wording, profileText)) {
-        sent.set(key, wording);
-        save(`reword:${key}`, { kind: "profile", itemId, field, text: wording });
-        return;
-      }
-      if ((sent.get(key) ?? profileText) === wording) return;
-      sent.set(key, wording);
-      save(`reword:${key}`, {
-        kind: "app",
-        edit: { type: "reword", itemId, field, text: wording },
-      });
+      const isNew = Boolean(wording.trim()) && !sameText(wording, profileText);
+      if (!wasTyped && !(toProfile && isNew)) return;
+      saveText({ kind: "wording", itemId, field, text: wording, toProfile: toProfile && isNew });
     },
   };
 
@@ -254,13 +310,7 @@ export function TailorEditor(props: { state: TailorState }) {
   const saveJobField = (field: JobField) => {
     jobTimers.delete(field);
     const value = tailoring[field];
-    save(`details:${field}`, {
-      kind: "app",
-      edit:
-        field === "postingUrl"
-          ? { type: "details", postingUrl: value.trim() ? value.trim() : null }
-          : { type: "details", [field]: value },
-    });
+    saveText({ kind: "details", field, text: field === "postingUrl" ? value.trim() : value });
   };
   const changeJob = (field: JobField, value: string) => {
     update((draft) => {
@@ -367,7 +417,7 @@ export function TailorEditor(props: { state: TailorState }) {
             );
             save(`move:${key}:${Date.now()}`, {
               kind: "app",
-              edit: { type: "move-section", section: key, direction },
+              edit: { type: "move-section", section: key, order: next },
             });
             edited();
           }
@@ -529,7 +579,11 @@ export function TailorEditor(props: { state: TailorState }) {
   const download = async () => {
     flushJob();
     await queue.flush();
-    if (queue.pending()) return;
+    if (queue.pending()) {
+      const reason = queue.refused();
+      if (reason) toast(reason, { tone: "error" });
+      return;
+    }
     const go = async () => {
       try {
         window.location.assign(await getDownloadUrl(id, "pdf"));
@@ -556,7 +610,8 @@ export function TailorEditor(props: { state: TailorState }) {
       const before = { profile: snapshot(profile), draft: draftOf(snapshot(tailoring)) };
       const kept = Object.keys(jobErrors()).map((field) => [field, tailoring[field as JobField]]);
       const next: Tailoring = { ...fromState(state), ...Object.fromEntries(kept) };
-      sent = new Map(next.rewordings.map((r) => [`${r.itemId}:${r.field}`, r.text]));
+      loaded = state;
+      sent.clear();
       if (state === first) return;
       setProfile(() => structuredClone(state.profile));
       setTailoring(() => next);
@@ -579,8 +634,10 @@ export function TailorEditor(props: { state: TailorState }) {
       save: () => {
         if (typing) actions.commitWording(typing.itemId, typing.field, false);
         flushJob();
+        conflict.open();
         return queue.retry();
       },
+      refused: queue.refused,
     });
     return () => {
       done();
@@ -597,135 +654,138 @@ export function TailorEditor(props: { state: TailorState }) {
   );
 
   return (
-    <SectionEditor
-      class="tailor"
-      label="Application sections"
-      head={
-        <a class="tailor-back" href={`/applications/${id}`}>
-          <Icon name="chevron-left" class="tailor-back__icon" />
-          <div class="tailor-back__text">
-            <h1 class="tailor-back__company">{tailoring.company || "No company"}</h1>
-            <span class="tailor-back__role">{tailoring.role}</span>
-          </div>
-        </a>
-      }
-      foot={
-        <Button class="tailor-download" onClick={() => void download()} aria-label="Download PDF">
-          <Icon name="download" />
-          <span class="tailor-download__label">Download PDF</span>
-        </Button>
-      }
-      sections={sections()}
-      current={current()}
-      onSelect={select}
-      previewButton={previewButtonText(page())}
-      preview={
-        <ResumePreview
-          preview={printed() === undefined ? undefined : (printed() as TailorPreview).preview}
-          label="This application’s resume as it prints"
-          target={target()}
-          emptyText="Nothing to print yet. Keep something, or fill in your profile."
-          bar={
-            <div class="fit-bar">
-              <span class="fit-bar__label" aria-hidden="true">
-                Pages
-              </span>
-              <Segmented
-                label="Pages"
-                class="fit-bar__pages"
-                options={PAGE_OPTIONS}
-                value={tailoring.pageTarget === null ? "" : String(tailoring.pageTarget)}
-                onChange={(value) => setTarget(Number(value))}
-              />
-              <Switch
-                class="fit-bar__tighten"
-                label="Tighten"
-                checked={tailoring.autoFit}
-                onChange={(event) => setTighten(event.currentTarget.checked)}
-              />
-              <span
-                class={["fit-readout", `fit-readout--${shownReadout()?.tone ?? "none"}`]}
-                role="status"
-                // The countdown changes the text every few frames: announce only where it lands.
-                aria-live={counting() !== null || fitting() ? "off" : "polite"}
-                aria-busy={fitting() ? "true" : "false"}
-              >
-                <span class="fit-readout__page" aria-hidden="true" />
-                <span class="fit-readout__text">{shownReadout()?.text ?? ""}</span>
-                <Show
-                  when={
-                    !fitting() &&
-                    page() &&
-                    readout(page() as NonNullable<ReturnType<typeof page>>).hint
-                  }
-                >
-                  {(hint) => <span class="fit-readout__hint"> {hint()}</span>}
-                </Show>
-              </span>
-              <Show when={canFit()}>
-                <Button
-                  size="small"
-                  variant="primary"
-                  class="fit-bar__fit"
-                  onClick={(event) => {
-                    // The button goes once it fits; focus moves to the switch it turned on.
-                    const bar = event.currentTarget.closest(".fit-bar");
-                    setTighten(true);
-                    queueMicrotask(() =>
-                      bar?.querySelector<HTMLElement>(".fit-bar__tighten input")?.focus()
-                    );
-                  }}
-                >
-                  Fit to {tailoring.pageTarget} {tailoring.pageTarget === 1 ? "page" : "pages"}
-                </Button>
-              </Show>
+    <>
+      <SectionEditor
+        class="tailor"
+        label="Application sections"
+        head={
+          <a class="tailor-back" href={`/applications/${id}`}>
+            <Icon name="chevron-left" class="tailor-back__icon" />
+            <div class="tailor-back__text">
+              <h1 class="tailor-back__company">{tailoring.company || "No company"}</h1>
+              <span class="tailor-back__role">{tailoring.role}</span>
             </div>
-          }
-          pageOverlay={(number, drawn) => (
-            <CutMark
-              page={number}
-              printed={drawn}
-              target={tailoring.pageTarget}
-              over={Boolean(page() && !(page() as NonNullable<ReturnType<typeof page>>).fits)}
-              fits={seam()}
-              text={shownReadout()?.text ?? ""}
-            />
-          )}
-        />
-      }
-    >
-      <Show when={current() === "job"}>
-        <JobPane tailoring={tailoring} errors={jobErrors()} onChange={changeJob} />
-      </Show>
-      <Show when={current() === "basics"}>
-        <TailorBasicsPane profile={profile} tailoring={tailoring} actions={actions} />
-      </Show>
-      <Show when={current() === "summary"}>
-        <TailorSummaryPane
-          profile={profile}
-          tailoring={tailoring}
-          actions={actions}
-          moves={moves("summary", "Summary")}
-          sub={subOf("summary")}
-          peek={peek()}
-        />
-      </Show>
-      <Show when={sectionSpec(current())} keyed>
-        {(spec) => (
-          <TailorListPane
-            spec={spec}
+          </a>
+        }
+        foot={
+          <Button class="tailor-download" onClick={() => void download()} aria-label="Download PDF">
+            <Icon name="download" />
+            <span class="tailor-download__label">Download PDF</span>
+          </Button>
+        }
+        sections={sections()}
+        current={current()}
+        onSelect={select}
+        previewButton={previewButtonText(page())}
+        preview={
+          <ResumePreview
+            preview={printed() === undefined ? undefined : (printed() as TailorPreview).preview}
+            label="This application’s resume as it prints"
+            target={target()}
+            emptyText="Nothing to print yet. Keep something, or fill in your profile."
+            bar={
+              <div class="fit-bar">
+                <span class="fit-bar__label" aria-hidden="true">
+                  Pages
+                </span>
+                <Segmented
+                  label="Pages"
+                  class="fit-bar__pages"
+                  options={PAGE_OPTIONS}
+                  value={tailoring.pageTarget === null ? "" : String(tailoring.pageTarget)}
+                  onChange={(value) => setTarget(Number(value))}
+                />
+                <Switch
+                  class="fit-bar__tighten"
+                  label="Tighten"
+                  checked={tailoring.autoFit}
+                  onChange={(event) => setTighten(event.currentTarget.checked)}
+                />
+                <span
+                  class={["fit-readout", `fit-readout--${shownReadout()?.tone ?? "none"}`]}
+                  role="status"
+                  // The countdown changes the text every few frames: announce only where it lands.
+                  aria-live={counting() !== null || fitting() ? "off" : "polite"}
+                  aria-busy={fitting() ? "true" : "false"}
+                >
+                  <span class="fit-readout__page" aria-hidden="true" />
+                  <span class="fit-readout__text">{shownReadout()?.text ?? ""}</span>
+                  <Show
+                    when={
+                      !fitting() &&
+                      page() &&
+                      readout(page() as NonNullable<ReturnType<typeof page>>).hint
+                    }
+                  >
+                    {(hint) => <span class="fit-readout__hint"> {hint()}</span>}
+                  </Show>
+                </span>
+                <Show when={canFit()}>
+                  <Button
+                    size="small"
+                    variant="primary"
+                    class="fit-bar__fit"
+                    onClick={(event) => {
+                      // The button goes once it fits; focus moves to the switch it turned on.
+                      const bar = event.currentTarget.closest(".fit-bar");
+                      setTighten(true);
+                      queueMicrotask(() =>
+                        bar?.querySelector<HTMLElement>(".fit-bar__tighten input")?.focus()
+                      );
+                    }}
+                  >
+                    Fit to {tailoring.pageTarget} {tailoring.pageTarget === 1 ? "page" : "pages"}
+                  </Button>
+                </Show>
+              </div>
+            }
+            pageOverlay={(number, drawn) => (
+              <CutMark
+                page={number}
+                printed={drawn}
+                target={tailoring.pageTarget}
+                over={Boolean(page() && !(page() as NonNullable<ReturnType<typeof page>>).fits)}
+                fits={seam()}
+                text={shownReadout()?.text ?? ""}
+              />
+            )}
+          />
+        }
+      >
+        <Show when={current() === "job"}>
+          <JobPane tailoring={tailoring} errors={jobErrors()} onChange={changeJob} />
+        </Show>
+        <Show when={current() === "basics"}>
+          <TailorBasicsPane profile={profile} tailoring={tailoring} actions={actions} />
+        </Show>
+        <Show when={current() === "summary"}>
+          <TailorSummaryPane
             profile={profile}
             tailoring={tailoring}
             actions={actions}
-            moves={moves(spec.key, spec.title)}
-            sub={subOf(spec.key)}
+            moves={moves("summary", "Summary")}
+            sub={subOf("summary")}
             peek={peek()}
-            open={open()}
-            onOpen={setOpen}
           />
-        )}
-      </Show>
-    </SectionEditor>
+        </Show>
+        <Show when={sectionSpec(current())} keyed>
+          {(spec) => (
+            <TailorListPane
+              spec={spec}
+              profile={profile}
+              tailoring={tailoring}
+              actions={actions}
+              moves={moves(spec.key, spec.title)}
+              sub={subOf(spec.key)}
+              peek={peek()}
+              open={open()}
+              onOpen={setOpen}
+            />
+          )}
+        </Show>
+      </SectionEditor>
+      <ConflictDialog conflict={conflict} onSettle={settle} />
+    </>
   );
 }
 

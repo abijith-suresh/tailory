@@ -6,7 +6,9 @@ import { createAutosave } from "../../lib/autosave";
 import { failedSaveToast } from "../../lib/toast";
 import { keepUnsaved } from "../../lib/unsaved";
 import type { ApplicationRecord } from "../../server/data";
+import type { WriteResult } from "../../server/pages";
 import type { PageResult } from "../../server/render";
+import { ConflictDialog, createConflict } from "../ConflictDialog";
 import { Icon } from "../Icon";
 import { Segmented } from "../Segmented";
 import { Switch } from "../Switch";
@@ -21,9 +23,12 @@ type JobDetailsProps = {
   application: ApplicationRecord;
   page: PageResult | null;
   onFit: (fit: { pageTarget?: number | null; autoFit?: boolean }) => void;
-  /** Saves the notes. Resolves true once they are saved. */
-  saveNotes: (notes: string) => Promise<boolean>;
+  /** Saves the notes, over any of those in `seen`. */
+  saveNotes: (notes: string, seen: string[]) => Promise<WriteResult<unknown>>;
 };
+
+/** How many of the versions it sent, besides the latest, it remembers. */
+const KEPT = 4;
 
 const shortDate = (iso: string) =>
   new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -46,8 +51,22 @@ export function JobDetails(props: JobDetailsProps) {
   const [jdOpen, setJdOpen] = createSignal(false);
   const [notes, setNotes] = createSignal(props.application.notes);
 
+  // The notes the person has seen, which a save may write over: as loaded, and as sent since.
+  let loaded = props.application.notes;
+  let sent: string[] = [];
+  const conflict = createConflict();
   const autosave = createAutosave({
-    save: async () => ((await props.saveNotes(notes())) ? "saved" : "failed"),
+    save: async () => {
+      const typed = notes();
+      const seen = [loaded, ...sent];
+      // They may be saved even when no answer comes.
+      sent = [...sent.slice(-KEPT), typed];
+      const result = await props.saveNotes(typed, seen);
+      if (result.ok) return "saved";
+      if (!result.conflict) return { refused: result.error };
+      conflict.ask(result.conflict);
+      return "conflict";
+    },
     onStatus: failedSaveToast(
       "Couldn’t save your notes. They’re still here.",
       () => void autosave.flush()
@@ -57,11 +76,32 @@ export function JobDetails(props: JobDetailsProps) {
   createEffect(
     () => props.application.notes,
     (saved) => {
-      if (!autosave.pending()) setNotes(saved);
+      if (autosave.pending()) return;
+      loaded = saved;
+      sent = [];
+      setNotes(saved);
     }
   );
+
+  const settle = (keep: "yours" | "theirs") => {
+    const theirs = conflict.settle()?.clashes[0]?.theirs ?? "";
+    sent = [...sent.slice(-KEPT), theirs];
+    if (keep === "yours") void autosave.retry();
+    else {
+      setNotes(theirs);
+      autosave.reset();
+    }
+  };
+
   onSettled(() => {
-    const done = keepUnsaved({ pending: autosave.pending, save: autosave.flush });
+    const done = keepUnsaved({
+      pending: autosave.pending,
+      save: () => {
+        conflict.open();
+        return autosave.flush();
+      },
+      refused: autosave.refused,
+    });
     return () => {
       done();
       autosave.dispose();
@@ -160,10 +200,13 @@ export function JobDetails(props: JobDetailsProps) {
           onInput={(event) => {
             setNotes(event.currentTarget.value);
             autosave.changed();
+            conflict.remind();
           }}
           onBlur={() => void autosave.flush()}
         />
       </section>
+
+      <ConflictDialog conflict={conflict} onSettle={settle} />
 
       <section class="job__section" aria-labelledby="job-timeline">
         <h2 class="job__title" id="job-timeline">

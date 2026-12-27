@@ -11,7 +11,7 @@ import { Dialog } from "../components/Dialog";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
 import { Menu, type MenuEntry } from "../components/Menu";
-import { ChangePopover } from "../components/review/ChangePopover";
+import { ChangePopover, type LineEdit } from "../components/review/ChangePopover";
 import { createReview, type Run } from "../components/review/create-review";
 import { ReviewBar } from "../components/review/ReviewBar";
 import { ApplicationSkeleton } from "../components/Skeleton";
@@ -31,7 +31,6 @@ import { toast, UNREACHABLE } from "../lib/toast";
 import { deleteApplicationById, getApplicationPageView } from "../server/application-functions";
 import type { ApplicationPage, PlacedItem } from "../server/application-page";
 import { changeApplication, getDownloadUrl } from "../server/functions";
-import type { ReviewItem } from "../server/review";
 import { undoLoggedChange } from "../server/review-functions";
 
 export default function Application() {
@@ -172,8 +171,8 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
     }
   );
 
-  const editWording = async (wording: NonNullable<ReviewItem["wording"]>, text: string) =>
-    (await run(() => changeApplication(id(), { type: "reword", ...wording, text }))) !== null;
+  const editWording = async (line: LineEdit) =>
+    (await run(() => changeApplication(id(), { type: "reword", ...line }))) !== null;
 
   // ── Status, fit, archive, delete, download ─────────────────────────────────────────────────
   const statusWords = (status: string, outcome: string | null) =>
@@ -450,15 +449,12 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
           application={app()}
           page={props.view.page}
           onFit={(change) => void setFit(change)}
-          saveNotes={async (notes) => {
-            try {
-              const result = await changeApplication(id(), { type: "details", notes });
-              // Writing notes can answer an agent's, or take on an application one added.
-              void check();
-              return result.ok;
-            } catch {
-              return false;
-            }
+          saveNotes={async (notes, seen) => {
+            const edit = { type: "details", notes, seen: { notes: seen } };
+            const result = await changeApplication(id(), edit);
+            // Writing notes can answer an agent's, or take on an application one added.
+            if (result.ok) void check();
+            return result;
           }}
         />
       </div>
