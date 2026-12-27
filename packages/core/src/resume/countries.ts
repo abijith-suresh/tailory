@@ -33,6 +33,7 @@ const plain = (name: string) =>
   name
     .normalize("NFD")
     .replace(/\p{Diacritic}|\./gu, "")
+    .replace(/[\u2018\u2019\u02bc]/g, "'")
     .trim()
     .toLowerCase()
     .replace(/^the /, "");

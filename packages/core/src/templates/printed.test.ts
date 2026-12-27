@@ -24,6 +24,7 @@ describe("a country written out already", () => {
     ["Great Britain", "GB"],
     ["Deutschland, Germany", "DE"],
     ["TX, us", "US"],
+    ["Côte d'Ivoire", "CI"],
   ])("isn't printed again after %s", (region, countryCode) => {
     expect(place({ city: "Town", region, countryCode })).toBe(`Town, ${region}`);
   });
