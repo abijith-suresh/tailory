@@ -59,7 +59,7 @@
     display: grid;
     gap: 0.125rem;
     flex: 1;
-    min-width: min(100%, 13.75rem);
+    min-width: min(100%, 12.5rem);
   }
 
   .settings-row__name {
