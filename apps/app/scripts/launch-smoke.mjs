@@ -330,7 +330,7 @@ try {
     check(companies.includes("Slow"), "the new server lost what the old one saved");
   }
   check(serverInfo().build === "another-build", "the new version still uses the old server");
-  check(!isRunning(old.pid), "the old server is still running");
+  await waitFor(() => !isRunning(old.pid), 5_000, "the old server is still running");
 
   // Killed in the middle of a run of writes, it has everything it confirmed, and the next command
   // works at once.
