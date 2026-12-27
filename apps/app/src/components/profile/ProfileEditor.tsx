@@ -22,7 +22,7 @@ import { focusIsAdrift, inPlace, keepField } from "../../lib/focus";
 import type { ImportPreview } from "../../lib/import/import-file";
 import { type SentImport, sentImport, setSentImport } from "../../lib/import/sent";
 import { check, stopped, wrote } from "../../lib/live";
-import { isEmptyProfile } from "../../lib/profile";
+import { isUnstarted } from "../../lib/profile";
 import { plural } from "../../lib/review";
 import { failedSaveToast, toast, UNREACHABLE } from "../../lib/toast";
 import { keepUnsaved } from "../../lib/unsaved";
@@ -115,6 +115,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
   const [open, setOpen] = createSignal<string | null>(null);
   const [landed, setLanded] = createSignal<string | null>(null);
   const [printed, setPrinted] = createSignal<PrintedPreview | null | undefined>(undefined);
+  const unstarted = () => isUnstarted({ resume, review: waiting() });
   const conflict = createConflict<ProfileConflict>();
   const [params, setParams] = useSearchParams<{ sec?: string }>();
 
@@ -446,7 +447,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
   return (
     <>
       <Show
-        when={!isEmptyProfile(resume) || byHand() || waiting().length > 0}
+        when={!unstarted() || byHand()}
         fallback={
           <div class="profile-start">
             <h1 class="profile-start__title">Start your profile</h1>
@@ -527,7 +528,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
 
       <ImportDialog
         open={importing() || taken() !== null}
-        replaces={taken() !== null || !isEmptyProfile(resume)}
+        replaces={taken() !== null || !unstarted()}
         taken={taken()}
         onClose={() => {
           setImporting(false);

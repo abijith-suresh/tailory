@@ -115,3 +115,35 @@ test("importing into an empty profile says so, and Undo saves what was typed fir
   await importDialog(page).getByRole("button", { name: "Import", exact: true }).click();
   await expect(toast(page)).toContainText("Imported short.json");
 });
+
+test("a profile an agent emptied is not a fresh install", async ({ page }) => {
+  await openFirstRun(page);
+  await chooseFile(page);
+  await expect(toast(page)).toContainText("Imported short.json");
+  const before = await nameNow();
+  const { basics, ...sections } = (await claude.call("profile get")).profile as {
+    basics: Record<string, unknown>;
+  } & Record<string, { id: string }[]>;
+  const blank = Object.fromEntries(
+    Object.entries(basics).map(([key, value]) => [key, typeof value === "string" ? "" : undefined])
+  );
+  await claude.call("profile update", {
+    basics: { ...blank, profiles: [] },
+    remove: Object.values(sections)
+      .flat()
+      .flatMap(({ id }) => id ?? []),
+  });
+
+  await page.goto("/");
+  await page.getByRole("link", { name: "Review your profile" }).click();
+  await expect(page.getByRole("group", { name: "Changes to review" })).toBeVisible();
+  await page.getByRole("button", { name: "Import a resume" }).click();
+  await importDialog(page).locator('input[type="file"]').setInputFiles(RESUME);
+  await expect(
+    importDialog(page).getByRole("button", { name: "Replace my profile" })
+  ).toBeVisible();
+  await importDialog(page).getByRole("button", { name: "Close" }).click();
+
+  await page.getByRole("button", { name: "Undo all" }).click();
+  await expect.poll(nameNow).toBe(before);
+});

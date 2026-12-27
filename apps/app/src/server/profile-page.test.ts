@@ -210,6 +210,17 @@ describe("the Profile page's server side", () => {
       expect(getProfile(you).resume.basics).toMatchObject({ name: "Grace" });
     });
 
+    it("asks before it replaces a profile an agent emptied", () => {
+      ok(saveProfile(you, json(loadProfile(you).resume), resume("Ada")));
+      updateProfile(agent, () => structuredClone(EMPTY_RESUME));
+
+      const grace = json(resume("Grace"));
+      expect(importProfile(you, grace, "grace.pdf", false)).toEqual({ ok: false, reason: "taken" });
+      expect(loadProfile(you).review).not.toEqual([]);
+      ok(importProfile(you, grace, "grace.pdf", true));
+      expect(loadProfile(you).review).toEqual([]);
+    });
+
     it("leaves an agent's section order waiting, as the file says nothing of it", () => {
       ok(saveProfile(you, json(loadProfile(you).resume), resume("Ada")));
       updateProfile(agent, (current) => ({
