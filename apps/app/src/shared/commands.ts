@@ -287,7 +287,7 @@ EOF`,
   "application get": {
     does: "One application: the job, what its resume leaves out and rewords, and the page fit",
     argument: "id",
-    fields: { resume: { type: "switch", help: "Include the resume as it prints" } },
+    fields: { resume: { type: "switch", help: "Include the wording of the resume" } },
     answers: `the job's fields without the empty ones, tailoring, page, pendingChanges and url.
 pendingChanges counts the changes to this application waiting for review. Changes to the profile
 can wait too, and aren't counted. A rewording has profileText if the profile's text changed after it

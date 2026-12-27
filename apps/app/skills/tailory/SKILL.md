@@ -31,7 +31,8 @@ longer command, such as `npx tailory@<version>`, type that wherever this says `t
 4. Read `page` in the answer. While `fits` is false, leave out or shorten more; `linesOver` says how
    far over it is, with the spacing already tightened as far as it goes. If `lastPageFill` is low,
    you may be able to put something back.
-5. Read it once with `tailory application get <id> --resume`, as the employer will.
+5. Read the wording once with `tailory application get <id> --resume`. Only the exported PDF shows
+   the page.
 6. Tell the person what you left out and reworded and whether it fits, and give them the `url`.
 
 If `application get` shows a rewording with `profileText`, the profile changed after you wrote it.
