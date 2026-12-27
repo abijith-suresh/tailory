@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { sameJson } from "../../lib/edits";
 import { type Db, transaction } from "../db";
 import { listApplications } from "./applications";
 import { type DataContext, DataError } from "./context";
@@ -98,9 +99,9 @@ const readKept = (db: Db) => {
   return row ? { data: JSON.parse(row.data) as DataExport, restored: row.restored } : null;
 };
 
-const keep = (db: Db, data: DataExport, restored: string | null) => {
+const keep = (db: Db, data: DataExport | null, restored: string | null) => {
   db.exec("DELETE FROM replaced");
-  if (isEmpty(data)) return;
+  if (!data || isEmpty(data)) return;
   db.prepare("INSERT INTO replaced (id, data, restored) VALUES (1, ?, ?)").run(
     JSON.stringify(data),
     restored
@@ -110,25 +111,63 @@ const keep = (db: Db, data: DataExport, restored: string | null) => {
 /** What the last restore replaced, or null. Its `exportedAt` is when it was replaced. */
 export const readReplaced = (db: Db): DataExport | null => readKept(db)?.data ?? null;
 
+/** Whether there is nothing here for a restore or its undo to keep. */
+export const holdsNothing = (db: Db) => isEmpty(exportEverything({ db }));
+
+const contents = ({ profile, applications, changes }: DataExport) => [
+  profile,
+  applications,
+  changes,
+];
+
+/**
+ * What restoring `data` over what is here now leaves Undo with (`copy`), and the older copy it
+ * deletes (`drops`). Replacing what a restore just put there, untouched, keeps the older copy: what
+ * is there came from a file the person still has. So does replacing nothing.
+ */
+export const planRestore = (db: Db, data: DataExport) => {
+  const current = exportEverything({ db });
+  const kept = readKept(db);
+  const stays = kept !== null && (kept.restored === digest(current) || isEmpty(current));
+  const copy = stays ? kept.data : isEmpty(current) ? null : current;
+  // Nothing is lost when what it holds is here already, or is what comes.
+  const lost =
+    kept !== null &&
+    !stays &&
+    [current, data].every((other) => !sameJson(contents(kept.data), contents(other)));
+  return { current, copy, drops: lost ? kept.data : null };
+};
+
 /**
  * Replaces everything with `data`, all or nothing, and keeps what was there so it can be undone.
- * Restoring again before anything changes keeps the older copy instead: what is there came from a
- * file the person still has.
+ * `drops` is when the copy the person agreed to delete was made: refused when another would go.
  */
-export const restoreEverything = (db: Db, data: DataExport): void =>
+export const restoreEverything = (db: Db, data: DataExport, drops: string | null = null): void =>
   transaction(db, () => {
-    const current = exportEverything({ db });
-    const kept = readKept(db);
-    const untouched = kept?.restored === digest(current);
+    const plan = planRestore(db, data);
+    if ((plan.drops?.exportedAt ?? null) !== drops) {
+      throw new DataError(
+        "conflict",
+        "What’s here changed since you looked, so nothing was restored"
+      );
+    }
     putEverything(db, data);
-    keep(db, untouched ? kept.data : current, digest(exportEverything({ db })));
+    keep(db, plan.copy, digest(exportEverything({ db })));
   });
 
-/** Brings back what the last restore replaced, and keeps what it takes the place of. */
-export const undoRestore = (db: Db): void =>
+/**
+ * Brings back the copy made at `until`, and keeps what it takes the place of. Refused when the
+ * copy is another one now.
+ */
+export const undoRestore = (db: Db, until: string): void =>
   transaction(db, () => {
     const kept = readKept(db);
-    if (!kept) throw new DataError("not_found", "There is no restore to undo");
+    if (kept?.data.exportedAt !== until) {
+      throw new DataError(
+        "conflict",
+        "What Undo brings back changed since you looked, so nothing was undone"
+      );
+    }
     const current = exportEverything({ db });
     putEverything(db, kept.data);
     keep(db, current, null);

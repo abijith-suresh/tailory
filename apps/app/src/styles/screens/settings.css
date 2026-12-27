@@ -118,6 +118,15 @@
     color: var(--color-fg-muted);
   }
 
+  .confirm-dialog__text p + p {
+    margin-top: var(--space-2);
+  }
+
+  /* The copy a restore would delete. */
+  .replacement-drops {
+    margin-bottom: var(--space-4);
+  }
+
   /* What an export holds, before it replaces anything. */
   .export-summary {
     display: grid;

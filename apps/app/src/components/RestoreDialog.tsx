@@ -1,21 +1,30 @@
 import { createSignal, Show } from "solid-js";
 
 import { fullTime } from "../lib/applications";
-import type { ExportSummary } from "../lib/restore";
+import type { ExportSummary, RestorePreview } from "../lib/restore";
 import { plural } from "../lib/review";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 
+/** A copy Undo holds, in a phrase: whose it is, how much, and until when it was here. */
+export const describeCopy = ({ name, applications, exportedAt }: ExportSummary) =>
+  `${name || "No name"}, ${plural(applications, "application")}, here until ${fullTime(exportedAt)}`;
+
 /** A replacement of everything, to ask about before it happens. */
-export type Replacement = {
+export type Replacement = RestorePreview & {
   title: string;
   /** The button's label. */
   action: string;
-  summary: ExportSummary;
   /** What the summary's time is of: "Exported". */
   timed: string;
   /** Does it. Resolves once it's done, or throws with what went wrong. */
   run: () => Promise<void>;
+};
+
+const afterwards = (undo: RestorePreview["undo"]) => {
+  if (!undo) return "";
+  if (undo === "here") return " You can undo it afterwards.";
+  return ` Undo will still bring back what was here until ${fullTime(undo.until)}.`;
 };
 
 /** What is about to replace everything here, and the question whether to. */
@@ -83,7 +92,23 @@ export function RestoreDialog(props: {
           </dl>
         )}
       </Show>
-      <p class="confirm-dialog__text">This replaces everything here. You can undo it afterwards.</p>
+      <Show when={props.replacement}>
+        {(replacement) => (
+          <>
+            <p class="confirm-dialog__text">
+              This replaces everything here.{afterwards(replacement().undo)}
+            </p>
+            <Show when={replacement().drops}>
+              {(drops) => (
+                <p class="replacement-drops">
+                  It deletes the copy Undo holds now: {describeCopy(drops())}. To keep it, cancel
+                  and undo the last restore first.
+                </p>
+              )}
+            </Show>
+          </>
+        )}
+      </Show>
       <p class="form-error" role="alert">
         {error()}
       </p>

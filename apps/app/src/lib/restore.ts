@@ -18,5 +18,14 @@ export type ExportSummary = {
   exportedAt: string;
 };
 
-/** What the server answers to a file: `summary` when it was only asked what the file holds. */
-export type RestoreReply = { ok: true; summary?: ExportSummary } | { ok: false; error: string };
+/** What restoring a file would do. */
+export type RestorePreview = {
+  summary: ExportSummary;
+  /** What Undo brings back afterwards: what is here now, what was here until a time, or nothing. */
+  undo: "here" | { until: string } | null;
+  /** The copy Undo holds now that restoring deletes. */
+  drops: ExportSummary | null;
+};
+
+/** What the server answers: `preview` when it was only asked what restoring a file would do. */
+export type RestoreReply = { ok: true; preview?: RestorePreview } | { ok: false; error: string };

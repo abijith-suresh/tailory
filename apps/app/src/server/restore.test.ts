@@ -1,27 +1,28 @@
+import { readFileSync } from "node:fs";
+
 import { EMPTY_RESUME, type ResumeSchema } from "@tailory/core";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { MAX_EXPORT_BYTES, type RestoreReply, TOO_LARGE } from "../lib/restore";
+import { exportFile } from "./actions";
 import {
   createApplication,
   type DataContext,
   deleteApplication,
   eraseEverything,
-  exportEverything,
   getProfile,
-  keepEdits,
   listApplications,
   listChanges,
   listWaiting,
   readReplaced,
   replaceProfile,
   undoChange,
-  undoRestore,
+  undoEdits,
   updateApplication,
   updateProfile,
 } from "./data";
 import type { Db } from "./db";
-import { handleRestore } from "./restore";
+import { handleRestore, undoFromSettings } from "./restore";
 import { resetState, setState } from "./state";
 import { freshDatabase } from "./testing/database";
 
@@ -67,7 +68,7 @@ const rows = (db: Db) => {
 };
 
 /** The file Settings › Data saves. */
-const exported = (ctx: DataContext) => JSON.stringify(exportEverything(ctx), null, 2);
+const exported = (ctx: DataContext) => JSON.stringify(exportFile(ctx).data, null, 2);
 
 const post = async (body: string | Uint8Array, query = "") => {
   const response = await handleRestore(
@@ -79,6 +80,21 @@ const post = async (body: string | Uint8Array, query = "") => {
   );
   return (await response.json()) as RestoreReply;
 };
+
+const previewOf = async (file: string) => {
+  const reply = await post(file, "?preview");
+  if (!reply.ok || !reply.preview) throw new Error(JSON.stringify(reply));
+  return reply.preview;
+};
+
+/** Restores as Settings does: looks first, then agrees to what the dialog says will go. */
+const restore = async (file: string) => {
+  const { drops } = await previewOf(file);
+  return post(file, drops ? `?${new URLSearchParams({ drops: drops.exportedAt })}` : "");
+};
+
+/** Undo as Settings does it, of the copy it shows. */
+const undo = () => undoFromSettings(db, readReplaced(db)?.exportedAt ?? "");
 
 let db: Db;
 let you: DataContext;
@@ -196,16 +212,200 @@ describe("export, erase, restore", () => {
 
     expect(await post(file, "?preview")).toEqual({
       ok: true,
-      summary: {
-        name: "Ada Lovelace",
-        entries: 1,
-        applications: 3,
-        // The headline, the application Linear, and Stripe's left-out line, wording and page target.
-        waiting: 5,
-        exportedAt: JSON.parse(file).exportedAt,
+      preview: {
+        summary: {
+          name: "Ada Lovelace",
+          entries: 1,
+          applications: 3,
+          // The headline, the application Linear, and Stripe's left-out line, wording and page target.
+          waiting: 5,
+          exportedAt: JSON.parse(file).exportedAt,
+        },
+        // Nothing is here, so there is nothing to keep or to lose.
+        undo: null,
+        drops: null,
       },
     });
     expect(rows(db)).toEqual({ profile: [], applications: [], changes: [] });
+  });
+
+  // Odd enough that the rules could change them a second time.
+  const ODD = [
+    "2019 . . .",
+    ". .",
+    "mar 2021 ,.",
+    "present .",
+    "https://a.com/x . .",
+    "https://a.com。",
+    "https://a，",
+    "http://a.com&now'）",
+    "http://a.compresent./",
+    "https://github.com/%20a%20",
+    "github.com/-.\u0000.",
+    "github.com/ ..",
+    "x.com/a))) .",
+    "a\u0000b",
+    "\ud800",
+    "  ß  ",
+    "__proto__",
+    "a\r\n\tb\u2028c",
+  ];
+
+  /** `value` in every field of a resume. */
+  const filledWith = (value: string): ResumeSchema => {
+    const id = "";
+    const line = { id, text: value };
+    const dated = { url: value, startDate: value, endDate: value, summary: value };
+    return {
+      basics: {
+        name: value,
+        label: value,
+        image: value,
+        email: value,
+        phone: value,
+        url: value,
+        summary: value,
+        location: {
+          address: value,
+          postalCode: value,
+          city: value,
+          countryCode: value,
+          region: value,
+        },
+        profiles: [
+          { id, network: value, username: value, url: value },
+          { id, network: "", username: "", url: value },
+        ],
+      },
+      work: [
+        {
+          id,
+          name: value,
+          position: value,
+          location: value,
+          description: value,
+          ...dated,
+          highlights: [line],
+        },
+      ],
+      volunteer: [{ id, organization: value, position: value, ...dated, highlights: [line] }],
+      education: [
+        {
+          id,
+          institution: value,
+          area: value,
+          studyType: value,
+          score: value,
+          courses: [value],
+          url: value,
+          startDate: value,
+          endDate: value,
+        },
+      ],
+      awards: [{ id, title: value, date: value, awarder: value, summary: value }],
+      certificates: [{ id, name: value, date: value, issuer: value, url: value }],
+      publications: [
+        { id, name: value, publisher: value, releaseDate: value, url: value, summary: value },
+      ],
+      skills: [{ id, name: value, level: value, keywords: [value] }],
+      languages: [{ id, language: value, fluency: value }],
+      interests: [{ id, name: value, keywords: [value] }],
+      references: [{ id, name: value, reference: value }],
+      projects: [
+        {
+          id,
+          name: value,
+          description: value,
+          highlights: [line],
+          keywords: [value],
+          roles: [value],
+          entity: value,
+          type: value,
+          startDate: value,
+          endDate: value,
+          url: value,
+        },
+      ],
+    };
+  };
+
+  it("takes back whatever was saved, however odd", async () => {
+    let saved = 0;
+    /** Some values are refused when typed, and then there is nothing to bring back. */
+    const attempt = (save: () => unknown) => {
+      try {
+        save();
+        saved++;
+      } catch {}
+    };
+    for (const value of ODD) {
+      eraseEverything(db);
+      attempt(() => updateProfile(you, () => filledWith(value)));
+      // Once more, so the history holds them too.
+      attempt(() => replaceProfile(you, resume("Ada Lovelace", value || "Built the engine")));
+      attempt(() => updateProfile(you, () => filledWith(value)));
+      attempt(() => {
+        const { id } = createApplication(you, {
+          company: value,
+          role: value,
+          postingUrl: value,
+          jobDescription: value,
+        });
+        attempt(() => updateApplication(you, id, { notes: value }));
+      });
+      const before = rows(db);
+      const file = exported(you);
+      eraseEverything(db);
+
+      expect(await post(file), JSON.stringify(value)).toEqual({ ok: true });
+      expect(rows(db), JSON.stringify(value)).toEqual(before);
+    }
+    expect(saved).toBeGreaterThan(ODD.length * 2);
+  });
+
+  it("writes what an earlier build stored by the rules of this one, so it comes back", async () => {
+    work();
+    // Its cleaning left the dots after a date.
+    db.exec("UPDATE profile SET resume = json_set(resume, '$.work[0].startDate', '2019 . . ')");
+    const file = exported(you);
+    eraseEverything(db);
+
+    expect(await post(file)).toEqual({ ok: true });
+    expect(getProfile(you).resume.work?.[0]?.startDate).toBe("2019");
+  });
+
+  it("takes back a bullet id that review left in two places", async () => {
+    const entry = (name: string, ...lines: string[]) => ({
+      id: "",
+      name,
+      position: "",
+      highlights: lines.map((text) => ({ id: "", text })),
+    });
+    const jobs = (...work: ResumeSchema["work"] & object) => ({ ...resume("Ada"), work });
+    replaceProfile(you, jobs(entry("A", "Moved", "Stays"), entry("B", "Other")));
+    replaceProfile(claude, jobs(entry("A", "Stays"), entry("B", "Other", "Moved")));
+    // Undoing only the removal keeps the move's other half.
+    const [removal] = listWaiting(db, { kind: "profile" }).filter((edit) => !edit.after);
+    undoEdits(you, { kind: "profile" }, removal ? [removal] : []);
+    const ids = getProfile(you).resume.work?.flatMap((job) => job.highlights ?? []) ?? [];
+    expect(new Set(ids.map((line) => line.id)).size).toBe(ids.length - 1);
+    const before = rows(db);
+    const file = exported(you);
+    eraseEverything(db);
+
+    expect(await post(file)).toEqual({ ok: true });
+    expect(rows(db)).toEqual(before);
+  });
+
+  it("still takes a version 2 export written earlier, as it is", async () => {
+    // Don't write this file anew when it fails: people hold exports like it. A change to the
+    // cleaning rules has to go on taking them.
+    const file = readFileSync(new URL("./testing/export-v2.json", import.meta.url), "utf8");
+
+    expect(await post(file)).toEqual({ ok: true });
+    const { exportedAt: _, ...again } = JSON.parse(exported(you));
+    const { exportedAt, ...was } = JSON.parse(file);
+    expect(again).toEqual(was);
   });
 });
 
@@ -259,6 +459,12 @@ describe("a refused file", () => {
     ["text for a section", edited((data) => (data.profile.resume.work = "Acme")), DAMAGED],
     ["no entry where one is", edited((data) => data.profile.resume.work.push(null)), DAMAGED],
     ["a field no entry has", edited((data) => (data.profile.resume.work[0].x = "y")), DAMAGED],
+    ["a field no profile has", edited((data) => (data.profile.resume.nickname = "Ada")), DAMAGED],
+    [
+      "a link nothing can read",
+      edited((data) => (data.profile.resume.basics.profiles[0].url = "https://github.com/a%zz")),
+      DAMAGED,
+    ],
     [
       "a link that runs script",
       edited((data) => (data.profile.resume.basics.profiles[0].url = "javascript:alert(1)")),
@@ -408,60 +614,114 @@ describe("undoing a restore", () => {
     return exported({ db: other, actor: { kind: "user" } });
   };
   const name = () => getProfile(you).resume.basics.name;
+  const agentSetsLabel = (label: string) => {
+    updateProfile(claude, (profile) => ({ ...profile, basics: { ...profile.basics, label } }));
+  };
+  const CHANGED = "What’s here changed since you looked, so nothing was restored.";
 
   it("brings back what was there, with waiting changes still waiting", async () => {
     const { mine } = work();
     const before = rows(db);
     const waiting = listWaiting(db, { kind: "application", id: mine });
-    await post(await fileOf("Grace Hopper"));
+    const file = await fileOf("Grace Hopper");
+    expect(await previewOf(file)).toMatchObject({ undo: "here", drops: null });
+    await restore(file);
     expect(name()).toBe("Grace Hopper");
 
-    undoRestore(db);
+    expect(undo()).toEqual({ ok: true });
     expect(rows(db)).toEqual(before);
     expect(listWaiting(db, { kind: "application", id: mine })).toEqual(waiting);
   });
 
   it("can be undone itself, with what was changed since", async () => {
     work();
-    await post(await fileOf("Grace Hopper"));
+    await restore(await fileOf("Grace Hopper"));
     createApplication(you, { company: "Since", role: "Engineer" });
     const restored = rows(db);
 
-    undoRestore(db);
+    undo();
     expect(name()).toBe("Ada Lovelace");
-    undoRestore(db);
+    undo();
     expect(rows(db)).toEqual(restored);
   });
 
   it("goes back past a second restore when nothing was changed in between", async () => {
     work();
-    await post(await fileOf("The wrong file"));
-    await post(await fileOf("The right file"));
-    undoRestore(db);
+    await restore(await fileOf("The wrong file"));
+    const kept = readReplaced(db)?.exportedAt;
+    const right = await fileOf("The right file");
+    expect(await previewOf(right)).toMatchObject({ undo: { until: kept }, drops: null });
+    await restore(right);
+    undo();
     expect(name()).toBe("Ada Lovelace");
   });
 
-  it("goes back one restore once something was changed", async () => {
+  it("says which copy a second restore deletes, and deletes it only once agreed", async () => {
     work();
-    await post(await fileOf("Grace Hopper"));
-    updateProfile(claude, (profile) => ({
-      ...profile,
-      basics: { ...profile.basics, label: "Admiral" },
-    }));
-    keepEdits(you, { kind: "profile" }, listWaiting(db, { kind: "profile" }));
-    await post(await fileOf("Mary Somerville"));
+    await restore(await fileOf("The wrong file"));
+    agentSetsLabel("Admiral");
+    const right = await fileOf("The right file");
+    const { undo: offered, drops } = await previewOf(right);
+    expect(offered).toBe("here");
+    expect(drops).toMatchObject({ name: "Ada Lovelace", applications: 3 });
+    const before = rows(db);
+    const replaced = readReplaced(db);
 
-    undoRestore(db);
+    expect(await post(right)).toEqual({ ok: false, error: CHANGED });
+    expect(rows(db)).toEqual(before);
+    expect(readReplaced(db)).toEqual(replaced);
+
+    expect(await restore(right)).toEqual({ ok: true });
+    undo();
+    expect(name()).toBe("The wrong file");
+  });
+
+  it("refuses when something changed between the look and the restore", async () => {
+    work();
+    await restore(await fileOf("The wrong file"));
+    const right = await fileOf("The right file");
+    expect((await previewOf(right)).drops).toBeNull();
+    agentSetsLabel("Admiral");
+
+    expect(await post(right)).toEqual({ ok: false, error: CHANGED });
+    expect(name()).toBe("The wrong file");
+    undo();
+    expect(name()).toBe("Ada Lovelace");
+  });
+
+  it("warns of no loss when the file holds what the copy does", async () => {
+    work();
+    const original = exported(you);
+    await restore(await fileOf("The wrong file"));
+    agentSetsLabel("Admiral");
+    expect((await previewOf(original)).drops).toBeNull();
+  });
+
+  it("refuses when the copy is another one than the page showed", async () => {
+    work();
+    await restore(await fileOf("Grace Hopper"));
+    const shown = readReplaced(db)?.exportedAt as string;
+    agentSetsLabel("Admiral");
+    // Another tab restores meanwhile.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await restore(await fileOf("Mary Somerville"));
+    const before = rows(db);
+
+    expect(undoFromSettings(db, shown)).toEqual({
+      ok: false,
+      error: "What Undo brings back changed since you looked, so nothing was undone.",
+    });
+    expect(rows(db)).toEqual(before);
+    expect(undo()).toEqual({ ok: true });
     expect(name()).toBe("Grace Hopper");
-    expect(getProfile(you).resume.basics.label).toBe("Admiral");
   });
 
   it("isn't offered after restoring into an empty Tailory, and erasing forgets it", async () => {
-    await post(await fileOf("Grace Hopper"));
+    await restore(await fileOf("Grace Hopper"));
     expect(readReplaced(db)).toBeNull();
-    expect(() => undoRestore(db)).toThrow("no restore to undo");
+    expect(undo().ok).toBe(false);
 
-    await post(await fileOf("Mary Somerville"));
+    await restore(await fileOf("Mary Somerville"));
     expect(readReplaced(db)).not.toBeNull();
     eraseEverything(db);
     expect(readReplaced(db)).toBeNull();

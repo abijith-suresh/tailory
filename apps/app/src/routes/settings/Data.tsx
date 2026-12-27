@@ -1,17 +1,16 @@
-import { createMemo, createSignal, Loading, Show } from "solid-js";
+import { createMemo, createSignal, Loading, refresh, Show } from "solid-js";
 
 import { Button } from "../../components/Button";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { CopyButton } from "../../components/CopyButton";
-import { type Replacement, RestoreDialog } from "../../components/RestoreDialog";
+import { describeCopy, type Replacement, RestoreDialog } from "../../components/RestoreDialog";
 import { RowsSkeleton } from "../../components/Skeleton";
 import { fullTime } from "../../lib/applications";
 import { MAX_EXPORT_BYTES, RESTORE_PATH, type RestoreReply, TOO_LARGE } from "../../lib/restore";
+import { plural } from "../../lib/review";
 import { toast } from "../../lib/toast";
 import { eraseAllData, exportAllData, undoLastRestore } from "../../server/functions";
 import { getDataInfo } from "../../server/settings-functions";
-
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 /** Saves `data` as a JSON file through the browser's download. */
 export function saveJson(fileName: string, data: unknown) {
@@ -26,11 +25,11 @@ export function saveJson(fileName: string, data: unknown) {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-/** Sends the picked file to be restored, or only to be looked at with `preview`. */
-async function send(file: File, preview: boolean): Promise<RestoreReply> {
+/** Sends the picked file to be restored, or with `?preview` only to be looked at. */
+async function send(file: File, query: string): Promise<RestoreReply> {
   // The server refuses it too; this one spares reading it.
   if (file.size > MAX_EXPORT_BYTES) return { ok: false, error: TOO_LARGE };
-  const response = await fetch(`${RESTORE_PATH}${preview ? "?preview" : ""}`, {
+  const response = await fetch(`${RESTORE_PATH}${query}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: file,
@@ -56,10 +55,10 @@ export default function Data() {
     setAsking(true);
   };
 
-  const restore = async (file: File) => {
+  const restore = async (file: File, drops: string | undefined) => {
     let reply: RestoreReply;
     try {
-      reply = await send(file, false);
+      reply = await send(file, drops ? `?${new URLSearchParams({ drops })}` : "");
     } catch {
       throw new Error("Couldn’t restore. Try again.");
     }
@@ -70,15 +69,16 @@ export default function Data() {
   const pick = async (file: File) => {
     setReading(true);
     try {
-      const reply = await send(file, true);
+      const reply = await send(file, "?preview");
       if (!reply.ok) toast(reply.error, { tone: "error" });
-      else if (reply.summary) {
+      else if (reply.preview) {
+        const { preview } = reply;
         ask({
+          ...preview,
           title: "Restore this export?",
           action: "Restore",
-          summary: reply.summary,
           timed: "Exported",
-          run: () => restore(file),
+          run: () => restore(file, preview.drops?.exportedAt),
         });
       }
     } catch {
@@ -88,11 +88,17 @@ export default function Data() {
     }
   };
 
-  const undo = async () => {
+  const undo = async (until: string) => {
+    let reply: RestoreReply;
     try {
-      await undoLastRestore();
+      reply = await undoLastRestore(until);
     } catch {
       throw new Error("Couldn’t undo the restore. Try again.");
+    }
+    if (!reply.ok) {
+      // The row under the dialog shows what there is to undo now.
+      refresh(info);
+      throw new Error(reply.error);
     }
     reload();
   };
@@ -145,7 +151,8 @@ export default function Data() {
             <div class="settings-row__text">
               <span class="settings-row__name">Export everything</span>
               <span class="settings-row__desc">
-                Your profile, applications and history, in one JSON file.
+                Your profile, applications and recent changes, including deleted text, in one JSON
+                file.
               </span>
             </div>
             <Button busy={exporting()} onClick={() => void exportEverything()}>
@@ -186,15 +193,19 @@ export default function Data() {
                   </span>
                 </div>
                 <Button
-                  onClick={() =>
+                  onClick={() => {
+                    // The copy shown: `replaced()` may be another one by the time they confirm.
+                    const summary = replaced();
                     ask({
                       title: "Undo the last restore?",
                       action: "Undo restore",
-                      summary: replaced(),
+                      summary,
+                      undo: info().empty ? null : "here",
+                      drops: null,
                       timed: "Here until",
-                      run: undo,
-                    })
-                  }
+                      run: () => undo(summary.exportedAt),
+                    });
+                  }}
                 >
                   Undo…
                 </Button>
@@ -223,6 +234,14 @@ export default function Data() {
           onConfirm={erase}
         >
           <p>This deletes {what()} for good. Export first if you might want them back.</p>
+          <Show when={info().replaced}>
+            {(replaced) => (
+              <p>
+                The copy Undo holds goes too, and an export doesn’t include it:{" "}
+                {describeCopy(replaced())}.
+              </p>
+            )}
+          </Show>
         </ConfirmDialog>
 
         <RestoreDialog

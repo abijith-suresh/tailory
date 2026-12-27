@@ -69,8 +69,17 @@ test("export, erase, restore gives back the same data, with the agent's changes 
   const file = await exportTo(page, testInfo.outputPath("export.json"));
   await eraseAll(page);
 
+  await page.goto("/settings/data");
+  await expect(
+    page.getByText(
+      "Your profile, applications and recent changes, including deleted text, in one JSON file."
+    )
+  ).toBeVisible();
   await pick(page, file);
   const dialog = restoreDialog(page);
+  // Nothing is here to keep, so nothing is said about undoing.
+  await expect(dialog).toContainText("This replaces everything here.");
+  await expect(dialog).not.toContainText("ndo");
   await expect(dialog.getByRole("definition")).toHaveText([
     "Maya Fernandes",
     /^\d+$/,
@@ -122,6 +131,76 @@ test("a restore can be undone, with what was waiting still waiting", async ({
   expect(await answers(agent, mine)).toEqual(kept);
   await page.goto(`/applications/${mine}`);
   await expect(page.getByRole("group", { name: "Changes to review" })).toBeVisible();
+});
+
+test("the copy Undo holds goes only when the person has been told", async ({
+  page,
+  context,
+  baseURL,
+}, testInfo) => {
+  const fileOf = async (name: string) => {
+    await eraseAll(page);
+    await fillProfile(page, name);
+    return exportTo(page, testInfo.outputPath(`${name}.json`));
+  };
+  const wrong = await fileOf("Wrong Name");
+  const right = await fileOf("Right Name");
+  await eraseAll(page);
+  await fillProfile(page, "My Name");
+  const agent = await connectAgent(baseURL as string);
+
+  await pick(page, wrong);
+  await expect(restoreDialog(page)).toContainText("You can undo it afterwards.");
+  await confirm(page, restoreDialog(page), "Restore");
+
+  // Nothing changed since, so what was mine stays the thing to go back to.
+  await pick(page, right);
+  await expect(restoreDialog(page)).toContainText("Undo will still bring back what was here until");
+  await expect(restoreDialog(page)).not.toContainText("It deletes");
+  await restoreDialog(page).getByRole("button", { name: "Cancel" }).click();
+
+  await agent.call("application create", NORTHWIND);
+  await pick(page, right);
+  await expect(restoreDialog(page)).toContainText(
+    "It deletes the copy Undo holds now: My Name, 0 applications, here until"
+  );
+  await restoreDialog(page).getByRole("button", { name: "Cancel" }).click();
+
+  await page.getByRole("button", { name: "Erase…" }).click();
+  const erase = page.getByRole("dialog", { name: "Erase all data?" });
+  await expect(erase).toContainText(
+    "The copy Undo holds goes too, and an export doesn’t include it: My Name, 0 applications"
+  );
+  await erase.getByRole("button", { name: "Cancel" }).click();
+
+  // This tab shows one copy while another one puts a second in its place.
+  const other = await context.newPage();
+  await other.goto("/settings/data");
+  await page.getByRole("button", { name: "Undo…" }).click();
+  await expect(undoDialog(page).getByRole("definition").first()).toHaveText("My Name");
+  await pick(other, right);
+  await confirm(other, restoreDialog(other), "Restore");
+
+  const confirmUndo = undoDialog(page).getByRole("button", { name: "Undo restore" });
+  await confirmUndo.click();
+  await expect(undoDialog(page).getByRole("alert")).toHaveText(
+    "What Undo brings back changed since you looked, so nothing was undone."
+  );
+  // The dialog still shows the copy that is gone, so pressing again does no more.
+  await expect(undoDialog(page).getByRole("definition").first()).toHaveText("My Name");
+  const answered = page.waitForResponse((response) => response.url().includes("undoLastRestore"));
+  await confirmUndo.click();
+  await answered;
+  await expect(undoDialog(page).getByRole("alert")).toHaveText(
+    "What Undo brings back changed since you looked, so nothing was undone."
+  );
+  expect(await agent.call("profile get")).toMatchObject({
+    profile: { basics: { name: "Right Name" } },
+  });
+  await undoDialog(page).getByRole("button", { name: "Cancel" }).click();
+  // What Undo holds now is what the row offers.
+  await page.getByRole("button", { name: "Undo…" }).click();
+  await expect(undoDialog(page).getByRole("definition").first()).toHaveText("Wrong Name");
 });
 
 test("a damaged, newer or other file is refused and changes nothing", async ({

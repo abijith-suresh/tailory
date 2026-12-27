@@ -3,7 +3,6 @@
 // Server functions the pages call.
 
 import { eraseData, exportFile } from "./actions";
-import { undoRestore } from "./data";
 import { createDownloadPath } from "./downloads";
 import {
   createApplicationFromForm,
@@ -12,6 +11,7 @@ import {
   getBoardView,
   listPageResults,
 } from "./pages";
+import { undoFromSettings } from "./restore";
 import { asUser, getDb } from "./state";
 
 // ── Applications ─────────────────────────────────────────────────────────────────────────────
@@ -62,9 +62,9 @@ export async function exportAllData() {
   return exportFile(asUser());
 }
 
-/** Brings back what the last restore replaced. */
-export async function undoLastRestore() {
-  undoRestore(getDb());
+/** Brings back what the last restore replaced: the copy the page showed, made at `until`. */
+export async function undoLastRestore(until: string) {
+  return undoFromSettings(getDb(), String(until));
 }
 
 /** Erases the profile, every application and the change log. */

@@ -5,7 +5,7 @@
 import type { ExportSummary } from "../lib/restore";
 import { agentPrompt, localCommand } from "../shared/agent-prompt";
 import { version } from "../shared/runtime";
-import { listApplications, readReplaced } from "./data";
+import { holdsNothing, listApplications, readReplaced } from "./data";
 import { summarizeExport } from "./restore";
 import { isEmptyInstall } from "./settings";
 import { asUser, getConfig, getDb } from "./state";
@@ -20,6 +20,8 @@ export type DataInfo = {
   applications: number;
   /** What the last restore replaced, to undo it. */
   replaced: ExportSummary | null;
+  /** Nothing here for an undo to keep in turn. */
+  empty: boolean;
 };
 
 /**
@@ -33,6 +35,7 @@ export async function getDataInfo(): Promise<DataInfo> {
     folder: getConfig().dataDir,
     applications,
     replaced: replaced && summarizeExport(replaced),
+    empty: holdsNothing(getDb()),
   };
 }
 
