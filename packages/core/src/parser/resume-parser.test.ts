@@ -736,6 +736,7 @@ Engineer
     ["Lumen", true],
     ["Analyst", false],
     ["Analyst | Tring\nLumen", true],
+    ["", false],
   ])("says whether %j leaves the company and the role in doubt", async (names, isUnsure) => {
     const text = `Maya Fernandes\nmaya@x.com\n\nExperience\n${names}\n2019 – 2021`;
     const { data, rolesUnsure } = await parseResume(text);

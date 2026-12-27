@@ -115,7 +115,7 @@ export const swapRoles = (resume: ResumeSchema, ids: readonly string[]): ResumeS
 });
 
 /** What people expect on a resume that reading the file didn't find. Shown, never blocking. */
-export type ImportGap = "name" | "contact" | "sections" | "work";
+export type ImportGap = "name" | "contact" | "sections" | "work" | "jobNames";
 
 export function findGaps(resume: ResumeSchema): ImportGap[] {
   const gaps: ImportGap[] = [];
@@ -123,6 +123,7 @@ export function findGaps(resume: ResumeSchema): ImportGap[] {
   if (!hasContact(resume)) gaps.push("contact");
   if (!sectionCounts(resume).some(([count]) => count > 0)) gaps.push("sections");
   else if (!resume.work?.length) gaps.push("work");
+  else if (resume.work.some((job) => !job.name && !job.position)) gaps.push("jobNames");
   return gaps;
 }
 

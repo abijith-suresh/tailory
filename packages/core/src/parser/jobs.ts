@@ -337,7 +337,7 @@ export function readJobs(read: readonly Entry[], context: Context, orders: NameO
       position,
       location,
       rest,
-      unsure: isGuess || (!isCertain && !isFollowed),
+      unsure: Boolean(first) && (isGuess || (!isCertain && !isFollowed)),
     };
   });
   return { jobs: shareCompanies(jobs), orders: found };

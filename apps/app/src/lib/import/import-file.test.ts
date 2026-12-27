@@ -62,6 +62,12 @@ describe("findGaps", () => {
         skills: [{ id: "s", name: "Go" }],
       })
     ).toEqual(["work"]);
+    expect(
+      findGaps({
+        basics: { name: "Ada", email: "ada@x.com" },
+        work: [{ id: "j", name: "", position: "", summary: "2010 – 2014 | Filing" }],
+      })
+    ).toEqual(["jobNames"]);
   });
 });
 

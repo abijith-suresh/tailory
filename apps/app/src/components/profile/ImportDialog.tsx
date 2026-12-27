@@ -26,6 +26,7 @@ const GAP_LABELS: Record<ImportGap, string> = {
   contact: "an email, phone or link",
   sections: "any experience, education or skills",
   work: "any work experience",
+  jobNames: "the role and company of a job",
 };
 
 type Step =
