@@ -723,12 +723,14 @@ test("writing in an agent's new entry keeps those words, and the rest still wait
   const undos = changes.getByRole("button", { name: "Undo" });
   await undos.nth(1).press("Enter");
   await expect(changes).toContainText(["Added the name", "Added the link"]);
+  // The buttons wait for the answer.
+  await expect(toast(page)).toContainText("Undone");
+  await expect(undos.nth(1)).toBeEnabled();
   await expect(undos.nth(1)).toBeFocused();
   // With one left, still on Undo.
   await page.keyboard.press("Enter");
   await expect(changes).toHaveCount(1);
   await expect(popover(page).getByRole("button", { name: "Undo" })).toBeFocused();
-  await expect(toast(page)).toContainText("Undone");
   await page.keyboard.press("Escape");
   await expect(marks(page)).toBeFocused();
 
