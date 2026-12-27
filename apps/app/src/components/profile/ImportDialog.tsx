@@ -5,6 +5,7 @@ import {
   findGaps,
   type ImportGap,
   type ImportPreview,
+  swapRoles,
 } from "../../lib/import/import-file";
 import { Button } from "../Button";
 import { Dialog } from "../Dialog";
@@ -59,6 +60,7 @@ export function ImportDialog(props: ImportDialogProps) {
   const read = async (file: File | undefined) => {
     if (!file) return;
     const attempt = ++latest;
+    setSwapped("");
     setStep({ kind: "reading", name: file.name });
     const outcome = await readFile(file);
     if (attempt !== latest) return;
@@ -103,6 +105,13 @@ export function ImportDialog(props: ImportDialogProps) {
     const current = step();
     return current.kind === "found" ? current.preview : null;
   };
+  const [swapped, setSwapped] = createSignal("");
+  const swap = (preview: ImportPreview) => {
+    const resume = swapRoles(preview.resume);
+    setStep({ kind: "found", preview: { ...preview, resume } });
+    const [job] = resume.work ?? [];
+    setSwapped(`Swapped. First job: ${job?.position} at ${job?.name}`);
+  };
   const gapNote = () => {
     const preview = found();
     const gaps = preview ? findGaps(preview.resume) : [];
@@ -135,7 +144,7 @@ export function ImportDialog(props: ImportDialogProps) {
       }
     >
       <p class="visually-hidden" role="status">
-        {step().kind === "reading" ? `Reading ${(step() as { name: string }).name}` : ""}
+        {step().kind === "reading" ? `Reading ${(step() as { name: string }).name}` : swapped()}
       </p>
       <Switch>
         <Match when={step().kind === "pick"}>
@@ -200,6 +209,34 @@ export function ImportDialog(props: ImportDialogProps) {
                 </Show>
                 <For each={describeFound(preview().resume)}>{(line) => <li>{line}</li>}</For>
               </ul>
+              <Show when={preview().rolesUnsure}>
+                <p>Are the roles and companies the right way round?</p>
+                <table class="import-found__jobs">
+                  <thead>
+                    <tr>
+                      <th scope="col">Role</th>
+                      <th scope="col">Company</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <For each={preview().resume.work}>
+                      {(job) => (
+                        <tr>
+                          <td>{job.position}</td>
+                          <td>{job.name}</td>
+                        </tr>
+                      )}
+                    </For>
+                  </tbody>
+                </table>
+                <Button
+                  class="import-found__swap"
+                  onClick={() => swap(preview())}
+                  disabled={busy()}
+                >
+                  Swap roles and companies
+                </Button>
+              </Show>
               <Show when={gapNote()}>
                 <p class="import-found__note">{gapNote()}</p>
               </Show>

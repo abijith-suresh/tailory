@@ -17,6 +17,8 @@ export type ImportPreview = {
   resume: ResumeSchema;
   /** The text parser's confidence, 0 to 100. PDF and DOCX only. */
   confidence?: number;
+  /** Whether nothing in the file told the companies from the roles. PDF and DOCX only. */
+  rolesUnsure?: boolean;
   /** Top-level JSON fields Tailory doesn't keep. JSON only. */
   ignoredFields: string[];
 };
@@ -50,7 +52,7 @@ export async function readResumeFile(file: File): Promise<ImportOutcome> {
         ? await (await import("./pdf")).extractTextFromPDF(file)
         : await (await import("./docx")).extractTextFromDOCX(file);
     const { parseResume } = await import("@tailory/core/parser");
-    const { data, confidence } = await parseResume(text);
+    const { data, confidence, rolesUnsure } = await parseResume(text);
     if (!hasResumeDetails(data)) {
       return {
         ok: false,
@@ -60,7 +62,14 @@ export async function readResumeFile(file: File): Promise<ImportOutcome> {
     }
     return {
       ok: true,
-      preview: { fileName: file.name, kind, resume: data, confidence, ignoredFields: [] },
+      preview: {
+        fileName: file.name,
+        kind,
+        resume: data,
+        confidence,
+        rolesUnsure,
+        ignoredFields: [],
+      },
     };
   } catch (error) {
     return { ok: false, error: message(error, "Couldn't read this file. Try another one.") };
@@ -93,6 +102,12 @@ const hasContact = ({ basics }: ResumeSchema) =>
 function hasResumeDetails(resume: ResumeSchema): boolean {
   return hasContact(resume) || sectionCounts(resume).some(([count]) => count > 0);
 }
+
+/** The resume with the company and the role of every job the other way round. */
+export const swapRoles = (resume: ResumeSchema): ResumeSchema => ({
+  ...resume,
+  work: resume.work?.map((job) => ({ ...job, name: job.position, position: job.name })),
+});
 
 /** What people expect on a resume that reading the file didn't find. Shown, never blocking. */
 export type ImportGap = "name" | "contact" | "sections";
