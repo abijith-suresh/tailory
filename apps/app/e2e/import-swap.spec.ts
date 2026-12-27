@@ -11,7 +11,8 @@ test("a file that doesn't say which name is the company lets you swap them", asy
     <p>Analyst at Northwind</p><p>2016 – 2018</p>`);
   const file = { name: "cv.pdf", mimeType: "application/pdf", buffer: await page.pdf() };
 
-  await page.goto("/profile?import");
+  await page.goto("/profile");
+  await page.getByRole("button", { name: "Import a resume" }).click();
   const dialog = page.getByRole("dialog", { name: "Import a resume" });
   await dialog.locator('input[type="file"]').setInputFiles(file);
   const rows = dialog.getByRole("row");
@@ -24,7 +25,7 @@ test("a file that doesn't say which name is the company lets you swap them", asy
   await expect(swap).toBeFocused();
   await expect(dialog.getByRole("status")).toHaveText("Swapped. First job: Lumen at Vega");
 
-  await dialog.getByRole("button", { name: "Replace my profile" }).click();
+  await dialog.getByRole("button", { name: /^(Replace my profile|Import)$/ }).click();
   await expect(dialog).toBeHidden();
   const { profile } = (await runCommand("Claude", "profile get")) as { profile: object };
   expect(profile).toMatchObject({
@@ -43,7 +44,8 @@ test("a file without jobs says so, and names the section it had no field for", a
     <h2>Skills</h2><p>Go, SQL</p><h2>Tickets</h2><p>Forklift licence</p>`);
   const file = { name: "cv.pdf", mimeType: "application/pdf", buffer: await page.pdf() };
 
-  await page.goto("/profile?import");
+  await page.goto("/profile");
+  await page.getByRole("button", { name: "Import a resume" }).click();
   const dialog = page.getByRole("dialog", { name: "Import a resume" });
   await dialog.locator('input[type="file"]').setInputFiles(file);
   await expect(dialog.getByText("Not found: any work experience.")).toBeVisible();

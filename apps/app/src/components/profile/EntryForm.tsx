@@ -210,7 +210,7 @@ function Lines(props: { entry: Entry; change: EntryChange; idPrefix: string; pat
     focusSoon(next ? lineId(next.id) : `${props.idPrefix}-add-line`);
     // An empty line holds nothing to get back.
     if (!removed.text.trim()) return;
-    toast(`Removed line ${at + 1}`, {
+    toast(`Removed bullet ${at + 1}`, {
       action: {
         label: "Undo",
         run: () => {
@@ -223,13 +223,13 @@ function Lines(props: { entry: Entry; change: EntryChange; idPrefix: string; pat
 
   return (
     <fieldset class="entry-lines">
-      <legend class="entry-lines__legend">Lines</legend>
+      <legend class="entry-lines__legend">Bullets</legend>
       <ol class="entry-lines__list">
         <For each={lines()} keyed={(line) => line.id}>
           {(line, index) => (
             <li class="entry-lines__line">
               <label class="visually-hidden" for={lineId(line().id)}>
-                Line {index() + 1}
+                Bullet {index() + 1}
               </label>
               <textarea
                 id={lineId(line().id)}
@@ -257,7 +257,7 @@ function Lines(props: { entry: Entry; change: EntryChange; idPrefix: string; pat
                 variant="quiet"
                 icon
                 size="small"
-                aria-label={`Remove line ${index() + 1}`}
+                aria-label={`Remove bullet ${index() + 1}`}
                 onClick={() => remove(line().id)}
               >
                 <Icon name="close" />
@@ -273,7 +273,7 @@ function Lines(props: { entry: Entry; change: EntryChange; idPrefix: string; pat
         onClick={() => add(lines().length)}
       >
         <Icon name="plus" />
-        Add a line
+        Add a bullet
       </Button>
     </fieldset>
   );

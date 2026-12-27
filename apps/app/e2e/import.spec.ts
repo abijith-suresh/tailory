@@ -20,7 +20,8 @@ test.afterAll(() => runCommand("Claude", "profile update", { replace: PROFILE })
 type Upload = string | { name: string; mimeType: string; buffer: Buffer };
 
 async function chooseFile(page: Page, file: Upload) {
-  await page.goto("/profile?import");
+  await page.goto("/profile");
+  await page.getByRole("button", { name: "Import a resume" }).click();
   const dialog = page.getByRole("dialog", { name: "Import a resume" });
   await dialog.locator('input[type="file"]').setInputFiles(file);
   return dialog;
@@ -33,7 +34,7 @@ type Profile = Record<string, Entry[]> & { basics: Record<string, unknown> };
 async function importResume(page: Page, name: string) {
   const dialog = await chooseFile(page, join(fixtures, name));
   await expect(dialog.getByText(`Found in ${basename(name)}`)).toBeVisible();
-  await dialog.getByRole("button", { name: "Replace my profile" }).click();
+  await dialog.getByRole("button", { name: /^(Replace my profile|Import)$/ }).click();
   await expect(dialog).toBeHidden();
 
   const { profile } = (await runCommand("Claude", "profile get")) as { profile: Profile };
@@ -209,13 +210,19 @@ test("a file that holds no resume, or too much, leaves the profile alone", async
   };
 
   for (const [file, message] of [
-    [await print("<p>Page 1 of 1</p>"), "No resume details were found"],
-    [await print("<p style='break-after: page'>Page</p>".repeat(21)), "too many pages"],
+    [await print("<p>Page 1 of 1</p>"), "scan.pdf has no resume details"],
+    [
+      await print("<p style='break-after: page'>Page</p>".repeat(21)),
+      "scan.pdf has too many pages",
+    ],
     [
       { name: "cv.docx", mimeType: "", buffer: readFileSync(join(fixtures, "resume.html")) },
-      "valid DOCX",
+      "cv.docx isn’t a readable Word file",
     ],
-    [{ name: "cv.docx", mimeType: "", buffer: Buffer.from("PK\u0003\u0004 not a zip") }, "damaged"],
+    [
+      { name: "cv.docx", mimeType: "", buffer: Buffer.from("PK\u0003\u0004 not a zip") },
+      "cv.docx looks damaged",
+    ],
   ] as const) {
     const dialog = await chooseFile(page, file);
     await expect(dialog.getByText(message)).toBeVisible();
@@ -242,7 +249,7 @@ test("a role's location and description from JSON Resume can be edited", async (
     buffer: Buffer.from(JSON.stringify(resume)),
   });
   await expect(dialog.getByText("work.keywords")).toBeVisible();
-  await dialog.getByRole("button", { name: "Replace my profile" }).click();
+  await dialog.getByRole("button", { name: /^(Replace my profile|Import)$/ }).click();
   await expect(dialog).toBeHidden();
 
   await page.goto("/profile?sec=work");

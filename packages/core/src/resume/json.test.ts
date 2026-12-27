@@ -81,9 +81,7 @@ describe("JSON Resume parsing", () => {
   });
 
   it("rejects malformed JSON strings", () => {
-    expect(() => parseJsonResumeString("{")).toThrowError(
-      "Invalid JSON file. Please upload a valid JSON Resume document."
-    );
+    expect(() => parseJsonResumeString("{")).toThrowError("This isn't valid JSON.");
   });
 
   it("rejects invalid top-level section shapes", () => {
@@ -92,7 +90,7 @@ describe("JSON Resume parsing", () => {
         basics: { name: "Jane Doe" },
         work: {},
       })
-    ).toThrowError("Invalid JSON Resume: 'work' must be an array.");
+    ).toThrowError("'work' must be an array.");
   });
 
   it("imports a document with $schema and meta and reports them as ignored", () => {
@@ -214,9 +212,7 @@ describe("JSON Resume parsing", () => {
 
   it("still rejects documents that are not JSON objects", () => {
     for (const source of ["[]", '"text"', "42", "null"]) {
-      expect(() => parseJsonResumeImport(source)).toThrowError(
-        "Invalid JSON Resume: top-level document must be an object."
-      );
+      expect(() => parseJsonResumeImport(source)).toThrowError("A JSON Resume must be an object.");
     }
   });
 
@@ -225,9 +221,9 @@ describe("JSON Resume parsing", () => {
       parseJsonResumeImport(
         JSON.stringify({ meta: {}, custom: true, basics: { name: "Jane Doe" }, skills: "none" })
       )
-    ).toThrowError("Invalid JSON Resume: 'skills' must be an array.");
+    ).toThrowError("'skills' must be an array.");
     expect(() => parseJsonResumeImport(JSON.stringify({ basics: "Jane Doe" }))).toThrowError(
-      "Invalid JSON Resume: 'basics' must be an object."
+      "'basics' must be an object."
     );
   });
 
@@ -237,9 +233,7 @@ describe("JSON Resume parsing", () => {
         basics: {},
         skills: [{ name: "TypeScript" }],
       })
-    ).toThrowError(
-      "Invalid JSON Resume: add at least basic identity fields like name, email, or label."
-    );
+    ).toThrowError("The resume has no name, email or headline (basics.label).");
   });
 });
 

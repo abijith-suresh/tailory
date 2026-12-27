@@ -46,7 +46,12 @@ describe("ImportDialog", () => {
   it("drops a read that finishes after the dialog was closed", async () => {
     const [open, setOpen] = createSignal(true);
     mount(() => (
-      <ImportDialog open={open()} onClose={() => setOpen(false)} onConfirm={async () => true} />
+      <ImportDialog
+        open={open()}
+        replaces
+        onClose={() => setOpen(false)}
+        onConfirm={async () => true}
+      />
     ));
 
     pick("old.json");
@@ -63,7 +68,7 @@ describe("ImportDialog", () => {
   });
 
   it("shows the preview of the file read last", async () => {
-    mount(() => <ImportDialog open onClose={() => {}} onConfirm={async () => true} />);
+    mount(() => <ImportDialog open replaces onClose={() => {}} onConfirm={async () => true} />);
 
     pick("first.json");
     await vi.waitFor(() => expect(pending).toHaveLength(1));

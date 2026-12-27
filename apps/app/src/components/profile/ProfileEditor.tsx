@@ -21,6 +21,7 @@ import { carry, merge, sameJson, type Tree, valueAt } from "../../lib/edits";
 import { inPlace, keepField } from "../../lib/focus";
 import type { ImportPreview } from "../../lib/import/import-file";
 import { check, stopped, wrote } from "../../lib/live";
+import { plural } from "../../lib/review";
 import { failedSaveToast, toast, UNREACHABLE } from "../../lib/toast";
 import { keepUnsaved } from "../../lib/unsaved";
 import {
@@ -32,9 +33,9 @@ import {
 import type { ProfileState, SaveResult } from "../../server/profile-page";
 import type { PrintedPreview } from "../../server/render";
 import { undoLoggedChange } from "../../server/review-functions";
+import { AgentMessage } from "../AgentMessage";
 import { Button } from "../Button";
 import { ConflictDialog, createConflict } from "../ConflictDialog";
-import { CopyButton } from "../CopyButton";
 import { ResumePreview } from "../editor/ResumePreview";
 import { type EditorSection, flipSections, SectionEditor } from "../editor/SectionEditor";
 import { Icon } from "../Icon";
@@ -54,10 +55,6 @@ export const SAVE_DELAY_MS = 800;
 export const PREVIEW_DELAY_MS = 300;
 /** How long the preview points at an entry that just landed. */
 const LANDED_MS = 1600;
-
-const AGENT_PROMPT = "Set up my Tailory profile from my resume.";
-
-const pageCount = (pages: number) => `${pages} page${pages === 1 ? "" : "s"}`;
 
 /** `typed`, an edit of `base`, on top of `latest`. */
 const onTop = (base: ResumeSchema, typed: ResumeSchema, latest: ResumeSchema) => {
@@ -97,7 +94,7 @@ export const sidebarSections = (resume: ResumeSchema): ResumeSectionKey[] =>
 
 /**
  * The profile in the section editor. Every edit saves on its own a moment later and the preview
- * prints it again. Saving says nothing while it works; a failure is a red toast with Retry. What
+ * prints it again. Saving says nothing while it works; a failure is a red toast that can try again. What
  * an agent or another tab changes comes in as it happens, under what is being typed; when both
  * changed the same thing, a dialog has both versions.
  */
@@ -225,8 +222,6 @@ export function ProfileEditor(props: { state: ProfileState }) {
 
   onSettled(() => {
     void printNow();
-    // "Import a resume" on the first-run screen links to /profile?import.
-    if (new URLSearchParams(window.location.search).has("import")) setImporting(true);
     const done = keepUnsaved({
       pending: saver.pending,
       save: () => {
@@ -379,7 +374,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
         key,
         changed: changed(key),
         label: spec?.title ?? key,
-        count: (resume[key as keyof ResumeSchema] as unknown[] | undefined)?.length ?? 0,
+        count: (resume[key as keyof ResumeSchema] as unknown[] | undefined)?.length || undefined,
       };
     }),
   ]);
@@ -412,7 +407,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
   const target = () => ({ section: current(), item: open() ?? landed() });
   const previewButton = () => {
     const p = printed();
-    return p ? `Preview · ${pageCount(p.pages)}` : "Preview";
+    return p ? `Preview · ${plural(p.pages, "page")}` : "Preview";
   };
 
   return (
@@ -434,10 +429,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
               Import a resume
             </Button>
             <div class="divider">or ask your agent</div>
-            <div class="profile-start__prompt">
-              <code>{AGENT_PROMPT}</code>
-              <CopyButton text={AGENT_PROMPT} label="Copy the prompt" />
-            </div>
+            <AgentMessage />
             <Button variant="quiet" onClick={() => setByHand(true)}>
               Fill it in by hand
             </Button>
@@ -467,7 +459,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
               label="Your profile as it prints"
               target={target()}
               emptyText="Add your name to see the page."
-              status={printed() ? pageCount((printed() as PrintedPreview).pages) : ""}
+              status={printed() ? plural((printed() as PrintedPreview).pages, "page") : ""}
             />
           }
         >
@@ -502,6 +494,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
 
       <ImportDialog
         open={importing()}
+        replaces={!isEmptyProfile(resume)}
         onClose={() => setImporting(false)}
         onConfirm={confirmImport}
       />

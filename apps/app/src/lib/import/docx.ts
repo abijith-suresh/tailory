@@ -2,7 +2,7 @@ import { isSectionHeading } from "@tailory/core/parser";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 
 import { findHeadings, type StyledLine } from "./headings";
-import { MAX_EXTRACTED_TEXT_LENGTH } from "./limits";
+import { MAX_EXTRACTED_TEXT_LENGTH, tooMuchText } from "./limits";
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" };
 
@@ -18,7 +18,7 @@ const LINK_NAME_RE = /^(e-?mail|linkedin|github|gitlab|portfolio|website|blog)$/
  * heading and for an empty paragraph, and "\f" where a cell of a table starts a column with
  * headings of its own. A tab, which sets two things apart on one line, becomes " | ".
  */
-function htmlToText(html: string): string {
+function htmlToText(html: string, fileName: string): string {
   const lines: StyledLine[] = [];
   /** Where the open table cells start. */
   const cells: number[] = [];
@@ -48,9 +48,7 @@ function htmlToText(html: string): string {
     if (!token.startsWith("<")) {
       length += token.length;
       if (length > MAX_EXTRACTED_TEXT_LENGTH) {
-        throw new Error(
-          "This DOCX contains too much text to process safely. Please upload a shorter resume."
-        );
+        throw tooMuchText(fileName);
       }
       line += decode(token);
       if (isBold) bold += decode(token);
@@ -164,17 +162,14 @@ export async function extractTextFromDOCX(file: File): Promise<string> {
       )
     )
     .catch((error: unknown) => {
-      throw new Error(
-        "This Word file looks damaged and couldn't be opened. Save it again as .docx, or try a PDF or JSON file.",
-        { cause: error }
-      );
+      throw new Error(`${file.name} looks damaged. Save it again as .docx, or use PDF.`, {
+        cause: error,
+      });
     });
-  const extractedText = htmlToText(result.value);
+  const extractedText = htmlToText(result.value, file.name);
 
   if (!extractedText) {
-    throw new Error(
-      "No text could be extracted from this DOCX file. Try another DOCX, or a PDF or JSON file."
-    );
+    throw new Error(`${file.name} has no text to read. Save it again as .docx, or use PDF.`);
   }
 
   return extractedText;

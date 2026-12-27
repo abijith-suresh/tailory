@@ -27,13 +27,19 @@ describe("readResumeFile", () => {
     expect(outcome.preview.confidence).toBeUndefined();
   });
 
-  it("turns bad files into a message instead of throwing", async () => {
-    expect(await readResumeFile(file("hello", "notes.txt"))).toMatchObject({ ok: false });
-    expect(await readResumeFile(file("not a pdf", "cv.pdf"))).toMatchObject({
-      ok: false,
-      error: expect.stringContaining("valid PDF"),
-    });
-    expect(await readResumeFile(file("{oops", "cv.json"))).toMatchObject({ ok: false });
+  it("turns bad files into a message that names them", async () => {
+    for (const [content, name] of [
+      ["hello", "notes.txt"],
+      ["not a pdf", "cv.pdf"],
+      ["{oops", "cv.json"],
+      ['{"work": {}}', "work.json"],
+      ["{}", "empty.json"],
+    ] as const) {
+      expect(await readResumeFile(file(content, name))).toEqual({
+        ok: false,
+        error: expect.stringContaining(name),
+      });
+    }
   });
 });
 

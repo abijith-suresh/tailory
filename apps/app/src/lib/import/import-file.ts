@@ -30,7 +30,7 @@ export type ImportOutcome = { ok: true; preview: ImportPreview } | { ok: false; 
 const message = (error: unknown, fallback: string) =>
   error instanceof Error && error.message ? error.message : fallback;
 
-/** Checks, extracts and parses `file`. Never throws: failures come back as a message. */
+/** Checks, extracts and parses `file`. A file it can't read comes back as a message. */
 export async function readResumeFile(file: File): Promise<ImportOutcome> {
   const checked = validateUploadFile(file);
   if (!checked.ok) return checked;
@@ -39,12 +39,21 @@ export async function readResumeFile(file: File): Promise<ImportOutcome> {
   if (!content.ok) return content;
 
   if (kind === "json") {
+    const { importJsonResumeDocument } = await import("@tailory/core");
+    let document: unknown;
     try {
-      const { parseJsonResumeImport } = await import("@tailory/core");
-      const { resume, ignoredFields } = parseJsonResumeImport(await file.text());
+      document = JSON.parse(await file.text());
+    } catch {
+      return {
+        ok: false,
+        error: `${file.name} isn’t valid JSON. Export it again, or use PDF or Word.`,
+      };
+    }
+    try {
+      const { resume, ignoredFields } = importJsonResumeDocument(document);
       return { ok: true, preview: { fileName: file.name, kind, resume, ignoredFields } };
     } catch (error) {
-      return { ok: false, error: message(error, "Couldn't read this JSON Resume file.") };
+      return { ok: false, error: `Couldn’t import ${file.name}. ${(error as Error).message}` };
     }
   }
 
@@ -58,8 +67,7 @@ export async function readResumeFile(file: File): Promise<ImportOutcome> {
     if (!hasResumeDetails(data)) {
       return {
         ok: false,
-        error:
-          "No resume details were found in this file, so your profile is unchanged. If it's a scan, try a text-based PDF, DOCX or JSON file.",
+        error: `${file.name} has no resume details Tailory can read. If it’s a scan, export it as a PDF with text, or use Word.`,
       };
     }
     return {
@@ -75,7 +83,7 @@ export async function readResumeFile(file: File): Promise<ImportOutcome> {
       },
     };
   } catch (error) {
-    return { ok: false, error: message(error, "Couldn't read this file. Try another one.") };
+    return { ok: false, error: message(error, `Couldn’t read ${file.name}. Try another file.`) };
   }
 }
 

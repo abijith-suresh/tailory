@@ -37,22 +37,21 @@ export function validateUploadFile(
   if (extension === "doc" || LEGACY_DOC_MIME_TYPES.has(file.type)) {
     return {
       ok: false,
-      error:
-        "Legacy .doc files are not supported. Please save the document as .docx or PDF and try again.",
+      error: `Tailory can’t read ${file.name}: it’s an old .doc file. Save it as .docx or PDF, then try again.`,
     };
   }
 
   if (!SUPPORTED_UPLOAD_EXTENSIONS.has(extension)) {
     return {
       ok: false,
-      error: "Unsupported file type. Please upload a PDF, DOCX, or JSON file.",
+      error: `Tailory can’t read ${file.name}. Choose a PDF, Word (.docx) or JSON Resume file.`,
     };
   }
 
   if (file.size > MAX_UPLOAD_SIZE_BYTES) {
     return {
       ok: false,
-      error: "File is too large. Please upload a PDF, DOCX, or JSON file under 10 MB.",
+      error: `${file.name} is over 10 MB. Choose a smaller file.`,
     };
   }
 
@@ -71,7 +70,7 @@ function startsWithBytes(bytes: Uint8Array, signature: readonly number[]): boole
  * route arbitrary content into a document parser.
  */
 export async function validateUploadFileContent(
-  file: Pick<File, "arrayBuffer">,
+  file: Pick<File, "arrayBuffer" | "name">,
   extension: SupportedUploadExtension
 ): Promise<UploadValidationResult> {
   if (extension === "json") {
@@ -85,7 +84,7 @@ export async function validateUploadFileContent(
   } catch {
     return {
       ok: false,
-      error: "Unable to read this file. Please choose another PDF or DOCX file.",
+      error: `Couldn’t open ${file.name}. Choose it again, or choose another file.`,
     };
   }
 
@@ -97,7 +96,7 @@ export async function validateUploadFileContent(
 
     return {
       ok: false,
-      error: "This file does not look like a valid PDF. Please choose another PDF file.",
+      error: `${file.name} isn’t a readable PDF. Export it again, or use Word.`,
     };
   }
 
@@ -107,6 +106,6 @@ export async function validateUploadFileContent(
 
   return {
     ok: false,
-    error: "This file does not look like a valid DOCX file. Please choose another DOCX file.",
+    error: `${file.name} isn’t a readable Word file. Save it again as .docx, or use PDF.`,
   };
 }

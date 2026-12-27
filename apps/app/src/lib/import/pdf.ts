@@ -1,6 +1,6 @@
 import type { PDFPageProxy } from "pdfjs-dist";
 import { loadPdfJs } from "../pdf";
-import { MAX_EXTRACTED_TEXT_LENGTH } from "./limits";
+import { MAX_EXTRACTED_TEXT_LENGTH, tooMuchText } from "./limits";
 import { layOutText, type PdfPage } from "./pdf-layout";
 
 export const MAX_PDF_PAGES = 20;
@@ -44,12 +44,14 @@ async function findDots(page: PDFPageProxy, ops: Record<string, number>): Promis
   return dots;
 }
 
-async function readPage(page: PDFPageProxy, ops: Record<string, number>): Promise<PdfPage> {
+async function readPage(
+  page: PDFPageProxy,
+  ops: Record<string, number>,
+  fileName: string
+): Promise<PdfPage> {
   const { items } = await page.getTextContent();
   if (items.length > MAX_PDF_TEXT_ITEMS) {
-    throw new Error(
-      "This PDF page contains too much text to process safely. Please upload a simpler PDF."
-    );
+    throw tooMuchText(fileName);
   }
   const pieces = items.flatMap((item) => {
     if (!("str" in item) || !item.str.trim()) return [];
@@ -61,12 +63,12 @@ async function readPage(page: PDFPageProxy, ops: Record<string, number>): Promis
 }
 
 /** Why pdf.js couldn't open a file, in words, by the exception it names. */
-function openFailure(error: unknown): string {
+function openFailure(error: unknown, file: string): string {
   const name = error instanceof Error ? error.name : "";
   if (name === "PasswordException") {
-    return "This PDF is locked with a password. Remove the password, or export an unlocked copy, and try again.";
+    return `${file} is locked with a password. Export a copy without one, then try again.`;
   }
-  return "This PDF looks damaged and couldn't be opened. Export it again, or try a DOCX or JSON file.";
+  return `${file} looks damaged. Export it again, or use Word.`;
 }
 
 /** Reads the text of a PDF, laid out for the resume parser. See pdf-layout.ts for its marks. */
@@ -78,12 +80,12 @@ export async function extractTextFromPDF(file: File): Promise<string> {
 
   try {
     pdf = await loadingTask.promise.catch((error: unknown) => {
-      throw new Error(openFailure(error), { cause: error });
+      throw new Error(openFailure(error, file.name), { cause: error });
     });
 
     if (pdf.numPages > MAX_PDF_PAGES) {
       throw new Error(
-        `This PDF has too many pages to process safely. Please upload a file with ${MAX_PDF_PAGES} pages or fewer.`
+        `${file.name} has too many pages. Choose a file with ${MAX_PDF_PAGES} pages or fewer.`
       );
     }
 
@@ -93,12 +95,10 @@ export async function extractTextFromPDF(file: File): Promise<string> {
     for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
       const page = await pdf.getPage(pageNum);
       try {
-        const content = await readPage(page, module.OPS);
+        const content = await readPage(page, module.OPS, file.name);
         extractedLength += content.pieces.reduce((sum, piece) => sum + piece.text.length, 0);
         if (extractedLength > MAX_EXTRACTED_TEXT_LENGTH) {
-          throw new Error(
-            "This PDF contains too much text to process safely. Please upload a shorter resume."
-          );
+          throw tooMuchText(file.name);
         }
         pages.push(content);
       } finally {
@@ -112,7 +112,7 @@ export async function extractTextFromPDF(file: File): Promise<string> {
 
     if (!extractedText) {
       throw new Error(
-        "No selectable text was found in this PDF. It may be a scanned PDF, so try a text-based PDF or DOCX file."
+        `${file.name} has no text to read, as if it were scanned. Export it as a PDF with text, or use Word.`
       );
     }
 
