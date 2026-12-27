@@ -62,6 +62,11 @@
   }
 
   @media (max-width: 45rem) {
+    .tailor-back {
+      align-content: center;
+      min-height: 2.75rem;
+    }
+
     .tailor-back__role {
       display: none;
     }
@@ -364,6 +369,7 @@
 
   /* The fit controls say what the preview is; the title would only crowd them. */
   .tailor .preview__title,
+  .tailor .preview__grow,
   .tailor .preview__status:empty {
     display: none;
   }
@@ -377,6 +383,10 @@
     gap: var(--space-3);
     min-width: 0;
     white-space: nowrap;
+  }
+
+  .fit-bar__pages {
+    flex: none;
   }
 
   .fit-readout__short {
@@ -394,7 +404,7 @@
     }
   }
 
-  @container (max-width: 22rem) {
+  @container (max-width: 25rem) {
     .fit-bar__label,
     .fit-readout__page,
     .fit-readout:has(+ .fit-bar__fit) {
@@ -492,11 +502,12 @@
     position: absolute;
     /* In sight in Close up too, which cuts off the side of the page. */
     left: calc(var(--page-shift, 0px) + var(--space-3));
-    top: -0.8125rem;
+    /* In the page's bottom margin, off the text. */
+    top: 0;
     display: inline-flex;
     align-items: center;
     gap: 0.375rem;
-    height: 1.5rem;
+    height: 1.25rem;
     padding-inline: 0.625rem;
     border-radius: 999px;
     background: var(--paper-cut);
@@ -526,6 +537,40 @@
   }
 
   @media (max-width: 45rem) {
+    .tailor-tick__label,
+    .tailor-line__text,
+    .reword__use {
+      min-height: 2.75rem;
+    }
+
+    .fit-bar {
+      gap: var(--space-2);
+    }
+
+    .tailor .preview__bar {
+      padding-block: 0.125rem;
+    }
+
+    .fit-bar__pages {
+      flex: 0 1 auto;
+    }
+
+    .fit-bar__pages .segmented__option {
+      width: 2.75rem;
+      min-width: 1.75rem;
+      height: 2.75rem;
+      padding-inline: 0;
+    }
+
+    .fit-bar__fit {
+      min-width: 2.75rem;
+    }
+
+    .tailor-cut__label {
+      height: 1.0625rem;
+      font-size: var(--text-3xs);
+    }
+
     .tailor .preview__zoom {
       display: none;
     }

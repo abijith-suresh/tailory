@@ -60,7 +60,7 @@ test.beforeEach(async ({ page }) => {
   await page.getByRole("button", { name: "Import a resume" }).first().click();
   const dialog = page.getByRole("dialog", { name: "Import a resume" });
   await dialog.locator('input[type="file"]').setInputFiles(fixture("maya.json"));
-  await dialog.getByRole("button", { name: "Replace my profile" }).click();
+  await dialog.getByRole("button", { name: /^(Replace my profile|Import)$/ }).click();
   await expect(dialog).toBeHidden();
 
   await page.goto("/");
@@ -372,4 +372,37 @@ test("leaving and coming back leaves nothing behind", async ({ page }) => {
   await expect(page.locator(".pane-head__title")).toHaveText("Work");
   await expect(page.locator(".tailor-cut--fits")).toHaveCount(0);
   expect((await leftovers()).toasts).toBe(0);
+});
+
+test("the preview bar stays on one row, with nothing over anything else", async ({ page }) => {
+  const phone = isPhone(page);
+  const bar = page.locator(".preview__bar");
+  if (phone) await page.locator(".section-editor__fab").click();
+  await page.getByRole("switch", { name: "Tighten" }).uncheck();
+  await page.getByRole("radiogroup", { name: "Pages" }).getByText("2", { exact: true }).click();
+  await expect(page.locator(".fit-bar__fit")).toBeVisible();
+
+  for (const width of phone
+    ? [700, 560, 480, 460, 430, 390, 360, 320]
+    : [1920, 1440, 1360, 1280, 1120, 1024, 800]) {
+    await page.setViewportSize({ width, height: 800 });
+    const faults = await bar.evaluate((element) => {
+      const boxes = [...element.querySelectorAll("button, .fit-bar__pages, .fit-bar__tighten")]
+        .filter((control) => !control.parentElement?.closest("button, .fit-bar__pages"))
+        .map((control) => ({
+          name: control.getAttribute("aria-label") ?? control.textContent,
+          box: control.getBoundingClientRect(),
+        }))
+        .filter(({ box }) => box.width > 0)
+        .sort((a, b) => a.box.left - b.box.left);
+      const edge = element.getBoundingClientRect();
+      return boxes.flatMap(({ name, box }, index) => {
+        const next = boxes[index + 1];
+        const over = next && box.right > next.box.left + 0.5 ? [`${name} over ${next.name}`] : [];
+        const out = box.right > edge.right + 0.5 ? [`${name} past the edge`] : [];
+        return [...over, ...out];
+      });
+    });
+    expect(faults, `at ${width} wide`).toEqual([]);
+  }
 });
