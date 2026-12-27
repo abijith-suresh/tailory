@@ -1,158 +1,63 @@
+import type { PDFPageProxy } from "pdfjs-dist";
 import { loadPdfJs } from "../pdf";
 import { MAX_EXTRACTED_TEXT_LENGTH } from "./limits";
+import { layOutText, type PdfPage } from "./pdf-layout";
 
 export const MAX_PDF_PAGES = 20;
 export const MAX_PDF_TEXT_ITEMS = 10_000;
 
-interface PositionedTextItem {
-  height: number;
-  str: string;
-  width: number;
-  x: number;
-  y: number;
-}
+/** Programs that break words at the end of a line. Browsers, Word and Google Docs don't. */
+const HYPHENATES_RE = /tex|dvipdf|indesign/i;
 
-interface TextItemLike {
-  height?: number;
-  str: string;
-  transform?: number[];
-  width?: number;
-}
+type Matrix = [number, number, number, number, number, number];
 
-function isTextItemLike(item: unknown): item is TextItemLike {
-  return typeof item === "object" && item !== null && "str" in item && typeof item.str === "string";
-}
+const multiply = (a: Matrix, b: Matrix): Matrix => [
+  a[0] * b[0] + a[2] * b[1],
+  a[1] * b[0] + a[3] * b[1],
+  a[0] * b[2] + a[2] * b[3],
+  a[1] * b[2] + a[3] * b[3],
+  a[0] * b[4] + a[2] * b[5] + a[4],
+  a[1] * b[4] + a[3] * b[5] + a[5],
+];
 
-function normalizeWhitespace(value: string): string {
-  return value.replace(/\s+/g, " ").trim();
-}
+/** The dots a page draws as shapes: about as wide as high, and smaller than a letter. */
+async function findDots(page: PDFPageProxy, ops: Record<string, number>): Promise<PdfPage["dots"]> {
+  const { fnArray, argsArray } = await page.getOperatorList();
+  const dots: PdfPage["dots"] = [];
+  const saved: Matrix[] = [];
+  let matrix: Matrix = [1, 0, 0, 1, 0, 0];
 
-function shouldInsertSpace(previous: PositionedTextItem, current: PositionedTextItem): boolean {
-  const previousEnd = previous.x + previous.width;
-  const gap = current.x - previousEnd;
-  const minSpaceGap = Math.max(2, Math.min(previous.height, current.height) * 0.3);
-
-  return gap > minSpaceGap;
-}
-
-function joinLineFragments(items: PositionedTextItem[]): string {
-  const sorted = [...items].sort((a, b) => a.x - b.x);
-  let line = "";
-
-  for (let index = 0; index < sorted.length; index++) {
-    const item = sorted[index];
-    if (!item) continue;
-
-    const value = item.str.replace(/\u00a0/g, " ");
-    if (!value.trim()) continue;
-
-    const previous = sorted[index - 1];
-    if (line && previous && shouldInsertSpace(previous, item)) {
-      line += " ";
+  for (const [index, op] of fnArray.entries()) {
+    const args = argsArray[index];
+    if (op === ops.save) saved.push(matrix);
+    else if (op === ops.restore) matrix = saved.pop() ?? matrix;
+    else if (op === ops.transform) matrix = multiply(matrix, args as Matrix);
+    else if (op === ops.constructPath && args?.[2]) {
+      const [x0, y0, x1, y1] = args[2] as [number, number, number, number];
+      const [a, b, c, d, e, f] = matrix;
+      const [width, height] = [Math.abs(a * (x1 - x0)), Math.abs(d * (y1 - y0))];
+      const isDot = width > 1 && width < 7 && Math.abs(width - height) < width / 4;
+      if (!isDot || b || c) continue;
+      dots.push({ x: (a * (x0 + x1)) / 2 + e, y: (d * (y0 + y1)) / 2 + f });
     }
-
-    line += value;
   }
-
-  return normalizeWhitespace(line);
+  return dots;
 }
 
-function reconstructPageText(items: unknown[]): string {
-  const textItems = items
-    .flatMap((item) => {
-      if (!isTextItemLike(item)) {
-        return [];
-      }
-
-      const value = item.str.replace(/\u00a0/g, " ");
-      if (!value.trim()) {
-        return [];
-      }
-
-      const transform = "transform" in item && Array.isArray(item.transform) ? item.transform : [];
-      return [
-        {
-          str: value,
-          x: typeof transform[4] === "number" ? transform[4] : 0,
-          y: typeof transform[5] === "number" ? transform[5] : 0,
-          width: "width" in item && typeof item.width === "number" ? item.width : value.length * 6,
-          height: "height" in item && typeof item.height === "number" ? item.height : 12,
-        } satisfies PositionedTextItem,
-      ];
-    })
-    .sort((a, b) => {
-      const yDifference = b.y - a.y;
-      if (Math.abs(yDifference) > 1.5) {
-        return yDifference;
-      }
-
-      return a.x - b.x;
-    });
-
-  if (textItems.length === 0) {
-    return "";
+async function readPage(page: PDFPageProxy, ops: Record<string, number>): Promise<PdfPage> {
+  const { items } = await page.getTextContent();
+  if (items.length > MAX_PDF_TEXT_ITEMS) {
+    throw new Error(
+      "This PDF page contains too much text to process safely. Please upload a simpler PDF."
+    );
   }
-
-  const groupedLines: PositionedTextItem[][] = [];
-
-  for (const item of textItems) {
-    const currentLine = groupedLines[groupedLines.length - 1];
-    if (!currentLine) {
-      groupedLines.push([item]);
-      continue;
-    }
-
-    const referenceY = currentLine[0]?.y ?? item.y;
-    const referenceHeight = currentLine[0]?.height ?? item.height;
-    const tolerance = Math.max(2, referenceHeight * 0.45);
-
-    if (Math.abs(referenceY - item.y) <= tolerance) {
-      currentLine.push(item);
-      continue;
-    }
-
-    groupedLines.push([item]);
-  }
-
-  const joinedLines = groupedLines
-    .map((lineItems) => {
-      const lineText = joinLineFragments(lineItems);
-      const y = lineItems[0]?.y ?? 0;
-      const height = lineItems[0]?.height ?? 12;
-
-      return lineText ? { height, text: lineText, y } : null;
-    })
-    .filter(Boolean) as Array<{ height: number; text: string; y: number }>;
-
-  const lines: string[] = [];
-
-  for (let index = 0; index < joinedLines.length; index++) {
-    const line = joinedLines[index];
-    if (!line) continue;
-
-    if (index > 0) {
-      const previous = joinedLines[index - 1];
-      const verticalGap = previous ? previous.y - line.y : 0;
-      const averageHeight = (line.height + (previous?.height ?? line.height)) / 2;
-
-      if (verticalGap > averageHeight * 2.2) {
-        lines.push("");
-      }
-    }
-
-    lines.push(line.text);
-  }
-
-  return normalizeExtractedText(lines.join("\n"));
-}
-
-function normalizeExtractedText(text: string): string {
-  return text
-    .replace(/\u00a0/g, " ")
-    .replace(/\b([A-Za-z]{2,})-\n([a-z]{2,})\b/g, "$1$2")
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+  const pieces = items.flatMap((item) => {
+    if (!("str" in item) || !item.str.trim()) return [];
+    const [, , , , x, y] = item.transform as Matrix;
+    const { str: text, width, height, fontName: font } = item;
+    return [{ text, x, y, width, height: height || 10, font }];
+  });
+  return { width: page.view[2] ?? 0, pieces, dots: await findDots(page, ops) };
 }
 
 /** Why pdf.js couldn't open a file, in words, by the exception it names. */
@@ -164,10 +69,7 @@ function openFailure(error: unknown): string {
   return "This PDF looks damaged and couldn't be opened. Export it again, or try a DOCX or JSON file.";
 }
 
-/**
- * Extract all text from a PDF file using pdfjs-dist.
- * Returns a single string with pages separated by newlines.
- */
+/** Reads the text of a PDF, laid out for the resume parser. See pdf-layout.ts for its marks. */
 export async function extractTextFromPDF(file: File): Promise<string> {
   const { module, worker } = await loadPdfJs();
   const arrayBuffer = await file.arrayBuffer();
@@ -185,37 +87,28 @@ export async function extractTextFromPDF(file: File): Promise<string> {
       );
     }
 
-    const pageTexts: string[] = [];
+    const pages: PdfPage[] = [];
     let extractedLength = 0;
 
     for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
       const page = await pdf.getPage(pageNum);
-
       try {
-        const content = await page.getTextContent();
-        if (content.items.length > MAX_PDF_TEXT_ITEMS) {
-          throw new Error(
-            "This PDF page contains too much text to process safely. Please upload a simpler PDF."
-          );
-        }
-
-        const pageText = reconstructPageText(content.items);
-        if (!pageText) continue;
-
-        extractedLength += pageText.length;
+        const content = await readPage(page, module.OPS);
+        extractedLength += content.pieces.reduce((sum, piece) => sum + piece.text.length, 0);
         if (extractedLength > MAX_EXTRACTED_TEXT_LENGTH) {
           throw new Error(
             "This PDF contains too much text to process safely. Please upload a shorter resume."
           );
         }
-
-        pageTexts.push(pageText);
+        pages.push(content);
       } finally {
         page.cleanup?.();
       }
     }
 
-    const extractedText = pageTexts.join("\n\n").trim();
+    const { info } = await pdf.getMetadata();
+    const { Producer = "", Creator = "" } = info as Record<string, string | undefined>;
+    const extractedText = layOutText(pages, HYPHENATES_RE.test(`${Producer} ${Creator}`));
 
     if (!extractedText) {
       throw new Error(

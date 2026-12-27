@@ -1,0 +1,53 @@
+\documentclass[letterpaper,11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=0.7in]{geometry}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\titleformat{\section}{\scshape\large}{}{0em}{}[\titlerule]
+\setlist[itemize]{leftmargin=0.25in,topsep=2pt,itemsep=1pt}
+\newcommand{\entry}[4]{\vspace{4pt}\textbf{#1}\hfill #2\\\textit{\small #3}\hfill\textit{\small #4}\par}
+\begin{document}
+\begin{center}{\Huge\scshape Priya Raman}\\[2pt]
+\small 512-555-0119 $|$ priya.raman@example.edu\end{center}
+\section{Education}
+\entry{Texas Hill Country University}{San Marcos, TX}{Bachelor of Science in Computer Science}{Expected May 2026}
+
+\section{Research and Work Experience}
+\entry{Software Engineering Intern}{May 2025 -- August 2025}{Bluebonnet Robotics}{Austin, TX}
+\begin{itemize}
+\item Wrote a planner that keeps two warehouse robots from blocking each other in narrow aisles, tested on 300 recorded runs
+\item Fixed a leak that crashed the simulator overnight
+\end{itemize}
+\entry{Undergraduate Research Assistant}{August 2024 -- May 2025}{Hill Country Vision Lab}{San Marcos, TX}
+\begin{itemize}
+\item Labelled and checked 12,000 images of road signs
+\item Presented a poster at the spring research day
+\end{itemize}
+
+\section{Projects}
+\vspace{4pt}\textbf{Trailmix} $|$ \emph{Python, Flask, PostgreSQL}\hfill January 2025 -- April 2025\par
+\begin{itemize}
+\item Plans day hikes from open map data and the weather
+\end{itemize}
+\vspace{4pt}\textbf{Pocket Chess} $|$ \emph{C++, SDL}\hfill 2024\par
+\begin{itemize}
+\item Plays a fair game on a ten-year-old phone
+\end{itemize}
+
+\section{Leadership}
+\entry{President}{August 2024 -- Present}{Women in Computing}{}
+\begin{itemize}
+\item Run weekly study groups for 60 members
+\end{itemize}
+\entry{Volunteer}{2023 -- 2024}{Campus Food Pantry}{}
+\begin{itemize}
+\item Sorted donations on Friday evenings
+\end{itemize}
+
+\section{Technical Skills}
+Python, C++, TypeScript, SQL
+\end{document}

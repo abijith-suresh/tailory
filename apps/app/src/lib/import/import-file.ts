@@ -17,6 +17,10 @@ export type ImportPreview = {
   resume: ResumeSchema;
   /** The text parser's confidence, 0 to 100. PDF and DOCX only. */
   confidence?: number;
+  /** The jobs whose company and role nothing in the file told apart. PDF and DOCX only. */
+  rolesUnsure?: string[];
+  /** The headings of sections no field fits, added to the summary. PDF and DOCX only. */
+  unplaced?: string[];
   /** Top-level JSON fields Tailory doesn't keep. JSON only. */
   ignoredFields: string[];
 };
@@ -50,7 +54,7 @@ export async function readResumeFile(file: File): Promise<ImportOutcome> {
         ? await (await import("./pdf")).extractTextFromPDF(file)
         : await (await import("./docx")).extractTextFromDOCX(file);
     const { parseResume } = await import("@tailory/core/parser");
-    const { data, confidence } = await parseResume(text);
+    const { data, confidence, rolesUnsure, unplaced } = await parseResume(text);
     if (!hasResumeDetails(data)) {
       return {
         ok: false,
@@ -60,7 +64,15 @@ export async function readResumeFile(file: File): Promise<ImportOutcome> {
     }
     return {
       ok: true,
-      preview: { fileName: file.name, kind, resume: data, confidence, ignoredFields: [] },
+      preview: {
+        fileName: file.name,
+        kind,
+        resume: data,
+        confidence,
+        rolesUnsure,
+        unplaced,
+        ignoredFields: [],
+      },
     };
   } catch (error) {
     return { ok: false, error: message(error, "Couldn't read this file. Try another one.") };
@@ -94,14 +106,24 @@ function hasResumeDetails(resume: ResumeSchema): boolean {
   return hasContact(resume) || sectionCounts(resume).some(([count]) => count > 0);
 }
 
+/** The resume with the company and the role of the jobs in `ids` the other way round. */
+export const swapRoles = (resume: ResumeSchema, ids: readonly string[]): ResumeSchema => ({
+  ...resume,
+  work: resume.work?.map((job) =>
+    ids.includes(job.id) ? { ...job, name: job.position, position: job.name } : job
+  ),
+});
+
 /** What people expect on a resume that reading the file didn't find. Shown, never blocking. */
-export type ImportGap = "name" | "contact" | "sections";
+export type ImportGap = "name" | "contact" | "sections" | "work" | "jobNames";
 
 export function findGaps(resume: ResumeSchema): ImportGap[] {
   const gaps: ImportGap[] = [];
   if (!resume.basics.name?.trim()) gaps.push("name");
   if (!hasContact(resume)) gaps.push("contact");
   if (!sectionCounts(resume).some(([count]) => count > 0)) gaps.push("sections");
+  else if (!resume.work?.length) gaps.push("work");
+  else if (resume.work.some((job) => !job.name && !job.position)) gaps.push("jobNames");
   return gaps;
 }
 

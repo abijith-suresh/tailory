@@ -52,7 +52,7 @@ body = "".join(
         p("Built the design system.", bullet=True),
         p(),
         p("Engineer — Globex\t2019 - 2022", "Heading2"),
-        p("Shipped the first mobile app.", bullet=True),
+        p("Shipped the first\nmobile app.", bullet=True),
         p("Education", "Heading1"),
         "<w:tbl><w:tblPr/><w:tblGrid><w:gridCol/><w:gridCol/></w:tblGrid>"
         + row(p("University of Porto\nBSc Computer Science"), p("2014 - 2017"))

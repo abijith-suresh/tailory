@@ -246,9 +246,13 @@ const JOBS: Style<Job> = {
   "a paragraph and bullets": (j) =>
     `${j.company}\n${j.role}\t${dates(j)}\nWorked in a busy team that looked after customers across the region.${list(j)}`,
   "no text": (j) => `${j.company}\n${j.role}\t${dates(j)}`,
-};
-/** Layouts that keep two names in one field: a comma can stand inside a name. */
-const WHOLE_JOBS: Style<Job> = {
+  "company | role | dates": (j) => `${j.company} | ${j.role} | ${dates(j)}${list(j)}`,
+  "company — role, dates": (j) => `${j.company} — ${j.role}\t${dates(j)}${list(j)}`,
+  "company, role / dates": (j) => `${j.company}, ${j.role}\n${dates(j)}${list(j)}`,
+  "role at company / dates": (j) => `${j.role} at ${j.company}\n${dates(j)}${list(j)}`,
+  "role @ company, dates": (j) => `${j.role} @ ${j.company}\t${dates(j)}${list(j)}`,
+  "role, company / dates, place": (j) =>
+    `${j.role}, ${j.company}\n${dates(j)} | ${j.place}${list(j)}`,
   "company, city / role, dates": (j) =>
     `${j.company}, ${j.place}\n${j.role}\t${dates(j)}${list(j)}`,
   "company, city / role, dates, no text": (j) => `${j.company}, ${j.place}\n${j.role}\t${dates(j)}`,
@@ -272,20 +276,14 @@ const SCHOOLS: Style<School> = {
 /** A place shows where its own column or line does. A PDF loses the tab in front of it. */
 function expectedJob(layout: string, form: Form, j: Job): string {
   const tabbed = form === "pdf" && /company, place|role, place/.test(layout);
-  const place = /place/.test(layout) && !tabbed ? j.place : "";
+  const place = /place|city/.test(layout) && !tabbed ? j.place : "";
   const company =
     tabbed && layout.startsWith("company, place") ? `${j.company} ${j.place}` : j.company;
   const role = tabbed && layout.endsWith("role, place") ? `${j.role} ${j.place}` : j.role;
-  const count = /a paragraph$|no text/.test(layout) ? "" : bullets({ highlights: j.did });
+  const count = /a paragraph$|a sentence|no text/.test(layout)
+    ? ""
+    : bullets({ highlights: j.did });
   return line([company, role], place, j.start, j.end) + count;
-}
-
-function expectedWholeJob(layout: string, j: Job): string {
-  const names = layout.startsWith("role")
-    ? [`${j.role}, ${j.company}`]
-    : [`${j.company}, ${j.place}`, j.role];
-  const count = /no text|a sentence/.test(layout) ? "" : bullets({ highlights: j.did });
-  return line(names, "", j.start, j.end) + count;
 }
 
 export type Form = "word" | "pdf";
@@ -302,14 +300,13 @@ function generated(form: Form): Sample[] {
     });
     const gaps = ["\n", "\n\n"];
     const top = `${name}\n${label}\n${email}\n\n`;
-    const work = (style: Style<Job>, expect: (layout: string, j: Job) => string) =>
-      Object.entries(style).flatMap(([layout, write]) =>
-        gaps.map((gap) =>
-          sample(`job: ${layout}`, `${top}Experience\n${jobs.map(write).join(gap)}\n\nSkills\nGo`, {
-            work: jobs.map((j) => expect(layout, j)),
-          })
-        )
-      );
+    const work = Object.entries(JOBS).flatMap(([layout, write]) =>
+      gaps.map((gap) =>
+        sample(`job: ${layout}`, `${top}Experience\n${jobs.map(write).join(gap)}\n\nSkills\nGo`, {
+          work: jobs.map((j) => expectedJob(layout, form, j)),
+        })
+      )
+    );
 
     return [
       ...Object.entries(HEADERS).map(([layout, write]) =>
@@ -324,8 +321,7 @@ function generated(form: Form): Sample[] {
           }
         )
       ),
-      ...work(JOBS, (layout, j) => expectedJob(layout, form, j)),
-      ...work(WHOLE_JOBS, expectedWholeJob),
+      ...work,
       ...Object.entries(SCHOOLS).flatMap(([layout, write]) =>
         gaps.map((gap) =>
           sample(
@@ -348,6 +344,19 @@ const JOB = "\n\nExperience\nNorthwind\nAnalyst\t2019 – Present";
 
 /** Header text and what it says. Each stands above one job. */
 const HEADER_CASES: [string, Sample["expected"]][] = [
+  [
+    "Maya Fernandes\nHauptstraße 5, 10115 Berlin\nmaya@x.com\nProject Manager",
+    { label: "Project Manager", about: "Hauptstraße 5, 10115 Berlin" },
+  ],
+  [
+    "\f\n# Contact\nPorto, Portugal\nmaya@x.com\n\f\nMaya Fernandes\nProject Manager",
+    {
+      name: "Maya Fernandes",
+      label: "Project Manager",
+      email: "maya@x.com",
+      city: "Porto, Portugal",
+    },
+  ],
   [
     "Jane Doe, RN, BSN\nDallas, TX | (214) 555-0199 | jane@x.com",
     { name: "Jane Doe, RN, BSN", city: "Dallas, TX" },
@@ -431,6 +440,77 @@ const HEADER_CASES: [string, Sample["expected"]][] = [
 const SECTION_CASES: [heading: string, body: string, expected: Sample["expected"]][] = [
   [
     "Experience",
+    "Northwind | Analyst | 2019 – Present\n• Ran a\nContoso | Clerk | 2015 – 2019\n• Ran b",
+    {
+      work: [
+        "Northwind / Analyst, 2019 – Present, 1 bullet",
+        "Contoso / Clerk, 2015 – 2019, 1 bullet",
+      ],
+    },
+  ],
+  [
+    "Experience",
+    "Backend Developer @ Feedzai\n2019 – Present\nMarketing Intern, Barilla\n2015 – 2019",
+    {
+      work: [
+        "Feedzai / Backend Developer, 2019 – Present",
+        "Barilla / Marketing Intern, 2015 – 2019",
+      ],
+    },
+  ],
+  [
+    "Experience",
+    "Nurse, Intensive Care\t2019 – Present\nHarborview Hospital, Portland, OR\nCarer\t2015 – 2019\nWillow Homes, Salem, OR",
+    {
+      work: [
+        "Harborview Hospital / Nurse, Intensive Care @ Portland, OR, 2019 – Present",
+        "Willow Homes / Carer @ Salem, OR, 2015 – 2019",
+      ],
+    },
+  ],
+  [
+    "Education",
+    "University of Bath\nBSc Physics\tExpected July 2025",
+    { education: ["University of Bath / BSc Physics, Expected July 2025"] },
+  ],
+  [
+    "Publications",
+    "Nwosu, A., de Wit, H. and Bello, T. (2022). Carbon in the outer delta. Marine Geology.\nNwosu, A. (2020). Peat loss. Earth Surface Processes.",
+    {
+      publications: [
+        "Carbon in the outer delta / Marine Geology, 2022",
+        "Peat loss / Earth Surface Processes, 2020",
+      ],
+    },
+  ],
+  [
+    "Licenses and Certifications",
+    "Critical Care Nurse\nAssociation of Critical-Care Nurses, 2018\nAdvanced Life Support\nHeart Association, 2023",
+    {
+      certificates: [
+        "Critical Care Nurse / Association of Critical-Care Nurses, 2018",
+        "Advanced Life Support / Heart Association, 2023",
+      ],
+    },
+  ],
+  [
+    "Relevant Research Experience",
+    "Northwind\nAnalyst\t2019 – Present\n\nBoard Positions\nRed Cross\nTreasurer\t2015 – 2017",
+    {
+      work: ["Northwind / Analyst, 2019 – Present"],
+      volunteer: ["Red Cross / Treasurer, 2015 – 2017"],
+    },
+  ],
+  [
+    "Experience",
+    "Northwind\nAnalyst\t2019 – Present\n\n# Beyond Work\nRed Cross\nDriver, 2015 – 2017\n\n# My Values\nCare for people.",
+    {
+      work: ["Northwind / Analyst, 2019 – Present"],
+      about: "Beyond Work\nRed Cross\nDriver, 2015 – 2017\nMy Values\nCare for people.",
+    },
+  ],
+  [
+    "Experience",
     "June 2021 – Present\nNorthwind\nAnalyst\n• Did a\nContoso\nClerk\t2015 – 2017\n• Did c",
     {
       work: [
@@ -445,7 +525,7 @@ const SECTION_CASES: [heading: string, body: string, expected: Sample["expected"
     {
       work: [
         "Northwind, London / Senior Analyst, 2021 – Present, 1 bullet",
-        "Analyst, 2019 – 2021, 1 bullet",
+        "Northwind, London / Analyst, 2019 – 2021, 1 bullet",
         "Contoso, Leeds / Clerk, 2015 – 2019, 1 bullet",
       ],
     },
@@ -529,8 +609,8 @@ const SECTION_CASES: [heading: string, body: string, expected: Sample["expected"
     "• Rossi E, Bianchi M. Quantum noise. Physical Review A, 2021.\n• Rossi E. Thermal limits. Nature Physics, 2020.",
     {
       publications: [
-        "Rossi E, Bianchi M. Quantum noise. Physical Review A, 2021",
-        "Rossi E. Thermal limits. Nature Physics, 2020",
+        "Quantum noise / Physical Review A, 2021",
+        "Thermal limits / Nature Physics, 2020",
       ],
     },
   ],
@@ -539,8 +619,8 @@ const SECTION_CASES: [heading: string, body: string, expected: Sample["expected"
     "Rossi, E. (2021). Quantum noise in small systems. Physical Review A.\nRossi, E. (2020). Thermal limits. Nature Physics.",
     {
       publications: [
-        "Rossi, E. Quantum noise in small systems. Physical Review A., 2021",
-        "Rossi, E. Thermal limits. Nature Physics., 2020",
+        "Quantum noise in small systems / Physical Review A, 2021",
+        "Thermal limits / Nature Physics, 2020",
       ],
     },
   ],
@@ -562,7 +642,7 @@ const SECTION_CASES: [heading: string, body: string, expected: Sample["expected"
   [
     "Volunteering",
     "Driver, Red Cross, 2015 – 2017\nCook, Food Bank, 2013 – 2014",
-    { volunteer: ["Driver, Red Cross, 2015 – 2017", "Cook, Food Bank, 2013 – 2014"] },
+    { volunteer: ["Red Cross / Driver, 2015 – 2017", "Food Bank / Cook, 2013 – 2014"] },
   ],
   [
     "Experience",
@@ -581,8 +661,8 @@ const SECTION_CASES: [heading: string, body: string, expected: Sample["expected"
     "Role: Engineer\nCompany: Northwind\nDuration: 2018 – Present\n• a\n\nRole: Intern\nCompany: Contoso\nDuration: 2014 – 2015\n• b",
     {
       work: [
-        "Role: Engineer / Company: Northwind, 2018 – Present, 1 bullet",
-        "Role: Intern / Company: Contoso, 2014 – 2015, 1 bullet",
+        "Northwind / Engineer, 2018 – Present, 1 bullet",
+        "Contoso / Intern, 2014 – 2015, 1 bullet",
       ],
     },
   ],
@@ -613,7 +693,7 @@ const SECTION_CASES: [heading: string, body: string, expected: Sample["expected"
     "Northwind Group International Holdings Limited, Bristol and Cardiff, United Kingdom\nSenior Civil Engineer and Deputy Head of Bridges for the South West Region\n2018 – Present\n• a\nContoso\nIntern\n2014 – 2015\n• b",
     {
       work: [
-        "Northwind Group International Holdings Limited, Bristol and Cardiff, United Kingdom / Senior Civil Engineer and Deputy Head of Bridges for the South West Region, 2018 – Present, 1 bullet",
+        "Northwind Group International Holdings Limited / Senior Civil Engineer and Deputy Head of Bridges for the South West Region @ Bristol and Cardiff, United Kingdom, 2018 – Present, 1 bullet",
         "Contoso / Intern, 2014 – 2015, 1 bullet",
       ],
     },
@@ -633,10 +713,76 @@ const SECTION_CASES: [heading: string, body: string, expected: Sample["expected"
     "• Northwind, Engineer (2018 – Present)\n- Ran a site\n- Checked drawings\n• Contoso, Intern (2014 – 2015)\n- Filed reports",
     {
       work: [
-        "Northwind, Engineer, 2018 – Present, 2 bullets",
-        "Contoso, Intern, 2014 – 2015, 1 bullet",
+        "Northwind / Engineer, 2018 – Present, 2 bullets",
+        "Contoso / Intern, 2014 – 2015, 1 bullet",
       ],
     },
+  ],
+  [
+    "Experience",
+    "Dates | 01/2022 – Present\nPosition held | Analyst\nEmployer | Northwind\nMain activities | Plan shifts for 40 pickers\nHit 99.6% accuracy\nDates | 06/2020 – 12/2021\nPosition held | Clerk\nEmployer | Contoso\nMain activities | Picked orders",
+    {
+      work: [
+        "Northwind / Analyst, 01/2022 – Present, 2 bullets",
+        "Contoso / Clerk, 06/2020 – 12/2021, 1 bullet",
+      ],
+    },
+  ],
+  [
+    "Experience",
+    "Northwind\nMar 2017 – Present | Analyst\n➢ Ran a\n➢ Ran b\nJan 2012 – Feb 2017 | Clerk\n➢ Did c\n\nContoso\nApr 2006 – Dec 2011 | Intern\n➢ Did d",
+    {
+      work: [
+        "Northwind / Analyst, Mar 2017 – Present, 2 bullets",
+        "Northwind / Clerk, Jan 2012 – Feb 2017, 1 bullet",
+        "Contoso / Intern, Apr 2006 – Dec 2011, 1 bullet",
+      ],
+    },
+  ],
+  [
+    "Experience",
+    "Northwind | Tring\nAnalyst | 2019 – Present\n• Ran a\nContoso | Wem\nClerk | 2015 – 2019\n• Ran b",
+    {
+      work: [
+        "Northwind / Analyst @ Tring, 2019 – Present, 1 bullet",
+        "Contoso / Clerk @ Wem, 2015 – 2019, 1 bullet",
+      ],
+    },
+  ],
+  [
+    "Experience",
+    "Analyst, Harborview Hospital, Tring\n2019 – Present\n• Ran a\nClerk, Contoso, Tring\n2015 – 2019\n• Ran b",
+    {
+      work: [
+        "Harborview Hospital / Analyst @ Tring, 2019 – Present, 1 bullet",
+        "Contoso / Clerk @ Tring, 2015 – 2019, 1 bullet",
+      ],
+    },
+  ],
+  [
+    "Experience",
+    "03/2018 – Present Ledbury, United Kingdom\nAnalyst – Northwind\n• Ran a\n02/2014 – 02/2018 Tring, United Kingdom\nClerk – Contoso\n• Ran b",
+    {
+      work: [
+        "Northwind / Analyst @ Ledbury, United Kingdom, 03/2018 – Present, 1 bullet",
+        "Contoso / Clerk @ Tring, United Kingdom, 02/2014 – 02/2018, 1 bullet",
+      ],
+    },
+  ],
+  [
+    "Experience",
+    "Northwind, Boston, MA\nForecasting software for retailers, 300 people.\nAnalyst (Jan 2021 – Present)\n• Ran a\n\nContoso, New York, NY\nPayments company that went public in 2019.\nClerk (Apr 2016 – Dec 2020)\n• Ran b",
+    {
+      work: [
+        "Northwind / Analyst @ Boston, MA, Jan 2021 – Present, 1 bullet",
+        "Contoso / Clerk @ New York, NY, Apr 2016 – Dec 2020, 1 bullet",
+      ],
+    },
+  ],
+  [
+    "Education",
+    "Master of Music, Violin Performance, University of Redlands\t2008",
+    { education: ["University of Redlands / Master of Music, Violin Performance, 2008"] },
   ],
   [
     "Education",
@@ -654,7 +800,7 @@ const single = (form: Form): Sample[] => [
   })),
   ...SECTION_CASES.map(([heading, body, expected]) => ({
     layout: `${heading.toLowerCase()}: ${quoted(body)}`,
-    text: as(form, `${TOP}${heading}\n${body}`),
+    text: as(form, `${TOP}${body.includes("\n# ") ? "# " : ""}${heading}\n${body}`),
     expected,
   })),
 ];
@@ -700,8 +846,8 @@ Triage`,
       about:
         "Compassionate registered nurse with 8 years of experience in critical care. Skilled in patient assessment and family education.",
       work: [
-        "Parkland Hospital, Dallas, TX / ICU Nurse, 2018 – Present, 2 bullets",
-        "Baylor Scott & White, Dallas, TX / Staff Nurse, 2015 – 2018, 1 bullet",
+        "Parkland Hospital / ICU Nurse @ Dallas, TX, 2018 – Present, 2 bullets",
+        "Baylor Scott & White / Staff Nurse @ Dallas, TX, 2015 – 2018, 1 bullet",
       ],
       education: [
         "University of Texas at Arlington / Bachelor of Science in Nursing @ 3.8/4.0, 2015",
@@ -760,7 +906,7 @@ German (native), English (fluent)`,
       ],
       education: ["TU Berlin / MSc Computer Science, 2014 – 2016"],
       projects: [
-        "Pgroll-lite | https://github.com/tbecker/pgroll-lite / A small tool for safe Postgres migrations. @ https://github.com/tbecker/pgroll-lite, 1 bullet",
+        "Pgroll-lite / A small tool for safe Postgres migrations. @ https://github.com/tbecker/pgroll-lite, 1 bullet",
         "Dotfiles / My setup, written down.",
       ],
     },
@@ -803,8 +949,8 @@ ACM ICPC regionalist, 2020`,
       email: "arjun@x.com",
       phone: "+91-9876543210",
       projects: [
-        "Chess Engine | C++, Python, Jan 2021 – Apr 2021, 1 bullet",
-        "Weather App | React, Node.js, 2020, 1 bullet",
+        "Chess Engine / C++, Python, Jan 2021 – Apr 2021, 1 bullet",
+        "Weather App / React, Node.js, 2020, 1 bullet",
       ],
       awards: ["Ranked 120 in JEE Advanced, 2018", "ACM ICPC regionalist, 2020"],
     },
@@ -843,8 +989,8 @@ Frameworks: React, Node.js, Flask`,
       email: "jake@su.edu",
       phone: "123-456-7890",
       projects: [
-        "Gitlytics | Python, Flask, React, PostgreSQL, Docker, June 2020 – Present, 1 bullet",
-        "Simple Paintball | Spigot API, Java, Maven, May 2018 – May 2020, 1 bullet",
+        "Gitlytics / Python, Flask, React, PostgreSQL, Docker, June 2020 – Present, 1 bullet",
+        "Simple Paintball / Spigot API, Java, Maven, May 2018 – May 2020, 1 bullet",
       ],
     },
   },
@@ -882,16 +1028,16 @@ Available on request`,
       phone: "07700 900123",
       about: "14 Park Road, Leeds LS1 4AB\nI am a dedicated teacher with a passion for reading.",
       work: [
-        "Year 4 Teacher, Beeston Primary School, September 2017 – Present",
-        "Teaching Assistant, Hunslet Academy, September 2014 – July 2017",
+        "Beeston Primary School / Year 4 Teacher, September 2017 – Present",
+        "Hunslet Academy / Teaching Assistant, September 2014 – July 2017",
       ],
       notes: [
         "Planned and taught lessons for a class of 30. Led the reading scheme across the school.",
         "Supported pupils with special needs.",
       ],
       education: [
-        "PGCE Primary Education, University of Leeds, 2014",
-        "BA (Hons) English Literature, University of York, 2013",
+        "University of Leeds / PGCE Primary Education, 2014",
+        "University of York / BA (Hons) English Literature, 2013",
       ],
       references: ["Available on request"],
     },
@@ -927,16 +1073,16 @@ French: B2`,
       email: "elena.rossi@unibo.it",
       about: "Department of Physics, University of Bologna",
       education: [
-        "PhD in Physics, University of Bologna, 2016 – 2020",
-        "MSc in Physics, University of Padua, 2014 – 2016",
+        "University of Bologna / PhD in Physics, 2016 – 2020",
+        "University of Padua / MSc in Physics, 2014 – 2016",
       ],
       awards: [
         "Best Thesis Award / Italian Physical Society, 2020",
         "Marie Curie Fellowship / European Commission, 2021",
       ],
       publications: [
-        "Rossi E., Bianchi M. Quantum noise in small systems. Physical Review A, 2021",
-        "Rossi E. Thermal limits of nanowires. Nature Physics, 2020",
+        "Quantum noise in small systems / Physical Review A, 2021",
+        "Thermal limits of nanowires / Nature Physics, 2020",
       ],
     },
   },
@@ -973,12 +1119,12 @@ B.S. in Marketing, DePaul University, 2009`,
       about:
         "Results-driven sales leader with 12 years of experience growing territories in the Midwest.",
       work: [
-        "ACME CORPORATION, Chicago, IL / Regional Sales Manager, 2016 – Present, 2 bullets",
-        "Sales Representative, 2012 – 2016, 1 bullet",
-        "WIDGET CO., Naperville, IL / Account Executive, 2009 – 2012, 1 bullet",
+        "ACME CORPORATION / Regional Sales Manager @ Chicago, IL, 2016 – Present, 2 bullets",
+        "ACME CORPORATION / Sales Representative @ Chicago, IL, 2012 – 2016, 1 bullet",
+        "WIDGET CO. / Account Executive @ Naperville, IL, 2009 – 2012, 1 bullet",
       ],
       notes: ["Lead a team of 14 reps covering six states."],
-      education: ["B.S. in Marketing, DePaul University, 2009"],
+      education: ["DePaul University / B.S. in Marketing, 2009"],
     },
   },
   {
@@ -1053,8 +1199,8 @@ MPA, 2010`,
       about:
         "1234 Maple Ave, Apt 5B, Arlington, VA 22201\nSecurity Clearance: Top Secret\nProgram analyst position with the Department of Energy.",
       work: [
-        "Department of Defense, Washington, DC / Program Analyst, GS-12, 06/2015 – Present, 1 bullet",
-        "Department of Commerce, Washington, DC / Management Analyst, GS-9, 08/2010 – 06/2015, 1 bullet",
+        "Department of Defense / Program Analyst, GS-12 @ Washington, DC, 06/2015 – Present, 1 bullet",
+        "Department of Commerce / Management Analyst, GS-9 @ Washington, DC, 08/2010 – 06/2015, 1 bullet",
       ],
       notes: ["Hours per week: 40\nSupervisor: John Smith, 703-555-9999", "Hours per week: 40"],
       education: ["George Mason University, Fairfax, VA / MPA, 2010"],
@@ -1091,14 +1237,14 @@ Mentor, ADPList
       city: "Dubai, UAE",
       about: "I design calm tools for busy people.",
       work: [
-        "Product Designer, Careem / Dubai, 2021 – now",
-        "UX Designer, Noon / Dubai, 2018 – 2021",
+        "Careem / Product Designer @ Dubai, 2021 – now",
+        "Noon / UX Designer @ Dubai, 2018 – 2021",
       ],
       notes: [
         "Redesigned the driver app; support tickets fell by a third.",
         "Set up the design system and trained 20 people on it.",
       ],
-      volunteer: ["Mentor, ADPList, 2020 – Present, 1 bullet"],
+      volunteer: ["ADPList / Mentor, 2020 – Present, 1 bullet"],
       awards: ["Dubai Design Award, 2022"],
     },
   },
@@ -1135,7 +1281,7 @@ BS Business Administration
       city: "Boston, MA",
       work: [
         "Wayfair / Operations Director @ Boston, MA, Jan 2021 – Present, 1 bullet",
-        "Senior Operations Manager, Mar 2018 – Dec 2020, 1 bullet",
+        "Wayfair / Senior Operations Manager @ Boston, MA, Mar 2018 – Dec 2020, 1 bullet",
         "Staples / Operations Analyst @ Framingham, MA, Jul 2014 – Feb 2018, 1 bullet",
       ],
       education: ["Boston University / BS Business Administration, 2010 – 2014"],
@@ -1177,9 +1323,9 @@ Climbing, Go (the board game), Photography`,
       email: "kenji@x.edu",
       phone: "(206) 555-0100",
       city: "Seattle, WA",
-      work: ["Barista, Starbucks, June 2024 – Present, 1 bullet"],
+      work: ["Starbucks / Barista, June 2024 – Present, 1 bullet"],
       education: [
-        "University of Washington, Seattle, WA / B.S. Computer Science, Expected @ 3.7, June 2027",
+        "University of Washington, Seattle, WA / B.S. Computer Science @ 3.7, Expected June 2027",
       ],
       projects: ["Course Planner / Python, Django, 1 bullet", "Robot Arm, Spring 2025, 1 bullet"],
       certificates: [
@@ -1219,15 +1365,14 @@ Sailing, opera`,
       phone: "+33 6 12 34 56 78",
       city: "Paris, FR",
       work: [
-        "Associate, Allen & Overy LLP, Paris, Oct 2018 – Present, 1 bullet",
-        "Trainee, Linklaters LLP, Paris, Jan 2017 – Sept 2018, 1 bullet",
+        "Allen & Overy LLP / Associate @ Paris, Oct 2018 – Present, 1 bullet",
+        "Linklaters LLP / Trainee @ Paris, Jan 2017 – Sept 2018, 1 bullet",
       ],
       education: [
         "Université Paris 1 Panthéon-Sorbonne / Master 2 Droit des affaires, 2015 – 2016",
       ],
     },
   },
-  // Its places are read as roles, as before: "Stripe, Senior Product Manager" is one name.
   {
     layout: "resume: product manager",
     text: `Grace Kim
@@ -1264,6 +1409,10 @@ joe@x.com, 415-555-0000`,
       email: "grace@x.com",
       phone: "415-555-0177",
       city: "San Francisco, CA",
+      work: [
+        "Stripe / Senior Product Manager @ San Francisco, CA, May 2020 – Present, 2 bullets",
+        "Square / Product Manager @ San Francisco, CA, Aug 2016 – Apr 2020, 1 bullet",
+      ],
       certificates: ["CSPO / Scrum Alliance", "PMP / PMI, 2019"],
       references: [
         "Ana Silva, VP Product / Stripe ana@x.com",
@@ -1271,7 +1420,6 @@ joe@x.com, 415-555-0000`,
       ],
     },
   },
-  // "Company - Role" on one line is read as "Role - Company" (#288).
   {
     layout: "resume: electrician",
     text: `Bill O'Connor
@@ -1297,6 +1445,10 @@ OSHA 30`,
       notes: [
         "Residential and light commercial wiring.",
         "Commercial wiring on hospital and lab projects.",
+      ],
+      work: [
+        "O'Connor Electric, LLC / Owner, 2010 – Present",
+        "Local 103 IBEW / Journeyman Electrician, 2002 – 2010",
       ],
       certificates: ["Master Electrician License MA #A12345, 2010", "OSHA 30"],
     },
@@ -1357,8 +1509,8 @@ Python, R, SQL, Spark (PySpark, MLlib), Airflow`,
       phone: "650-555-0188",
       city: "Palo Alto, CA",
       work: [
-        "Data Scientist, Meta (Menlo Park, CA), Feb 2021 – Present, 1 bullet",
-        "Data Analyst, Yelp (San Francisco, CA), Jul 2018 – Jan 2021, 1 bullet",
+        "Meta (Menlo Park, CA) / Data Scientist, Feb 2021 – Present, 1 bullet",
+        "Yelp (San Francisco, CA) / Data Analyst, Jul 2018 – Jan 2021, 1 bullet",
       ],
       education: [
         "Stanford University / M.S. Statistics, 2016 – 2018",
@@ -1464,9 +1616,8 @@ Army Commendation Medal (2010)`,
       email: "james@x.com",
       phone: "555-333-4444",
       work: [
-        "UNITED STATES ARMY, 2008 – 2020",
-        "Logistics Officer, Fort Bragg, NC, 2015 – 2020, 1 bullet",
-        "Platoon Leader, Fort Hood, TX, 2008 – 2015, 1 bullet",
+        "UNITED STATES ARMY / Logistics Officer @ Fort Bragg, NC, 2015 – 2020, 1 bullet",
+        "UNITED STATES ARMY / Platoon Leader @ Fort Hood, TX, 2008 – 2015, 1 bullet",
       ],
       education: ["West Point / B.S. Engineering Management, 2004 – 2008"],
       awards: ["Bronze Star Medal, 2012", "Army Commendation Medal, 2010"],
@@ -1597,8 +1748,8 @@ Won first prize in Hackathon 2023`,
       phone: "9876543210",
       about: "To work in a challenging environment.",
       education: [
-        "Bachelor of Technology (CSE) / VIT University, Vellore @ 8.7, 2021 – 2025",
-        "Intermediate (MPC) / Narayana Junior College, 2019 – 2021",
+        "VIT University, Vellore / Bachelor of Technology (CSE) @ 8.7, 2021 – 2025",
+        "Narayana Junior College / Intermediate (MPC), 2019 – 2021",
       ],
       projects: [
         "Smart Attendance System / Technologies: Python, OpenCV\nDescription: A face recognition system for classrooms.",
@@ -1638,13 +1789,12 @@ NYU Stern, BS Finance, 2002`,
       city: "New York, NY",
       about: "CFO with public and private company experience.",
       work: [
-        "HALE PARTNERS, New York, NY / Chief Financial Officer, 2019 – Present, 1 bullet",
-        "MERIDIAN BANK, New York, NY, 2008 – 2019",
-        "Senior Vice President, Finance, 2014 – 2019, 1 bullet",
-        "Vice President, Treasury, 2008 – 2014, 1 bullet",
+        "HALE PARTNERS / Chief Financial Officer @ New York, NY, 2019 – Present, 1 bullet",
+        "MERIDIAN BANK / Senior Vice President, Finance @ New York, NY, 2014 – 2019, 1 bullet",
+        "MERIDIAN BANK / Vice President, Treasury @ New York, NY, 2008 – 2014, 1 bullet",
       ],
       notes: ["Private equity firm with $2B under management"],
-      education: ["Columbia Business School, MBA, 2008", "NYU Stern, BS Finance, 2002"],
+      education: ["Columbia Business School / MBA, 2008", "NYU Stern / BS Finance, 2002"],
     },
   },
 ];

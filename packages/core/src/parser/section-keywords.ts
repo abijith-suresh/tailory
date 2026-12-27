@@ -1,6 +1,14 @@
-// Keyword maps for resume section detection
+// Keyword maps for resume section detection. "and", "&" and QUALIFIERS don't count.
 
 export const SECTION_KEYWORDS = {
+  contact: [
+    "contact",
+    "contact details",
+    "contact information",
+    "personal details",
+    "personal information",
+    "get in touch",
+  ],
   work: [
     "experience",
     "work experience",
@@ -11,14 +19,22 @@ export const SECTION_KEYWORDS = {
     "work history",
     "professional background",
     "professional history",
+    "internships",
+    "appointments",
+    "positions held",
   ],
   education: [
     "education",
     "academic background",
     "academic history",
+    "qualification",
     "qualifications",
     "educational background",
+    "educational qualification",
+    "educational qualifications",
     "academic credentials",
+    "academic qualifications",
+    "academic profile",
   ],
   skills: [
     "skills",
@@ -26,6 +42,7 @@ export const SECTION_KEYWORDS = {
     "core competencies",
     "competencies",
     "key skills",
+    "computer skills",
     "areas of expertise",
     "expertise",
     "technologies",
@@ -36,22 +53,30 @@ export const SECTION_KEYWORDS = {
   interests: ["interests", "hobbies", "personal interests"],
   references: ["references", "professional references"],
   projects: [
+    "key projects",
     "projects",
     "personal projects",
-    "selected projects",
-    "key projects",
     "notable projects",
     "portfolio",
+    "selected work",
     "open source",
     "open source projects",
   ],
   certificates: [
+    "certification",
     "certifications",
     "certificates",
     "licenses",
     "professional certifications",
     "credentials",
     "accreditations",
+    "licenses certifications",
+    "certifications licenses",
+    "licences certifications",
+    "licences",
+    "courses certifications",
+    "training certifications",
+    "professional development",
   ],
   summary: [
     "summary",
@@ -60,9 +85,15 @@ export const SECTION_KEYWORDS = {
     "career objective",
     "profile",
     "professional profile",
+    "personal profile",
     "about",
     "overview",
     "executive summary",
+    "about me",
+    "career summary",
+    "research interests",
+    "summary of qualifications",
+    "qualifications summary",
   ],
   volunteer: [
     "volunteer",
@@ -70,6 +101,15 @@ export const SECTION_KEYWORDS = {
     "volunteer experience",
     "community involvement",
     "civic engagement",
+    "volunteer work",
+    "leadership",
+    "leadership experience",
+    "leadership activities",
+    "extracurricular activities",
+    "activities",
+    "board positions",
+    "board memberships",
+    "board experience",
   ],
   awards: [
     "awards",
@@ -77,9 +117,76 @@ export const SECTION_KEYWORDS = {
     "achievements",
     "accomplishments",
     "recognition",
-    "awards and honors",
+    "awards honors",
+    "honors awards",
+    "honours",
+    "honours awards",
   ],
   publications: ["publications", "papers", "research", "presentations", "conferences"],
+};
+
+/** Words in front of a heading that leave its meaning alone: "Selected Projects". */
+export const QUALIFIERS = new Set([
+  "academic",
+  "additional",
+  "clinical",
+  "industry",
+  "other",
+  "professional",
+  "recent",
+  "related",
+  "relevant",
+  "research",
+  "selected",
+  "teaching",
+  "technical",
+]);
+
+/**
+ * Words that say what a section holds, whatever stands beside them: "Career Experience", "Skill
+ * Set". They count only in a line that looks like a heading, as a name or a skill may hold them.
+ */
+export const HEADING_WORDS: Partial<Record<keyof typeof SECTION_KEYWORDS, string[]>> = {
+  // First, as "Volunteer Experience" and "Community Work" are no jobs.
+  volunteer: ["volunteer", "volunteering", "voluntary", "leadership", "community", "board", "bono"],
+  work: ["experience", "work", "employment", "career", "internship", "internships", "teaching"],
+  education: ["education", "academics", "schooling", "studies", "qualifications", "training"],
+  skills: [
+    "skills",
+    "skill",
+    "competencies",
+    "proficiencies",
+    "expertise",
+    "strengths",
+    "abilities",
+    "technologies",
+    "tools",
+    "stack",
+  ],
+  certificates: [
+    "certifications",
+    "certificates",
+    "licenses",
+    "licences",
+    "licensure",
+    "credentials",
+    "courses",
+  ],
+  awards: [
+    "awards",
+    "prizes",
+    "honors",
+    "honours",
+    "achievements",
+    "accomplishments",
+    "scholarships",
+  ],
+  publications: ["publications", "papers", "presentations"],
+  projects: ["projects"],
+  languages: ["languages"],
+  interests: ["interests", "hobbies"],
+  references: ["references", "referees"],
+  summary: ["summary", "profile", "objective"],
 };
 
 export type SectionType = keyof typeof SECTION_KEYWORDS;

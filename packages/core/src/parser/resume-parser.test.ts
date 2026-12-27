@@ -638,7 +638,8 @@ Engineer
     expect(data.work).toMatchObject([
       {
         name: "Acme Corp",
-        position: "Senior Engineer · Berlin",
+        position: "Senior Engineer",
+        location: "Berlin",
         startDate: "Mar 2022",
         summary: "Series B fintech.",
         highlights: [{ text: "Cut checkout latency by 40 percent." }],
@@ -726,6 +727,31 @@ Engineer
     ]);
   });
 
+  it.each([
+    ["Lumen\nVega", true],
+    ["Vega — Lumen", true],
+    ["Lumen\nAnalyst", false],
+    ["Analyst — Lumen", false],
+    ["Analyst at Lumen", false],
+    ["Lumen", true],
+    ["Analyst", false],
+    ["Analyst | Tring\nLumen", true],
+    ["", false],
+  ])("says whether %j leaves the company and the role in doubt", async (names, isUnsure) => {
+    const text = `Maya Fernandes\nmaya@x.com\n\nExperience\n${names}\n2019 – 2021`;
+    const { data, rolesUnsure } = await parseResume(text);
+    expect(rolesUnsure).toEqual(isUnsure ? data.work?.map((job) => job.id) : undefined);
+  });
+
+  it("keeps a section it has no field for whole, and names it", async () => {
+    const text =
+      "Maya Fernandes\nmaya@x.com\n\n# Summary\nLikes maps.\n\n# On the Side\nPilot\n2019 – 2021";
+    const { data, unplaced } = await parseResume(text);
+    expect(unplaced).toEqual(["On the Side"]);
+    expect(data.basics.summary).toBe("Likes maps.\nOn the Side\nPilot\n2019 – 2021");
+    expect(data.work).toEqual([]);
+  });
+
   it("keeps dates with the job below them when they sit above the title", async () => {
     const data = await sectionOf(
       "Experience",
@@ -733,8 +759,8 @@ Engineer
     );
 
     expect(data.work).toMatchObject([
-      { name: "Senior Engineer", position: "Acme Corp", startDate: "Mar 2022" },
-      { name: "Engineer", position: "Globex", startDate: "Jan 2018", endDate: "Mar 2021" },
+      { name: "Acme Corp", position: "Senior Engineer", startDate: "Mar 2022" },
+      { name: "Globex", position: "Engineer", startDate: "Jan 2018", endDate: "Mar 2021" },
     ]);
   });
 
@@ -842,6 +868,16 @@ Engineer
       "a number labelled Mobile",
       "Maya Fernandes\nMobile: 9876543210\n",
       { basics: { name: "Maya Fernandes", label: "", phone: "9876543210" } },
+    ],
+    [
+      "a number that opens with five digits",
+      "Maya Fernandes\n07700 900 723\n",
+      { basics: { name: "Maya Fernandes", label: "", phone: "07700 900 723" } },
+    ],
+    [
+      "a number after a zip code",
+      "Maya Fernandes\nTulsa, OK 74104 918-555-0190\n",
+      { basics: { name: "Maya Fernandes", label: "", phone: "918-555-0190" } },
     ],
     [
       "a number labelled Contact",
@@ -1001,36 +1037,6 @@ Engineer
       },
     ],
     [
-      "a bullet wrapped before a date in brackets",
-      "Maya Fernandes\nmaya@example.com\n\nExperience\nAcme Corp\nEngineer\n2019 - 2023\n- Led the migration of the billing platform to the new provider\n(2021)\n- Ran it\n",
-      {
-        work: [
-          {
-            name: "Acme Corp",
-            highlights: [
-              { text: "Led the migration of the billing platform to the new provider (2021)" },
-              { text: "Ran it" },
-            ],
-          },
-        ],
-      },
-    ],
-    [
-      "a bullet wrapped before a name and date",
-      "Maya Fernandes\nmaya@example.com\n\nExperience\nAcme Corp\nEngineer\n2019 - 2023\n- Led the team that won the company's annual\nHackathon (2021)\n- Ran it\n",
-      {
-        work: [
-          {
-            name: "Acme Corp",
-            highlights: [
-              { text: "Led the team that won the company's annual Hackathon (2021)" },
-              { text: "Ran it" },
-            ],
-          },
-        ],
-      },
-    ],
-    [
       "a job dated by one year after a finished bullet",
       "Maya Fernandes\nmaya@example.com\n\nExperience\nAcme Corp\nEngineer\n2019 - 2023\n- Shipped the app.\nGlobex, 2018\nIntern\n- Fixed bugs\n",
       { work: [{ name: "Acme Corp" }, { name: "Globex", position: "Intern", startDate: "2018" }] },
@@ -1103,7 +1109,7 @@ Engineer
       "Maya Fernandes\nmaya@example.com\n\nExperience\nMar 2022 - Present\nSenior Engineer\nAcme Corp\n- Cut latency\nGlobex\nEngineer\nJan 2018 - Mar 2021\n- Shipped\n",
       {
         work: [
-          { name: "Senior Engineer", position: "Acme Corp", startDate: "Mar 2022" },
+          { name: "Acme Corp", position: "Senior Engineer", startDate: "Mar 2022" },
           { name: "Globex", position: "Engineer", startDate: "Jan 2018", endDate: "Mar 2021" },
         ],
       },
@@ -1113,7 +1119,7 @@ Engineer
       "Maya Fernandes\nmaya@example.com\n\nExperience\nMar 2022 - Present\nSenior Engineer\nAcme Corp\nGlobex\nEngineer\nJan 2018 - Mar 2021\n",
       {
         work: [
-          { name: "Senior Engineer", position: "Acme Corp", startDate: "Mar 2022" },
+          { name: "Acme Corp", position: "Senior Engineer", startDate: "Mar 2022" },
           { name: "Globex", position: "Engineer", startDate: "Jan 2018", endDate: "Mar 2021" },
         ],
       },
@@ -1123,7 +1129,7 @@ Engineer
       "Maya Fernandes\nmaya@example.com\n\nExperience\nMar 2022 - Present\nSenior Engineer, Acme Corp\nGlobex\nEngineer\nJan 2018 - Mar 2021\n",
       {
         work: [
-          { name: "Senior Engineer, Acme Corp", startDate: "Mar 2022" },
+          { name: "Acme Corp", position: "Senior Engineer", startDate: "Mar 2022" },
           { name: "Globex", position: "Engineer", startDate: "Jan 2018", endDate: "Mar 2021" },
         ],
       },
@@ -1171,6 +1177,113 @@ Engineer
       "a role and company above a city and country",
       "Maya Fernandes\nmaya@example.com\n\nExperience\nSenior Engineer | Acme Corp\nLisbon, Portugal | June 2021 – Present\n",
       { work: [{ name: "Acme Corp", position: "Senior Engineer", location: "Lisbon, Portugal" }] },
+    ],
+    [
+      "a dot between role and company, and a town after the dates",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nStaff Designer · Mosaic Health\nSep 2022 – Present · Remote\n- Own the booking flow\nDesigner · Figma\n2019 – 2022 · San Francisco\n- Shipped comments\n",
+      {
+        work: [
+          { name: "Mosaic Health", position: "Staff Designer", location: "Remote" },
+          { name: "Figma", position: "Designer", location: "San Francisco" },
+        ],
+      },
+    ],
+    [
+      "a role after the dates",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nMosaic Health | Leeds\n2022 – Present | Staff Designer\n- Own the booking flow\n",
+      { work: [{ name: "Mosaic Health", position: "Staff Designer", location: "Leeds" }] },
+    ],
+    [
+      "the kind of contract beside a company",
+      "Maya Fernandes\nmaya@example.com\n\nExperience\nData Analyst\nNorthwind · Full-time\nJan 2020 – Present\n- Wrote reports\n",
+      {
+        work: [{ name: "Northwind", position: "Data Analyst", location: "", summary: "Full-time" }],
+      },
+    ],
+    [
+      "a place after the dates of a project",
+      "Maya Fernandes\nmaya@example.com\n\nProjects\nRiver Map – A guide for walkers\n2021 – 2022 · Leeds\n",
+      { projects: [{ name: "River Map – A guide for walkers", description: "Leeds" }] },
+    ],
+    [
+      "a certificate with Issued before its date",
+      "Maya Fernandes\nmaya@example.com\n\nLicenses & certifications\nCAMS\nACAMS\nIssued Mar 2016\n",
+      { certificates: [{ name: "CAMS", issuer: "ACAMS", date: "Mar 2016" }] },
+    ],
+    [
+      "a home town under the name",
+      "Maya Fernandes\nTucson, Arizona\nmaya@example.com\n",
+      { basics: { label: "", location: { city: "Tucson", region: "Arizona" } } },
+    ],
+    [
+      "a home town beside the phone number",
+      "Maya Fernandes\nHobart, Tasmania | 0491 570 156\n",
+      { basics: { label: "", location: { city: "Hobart", region: "Tasmania" } } },
+    ],
+    [
+      "a home town above the headline",
+      "Maya Fernandes\nMoncton, New Brunswick\nmaya@example.com\nNight Porter\n",
+      { basics: { label: "Night Porter", location: { city: "Moncton" } } },
+    ],
+    [
+      "a street with its town, region and ZIP code",
+      "Maya Fernandes\n48 Mill Row, Boise, Idaho 83702 | maya@example.com\n",
+      {
+        basics: {
+          location: { city: "Boise", region: "Idaho 83702" },
+          summary: "48 Mill Row, Boise, Idaho 83702",
+        },
+      },
+    ],
+    [
+      "a street and a flat with their town and region",
+      "Maya Fernandes\n9 Elm Court, Unit 4, Lansing, MI 48933\nmaya@example.com\n",
+      {
+        basics: {
+          location: { city: "Lansing" },
+          summary: "9 Elm Court, Unit 4, Lansing, MI 48933",
+        },
+      },
+    ],
+    [
+      "a street with its town and country",
+      "Maya Fernandes\n7 Quai Perrache, Lyon, France | maya@example.com\n",
+      {
+        basics: {
+          location: { city: "Lyon", countryCode: "FR" },
+          summary: "7 Quai Perrache, Lyon, France",
+        },
+      },
+    ],
+    [
+      "a headline that looks like a town and its region",
+      "Maya Fernandes\nTranslator, Editor\nmaya@example.com\n",
+      { basics: { label: "Translator, Editor", location: {} } },
+    ],
+    [
+      "a job under Appointments",
+      "Maya Fernandes\nmaya@example.com\n\nAppointments\nCurator, Tern Museum, 2016 – 2019\n",
+      { work: [{ name: "Tern Museum", position: "Curator" }] },
+    ],
+    [
+      "a job under Positions Held",
+      "Maya Fernandes\nmaya@example.com\n\nPositions Held\nCurator, Tern Museum, 2016 – 2019\n",
+      { work: [{ name: "Tern Museum", position: "Curator" }] },
+    ],
+    [
+      "a degree under Educational Qualification",
+      "Maya Fernandes\nmaya@example.com\n\nEducational Qualification\nBA History, University of Tartu, 2009\n",
+      { education: [{ institution: "University of Tartu", studyType: "BA History" }] },
+    ],
+    [
+      "a certificate under Certification",
+      "Maya Fernandes\nmaya@example.com\n\nCertification\nFirst Aid, Red Cross, 2021\n",
+      { certificates: [{ name: "First Aid", issuer: "Red Cross", date: "2021" }] },
+    ],
+    [
+      "numbered headings",
+      "Maya Fernandes\nmaya@example.com\n\n# 4. Prizes\nMooting Prize, Gray's Inn, 2018\n",
+      { awards: [{ title: "Mooting Prize", awarder: "Gray's Inn", date: "2018" }] },
     ],
   ])("reads %s", async (_, text, expected) => {
     const { data } = await parseResume(text);

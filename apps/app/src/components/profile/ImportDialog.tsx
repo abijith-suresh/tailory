@@ -1,10 +1,11 @@
-import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 
 import {
   describeFound,
   findGaps,
   type ImportGap,
   type ImportPreview,
+  swapRoles,
 } from "../../lib/import/import-file";
 import { Button } from "../Button";
 import { Dialog } from "../Dialog";
@@ -24,6 +25,8 @@ const GAP_LABELS: Record<ImportGap, string> = {
   name: "your name",
   contact: "an email, phone or link",
   sections: "any experience, education or skills",
+  work: "any work experience",
+  jobNames: "the role and company of a job",
 };
 
 type Step =
@@ -59,6 +62,7 @@ export function ImportDialog(props: ImportDialogProps) {
   const read = async (file: File | undefined) => {
     if (!file) return;
     const attempt = ++latest;
+    setSwapped("");
     setStep({ kind: "reading", name: file.name });
     const outcome = await readFile(file);
     if (attempt !== latest) return;
@@ -88,20 +92,28 @@ export function ImportDialog(props: ImportDialogProps) {
 
   // Each step's control goes away with the last one, so focus moves to the new step's: the file
   // picker, the reading line, or Replace my profile.
-  createEffect(
-    () => props.open && step().kind,
-    (kind) => {
-      if (!kind) return;
-      document
-        .querySelector("dialog.import-dialog")
-        ?.querySelector<HTMLElement>(`[data-step-focus="${kind}"]`)
-        ?.focus();
-    }
-  );
+  const openStep = createMemo(() => props.open && step().kind);
+  createEffect(openStep, (kind) => {
+    if (!kind) return;
+    document
+      .querySelector("dialog.import-dialog")
+      ?.querySelector<HTMLElement>(`[data-step-focus="${kind}"]`)
+      ?.focus();
+  });
 
   const found = () => {
     const current = step();
     return current.kind === "found" ? current.preview : null;
+  };
+  const [swapped, setSwapped] = createSignal("");
+  const unsureJobs = ({ resume, rolesUnsure }: ImportPreview) =>
+    resume.work?.filter((job) => rolesUnsure?.includes(job.id)) ?? [];
+  const swap = (current: ImportPreview) => {
+    const resume = swapRoles(current.resume, current.rolesUnsure ?? []);
+    const preview = { ...current, resume };
+    setStep({ kind: "found", preview });
+    const [job] = unsureJobs(preview);
+    setSwapped(`Swapped. First job: ${[job?.position, job?.name].filter(Boolean).join(" at ")}`);
   };
   const gapNote = () => {
     const preview = found();
@@ -135,7 +147,7 @@ export function ImportDialog(props: ImportDialogProps) {
       }
     >
       <p class="visually-hidden" role="status">
-        {step().kind === "reading" ? `Reading ${(step() as { name: string }).name}` : ""}
+        {step().kind === "reading" ? `Reading ${(step() as { name: string }).name}` : swapped()}
       </p>
       <Switch>
         <Match when={step().kind === "pick"}>
@@ -200,6 +212,41 @@ export function ImportDialog(props: ImportDialogProps) {
                 </Show>
                 <For each={describeFound(preview().resume)}>{(line) => <li>{line}</li>}</For>
               </ul>
+              <Show when={preview().rolesUnsure}>
+                <p>Are the roles and companies the right way round?</p>
+                <table class="import-found__jobs">
+                  <thead>
+                    <tr>
+                      <th scope="col">Role</th>
+                      <th scope="col">Company</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <For each={unsureJobs(preview())}>
+                      {(job) => (
+                        <tr>
+                          <td>{job.position}</td>
+                          <td>{job.name}</td>
+                        </tr>
+                      )}
+                    </For>
+                  </tbody>
+                </table>
+                <Button
+                  class="import-found__swap"
+                  onClick={() => swap(preview())}
+                  disabled={busy()}
+                >
+                  Swap roles and companies
+                </Button>
+              </Show>
+              <Show when={preview().unplaced}>
+                {(headings) => (
+                  <p class="import-found__note">
+                    Added to your summary, as no section fits: {headings().join(", ")}.
+                  </p>
+                )}
+              </Show>
               <Show when={gapNote()}>
                 <p class="import-found__note">{gapNote()}</p>
               </Show>
