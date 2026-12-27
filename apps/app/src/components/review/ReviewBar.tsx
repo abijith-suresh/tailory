@@ -37,21 +37,23 @@ export function ReviewBar<Item extends ReviewItem>(props: {
           <time datetime={latestOf(items())}>{timeAgo(latestOf(items()))}</time>
           {props.children}
         </p>
-        <Button
-          size="small"
-          disabled={props.review.busy()}
-          onClick={() => void props.review.undoAll()}
-        >
-          Undo all
-        </Button>
-        <Button
-          size="small"
-          variant="primary"
-          disabled={props.review.busy()}
-          onClick={() => void props.review.keepAll()}
-        >
-          Keep all
-        </Button>
+        <div class="stage-bar__answers">
+          <Button
+            size="small"
+            disabled={props.review.busy()}
+            onClick={() => void props.review.undoAll()}
+          >
+            Undo all
+          </Button>
+          <Button
+            size="small"
+            variant="primary"
+            disabled={props.review.busy()}
+            onClick={() => void props.review.keepAll()}
+          >
+            Keep all
+          </Button>
+        </div>
         <Show when={props.chips.length > 0}>
           <ul class="stage-missing" aria-label="Changes to review, one by one">
             <For each={groups()} keyed={(group) => group.key}>

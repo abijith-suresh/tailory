@@ -18,9 +18,14 @@
   }
 
   .stage-bar__text {
-    flex: 1 1 18rem;
+    flex: 1 1 14rem;
     min-width: 0;
     color: var(--color-fg-muted);
+  }
+
+  .stage-bar__answers {
+    display: flex;
+    gap: var(--space-3);
   }
 
   .stage-bar__text b {
