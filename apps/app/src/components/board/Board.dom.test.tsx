@@ -123,7 +123,7 @@ describe("Board", () => {
   });
 
   it("snaps the card back and says why when the save fails", async () => {
-    server.changeApplication.mockResolvedValue({ ok: false, error: "Tailory didn't answer." });
+    server.changeApplication.mockResolvedValue({ ok: false, error: "Couldn't reach Tailory." });
     mount(() => <Board rows={ROWS} />);
     link("Lumen Health").focus();
     press(" ");
@@ -134,7 +134,7 @@ describe("Board", () => {
     expect(columnOf("Lumen Health")).toBe("applied");
     const [error] = messages();
     expect(error?.tone).toBe("error");
-    expect(error?.message).toBe("Couldn’t move Lumen Health. Tailory didn't answer.");
+    expect(error?.message).toBe("Couldn’t move Lumen Health. Couldn't reach Tailory.");
     expect(error?.action?.label).toBe("Try again");
   });
 

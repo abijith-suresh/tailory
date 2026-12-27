@@ -96,7 +96,7 @@ test("a write that finds no server says so and changes nothing on the page", asy
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Harbour");
 });
 
-test("a tab from before an update keeps its text, and Retry saves it", async ({
+test("a tab from before an update keeps its text, and Try again saves it", async ({
   page,
   tailory,
   newerBuild,
@@ -113,7 +113,7 @@ test("a tab from before an update keeps its text, and Retry saves it", async ({
 
   await tailory.start(newerBuild);
   await expect(headline).toHaveValue("Staff engineer");
-  await failed.getByRole("button", { name: "Retry" }).click();
+  await failed.getByRole("button", { name: "Try again" }).click();
   await expect(failed).toHaveCount(0);
 
   // A page of the old build, with files the new one doesn't have, opens as the new build's.

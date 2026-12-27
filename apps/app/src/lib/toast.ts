@@ -4,14 +4,14 @@
  * this page, so the shell clears them when you go to another page.
  *
  *   toast("Orbital Maps moved to Applied", { action: { label: "Undo", run: undoMove } });
- *   toast("Couldn't save. Check your connection.", { tone: "error", action: { label: "Retry", run } });
+ *   toast("Couldn't save. Check your connection.", { tone: "error", action: { label: "Try again", run } });
  */
 import { createSignal } from "solid-js";
 
 import { duration } from "./motion";
 
 /** What a page says when the server didn't answer. */
-export const UNREACHABLE = "Couldn’t reach Tailory. Check that it’s running and try again.";
+export const UNREACHABLE = "Couldn’t reach Tailory. Try again.";
 
 export type ToastAction = { label: string; run: () => void };
 
@@ -93,8 +93,8 @@ export function dismissToast(id: number) {
 }
 
 /**
- * The toast for saves that fail. Give it each status of the save: it shows on "error", with Retry,
- * or with the reason when Tailory refused and trying again can't help. It goes once a save works.
+ * The toast for saves that fail. Give it each status of the save: it shows on "error", with a way to try
+ * again, or with the reason when Tailory refused and trying again can't help. It goes once a save works.
  */
 export const failedSaveToast = (message: string, retry: () => void) => {
   let shown: number | null = null;
@@ -102,7 +102,7 @@ export const failedSaveToast = (message: string, retry: () => void) => {
     if (status === "error") {
       shown = toast(refused ?? message, {
         tone: "error",
-        action: refused ? undefined : { label: "Retry", run: retry },
+        action: refused ? undefined : { label: "Try again", run: retry },
       });
     }
     if (status === "saved" && shown !== null) {

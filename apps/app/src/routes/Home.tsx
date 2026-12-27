@@ -39,16 +39,9 @@ function Applications() {
               </div>
               <EmptyState
                 title="No applications yet"
-                actions={
-                  <LinkButton variant="primary" href="/settings/agents">
-                    Set up your agent
-                  </LinkButton>
-                }
+                actions={<LinkButton href="/settings/agents">Set up your agent</LinkButton>}
               >
-                <p>
-                  Ask your agent to tailor your resume for a job and the application shows up here,
-                  with its status and the resume it will send.
-                </p>
+                <p>Ask your agent to tailor your resume for a job, or add one yourself.</p>
               </EmptyState>
             </>
           }

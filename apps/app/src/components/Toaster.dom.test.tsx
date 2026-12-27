@@ -60,7 +60,7 @@ describe("Toaster", () => {
 
   it("keeps errors until dismissed, and says them at once", () => {
     mount(() => <Toaster />);
-    toast("Couldn't save", { tone: "error", action: { label: "Retry", run: () => {} } });
+    toast("Couldn't save", { tone: "error", action: { label: "Try again", run: () => {} } });
     flush();
     vi.advanceTimersByTime(60_000);
     flush();

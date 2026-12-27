@@ -107,10 +107,6 @@ export function BoardCard(props: BoardCardProps) {
         {(waiting) => (
           <p class="board-card__agent">
             <span>{changesFrom(waiting().who)}</span>
-            <span class="visually-hidden"> · </span>
-            <time datetime={waiting().at} title={fullTime(waiting().at)}>
-              {timeAgo(waiting().at)}
-            </time>
           </p>
         )}
       </Show>

@@ -54,7 +54,7 @@ describe("createEditQueue", () => {
     expect(calls.map((call) => call.edit)).toEqual(["N", "Nor"]);
   });
 
-  it("stops at a failure with the edit kept, and Retry sends it and the rest", async () => {
+  it("stops at a failure with the edit kept, and Try again sends it and the rest", async () => {
     const { send, calls } = controlledSend();
     const onStatus = vi.fn();
     const onSaved = vi.fn();

@@ -76,9 +76,7 @@ describe("BoardCard", () => {
     const doc = card({
       waiting: { who: ["Claude", "Codex"], at: new Date(Date.now() - 5 * 60_000).toISOString() },
     });
-    expect(doc.querySelector(".board-card__agent")?.textContent).toBe(
-      "Changes from 2 agents · 5 minutes ago"
-    );
+    expect(doc.querySelector(".board-card__agent")?.textContent).toBe("Changes from 2 agents");
   });
 
   it("tags an outcome on closed cards, an open offer, and archived cards", () => {

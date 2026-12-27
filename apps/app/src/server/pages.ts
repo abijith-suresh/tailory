@@ -139,7 +139,7 @@ const text = (max: number, what = "This") =>
   z.string().max(max, `${what} can be up to ${max.toLocaleString("en-US")} characters.`);
 
 export const NOT_VALID = "That change isn't valid.";
-export const LINE_GONE = "That line isn't in your profile any more.";
+export const LINE_GONE = "That bullet isn't in your profile any more.";
 
 const versions = z.array(z.string()).max(10);
 
@@ -172,7 +172,7 @@ export const newApplicationInput = z.object({
 export const wordingInput = {
   itemId: z.string().max(200),
   field: z.string().max(40),
-  text: text(2_000, "A line"),
+  text: text(2_000, "A bullet"),
   seen: versions,
 };
 
@@ -241,7 +241,7 @@ export const checkSeen = (line: LineInput, now: string, sources: Source[]) => {
   const { itemId, field, text: yours, seen } = line;
   if (!isUnseen(now, yours, seen)) return;
   const name =
-    itemId !== "basics" ? "this line" : field === "label" ? "the headline" : "the summary";
+    itemId !== "basics" ? "this bullet" : field === "label" ? "the headline" : "the summary";
   throw new Clashed([{ clash: { name, yours, theirs: now }, sources }]);
 };
 

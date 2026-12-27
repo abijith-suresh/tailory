@@ -21,7 +21,7 @@ export function PageFit(props: { page: CardPage | null }) {
   return (
     <Show
       when={props.page}
-      fallback={<span class="page-fit page-fit--none">Nothing to print</span>}
+      fallback={<span class="page-fit page-fit--none">Nothing to print yet</span>}
     >
       {(page) => (
         <span class="page-fit" data-state={page().fits ? "fits" : "over"}>

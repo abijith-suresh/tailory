@@ -18,7 +18,7 @@ import {
 import { COLUMNS, columnsOf, moveTo, type Preview, type Standing } from "../../lib/board";
 import { wrote } from "../../lib/live";
 import { flip, play, prefersReducedMotion } from "../../lib/motion";
-import { toast } from "../../lib/toast";
+import { toast, UNREACHABLE } from "../../lib/toast";
 import { keepUnsaved } from "../../lib/unsaved";
 import { changeApplication } from "../../server/functions";
 import type { ApplicationRow, WriteResult } from "../../server/pages";
@@ -32,8 +32,6 @@ import { BOARD_STATUS_LABELS, OUTCOME_LABELS, StatusTag } from "../StatusTag";
 import { BoardCard, cardLinkSelector } from "./BoardCard";
 
 type Moved = Standing & Pick<ApplicationRow, "statusChangedAt" | "waiting">;
-
-const OFFLINE = "Tailory didn’t answer.";
 
 /** The pointer drag in progress, outside Solid: it changes every frame. */
 type Drag = {
@@ -123,7 +121,7 @@ export function Board(props: { rows: ApplicationRow[] }) {
       if (result.ok) wrote();
       return result;
     } catch {
-      return { ok: false, error: OFFLINE };
+      return { ok: false, error: UNREACHABLE };
     } finally {
       sending.delete(work);
     }

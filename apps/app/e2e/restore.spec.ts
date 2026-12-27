@@ -333,7 +333,7 @@ test("text half typed in another tab isn't saved over what a restore brought", a
   const line = tailor.locator(".tailor-line").first();
   await expect(line).toContainText(NEWER.line);
   await line.getByRole("button").click();
-  const box = tailor.getByRole("textbox", { name: "Line for this application" });
+  const box = tailor.getByRole("textbox", { name: "Bullet for this application" });
   await box.fill("Half typed line.");
 
   await pick(page, file);

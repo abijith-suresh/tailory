@@ -336,7 +336,7 @@ describe("the Applications screens' server side", () => {
       const theirs = { itemId, field: "text", text: "Theirs", baseText: "Wrote the first program" };
       updateApplication(agent, id, { rewordings: [theirs] });
       expect(reword("Mine", ["Wrote the first program"])).toMatchObject({
-        conflict: { clashes: [{ name: "this line", yours: "Mine", theirs: "Theirs" }] },
+        conflict: { clashes: [{ name: "this bullet", yours: "Mine", theirs: "Theirs" }] },
       });
       expect(getApplication(ada, id).rewordings).toMatchObject([{ text: "Theirs" }]);
       expect(reword("Mine", ["Theirs"])).toMatchObject({ ok: true });
@@ -394,7 +394,7 @@ describe("the Applications screens' server side", () => {
       for (const itemId of ["gone", `${workId}:keywords`]) {
         expect(editApplication(ada, id, { ...wording, itemId })).toEqual({
           ok: false,
-          error: "That line isn't in your profile any more.",
+          error: "That bullet isn't in your profile any more.",
         });
       }
       const notes = "x".repeat(20_001);
