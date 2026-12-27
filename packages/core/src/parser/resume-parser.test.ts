@@ -746,6 +746,28 @@ Engineer
   );
 
   it.each([
+    [
+      "Alder Mills, Boise, Idaho",
+      "Rook Fisheries Ltd., Truro, Nova Scotia",
+      "Vale Paper, Leeds, UK",
+    ],
+    ["Merrow, Pike and Sons, Cairns, QLD", "Orme Glass, Darwin, NT", "Weir Dairy"],
+    ["The Tern Museum, Mysore, Karnataka", "Hull Toys, Surat, Gujarat"],
+  ])("takes the place off %s, as most jobs end in one", async (...companies) => {
+    const found = companies.map((company) => company.replace(/, ([^,]+, [^,]+)$/, " @ $1"));
+    expect(await readCompanies(companies, (company) => `Clerk\n${company}`)).toEqual(found);
+  });
+
+  it.each([
+    ["Merrow, Pike and Sons", "Hale, Ross, and Daughters"],
+    ["Department of Health, Policy Unit, Delhi", "Ministry of Ports, Audit Division, Surat"],
+    ["Orme Bank, Risk, London", "Vale Bank, Markets, London"],
+    ["Alder Mills, Boise, Idaho", "Rook Fisheries", "Vale Paper"],
+  ])("takes no place off %s", async (...companies) => {
+    expect(await readCompanies(companies, (company) => `Clerk\n${company}`)).toEqual(companies);
+  });
+
+  it.each([
     ["Lumen\nVega", true],
     ["Vega — Lumen", true],
     ["Lumen\nAnalyst", false],
