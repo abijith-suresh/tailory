@@ -283,11 +283,15 @@ export function ProfileEditor(props: { state: ProfileState }) {
     } else show(state);
   };
 
+  /** Saves what is typed. False when it couldn't: that has said so, and its answer comes first. */
+  const saveTyped = async () => {
+    await saver.flush();
+    return !saver.pending() || status() === "unsaved";
+  };
+
   /** Saves what is typed, runs a write, then shows the profile it left. */
   const run: Run = async (work) => {
-    await saver.flush();
-    // A save that failed has said so, and its answer comes first.
-    if (saver.pending() && status() !== "unsaved") return null;
+    if (!(await saveTyped())) return null;
     const { promise, resolve } = Promise.withResolvers<void>();
     reviewing = promise;
     setBusy(true);
@@ -346,7 +350,10 @@ export function ProfileEditor(props: { state: ProfileState }) {
 
   const confirmImport = async (preview: ImportPreview, replaces: boolean) => {
     try {
-      await saver.flush();
+      if (!(await saveTyped())) {
+        conflict.open();
+        return false;
+      }
       const result = await importProfileFile(plain(preview.resume), preview.fileName, replaces);
       wrote();
       if (result.ok) show(result);
