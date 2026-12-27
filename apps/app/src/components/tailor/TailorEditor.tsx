@@ -22,7 +22,7 @@ import {
 
 import { createEditQueue } from "../../lib/edit-queue";
 import { sameJson } from "../../lib/edits";
-import { stopped } from "../../lib/live";
+import { stopped, wrote } from "../../lib/live";
 import { play, prefersReducedMotion } from "../../lib/motion";
 import { createSeen } from "../../lib/seen";
 import { failedSaveToast, toast } from "../../lib/toast";
@@ -220,6 +220,7 @@ export function TailorEditor(props: { state: TailorState }) {
       () => queue.retry()
     ),
     onSaved: (save) => {
+      wrote();
       if (save.kind === "app") return;
       texts.settle(keyOf(save), save.text);
       if (save.kind === "details" || !save.toProfile) return;

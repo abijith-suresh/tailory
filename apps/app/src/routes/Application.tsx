@@ -24,7 +24,7 @@ import {
   StatusTag,
 } from "../components/StatusTag";
 import { inPlace } from "../lib/focus";
-import { check, live } from "../lib/live";
+import { check, live, wrote } from "../lib/live";
 import { indexRuns, placeSpot, textLeft } from "../lib/pdf-marks";
 import { type DrawnPage, drawPdf } from "../lib/pdf-pages";
 import { toast, UNREACHABLE } from "../lib/toast";
@@ -453,7 +453,10 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
             const edit = { type: "details", notes, seen: { notes: seen } };
             const result = await changeApplication(id(), edit);
             // Writing notes can answer an agent's, or take on an application one added.
-            if (result.ok) void check();
+            if (result.ok) {
+              wrote();
+              void check();
+            }
             return result;
           }}
         />

@@ -16,6 +16,7 @@ import {
 } from "solid-js";
 
 import { COLUMNS, columnsOf, moveTo, type Preview, type Standing } from "../../lib/board";
+import { wrote } from "../../lib/live";
 import { flip, play, prefersReducedMotion } from "../../lib/motion";
 import { toast } from "../../lib/toast";
 import { keepUnsaved } from "../../lib/unsaved";
@@ -118,7 +119,9 @@ export function Board(props: { rows: ApplicationRow[] }) {
   const send = async <T,>(work: Promise<WriteResult<T>>): Promise<WriteResult<T>> => {
     sending.add(work);
     try {
-      return await work;
+      const result = await work;
+      if (result.ok) wrote();
+      return result;
     } catch {
       return { ok: false, error: OFFLINE };
     } finally {

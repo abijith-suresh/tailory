@@ -106,13 +106,16 @@ answer changes with every write, and the page then asks for its data again. A hi
 check in.
 
 Nothing moves under you. While something isn't saved, or a dialog, menu or change is open, the page
-stays as it is and catches up after. A field you are in keeps its text: it says with `data-path`
-where in the page's data its text is, and the page waits when that has changed (`src/lib/focus.ts`).
+stays as it is and catches up after. A field you are in keeps its text until you leave it or go to
+another window, and everything around it comes in. It says with `data-path` where in the page's data
+its text is (`src/lib/focus.ts`). What the page asked for before it saved something is asked for
+again, so it never shows older text than yours.
 
 When you and someone else both changed the profile or an application, Tailory saves both. Only when
 it is the same field, or the same line in Tailor, does it ask, with both versions. For the text of an
-application, the page sends the versions of it you have seen, and the server refuses to write over
-any other (`src/server/conflicts.ts`).
+application, the page sends the versions of it you have seen (`src/lib/seen.ts`), and the server
+refuses to write over any other, also when the text was cleared or a line was put back to the
+profile's words (`src/server/conflicts.ts`). The change log says who wrote the other version.
 
 When Tailory isn't running, the app says so and keeps what you typed. Leaving a page waits until it
 is saved (`src/lib/unsaved.ts`). Once Tailory is back, the page saves and carries on. What Tailory

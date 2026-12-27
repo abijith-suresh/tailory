@@ -171,6 +171,7 @@ function ListField(props: {
       id={props.id}
       label={props.label}
       data-path={props.path}
+      data-list=""
       autocomplete="off"
       value={typed() ?? props.list.join(", ")}
       onInput={(event) => {

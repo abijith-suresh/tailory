@@ -1,6 +1,9 @@
 // Focus helpers for the pages, dialogs, popovers and the preview drawer.
 
+import { splitList } from "@tailory/core";
 import { flush } from "solid-js";
+
+import { sameJson, type Tree, valueAt } from "./edits";
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -53,10 +56,11 @@ export const focusIsAdrift = (within?: Element | null) => {
   return !at || at === document.body || Boolean(within?.contains(at));
 };
 
-/** The text field the person is in. */
+/** The text field the person is in. None while they are in another window, wherever the caret is. */
 export const textField = () => {
   const field = document.activeElement;
-  return field?.matches("textarea, input:not([type=checkbox], [type=radio], [type=file])")
+  return document.hasFocus() &&
+    field?.matches("textarea, input:not([type=checkbox], [type=radio], [type=file])")
     ? (field as HTMLInputElement | HTMLTextAreaElement)
     : null;
 };
@@ -84,18 +88,22 @@ export const inPlace = (change: () => void) => {
 };
 
 /**
- * Whether `data` has something else for the field the person is in than what it shows. The field
- * says where to look with `data-path`: keys, and the ids of items in lists, with slashes between.
+ * `data` with the text of the field the person is in as the field has it: `data` itself when that
+ * is what it says, and undefined when what the field is for is gone. The field says where its text
+ * is with `data-path`: keys, and the ids of items in lists, with slashes between. `data-list` marks
+ * one that holds a list, with commas between.
  */
-export const changesField = (data: unknown) => {
+export const keepField = <T>(data: T): T | undefined => {
   const field = textField();
-  if (!field?.dataset.path) return false;
-  let value = data;
-  for (const key of field.dataset.path.split("/")) {
-    if (Array.isArray(value)) {
-      value = value.find((item) => item.id === key);
-      if (!value) return true;
-    } else value = (value as Record<string, unknown> | null | undefined)?.[key];
-  }
-  return (Array.isArray(value) ? value.join(", ") : (value ?? "")) !== field.value;
+  const path = field?.dataset.path?.split("/");
+  const key = path?.pop();
+  if (!field || !path || !key) return data;
+  const kept = structuredClone(data);
+  const holder = valueAt(kept, path) as Tree | null | undefined;
+  if (!holder) return undefined;
+  const isList = field.dataset.list !== undefined;
+  const own = isList ? splitList(field.value) : field.value;
+  if (sameJson(holder[key] ?? (isList ? [] : ""), own)) return data;
+  holder[key] = own;
+  return kept;
 };

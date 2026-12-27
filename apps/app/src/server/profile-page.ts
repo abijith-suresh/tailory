@@ -1,4 +1,4 @@
-import { profileSectionOrder, type ResumeSchema } from "@tailory/core";
+import { normalizeResume, profileSectionOrder, type ResumeSchema } from "@tailory/core";
 
 import { type Edit, merge, type Path, sameJson, type Tree, valueAt } from "../lib/edits";
 import { listWords } from "../lib/review";
@@ -115,8 +115,10 @@ const describeClash = ({ path, before, after }: Edit, profile: ResumeSchema): Pr
 export const saveProfile = (ctx: DataContext, base: unknown, next: unknown): SaveResult => {
   let merged = false;
   try {
-    const before = toResumeInput(base) as unknown as Tree;
-    const mine = toResumeInput(next) as unknown as Tree;
+    // As they would be stored: a space typed at the end of a line changes nothing.
+    const [before, mine] = [base, next].map(
+      (resume) => normalizeResume(toResumeInput(resume)) as unknown as Tree
+    ) as [Tree, Tree];
     updateProfile(
       ctx,
       (current) => {

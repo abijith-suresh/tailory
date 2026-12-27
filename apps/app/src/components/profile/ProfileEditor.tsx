@@ -1,5 +1,10 @@
 import { useSearchParams } from "@solidjs/router";
-import { profileSectionOrder, type ResumeSchema, type ResumeSectionKey } from "@tailory/core";
+import {
+  normalizeResume,
+  profileSectionOrder,
+  type ResumeSchema,
+  type ResumeSectionKey,
+} from "@tailory/core";
 import {
   createEffect,
   createMemo,
@@ -11,11 +16,11 @@ import {
   untrack,
 } from "solid-js";
 
-import { type AutosaveStatus, createAutosave } from "../../lib/autosave";
-import { carry, merge, sameJson, type Tree } from "../../lib/edits";
-import { changesField, inPlace } from "../../lib/focus";
+import { type AutosaveStatus, createAutosave, type SaveOutcome } from "../../lib/autosave";
+import { carry, merge, sameJson, type Tree, valueAt } from "../../lib/edits";
+import { inPlace, keepField } from "../../lib/focus";
 import type { ImportPreview } from "../../lib/import/import-file";
-import { check, stopped } from "../../lib/live";
+import { check, stopped, wrote } from "../../lib/live";
 import { failedSaveToast, toast, UNREACHABLE } from "../../lib/toast";
 import { keepUnsaved } from "../../lib/unsaved";
 import {
@@ -61,6 +66,17 @@ const onTop = (base: ResumeSchema, typed: ResumeSchema, latest: ResumeSchema) =>
 };
 
 type ProfileConflict = Extract<SaveResult, { reason: "conflict" }>;
+
+/** How many of the profiles sent without an answer are kept. */
+const KEPT = 5;
+
+/** Whether what stands in the way of a save is only what this page sent before, in `lost`. */
+const isOwn = ({ latest, clashes }: ProfileConflict, lost: ResumeSchema[]) => {
+  const sent = lost.map(normalizeResume);
+  return clashes.every(({ path }) =>
+    sent.some((resume) => sameJson(valueAt(resume, path), valueAt(latest.resume, path)))
+  );
+};
 
 /** A profile with nothing in it yet: no name, no summary, no entries. */
 export const isEmptyProfile = (resume: ResumeSchema) =>
@@ -134,27 +150,41 @@ export function ProfileEditor(props: { state: ProfileState }) {
   /** The review under way. A save waits for it, so that it goes on top of what the review left. */
   let reviewing: Promise<void> | undefined;
 
+  /** The profiles sent without an answer. They may be saved all the same. */
+  let unanswered: ResumeSchema[] = [];
+  const save = async (): Promise<SaveOutcome> => {
+    await reviewing;
+    const sent = plain(snapshot(resume));
+    const lost = unanswered;
+    unanswered = [...lost, sent].slice(-KEPT);
+    const result = await saveProfileEdit(plain(base), sent);
+    unanswered = [];
+    if (result.ok) {
+      // What someone else changed, and what this answered of an agent's changes, is for the next
+      // check to bring.
+      base = result.merged ? sent : result.resume;
+      wrote();
+      void check();
+      return "saved";
+    }
+    if (result.reason === "invalid") {
+      unanswered = lost;
+      return { refused: result.message };
+    }
+    if (isOwn(result, lost)) {
+      putOnTop(result, "yours");
+      return save();
+    }
+    conflict.ask(result);
+    return "conflict";
+  };
   const saver = createAutosave({
     delay: SAVE_DELAY_MS,
     onStatus: (next, refused) => {
       setStatus(next);
       sayFailed(next, refused);
     },
-    save: async () => {
-      await reviewing;
-      const sent = plain(snapshot(resume));
-      const result = await saveProfileEdit(plain(base), sent);
-      if (result.ok) {
-        // What someone else changed, and what this answered of an agent's changes, is for the next
-        // check to bring.
-        base = result.merged ? sent : result.resume;
-        void check();
-        return "saved";
-      }
-      if (result.reason === "invalid") return { refused: result.message };
-      conflict.ask(result);
-      return "conflict";
-    },
+    save,
   });
 
   /** Puts `state` in the editor. */
@@ -165,6 +195,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
 
   const show = (state: ProfileState) => {
     base = state.resume;
+    unanswered = [];
     saver.reset();
     put(state);
   };
@@ -213,11 +244,8 @@ export function ProfileEditor(props: { state: ProfileState }) {
   });
 
   // ── Conflicts ────────────────────────────────────────────────────────────────────────────
-  /** Saves again, with one side's version of what both changed. The rest of both stays. */
-  const settle = (keep: "yours" | "theirs") => {
-    const asked = conflict.settle();
-    if (!asked) return;
-    const { latest, clashes } = asked;
+  /** Shows both sides' changes, with one side's version of what both changed. */
+  const putOnTop = ({ latest, clashes }: ProfileConflict, keep: "yours" | "theirs") => {
     let next = onTop(base, snapshot(resume), latest.resume).merged;
     if (keep === "theirs") {
       const paths = clashes.map(({ path }) => path);
@@ -225,6 +253,12 @@ export function ProfileEditor(props: { state: ProfileState }) {
     }
     base = latest.resume;
     put({ ...latest, resume: next as unknown as ResumeSchema });
+  };
+
+  const settle = (keep: "yours" | "theirs") => {
+    const asked = conflict.settle();
+    if (!asked) return;
+    putOnTop(asked, keep);
     void saver.retry();
   };
 
@@ -236,11 +270,12 @@ export function ProfileEditor(props: { state: ProfileState }) {
    */
   const showUnder = (state: ProfileState) => {
     const { merged, clashes } = onTop(base, snapshot(resume), state.resume);
-    if (clashes.length > 0 || changesField({ resume: merged })) {
+    const next = { ...state, resume: merged as unknown as ResumeSchema };
+    if (clashes.length > 0 || keepField(next) !== next) {
       inPlace(() => setWaiting(state.review));
     } else if (saver.pending()) {
       base = state.resume;
-      put({ ...state, resume: merged as unknown as ResumeSchema });
+      put(next);
     } else show(state);
   };
 
@@ -254,6 +289,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
     setBusy(true);
     try {
       const result = await work();
+      wrote();
       if (!result.ok) toast(result.error, { tone: "error" });
       showUnder(await getProfileState());
       return result.ok ? result.value : null;
@@ -284,6 +320,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
         toast(result.message, { tone: "error" });
         return false;
       }
+      wrote();
       show(result);
       setByHand(false);
       const { changeId } = result;
