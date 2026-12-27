@@ -18,7 +18,7 @@ const checksIn = async (page: Page) => {
   for (let times = 0; times < 2; times++) await page.waitForResponse("**/presence");
 };
 
-/** Holds the page's saves back until the function this returns is called. */
+/** Holds the page's saves, or its checks, back until the function this returns is called. */
 const holdSaves = async (page: Page, name = "changeApplication") => {
   const { promise: released, resolve: release } = Promise.withResolvers<void>();
   await page.route(`**/*${name}*`, async (route) => {
@@ -414,10 +414,12 @@ for (const [choice, headline] of [
   }) => {
     await openProfile(page);
     const field = page.getByRole("textbox", { name: "Headline" });
-    await field.fill("Principal engine");
+    // The page hasn't checked in since the agent wrote when the person types.
+    const release = await holdSaves(page, "presence");
     await claude.call("profile update", { basics: { label: "Staff engineer", phone: "555 0100" } });
-    await field.pressSequentially("er");
+    await field.fill("Principal engineer");
     await page.getByLabel("City").fill("Porto");
+    release();
 
     const dialog = page.getByRole("dialog", { name: "Claude Code changed the headline too" });
     await expect(dialog).toContainText("Principal engineer");
