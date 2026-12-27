@@ -72,7 +72,7 @@ async function stopTree(signal) {
 
 let interrupted;
 let stopping;
-for (const signal of ["SIGINT", "SIGTERM"]) {
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
   process.on(signal, () => {
     if (interrupted || !child.pid) return;
     interrupted = signal;
