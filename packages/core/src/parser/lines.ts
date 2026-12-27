@@ -127,8 +127,11 @@ export const MARKS =
 const BULLET_RE = new RegExp(`^(?:[${MARKS}*-]\\s*|[–·]\\s+|o\\s+(?=[A-ZÀ-Þ\\d]))`);
 /** A line that says what it lists, such as "Stack: …". */
 const LABELLED_RE = /^[A-Za-z][A-Za-z /&'’]{1,24}:(?:\s|$)/;
-/** Full stops that end a name: "Acme Inc.", "Washington, D.C." */
-const NAME_END_RE = /\b(?:[Ii]nc|[Ll]td|LLC|[Cc]o|[Cc]orp|[A-Z])\.$/;
+/** What a company's name may end in. "Co" is one only with a full stop, as "CO" is Colorado. */
+export const COMPANY_END = "(?:inc|ltd|llc|llp|lp|pllc|plc|corp|gmbh|pty)\\b|co\\.";
+const COMPANY_END_RE = new RegExp(`\\b(?:${COMPANY_END})\\.?$`, "i");
+/** Whether the full stop at the end belongs to a name: "ACME INC.", "Washington, D.C." */
+const endsInName = (line: string) => COMPANY_END_RE.test(line) || /\b[A-Z]\.$/.test(line);
 
 export const isBullet = (line: string) => BULLET_RE.test(line);
 export const stripBullet = (line: string) =>
@@ -137,7 +140,7 @@ export const stripBullet = (line: string) =>
 /** A sentence or part of a paragraph, as against a line that names something. */
 export function isProse(line: string): boolean {
   const words = wordCount(line);
-  const ended = /[.!?]$/.test(line) && !(words < 10 && NAME_END_RE.test(line));
+  const ended = /[.!?]$/.test(line) && !(words < 10 && endsInName(line));
   const date = LAST_DATE_RE.exec(line);
   const namesDate = date && !LEADS_INTO_DATE_RE.test(line.slice(0, date.index));
   if (!ended && (findRange(line) || namesDate)) return false;

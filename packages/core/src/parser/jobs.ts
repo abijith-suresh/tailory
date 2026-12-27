@@ -1,6 +1,7 @@
 /** Tells a job's company from its role, by the order that all the jobs of a section share. */
 
 import type { Entry } from "./entries.ts";
+import { COMPANY_END } from "./lines.ts";
 import { kindOf, stripNameLabel } from "./names.ts";
 import { isCity, isKnownPlace, isPlace, mayBePlace, splitPlace } from "./places.ts";
 
@@ -37,8 +38,7 @@ export interface NameOrder {
 }
 
 /** A comma between two names, and not one in brackets or before "Inc", "CORP." or "S.A." */
-const COMMA_RE =
-  /, (?!(?:inc|ltd|llc|llp|lp|pllc|plc|corp|gmbh|pty)\b|co\.|(?:[a-z]\.){2}(?:,|$)|[^()]{0,80}\))/i;
+const COMMA_RE = new RegExp(`, (?!${COMPANY_END}|(?:[a-z]\\.){2}(?:,|$)|[^()]{0,80}\\))`, "i");
 /** What else stands between two names on one line. */
 const APART_RE = /\s(?:at|@|[|·—–-])\s/;
 /** A gap between columns, or the dot that stands for one: "Analyst · Northwind". */
