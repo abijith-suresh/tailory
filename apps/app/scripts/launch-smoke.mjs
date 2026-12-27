@@ -264,6 +264,32 @@ try {
     check((await shell(`${small} "${pdf}" --force`)).error?.reason === "file", "it was replaced");
     check(readFileSync(pdf).equals(whole), "a failed export broke the file it was to replace");
     check(readdirSync(exported).length === 1, "a failed export left its temporary file");
+
+    // Ctrl+C halfway through writing: the file is whole, and the command ends as Ctrl+C ends one.
+    const halfway = path.join(work, "halfway.cjs");
+    writeFileSync(
+      halfway,
+      `const fs = require("node:fs");
+      fs.writeFileSync = (file, bytes, { flag, mode }) => {
+        const open = fs.openSync(file, flag, mode);
+        fs.writeSync(open, bytes, 0, 100);
+        process.kill(process.pid, process.env.SEND);
+        fs.writeSync(open, bytes, 100);
+        fs.closeSync(open);
+      };
+      require("node:module").syncBuiltinESMExports();`
+    );
+    for (const [SEND, ...force] of [["SIGINT"], ["SIGTERM", "--force"]]) {
+      if (force.length === 0) rmSync(pdf);
+      const { signal } = spawnSync(
+        process.execPath,
+        ["--require", halfway, cli, "profile", "export", "--output", pdf, ...force],
+        { env: { ...env, SEND } }
+      );
+      check(signal === SEND, `${SEND} while writing ended it with ${signal}`);
+      check(readFileSync(pdf).length === whole.length, `${SEND} broke the file being written`);
+      check(readdirSync(exported).length === 1, `${SEND} left a temporary file`);
+    }
   }
 
   // The files under a running server go away, as when npm replaces them. The server keeps

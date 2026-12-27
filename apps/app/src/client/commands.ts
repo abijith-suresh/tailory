@@ -9,6 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
+import { setImmediate as nextTurn } from "node:timers/promises";
 
 import { engines } from "../../package.json";
 import guide from "../../skills/tailory/SKILL.md?raw";
@@ -122,6 +123,26 @@ const writeWhole = (target: string, bytes: Buffer, force: boolean) => {
   }
 };
 
+const SIGNALS = ["SIGINT", "SIGTERM"] as const;
+
+/** Does all of `work` before a signal such as Ctrl+C ends this process, as it would have. */
+const uninterrupted = async (work: () => void) => {
+  const end = (signal: NodeJS.Signals) => {
+    release();
+    process.kill(process.pid, signal);
+  };
+  const release = () => SIGNALS.forEach((signal) => void process.off(signal, end));
+  for (const signal of SIGNALS) process.on(signal, end);
+  try {
+    work();
+  } finally {
+    // Node hears a signal that came meanwhile as it next looks for input, before the second turn.
+    await nextTurn();
+    await nextTurn();
+    release();
+  }
+};
+
 /** Writes the resume to a file. Never over another one, unless told to. */
 const runExport = async (
   name: "profile export" | "application export",
@@ -143,7 +164,9 @@ const runExport = async (
         `Name a file, as in --output "${path.join(place, file.name)}".`
       );
     }
-    writeWhole(target, Buffer.from(file.base64, "base64"), force === true);
+    await uninterrupted(() =>
+      writeWhole(target, Buffer.from(file.base64, "base64"), force === true)
+    );
   } catch (error) {
     if (error instanceof Problem) throw error;
     const { code, message } = error as NodeJS.ErrnoException;
