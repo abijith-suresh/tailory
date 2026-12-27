@@ -213,12 +213,10 @@ export function ResumePreview(props: ResumePreviewProps) {
   );
 
   // A new section or entry, or a new zoom: bring it into view.
-  createEffect(
-    () => `${props.target.section}/${props.target.item ?? ""}/${zoom()}`,
-    () => {
-      requestAnimationFrame(() => scrollToTarget(false));
-    }
-  );
+  const shows = createMemo(() => `${props.target.section}/${props.target.item ?? ""}/${zoom()}`);
+  createEffect(shows, () => {
+    requestAnimationFrame(() => scrollToTarget(false));
+  });
 
   // Follows the scroll area's size, for the zoom.
   const observer =
