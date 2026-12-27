@@ -97,18 +97,31 @@ function normalizeHighlights(values: unknown): ResumeHighlight[] {
 
 /** `text` without the punctuation a sentence leaves after an address: a ")" only if none opens it. */
 function trimAfterUrl(text: string): string {
-  let url = text;
-  while (
-    /[,.;:!?]$/.test(url) ||
-    (url.endsWith(")") && url.split(")").length > url.split("(").length)
-  ) {
-    url = url.slice(0, -1);
+  // Counted once: counting again for each one stalls on a long run of them.
+  let unopened = text.split(")").length - text.split("(").length;
+  let end = text.length;
+  for (; end > 0; end--) {
+    const last = text.charAt(end - 1);
+    if (last === ")" && unopened > 0) unopened--;
+    else if (!/[\s,.;:!?]/.test(last)) break;
   }
-  return url;
+  return text.slice(0, end);
 }
 
 /** The web address in `value`, or undefined when there is none Tailory can read. */
 export function normalizeUrl(value: unknown): string | undefined {
+  let url = readUrl(value);
+  // The parser can spell an address so that it reads differently again, as with a full-width full
+  // stop after the host. What is stored has to read back as itself.
+  while (url !== undefined) {
+    const again = readUrl(url);
+    if (again === url) break;
+    url = again;
+  }
+  return url;
+}
+
+function readUrl(value: unknown): string | undefined {
   const trimmed = trimAfterUrl(normalizeInlineText(value));
 
   if (!trimmed) {
@@ -144,7 +157,8 @@ export function normalizeUrl(value: unknown): string | undefined {
 
 /** Month names are stored short ("Mar 2021") and "Present" as such. Anything else stays. */
 function normalizeDate(value: unknown): string | undefined {
-  const trimmed = normalizeInlineText(value).replace(/[.,]+$/g, "");
+  // The lookbehind tries each run once, from its start.
+  const trimmed = normalizeInlineText(value).replace(/(?<![\s.,])[\s.,]+$/, "");
 
   if (!trimmed) {
     return undefined;
@@ -201,7 +215,7 @@ function normalizeProfile(profile: unknown): ResumeProfile | undefined {
   return {
     id: ensureId(source.id),
     network: inferred?.network ?? (network || (url ? WEBSITE_NETWORK : "")),
-    username: username || inferred?.username || "",
+    username: username || normalizeInlineText(inferred?.username),
     url,
   };
 }

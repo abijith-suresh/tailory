@@ -2,6 +2,7 @@
 // calling and hand the work here, so this runs in tests without a request.
 
 import { type DataContext, type DataExport, eraseEverything, exportEverything } from "./data";
+import { toExportFile } from "./restore";
 
 type ReadContext = Pick<DataContext, "db">;
 
@@ -11,7 +12,7 @@ export const exportFile = (
   now = new Date()
 ): { fileName: string; data: DataExport } => ({
   fileName: `tailory-export-${now.toISOString().slice(0, 10)}.json`,
-  data: exportEverything(ctx, now),
+  data: toExportFile(exportEverything(ctx, now)),
 });
 
 /** Erases the profile, every application and the change log. */

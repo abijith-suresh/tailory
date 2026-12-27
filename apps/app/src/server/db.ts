@@ -80,6 +80,15 @@ const SCHEMA_STEPS = [
 
   CREATE INDEX change_target ON change (targetKind, targetId, seq);
   `,
+  // What the last restore replaced, as an export, so it can be undone. `restored` identifies what
+  // that restore put there.
+  `
+  CREATE TABLE replaced (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    data TEXT NOT NULL,
+    restored TEXT
+  ) STRICT;
+  `,
 ];
 
 // SQLite's result codes: https://www.sqlite.org/rescode.html

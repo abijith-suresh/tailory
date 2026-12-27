@@ -22,7 +22,7 @@ export type ChangeRow = {
  * How many changes the log keeps. Only an Undo still on screen needs one, so the latest few do; the
  * log would otherwise grow by a whole document with every save.
  */
-const KEPT = 30;
+export const KEPT = 30;
 
 type StoredRow = {
   seq: number;
@@ -92,16 +92,22 @@ export const readChange = (
   return { ...change, before: parse(row), after: next ? parse(next) : now(change.target) };
 };
 
-/** Logs one write, inside the caller's transaction. Returns the change's id. */
-export const recordChange = (
-  { db, actor }: DataContext,
-  target: ChangeTarget,
-  summary: string,
-  before: Version | null,
-  now: string
-): string => {
-  const id = randomUUID();
-  const { lastInsertRowid } = db
+/** A change as the log holds it, with what it was made to as it was before. */
+export type LoggedChange = ChangeRow & { before: Version | null };
+
+/** The whole log, oldest first. */
+export const readLog = (db: Db): LoggedChange[] =>
+  db
+    .prepare("SELECT * FROM change ORDER BY seq")
+    .all()
+    .map((row) => ({ ...toRow(row), before: parse(row) }));
+
+/** Adds a change as given, after the ones there. */
+export const appendChange = (
+  db: Db,
+  { id, target, actor, summary, createdAt, before }: LoggedChange
+) =>
+  db
     .prepare(
       `INSERT INTO change (id, targetKind, targetId, actorKind, actorClient, summary, createdAt, before)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
@@ -113,9 +119,27 @@ export const recordChange = (
       actor.kind,
       actor.kind === "agent" ? actor.client : null,
       summary,
-      now,
+      createdAt,
       before && JSON.stringify(before)
     );
+
+/** Logs one write, inside the caller's transaction. Returns the change's id. */
+export const recordChange = (
+  { db, actor }: DataContext,
+  target: ChangeTarget,
+  summary: string,
+  before: Version | null,
+  now: string
+): string => {
+  const id = randomUUID();
+  const { lastInsertRowid } = appendChange(db, {
+    id,
+    target,
+    actor,
+    summary,
+    createdAt: now,
+    before,
+  });
   db.prepare("DELETE FROM change WHERE seq <= ?").run(Number(lastInsertRowid) - KEPT);
   return id;
 };

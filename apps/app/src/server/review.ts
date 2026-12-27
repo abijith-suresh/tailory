@@ -19,12 +19,15 @@ import { sectionSpec } from "../components/profile/sections";
 import { ORDER, type Path } from "../lib/edits";
 import { plural, preview, quote, sentence } from "../lib/review";
 import {
+  applicationTree,
   type ChangeTarget,
   type DataContext,
   DataError,
+  type DataExport,
   getProfile,
   keepEdits,
   listWaiting,
+  profileTree,
   type Reviewed,
   readPending,
   type ShownEdit,
@@ -32,6 +35,7 @@ import {
   undoChange,
   undoEdits,
   type WaitingEdit,
+  waitingEdits,
 } from "./data";
 import type { WriteResult } from "./pages";
 import {
@@ -354,25 +358,38 @@ const describeProfileEdit = (change: Change, resume: ResumeSchema): Words | null
 
 const PROFILE = { kind: "profile" } as const;
 
-const describeEdit = (ctx: ReadContext, target: ChangeTarget) => {
-  const { resume } = getProfile(ctx);
-  return (change: Change) =>
-    target.kind === "profile"
-      ? describeProfileEdit(change, resume)
-      : describeApplicationEdit(change, resume);
-};
-
-/** What agents changed in `target` that the person hasn't kept or undone. */
-const reviewItems = (ctx: ReadContext, target: ChangeTarget): ReviewItem[] => {
-  const describe = describeEdit(ctx, target);
-  return listWaiting(ctx.db, target).flatMap((edit) => {
-    const said = describe(edit);
+/** The waiting edits of a profile or an application, in words, against `resume`, the profile. */
+const itemsOf = (
+  kind: ChangeTarget["kind"],
+  edits: readonly WaitingEdit[],
+  resume: ResumeSchema
+): ReviewItem[] => {
+  const describe = kind === "profile" ? describeProfileEdit : describeApplicationEdit;
+  return edits.flatMap((edit) => {
+    const said = describe(edit, resume);
     // Nothing to review where the person would see no difference, such as a status moved back.
     if (!said || (said.before !== null && said.before === said.after)) return [];
     const { path, version, agents, at } = edit;
     const who = agents.map((name) => name ?? "Your agent");
     return { ...said, key: path.join("/"), path, version, who, at };
   });
+};
+
+/** What agents changed in `target` that the person hasn't kept or undone. */
+const reviewItems = (ctx: ReadContext, target: ChangeTarget) =>
+  itemsOf(target.kind, listWaiting(ctx.db, target), getProfile(ctx).resume);
+
+/** How many changes wait in an export, counted as the pages show them. */
+export const countWaiting = ({ profile, applications }: DataExport) => {
+  const { resume } = profile;
+  const inProfile = waitingEdits({ current: profileTree(resume), pending: profile.pending });
+  return applications.reduce(
+    (count, { updatedAt: _, pending, ...application }) => {
+      const edits = waitingEdits({ current: applicationTree(application), pending });
+      return count + itemsOf("application", edits, resume).length;
+    },
+    itemsOf("profile", inProfile, resume).length
+  );
 };
 
 export const reviewProfile = (ctx: ReadContext) => reviewItems(ctx, PROFILE);
@@ -423,9 +440,10 @@ export const answerReview = (
   try {
     const answer = verdict === "keep" ? keepEdits : undoEdits;
     const { yours, ...reviewed } = answer(ctx, target, items);
-    const describe = describeEdit(ctx, target);
+    const describe = target.kind === "profile" ? describeProfileEdit : describeApplicationEdit;
+    const { resume } = getProfile(ctx);
     const stays = yours.flatMap(
-      (path) => describe({ path, before: undefined, after: undefined })?.name ?? []
+      (path) => describe({ path, before: undefined, after: undefined }, resume)?.name ?? []
     );
     return { ok: true, value: { ...reviewed, stays: [...new Set(stays)] } };
   } catch (error) {

@@ -1,0 +1,1063 @@
+{
+  "format": "tailory-export",
+  "version": 2,
+  "exportedAt": "2026-12-27T12:00:00.000Z",
+  "profile": {
+    "resume": {
+      "basics": {
+        "name": "Ada Lovelace",
+        "label": "Analyst",
+        "email": "ada@example.com",
+        "phone": "+44 20 7946 0000",
+        "url": "https://example.com",
+        "summary": "Writes about engines.\n\nAnd notes — in “quotes”, with émigré spellings.",
+        "location": {
+          "address": "12 Square",
+          "postalCode": "SW1Y 4JU",
+          "city": "London",
+          "countryCode": "GB",
+          "region": "England"
+        },
+        "profiles": [
+          {
+            "id": "56dbc33a-19cc-41b8-9a2a-3a5fd39b8856",
+            "network": "GitHub",
+            "username": "ada",
+            "url": "https://github.com/ada"
+          },
+          {
+            "id": "2b41b93b-fc7f-4ca4-9bbf-064fe7ea05e6",
+            "network": "LinkedIn",
+            "username": "ada-l",
+            "url": "https://www.linkedin.com/in/ada-l"
+          },
+          {
+            "id": "08d6fa3e-4839-4dfd-9449-032fd6657a87",
+            "network": "Website",
+            "username": "",
+            "url": "https://example.com/?q=a%20b#top"
+          }
+        ],
+        "image": "https://example.com/ada.png"
+      },
+      "work": [
+        {
+          "id": "a335eb99-3211-41ef-9aea-1ed234ec5026",
+          "name": "Acme",
+          "position": "Engineer",
+          "location": "London, UK",
+          "description": "Series B fintech",
+          "url": "https://example.com/about",
+          "startDate": "Mar 2019",
+          "endDate": "Present",
+          "summary": "Led the engine team",
+          "highlights": [
+            {
+              "id": "1c5035b4-c0b9-4956-9341-b85b32b4c90b",
+              "text": "Built the engine (v2)"
+            },
+            {
+              "id": "c467c3f9-c099-451a-9526-31297260a0d2",
+              "text": "Cut run time by 40%"
+            }
+          ]
+        }
+      ],
+      "volunteer": [
+        {
+          "id": "3881068e-0287-413c-a7fc-c185e3099f06",
+          "organization": "Code Club",
+          "position": "Mentor",
+          "url": "https://example.com/about",
+          "startDate": "Mar 2019",
+          "endDate": "Present",
+          "summary": "Fridays",
+          "highlights": [
+            {
+              "id": "70fc11fd-603a-48c7-9162-b9c3543ee746",
+              "text": "Ran sessions"
+            }
+          ]
+        }
+      ],
+      "education": [
+        {
+          "id": "49c9409c-d362-4f85-b8e0-0340d9417e68",
+          "institution": "University of London",
+          "url": "https://example.com/about",
+          "area": "Mathematics",
+          "studyType": "BSc",
+          "startDate": "Mar 2019",
+          "endDate": "2018",
+          "score": "First",
+          "courses": ["Analysis", "Logic"]
+        }
+      ],
+      "awards": [
+        {
+          "id": "05c4954d-ab8b-496b-ba1e-1feac111871d",
+          "title": "Medal",
+          "date": "2020",
+          "awarder": "Royal Society",
+          "summary": "For notes"
+        }
+      ],
+      "certificates": [
+        {
+          "id": "73deb57d-d051-4587-aa4a-e9d7ba137661",
+          "name": "Safety",
+          "date": "Jan 2021",
+          "issuer": "BSI",
+          "url": "https://example.com/cert"
+        }
+      ],
+      "publications": [
+        {
+          "id": "3f010ae1-1950-41f5-a290-dbd18221247c",
+          "name": "Notes",
+          "publisher": "Taylor",
+          "releaseDate": "1843",
+          "url": "https://example.com/notes",
+          "summary": "On the engine"
+        }
+      ],
+      "skills": [
+        {
+          "id": "f5b35867-7a96-42ca-87fe-a19f2bc73a86",
+          "name": "Languages",
+          "level": "Expert",
+          "keywords": ["Ada", "C++", "SQL"]
+        }
+      ],
+      "languages": [
+        {
+          "id": "ebb6681e-bc42-4751-aff5-a0c64731c5e0",
+          "language": "English",
+          "fluency": "Native"
+        }
+      ],
+      "interests": [
+        {
+          "id": "b9d72ce3-bfb9-437c-aeed-35599d50c599",
+          "name": "Music",
+          "keywords": ["Harp"]
+        }
+      ],
+      "references": [
+        {
+          "id": "864353a6-289c-4a5a-a04e-b0a06194551e",
+          "name": "Charles Babbage",
+          "reference": "Excellent"
+        }
+      ],
+      "projects": [
+        {
+          "id": "c09769d8-d553-4b34-bef4-144af9129975",
+          "name": "Engine",
+          "description": "An analytical one",
+          "highlights": [
+            {
+              "id": "333388a6-fef8-4b6d-a67b-fb8b206610c3",
+              "text": "Wrote the first program"
+            }
+          ],
+          "keywords": ["gears"],
+          "startDate": "Mar 2019",
+          "endDate": "Present",
+          "url": "https://example.com/about",
+          "roles": ["Author"],
+          "entity": "Self",
+          "type": "application"
+        }
+      ]
+    },
+    "updatedAt": "2026-12-27T05:26:50.696Z",
+    "pending": {
+      "accepted": {
+        "basics": {
+          "name": "Ada Lovelace",
+          "label": "Engineer",
+          "email": "ada@example.com",
+          "phone": "+44 20 7946 0000",
+          "url": "https://example.com",
+          "summary": "Writes about engines.\n\nAnd notes — in “quotes”, with émigré spellings.",
+          "location": {
+            "address": "12 Square",
+            "postalCode": "SW1Y 4JU",
+            "city": "London",
+            "countryCode": "GB",
+            "region": "England"
+          },
+          "profiles": [
+            {
+              "id": "56dbc33a-19cc-41b8-9a2a-3a5fd39b8856",
+              "network": "GitHub",
+              "username": "ada",
+              "url": "https://github.com/ada"
+            },
+            {
+              "id": "2b41b93b-fc7f-4ca4-9bbf-064fe7ea05e6",
+              "network": "LinkedIn",
+              "username": "ada-l",
+              "url": "https://www.linkedin.com/in/ada-l"
+            },
+            {
+              "id": "08d6fa3e-4839-4dfd-9449-032fd6657a87",
+              "network": "Website",
+              "username": "",
+              "url": "https://example.com/?q=a%20b#top"
+            }
+          ],
+          "image": "https://example.com/ada.png"
+        },
+        "work": [
+          {
+            "id": "a335eb99-3211-41ef-9aea-1ed234ec5026",
+            "name": "Acme",
+            "position": "Engineer",
+            "location": "London, UK",
+            "description": "Series B fintech",
+            "url": "https://example.com/about",
+            "startDate": "Mar 2019",
+            "endDate": "Present",
+            "summary": "Led the engine team",
+            "highlights": [
+              {
+                "id": "1c5035b4-c0b9-4956-9341-b85b32b4c90b",
+                "text": "Built the engine (v2)"
+              },
+              {
+                "id": "c467c3f9-c099-451a-9526-31297260a0d2",
+                "text": "Cut run time by 40%"
+              }
+            ]
+          }
+        ],
+        "volunteer": [
+          {
+            "id": "3881068e-0287-413c-a7fc-c185e3099f06",
+            "organization": "Code Club",
+            "position": "Mentor",
+            "url": "https://example.com/about",
+            "startDate": "Mar 2019",
+            "endDate": "Present",
+            "summary": "Fridays",
+            "highlights": [
+              {
+                "id": "70fc11fd-603a-48c7-9162-b9c3543ee746",
+                "text": "Ran sessions"
+              }
+            ]
+          }
+        ],
+        "education": [
+          {
+            "id": "49c9409c-d362-4f85-b8e0-0340d9417e68",
+            "institution": "University of London",
+            "url": "https://example.com/about",
+            "area": "Mathematics",
+            "studyType": "BSc",
+            "startDate": "Mar 2019",
+            "endDate": "2018",
+            "score": "First",
+            "courses": ["Analysis", "Logic"]
+          }
+        ],
+        "awards": [
+          {
+            "id": "05c4954d-ab8b-496b-ba1e-1feac111871d",
+            "title": "Medal",
+            "date": "2020",
+            "awarder": "Royal Society",
+            "summary": "For notes"
+          }
+        ],
+        "certificates": [
+          {
+            "id": "73deb57d-d051-4587-aa4a-e9d7ba137661",
+            "name": "Safety",
+            "date": "Jan 2021",
+            "issuer": "BSI",
+            "url": "https://example.com/cert"
+          }
+        ],
+        "publications": [
+          {
+            "id": "3f010ae1-1950-41f5-a290-dbd18221247c",
+            "name": "Notes",
+            "publisher": "Taylor",
+            "releaseDate": "1843",
+            "url": "https://example.com/notes",
+            "summary": "On the engine"
+          }
+        ],
+        "skills": [
+          {
+            "id": "f5b35867-7a96-42ca-87fe-a19f2bc73a86",
+            "name": "Languages",
+            "level": "Expert",
+            "keywords": ["Ada", "C++", "SQL"]
+          }
+        ],
+        "languages": [
+          {
+            "id": "ebb6681e-bc42-4751-aff5-a0c64731c5e0",
+            "language": "English",
+            "fluency": "Native"
+          }
+        ],
+        "interests": [
+          {
+            "id": "b9d72ce3-bfb9-437c-aeed-35599d50c599",
+            "name": "Music",
+            "keywords": ["Harp"]
+          }
+        ],
+        "references": [
+          {
+            "id": "864353a6-289c-4a5a-a04e-b0a06194551e",
+            "name": "Charles Babbage",
+            "reference": "Excellent"
+          }
+        ],
+        "projects": [
+          {
+            "id": "c09769d8-d553-4b34-bef4-144af9129975",
+            "name": "Engine",
+            "description": "An analytical one",
+            "highlights": [
+              {
+                "id": "333388a6-fef8-4b6d-a67b-fb8b206610c3",
+                "text": "Wrote the first program"
+              }
+            ],
+            "keywords": ["gears"],
+            "startDate": "Mar 2019",
+            "endDate": "Present",
+            "url": "https://example.com/about",
+            "roles": ["Author"],
+            "entity": "Self",
+            "type": "application"
+          }
+        ]
+      },
+      "made": [
+        {
+          "path": ["basics", "label"],
+          "client": "Claude",
+          "at": "2026-12-27T05:26:50.696Z"
+        }
+      ],
+      "own": []
+    }
+  },
+  "applications": [
+    {
+      "id": "b569d0b9-c23b-438e-8be9-0a5f37ef4a28",
+      "company": "Old",
+      "role": "Writer",
+      "postingUrl": null,
+      "jobDescription": null,
+      "status": "closed",
+      "outcome": "rejected",
+      "offer": false,
+      "archived": true,
+      "createdAt": "2026-12-27T05:26:50.741Z",
+      "statusChangedAt": "2026-12-27T05:26:50.747Z",
+      "appliedAt": "2026-12-27T05:26:50.747Z",
+      "closedAt": "2026-12-27T05:26:50.747Z",
+      "notes": "",
+      "excluded": [],
+      "rewordings": [],
+      "sectionOrder": [
+        "summary",
+        "work",
+        "projects",
+        "education",
+        "volunteer",
+        "awards",
+        "certificates",
+        "skills",
+        "languages",
+        "publications",
+        "interests",
+        "references"
+      ],
+      "templateId": "modern",
+      "pageTarget": null,
+      "autoFit": true,
+      "updatedAt": "2026-12-27T05:26:50.748Z",
+      "pending": null
+    },
+    {
+      "id": "ed46ca0c-6ec6-42be-9e0e-b6a8b11653d3",
+      "company": "Linear",
+      "role": "Designer",
+      "postingUrl": null,
+      "jobDescription": null,
+      "status": "drafting",
+      "outcome": null,
+      "offer": false,
+      "archived": false,
+      "createdAt": "2026-12-27T05:26:50.723Z",
+      "statusChangedAt": "2026-12-27T05:26:50.723Z",
+      "appliedAt": null,
+      "closedAt": null,
+      "notes": "",
+      "excluded": [],
+      "rewordings": [],
+      "sectionOrder": [
+        "summary",
+        "work",
+        "projects",
+        "education",
+        "volunteer",
+        "awards",
+        "certificates",
+        "skills",
+        "languages",
+        "publications",
+        "interests",
+        "references"
+      ],
+      "templateId": "modern",
+      "pageTarget": null,
+      "autoFit": true,
+      "updatedAt": "2026-12-27T05:26:50.723Z",
+      "pending": {
+        "accepted": {
+          "company": "Linear",
+          "role": "Designer",
+          "postingUrl": null,
+          "jobDescription": null,
+          "archived": false,
+          "createdAt": "2026-12-27T05:26:50.723Z",
+          "notes": "",
+          "sectionOrder": [
+            "summary",
+            "work",
+            "projects",
+            "education",
+            "volunteer",
+            "awards",
+            "certificates",
+            "skills",
+            "languages",
+            "publications",
+            "interests",
+            "references"
+          ],
+          "templateId": "modern",
+          "pageTarget": null,
+          "autoFit": true,
+          "standing": {
+            "status": "drafting",
+            "outcome": null,
+            "offer": false,
+            "statusChangedAt": "2026-12-27T05:26:50.723Z",
+            "appliedAt": null,
+            "closedAt": null
+          },
+          "excluded": {},
+          "rewordings": {}
+        },
+        "made": [
+          {
+            "path": ["id"],
+            "client": "Claude",
+            "at": "2026-12-27T05:26:50.723Z"
+          }
+        ],
+        "own": []
+      }
+    },
+    {
+      "id": "0ea677c5-fd1c-4c8d-b96b-10a81dc6f6e6",
+      "company": "Stripe",
+      "role": "Engineer",
+      "postingUrl": "https://example.com/jobs/1",
+      "jobDescription": "Payments.\n\n- Ledgers",
+      "status": "applied",
+      "outcome": null,
+      "offer": false,
+      "archived": false,
+      "createdAt": "2026-12-27T05:26:50.704Z",
+      "statusChangedAt": "2026-12-27T05:26:50.711Z",
+      "appliedAt": "2026-12-27T05:26:50.711Z",
+      "closedAt": null,
+      "notes": "  Spoke to Grace\n",
+      "excluded": ["1c5035b4-c0b9-4956-9341-b85b32b4c90b"],
+      "rewordings": [
+        {
+          "itemId": "basics",
+          "field": "name",
+          "text": "A. Lovelace",
+          "baseText": "Ada"
+        }
+      ],
+      "sectionOrder": [
+        "summary",
+        "work",
+        "projects",
+        "education",
+        "volunteer",
+        "awards",
+        "certificates",
+        "skills",
+        "languages",
+        "publications",
+        "interests",
+        "references"
+      ],
+      "templateId": "modern",
+      "pageTarget": 1,
+      "autoFit": true,
+      "updatedAt": "2026-12-27T05:26:50.718Z",
+      "pending": {
+        "accepted": {
+          "id": "0ea677c5-fd1c-4c8d-b96b-10a81dc6f6e6",
+          "company": "Stripe",
+          "role": "Engineer",
+          "postingUrl": "https://example.com/jobs/1",
+          "jobDescription": "Payments.\n\n- Ledgers",
+          "archived": false,
+          "createdAt": "2026-12-27T05:26:50.704Z",
+          "notes": "  Spoke to Grace\n",
+          "sectionOrder": [
+            "summary",
+            "work",
+            "projects",
+            "education",
+            "volunteer",
+            "awards",
+            "certificates",
+            "skills",
+            "languages",
+            "publications",
+            "interests",
+            "references"
+          ],
+          "templateId": "modern",
+          "pageTarget": null,
+          "autoFit": true,
+          "standing": {
+            "status": "applied",
+            "outcome": null,
+            "offer": false,
+            "statusChangedAt": "2026-12-27T05:26:50.711Z",
+            "appliedAt": "2026-12-27T05:26:50.711Z",
+            "closedAt": null
+          },
+          "excluded": {},
+          "rewordings": {}
+        },
+        "made": [
+          {
+            "path": ["pageTarget"],
+            "client": "Claude",
+            "at": "2026-12-27T05:26:50.718Z"
+          },
+          {
+            "path": ["excluded", "1c5035b4-c0b9-4956-9341-b85b32b4c90b"],
+            "client": "Claude",
+            "at": "2026-12-27T05:26:50.718Z"
+          },
+          {
+            "path": ["rewordings", "basics/name"],
+            "client": "Claude",
+            "at": "2026-12-27T05:26:50.718Z"
+          }
+        ],
+        "own": []
+      }
+    }
+  ],
+  "changes": [
+    {
+      "id": "36518266-29f3-4794-8cc7-e754143f2f4b",
+      "target": {
+        "kind": "profile"
+      },
+      "actor": {
+        "kind": "user"
+      },
+      "summary": "Replaced the profile",
+      "createdAt": "2026-12-27T05:26:50.688Z",
+      "before": {
+        "current": {
+          "basics": {
+            "name": "",
+            "label": "",
+            "email": "",
+            "phone": "",
+            "summary": "",
+            "location": {
+              "city": "",
+              "region": "",
+              "countryCode": ""
+            },
+            "profiles": []
+          },
+          "work": [],
+          "volunteer": [],
+          "education": [],
+          "awards": [],
+          "certificates": [],
+          "publications": [],
+          "skills": [],
+          "languages": [],
+          "interests": [],
+          "references": [],
+          "projects": []
+        },
+        "pending": null
+      }
+    },
+    {
+      "id": "ac59b4df-bdd9-4b5a-89fe-96b14a61c7dc",
+      "target": {
+        "kind": "profile"
+      },
+      "actor": {
+        "kind": "agent",
+        "client": "Claude"
+      },
+      "summary": "Updated the profile",
+      "createdAt": "2026-12-27T05:26:50.696Z",
+      "before": {
+        "current": {
+          "basics": {
+            "name": "Ada Lovelace",
+            "label": "Engineer",
+            "email": "ada@example.com",
+            "phone": "+44 20 7946 0000",
+            "url": "https://example.com",
+            "summary": "Writes about engines.\n\nAnd notes — in “quotes”, with émigré spellings.",
+            "location": {
+              "address": "12 Square",
+              "postalCode": "SW1Y 4JU",
+              "city": "London",
+              "countryCode": "GB",
+              "region": "England"
+            },
+            "profiles": [
+              {
+                "id": "56dbc33a-19cc-41b8-9a2a-3a5fd39b8856",
+                "network": "GitHub",
+                "username": "ada",
+                "url": "https://github.com/ada"
+              },
+              {
+                "id": "2b41b93b-fc7f-4ca4-9bbf-064fe7ea05e6",
+                "network": "LinkedIn",
+                "username": "ada-l",
+                "url": "https://www.linkedin.com/in/ada-l"
+              },
+              {
+                "id": "08d6fa3e-4839-4dfd-9449-032fd6657a87",
+                "network": "Website",
+                "username": "",
+                "url": "https://example.com/?q=a%20b#top"
+              }
+            ],
+            "image": "https://example.com/ada.png"
+          },
+          "work": [
+            {
+              "id": "a335eb99-3211-41ef-9aea-1ed234ec5026",
+              "name": "Acme",
+              "position": "Engineer",
+              "location": "London, UK",
+              "description": "Series B fintech",
+              "url": "https://example.com/about",
+              "startDate": "Mar 2019",
+              "endDate": "Present",
+              "summary": "Led the engine team",
+              "highlights": [
+                {
+                  "id": "1c5035b4-c0b9-4956-9341-b85b32b4c90b",
+                  "text": "Built the engine (v2)"
+                },
+                {
+                  "id": "c467c3f9-c099-451a-9526-31297260a0d2",
+                  "text": "Cut run time by 40%"
+                }
+              ]
+            }
+          ],
+          "volunteer": [
+            {
+              "id": "3881068e-0287-413c-a7fc-c185e3099f06",
+              "organization": "Code Club",
+              "position": "Mentor",
+              "url": "https://example.com/about",
+              "startDate": "Mar 2019",
+              "endDate": "Present",
+              "summary": "Fridays",
+              "highlights": [
+                {
+                  "id": "70fc11fd-603a-48c7-9162-b9c3543ee746",
+                  "text": "Ran sessions"
+                }
+              ]
+            }
+          ],
+          "education": [
+            {
+              "id": "49c9409c-d362-4f85-b8e0-0340d9417e68",
+              "institution": "University of London",
+              "url": "https://example.com/about",
+              "area": "Mathematics",
+              "studyType": "BSc",
+              "startDate": "Mar 2019",
+              "endDate": "2018",
+              "score": "First",
+              "courses": ["Analysis", "Logic"]
+            }
+          ],
+          "awards": [
+            {
+              "id": "05c4954d-ab8b-496b-ba1e-1feac111871d",
+              "title": "Medal",
+              "date": "2020",
+              "awarder": "Royal Society",
+              "summary": "For notes"
+            }
+          ],
+          "certificates": [
+            {
+              "id": "73deb57d-d051-4587-aa4a-e9d7ba137661",
+              "name": "Safety",
+              "date": "Jan 2021",
+              "issuer": "BSI",
+              "url": "https://example.com/cert"
+            }
+          ],
+          "publications": [
+            {
+              "id": "3f010ae1-1950-41f5-a290-dbd18221247c",
+              "name": "Notes",
+              "publisher": "Taylor",
+              "releaseDate": "1843",
+              "url": "https://example.com/notes",
+              "summary": "On the engine"
+            }
+          ],
+          "skills": [
+            {
+              "id": "f5b35867-7a96-42ca-87fe-a19f2bc73a86",
+              "name": "Languages",
+              "level": "Expert",
+              "keywords": ["Ada", "C++", "SQL"]
+            }
+          ],
+          "languages": [
+            {
+              "id": "ebb6681e-bc42-4751-aff5-a0c64731c5e0",
+              "language": "English",
+              "fluency": "Native"
+            }
+          ],
+          "interests": [
+            {
+              "id": "b9d72ce3-bfb9-437c-aeed-35599d50c599",
+              "name": "Music",
+              "keywords": ["Harp"]
+            }
+          ],
+          "references": [
+            {
+              "id": "864353a6-289c-4a5a-a04e-b0a06194551e",
+              "name": "Charles Babbage",
+              "reference": "Excellent"
+            }
+          ],
+          "projects": [
+            {
+              "id": "c09769d8-d553-4b34-bef4-144af9129975",
+              "name": "Engine",
+              "description": "An analytical one",
+              "highlights": [
+                {
+                  "id": "333388a6-fef8-4b6d-a67b-fb8b206610c3",
+                  "text": "Wrote the first program"
+                }
+              ],
+              "keywords": ["gears"],
+              "startDate": "Mar 2019",
+              "endDate": "Present",
+              "url": "https://example.com/about",
+              "roles": ["Author"],
+              "entity": "Self",
+              "type": "application"
+            }
+          ]
+        },
+        "pending": null
+      }
+    },
+    {
+      "id": "52190577-b39b-42e0-b7a4-6ed4e53f8855",
+      "target": {
+        "kind": "application",
+        "id": "0ea677c5-fd1c-4c8d-b96b-10a81dc6f6e6"
+      },
+      "actor": {
+        "kind": "user"
+      },
+      "summary": "Created Stripe, Engineer",
+      "createdAt": "2026-12-27T05:26:50.705Z",
+      "before": null
+    },
+    {
+      "id": "a17e79c0-04e2-470b-bdf1-ac5bbd2f6c54",
+      "target": {
+        "kind": "application",
+        "id": "0ea677c5-fd1c-4c8d-b96b-10a81dc6f6e6"
+      },
+      "actor": {
+        "kind": "user"
+      },
+      "summary": "Changed the status, applied date, notes of Stripe, Engineer",
+      "createdAt": "2026-12-27T05:26:50.711Z",
+      "before": {
+        "current": {
+          "id": "0ea677c5-fd1c-4c8d-b96b-10a81dc6f6e6",
+          "company": "Stripe",
+          "role": "Engineer",
+          "postingUrl": "https://example.com/jobs/1",
+          "jobDescription": "Payments.\n\n- Ledgers",
+          "archived": false,
+          "createdAt": "2026-12-27T05:26:50.704Z",
+          "notes": "",
+          "sectionOrder": [
+            "summary",
+            "work",
+            "projects",
+            "education",
+            "volunteer",
+            "awards",
+            "certificates",
+            "skills",
+            "languages",
+            "publications",
+            "interests",
+            "references"
+          ],
+          "templateId": "modern",
+          "pageTarget": null,
+          "autoFit": true,
+          "standing": {
+            "status": "drafting",
+            "outcome": null,
+            "offer": false,
+            "statusChangedAt": "2026-12-27T05:26:50.704Z",
+            "appliedAt": null,
+            "closedAt": null
+          },
+          "excluded": {},
+          "rewordings": {}
+        },
+        "pending": null
+      }
+    },
+    {
+      "id": "13c38469-bec2-4c3b-98c6-ba6d08e6b7ee",
+      "target": {
+        "kind": "application",
+        "id": "0ea677c5-fd1c-4c8d-b96b-10a81dc6f6e6"
+      },
+      "actor": {
+        "kind": "agent",
+        "client": "Claude"
+      },
+      "summary": "Changed the left-out items, wording, page target of Stripe, Engineer",
+      "createdAt": "2026-12-27T05:26:50.718Z",
+      "before": {
+        "current": {
+          "id": "0ea677c5-fd1c-4c8d-b96b-10a81dc6f6e6",
+          "company": "Stripe",
+          "role": "Engineer",
+          "postingUrl": "https://example.com/jobs/1",
+          "jobDescription": "Payments.\n\n- Ledgers",
+          "archived": false,
+          "createdAt": "2026-12-27T05:26:50.704Z",
+          "notes": "  Spoke to Grace\n",
+          "sectionOrder": [
+            "summary",
+            "work",
+            "projects",
+            "education",
+            "volunteer",
+            "awards",
+            "certificates",
+            "skills",
+            "languages",
+            "publications",
+            "interests",
+            "references"
+          ],
+          "templateId": "modern",
+          "pageTarget": null,
+          "autoFit": true,
+          "standing": {
+            "status": "applied",
+            "outcome": null,
+            "offer": false,
+            "statusChangedAt": "2026-12-27T05:26:50.711Z",
+            "appliedAt": "2026-12-27T05:26:50.711Z",
+            "closedAt": null
+          },
+          "excluded": {},
+          "rewordings": {}
+        },
+        "pending": null
+      }
+    },
+    {
+      "id": "16cf22e0-fe95-4eda-9a6d-3021f19fccdb",
+      "target": {
+        "kind": "application",
+        "id": "ed46ca0c-6ec6-42be-9e0e-b6a8b11653d3"
+      },
+      "actor": {
+        "kind": "agent",
+        "client": "Claude"
+      },
+      "summary": "Created Linear, Designer",
+      "createdAt": "2026-12-27T05:26:50.723Z",
+      "before": null
+    },
+    {
+      "id": "fe7ee877-2f13-412c-b609-351450e3c2d4",
+      "target": {
+        "kind": "application",
+        "id": "cf7d021a-df43-48fd-bf9d-14b8b083d8c4"
+      },
+      "actor": {
+        "kind": "user"
+      },
+      "summary": "Created Gone, Writer",
+      "createdAt": "2026-12-27T05:26:50.729Z",
+      "before": null
+    },
+    {
+      "id": "aff92c81-87d7-4d93-a5d2-abf5d0268045",
+      "target": {
+        "kind": "application",
+        "id": "cf7d021a-df43-48fd-bf9d-14b8b083d8c4"
+      },
+      "actor": {
+        "kind": "agent",
+        "client": "Claude"
+      },
+      "summary": "Deleted Gone, Writer",
+      "createdAt": "2026-12-27T05:26:50.735Z",
+      "before": {
+        "current": {
+          "id": "cf7d021a-df43-48fd-bf9d-14b8b083d8c4",
+          "company": "Gone",
+          "role": "Writer",
+          "postingUrl": null,
+          "jobDescription": null,
+          "archived": false,
+          "createdAt": "2026-12-27T05:26:50.729Z",
+          "notes": "",
+          "sectionOrder": [
+            "summary",
+            "work",
+            "projects",
+            "education",
+            "volunteer",
+            "awards",
+            "certificates",
+            "skills",
+            "languages",
+            "publications",
+            "interests",
+            "references"
+          ],
+          "templateId": "modern",
+          "pageTarget": null,
+          "autoFit": true,
+          "standing": {
+            "status": "drafting",
+            "outcome": null,
+            "offer": false,
+            "statusChangedAt": "2026-12-27T05:26:50.729Z",
+            "appliedAt": null,
+            "closedAt": null
+          },
+          "excluded": {},
+          "rewordings": {}
+        },
+        "pending": null
+      }
+    },
+    {
+      "id": "d56c45f0-ebff-4d12-b423-23a7bc55f522",
+      "target": {
+        "kind": "application",
+        "id": "b569d0b9-c23b-438e-8be9-0a5f37ef4a28"
+      },
+      "actor": {
+        "kind": "user"
+      },
+      "summary": "Created Old, Writer",
+      "createdAt": "2026-12-27T05:26:50.741Z",
+      "before": null
+    },
+    {
+      "id": "e63ebf76-712d-4911-ac1e-9df01238bf8f",
+      "target": {
+        "kind": "application",
+        "id": "b569d0b9-c23b-438e-8be9-0a5f37ef4a28"
+      },
+      "actor": {
+        "kind": "user"
+      },
+      "summary": "Changed the status, outcome, archived, applied date, closed date of Old, Writer",
+      "createdAt": "2026-12-27T05:26:50.748Z",
+      "before": {
+        "current": {
+          "id": "b569d0b9-c23b-438e-8be9-0a5f37ef4a28",
+          "company": "Old",
+          "role": "Writer",
+          "postingUrl": null,
+          "jobDescription": null,
+          "archived": false,
+          "createdAt": "2026-12-27T05:26:50.741Z",
+          "notes": "",
+          "sectionOrder": [
+            "summary",
+            "work",
+            "projects",
+            "education",
+            "volunteer",
+            "awards",
+            "certificates",
+            "skills",
+            "languages",
+            "publications",
+            "interests",
+            "references"
+          ],
+          "templateId": "modern",
+          "pageTarget": null,
+          "autoFit": true,
+          "standing": {
+            "status": "drafting",
+            "outcome": null,
+            "offer": false,
+            "statusChangedAt": "2026-12-27T05:26:50.741Z",
+            "appliedAt": null,
+            "closedAt": null
+          },
+          "excluded": {},
+          "rewordings": {}
+        },
+        "pending": null
+      }
+    }
+  ]
+}

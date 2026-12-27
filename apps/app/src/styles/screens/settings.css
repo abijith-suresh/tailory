@@ -59,7 +59,7 @@
     display: grid;
     gap: 0.125rem;
     flex: 1;
-    min-width: min(100%, 13.75rem);
+    min-width: min(100%, 12.5rem);
   }
 
   .settings-row__name {
@@ -116,6 +116,32 @@
   .confirm-dialog__text {
     margin-bottom: var(--space-4);
     color: var(--color-fg-muted);
+  }
+
+  .confirm-dialog__text p + p {
+    margin-top: var(--space-2);
+  }
+
+  /* The copy a restore would delete. */
+  .replacement-drops {
+    margin-bottom: var(--space-4);
+  }
+
+  /* What an export holds, before it replaces anything. */
+  .export-summary {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-1) var(--space-4);
+    margin-block: 0 var(--space-4);
+  }
+
+  .export-summary dt {
+    color: var(--color-fg-muted);
+  }
+
+  .export-summary dd {
+    margin: 0;
+    overflow-wrap: anywhere;
   }
 
   @media (max-width: 45rem) {

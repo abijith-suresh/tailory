@@ -53,7 +53,7 @@ export const readApplication = (db: Db, id: string): ApplicationRecord | null =>
   return row ? toRecord(row) : null;
 };
 
-const emptyProfile = (): ResumeSchema => normalizeResume(structuredClone(EMPTY_RESUME));
+export const emptyProfile = (): ResumeSchema => normalizeResume(structuredClone(EMPTY_RESUME));
 
 /** The profile, empty before the first write. */
 export const readProfile = (db: Db): ProfileRecord => {
@@ -91,7 +91,7 @@ export const applicationTree = (application: Application): Tree => {
   };
 };
 
-const toApplication = (tree: Tree, profile: ResumeSchema): Application => {
+export const toApplication = (tree: Tree, profile: ResumeSchema): Application => {
   const { standing, excluded, rewordings, ...rest } = tree;
   const present = (group: unknown) =>
     Object.entries(group as Tree).filter(([, value]) => value !== undefined);
@@ -151,8 +151,44 @@ export const readPending = (db: Db): string[] =>
     .all()
     .map((row) => (row as { id: string }).id);
 
+/** The profile's row as given. */
+export const putProfile = (
+  db: Db,
+  resume: ResumeSchema,
+  updatedAt: string,
+  pending: Pending | null
+) => {
+  db.prepare(
+    "INSERT OR REPLACE INTO profile (id, updatedAt, resume, pending) VALUES (1, ?, ?, ?)"
+  ).run(updatedAt, JSON.stringify(resume), pending && JSON.stringify(pending));
+};
+
+/** An application's row as given. */
+export const putApplication = (
+  db: Db,
+  { id, company, role, status, archived, createdAt, ...data }: Application,
+  updatedAt: string,
+  pending: Pending | null
+) => {
+  db.prepare(
+    `INSERT OR REPLACE INTO application
+       (id, company, role, status, archived, createdAt, updatedAt, data, pending)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    id,
+    company,
+    role,
+    status,
+    archived ? 1 : 0,
+    createdAt,
+    updatedAt,
+    JSON.stringify(data),
+    pending && JSON.stringify(pending)
+  );
+};
+
 const store = (db: Db, target: ChangeTarget, version: Version | null, now: string) => {
-  const pending = version?.pending ? JSON.stringify(version.pending) : null;
+  const pending = version?.pending ?? null;
   if (target.kind === "profile") {
     const resume = version?.current ?? null;
     // An empty profile is no profile, unless its emptying waits for review.
@@ -160,24 +196,14 @@ const store = (db: Db, target: ChangeTarget, version: Version | null, now: strin
       db.exec("DELETE FROM profile");
       return;
     }
-    db.prepare(
-      "INSERT OR REPLACE INTO profile (id, updatedAt, resume, pending) VALUES (1, ?, ?, ?)"
-    ).run(now, JSON.stringify(resume), pending);
+    putProfile(db, resume as unknown as ResumeSchema, now, pending);
     return;
   }
   if (!version) {
     db.prepare("DELETE FROM application WHERE id = ?").run(target.id);
     return;
   }
-  const { id, company, role, status, archived, createdAt, ...data } = toApplication(
-    version.current,
-    readProfile(db).resume
-  );
-  db.prepare(
-    `INSERT OR REPLACE INTO application
-       (id, company, role, status, archived, createdAt, updatedAt, data, pending)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(id, company, role, status, archived ? 1 : 0, createdAt, now, JSON.stringify(data), pending);
+  putApplication(db, toApplication(version.current, readProfile(db).resume), now, pending);
 };
 
 /** Stores what only a review changed, so the document keeps its time. */

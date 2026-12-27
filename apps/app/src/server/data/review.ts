@@ -39,8 +39,12 @@ const waitingIn = ({ current, pending }: Version): Edit[] =>
  */
 export const listWaiting = (db: Db, target: ChangeTarget): WaitingEdit[] => {
   const version = readVersion(db, target);
-  if (!version) return [];
-  return waitingIn(version).map((edit) => {
+  return version ? waitingEdits(version) : [];
+};
+
+/** The same for a version from anywhere, such as an export. */
+export const waitingEdits = (version: Version): WaitingEdit[] =>
+  waitingIn(version).map((edit) => {
     const made = (version.pending?.made ?? []).filter(({ path }) => overlaps(path, edit.path));
     return {
       ...edit,
@@ -53,7 +57,6 @@ export const listWaiting = (db: Db, target: ChangeTarget): WaitingEdit[] => {
           .at(-1) ?? "",
     };
   });
-};
 
 /** An edit as the page showed it. */
 export type ShownEdit = Pick<WaitingEdit, "path" | "version">;

@@ -712,7 +712,7 @@ describe("the data layer", () => {
       const exported = exportEverything(you, new Date("2026-11-28T00:00:00.000Z"));
       expect(exported).toMatchObject({
         format: "tailory-export",
-        version: 1,
+        version: 2,
         exportedAt: "2026-11-28T00:00:00.000Z",
         profile: { resume: { basics: { name: "Alice" } } },
       });

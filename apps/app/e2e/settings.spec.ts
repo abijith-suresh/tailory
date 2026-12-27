@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { FIRST_RUN, fillProfile } from "./helpers";
+import { eraseAll, FIRST_RUN, fillProfile } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 /**
@@ -8,17 +8,6 @@ import { expect, type Page, test } from "./test";
  */
 
 const settingsNav = (page: Page) => page.getByRole("navigation", { name: "Settings" });
-
-/** Erases everything through Settings › Data, the way a person would. */
-async function eraseAll(page: Page) {
-  await page.goto("/settings/data");
-  await page.getByRole("button", { name: "Erase…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Erase all data?" });
-  await dialog.getByLabel("Type erase to confirm").fill("erase");
-  await dialog.getByRole("button", { name: "Erase everything" }).click();
-  await page.waitForURL((url) => url.pathname === "/");
-  await expect(page.getByRole("heading", { level: 1, name: FIRST_RUN })).toBeVisible();
-}
 
 test("Settings has General, Agents and Data", async ({ page }) => {
   await page.goto("/settings");

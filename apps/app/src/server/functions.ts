@@ -11,7 +11,8 @@ import {
   getBoardView,
   listPageResults,
 } from "./pages";
-import { asUser } from "./state";
+import { undoFromSettings } from "./restore";
+import { asUser, getDb } from "./state";
 
 // ── Applications ─────────────────────────────────────────────────────────────────────────────
 
@@ -59,6 +60,11 @@ export async function getDownloadUrl(id: string, format: "pdf" | "json") {
 /** The profile and every application, as one JSON file to save. */
 export async function exportAllData() {
   return exportFile(asUser());
+}
+
+/** Brings back what the last restore replaced: the copy the page showed, made at `until`. */
+export async function undoLastRestore(until: string) {
+  return undoFromSettings(getDb(), String(until));
 }
 
 /** Erases the profile, every application and the change log. */
