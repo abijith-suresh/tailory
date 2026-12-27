@@ -54,6 +54,22 @@ describe("layOutText", () => {
     expect(layOutText([page(...pieces)], false)).toBe(lines.join("\n"));
   });
 
+  it("takes no label under a job for the heading of a section", () => {
+    const lines = [
+      "Experience",
+      "Northwind",
+      "Achievements:",
+      "Contoso",
+      "Achievements:",
+      "Skills",
+    ];
+    const pieces = lines.map((text, index) => piece(text, 40, 700 - index * 14));
+    expect(layOutText([page(...pieces)], false).match(/# .*/g)).toEqual([
+      "# Experience",
+      "# Skills",
+    ]);
+  });
+
   it("parts an address that fills its column from the text of the next one", () => {
     const jobs = ["Experience", "Northwind", "Analyst", "Leeds", "Contoso", "Clerk"];
     const contact = ["Contact", "a.long.address@mail.example.com", "Skills", "Audit", "Payroll"];
