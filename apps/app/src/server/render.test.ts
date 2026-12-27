@@ -1,8 +1,11 @@
 import { inflateSync } from "node:zlib";
 import {
+  buildPdfDocument,
+  createPageMeasurer,
   EMPTY_RESUME,
   type FitResult,
   parseJsonResumeDocument,
+  RESUME_SECTION_KEYS,
   ResumeExportValidationError,
   TEMPLATE_IDS,
 } from "@tailory/core";
@@ -219,6 +222,27 @@ describe("printProfilePreview", () => {
     if (!printed) throw new Error("nothing printed");
     expect(printed.pages).toBe(1);
     expect(printed.blocks[0]).toMatchObject({ page: 1, section: "basics" });
+  });
+});
+
+describe("the gap above a section heading", () => {
+  it.each(TEMPLATE_IDS)("is the same whatever stands above it in %s", async (template) => {
+    const resume = parseJsonResumeDocument({
+      basics: { name: "A" },
+      work: [{ name: "Co", position: "Lead" }],
+      projects: [{ name: "P", roles: ["Lead"] }],
+      education: [{ institution: "U", studyType: "BA" }],
+      certificates: [{ name: "C", issuer: "I" }],
+      skills: [{ name: "S" }],
+    });
+    const doc = buildPdfDocument(resume, template, { sectionOrder: RESUME_SECTION_KEYS });
+    const { blocks } = await createPageMeasurer(loadPdfMake)(doc);
+    const tops = ["work", "projects", "education", "certificates", "skills"].map(
+      (section) => blocks.find(({ id }) => id.endsWith(`@${section}`))?.top ?? Number.NaN
+    );
+    // Each of these sections holds a name and the line under it, so the headings stand equally far apart.
+    const steps = tops.slice(1).map((top, index) => top - (tops[index] ?? Number.NaN));
+    for (const step of steps) expect(Math.abs(step - (steps[0] ?? 0))).toBeLessThan(1);
   });
 });
 

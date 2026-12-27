@@ -65,6 +65,7 @@ describe("a project's link", () => {
     "has a gap before the next project (%o)",
     (build) => {
       const resume = createTemplateFixture();
+      resume.projects = [...(resume.projects ?? []), { id: "next", name: "Next" }];
       const model = build(resume, resolveResumeDesignSettings({ template: "minimal" }));
       const projects = model.sections.find((section) => section.id === "projects");
       expect(projects?.entries?.[0]?.spacerAfter).toBeGreaterThan(0);

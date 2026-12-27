@@ -39,6 +39,9 @@ function mark(nodes: Content[], anchor: string): Content[] {
 const entryAnchor = (section: ResumeSectionModel, entry: ResumeEntryModel) =>
   entry.itemId ? `${section.id}/${entry.itemId}` : section.id;
 
+/** A margin, not an empty line: at the foot of a page a line would move on and open the next one. */
+const space = (points: number) => ({ stack: [], margin: spacing.after(points) }) satisfies Content;
+
 const hasBody = (entry: ResumeEntryModel) =>
   Boolean(entry.body || entry.details?.length || entry.bullets?.length || entry.address);
 
@@ -54,10 +57,7 @@ function renderEntryBody(
     ),
     ...renderBulletLines(entry.bullets, { marker: "-", style: bulletStyle }),
     ...(entry.address ? [{ ...entry.address, style: "link" } satisfies Content] : []),
-    // A margin, not an empty line: at the foot of a page a line would move on and open the next one.
-    ...(entry.spacerAfter
-      ? [{ stack: [], margin: spacing.after(entry.spacerAfter) } satisfies Content]
-      : []),
+    ...(entry.spacerAfter ? [space(entry.spacerAfter)] : []),
   ];
 }
 
@@ -116,7 +116,7 @@ function renderModernSection(section: ResumeSectionModel, model: ResumeRenderMod
   const body =
     section.kind === "text"
       ? // The same gap under the rule as above a section's first entry.
-        mark([{ text: section.text ?? "", style: "body", margin: spacing.y(6, 6) }], section.id)
+        mark([{ text: section.text ?? "", style: "body", margin: spacing.before(6) }], section.id)
       : (section.entries ?? []).flatMap((entry) =>
           mark(
             [
@@ -139,13 +139,13 @@ function renderModernSection(section: ResumeSectionModel, model: ResumeRenderMod
           )
         );
 
-  return [title, ...body];
+  return [title, ...body, space(12)];
 }
 
 function renderCompactSection(section: ResumeSectionModel, model: ResumeRenderModel): Content[] {
   const body =
     section.kind === "text"
-      ? [{ text: section.text ?? "", style: "body", margin: spacing.after(6) } satisfies Content]
+      ? [{ text: section.text ?? "", style: "body" } satisfies Content]
       : (section.entries ?? []).flatMap((entry) =>
           mark(
             [
@@ -177,6 +177,7 @@ function renderCompactSection(section: ResumeSectionModel, model: ResumeRenderMo
         headlineLevel: 1,
       } satisfies Content,
       ...body,
+      space(4),
       ...(section.dividerAfter
         ? [
             renderDivider({
