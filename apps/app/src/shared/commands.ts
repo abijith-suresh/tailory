@@ -141,6 +141,7 @@ ${Object.entries(entries)
   .map(([section, fields]) => `  ${section.padEnd(13)} ${names(fields)}`)
   .join("\n")}
 highlights are the bullets. They, keywords, roles and courses are lists of text; the rest is text.
+A skill with keywords is a group, which prints as "name: keywords". A skill on its own takes only a name.
 Write dates as "2022-03", "Mar 2022" or "2022", and "Present" for the end of what still goes on.
 
 ${SECTION_ORDER_NOTE}
@@ -245,7 +246,10 @@ Tailory doesn't keep`,
     example: `tailory profile update --input - <<'EOF'
 {
   "basics": { "label": "Staff engineer" },
-  "add": [{ "entryId": "<entry id>", "bullet": "Led the team's move to TypeScript." }],
+  "add": [
+    { "entryId": "<entry id>", "bullet": "Led the team's move to TypeScript." },
+    { "section": "skills", "entry": { "name": "TypeScript" } }
+  ],
   "change": [{ "id": "<bullet id>", "fields": { "text": "Cut the site's load time by 40%." } }]
 }
 EOF`,
