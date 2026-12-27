@@ -12,7 +12,7 @@ import {
   saveProfile,
   toResumeInput,
 } from "./profile-page";
-import { takeBackChange } from "./review";
+import { answerReview, takeBackChange } from "./review";
 import { freshDatabase } from "./testing/database";
 
 const resume = (name: string, bullets: string[] = []): ResumeSchema => ({
@@ -208,6 +208,38 @@ describe("the Profile page's server side", () => {
 
       ok(importProfile(you, grace, "grace.pdf", true));
       expect(getProfile(you).resume.basics).toMatchObject({ name: "Grace" });
+    });
+
+    it("asks before it replaces a profile an agent emptied", () => {
+      ok(saveProfile(you, json(loadProfile(you).resume), resume("Ada")));
+      updateProfile(agent, () => structuredClone(EMPTY_RESUME));
+
+      const grace = json(resume("Grace"));
+      expect(importProfile(you, grace, "grace.pdf", false)).toEqual({ ok: false, reason: "taken" });
+      expect(loadProfile(you).review).not.toEqual([]);
+      ok(importProfile(you, grace, "grace.pdf", true));
+      expect(loadProfile(you).review).toEqual([]);
+    });
+
+    it("leaves an agent's section order waiting, as the file says nothing of it", () => {
+      ok(saveProfile(you, json(loadProfile(you).resume), resume("Ada")));
+      updateProfile(agent, (current) => ({
+        ...current,
+        basics: { ...current.basics, label: "Mathematician" },
+        sectionOrder: ["skills", "work"],
+      }));
+      const order = getProfile(you).resume.sectionOrder;
+
+      const imported = ok(importProfile(you, json(resume("Grace")), "grace.pdf", true));
+      expect(imported.resume.sectionOrder).toEqual(order);
+      expect(imported.review).toMatchObject([
+        { title: "changed the section order", who: ["Claude Code"] },
+      ]);
+
+      const items = imported.review.map(({ path, version }) => ({ path: [...path], version }));
+      expect(answerReview(you, "undo", { target: { kind: "profile" }, items }).ok).toBe(true);
+      expect(loadProfile(you)).toMatchObject({ resume: { basics: { name: "Grace" } }, review: [] });
+      expect(getProfile(you).resume.sectionOrder).not.toEqual(order);
     });
 
     it("keeps file names short and on one line in the log", () => {

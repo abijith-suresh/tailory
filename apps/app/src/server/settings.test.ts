@@ -7,6 +7,7 @@ import {
   replaceProfile,
   updateProfile,
 } from "./data";
+import { answerReview, reviewProfile } from "./review";
 import { isEmptyInstall } from "./settings";
 import { freshDatabase } from "./testing/database";
 
@@ -35,6 +36,17 @@ describe("isEmptyInstall", () => {
   it("is true again when the profile is cleared back to nothing", () => {
     replaceProfile(ctx, named("Maya Fernandes"));
     updateProfile(ctx, () => structuredClone(EMPTY_RESUME), "Cleared");
+    expect(isEmptyInstall(ctx)).toBe(true);
+  });
+
+  it("is false for a profile an agent emptied, until that is kept", () => {
+    replaceProfile(ctx, named("Maya Fernandes"));
+    const agent: DataContext = { ...ctx, actor: { kind: "agent", client: "Claude" } };
+    updateProfile(agent, () => structuredClone(EMPTY_RESUME));
+    expect(isEmptyInstall(ctx)).toBe(false);
+
+    const items = reviewProfile(ctx).map(({ path, version }) => ({ path: [...path], version }));
+    answerReview(ctx, "keep", { target: { kind: "profile" }, items });
     expect(isEmptyInstall(ctx)).toBe(true);
   });
 

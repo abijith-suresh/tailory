@@ -42,9 +42,22 @@ describe("normalizeUrl", () => {
       "https://en.wikipedia.org/wiki/Rust_(programming_language)",
     ],
     ["https://acme.com/careers).", "https://acme.com/careers"],
+    ["example.com?x=1", "https://example.com/?x=1"],
+    ["example.com#work", "https://example.com/#work"],
+    ["example.com:8080/x", "https://example.com:8080/x"],
+    ["müller.de", "https://müller.de"],
+    ["https://Müller.de/über?x=1", "https://müller.de/%C3%BCber?x=1"],
+    ["пример.рф", "https://пример.рф"],
+    ["xn--mller-kva.de", "https://xn--mller-kva.de"],
   ])("reads %s", (text, url = text) => {
     expect(normalizeUrl(text)).toBe(url);
+    expect(normalizeUrl(url)).toBe(url);
   });
+
+  it.each(["mailto:ada@example.com", "ada@example.com", "my site", "hello", "doi:10.1/x"])(
+    "takes %s for no web address",
+    (text) => expect(normalizeUrl(text)).toBeUndefined()
+  );
 });
 
 describe("what is stored reads back as itself", () => {
@@ -71,6 +84,9 @@ describe("what is stored reads back as itself", () => {
     "http://a.compresent./",
     "github.com/-.\u0000.",
     "https://github.com/%20a%20",
+    "müller。de",
+    "http://ſtraße.de:80/ß",
+    "https://İstanbul.example.",
   ])("cleans %j once and for all", (value) => {
     const once = cleaned(value);
 
@@ -81,6 +97,7 @@ describe("what is stored reads back as itself", () => {
     const started = performance.now();
 
     expect(normalizeUrl(`https://a.com/x${")".repeat(40_000)}`)).toBe("https://a.com/x");
+    for (const run of ["ü", "ü.", "a.", "a"]) normalizeUrl(`${run.repeat(50_000)}!`);
     expect(cleaned(`${".".repeat(100_000)}x`).work?.[0]?.startDate).toHaveLength(100_001);
     expect(performance.now() - started).toBeLessThan(2000);
   });

@@ -1,3 +1,5 @@
+import { join } from "node:path";
+
 import { ensureProfile, firstPass, profileIds, REWORDS } from "./agent";
 import { holdSaves } from "./helpers";
 import { claude, expect, type Page, test } from "./tailory";
@@ -462,6 +464,32 @@ test("what is typed in a list saves as it is typed, and an agent's list doesn't 
   await expect(field).toHaveValue("Go, , Rust,");
   await field.blur();
   await expect(field).toHaveValue("COBOL");
+});
+
+test("an import waits for the answer to what both changed", async ({ page }) => {
+  await openProfile(page);
+  const field = page.getByRole("textbox", { name: "Headline" });
+  const release = await holdSaves(page, "saveProfileEdit");
+  await field.fill("Principal engineer");
+  await claude.call("profile update", { basics: { label: "Director" } });
+  release();
+  const question = page.getByRole("dialog", { name: "Claude Code changed the headline too" });
+  await expect(question).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Import a resume" }).click();
+  const dialog = page.getByRole("dialog", { name: "Import a resume" });
+  await dialog
+    .locator('input[type="file"]')
+    .setInputFiles(join(import.meta.dirname, "fixtures/short.json"));
+  await dialog.getByRole("button", { name: "Replace my profile" }).click();
+  await question.getByRole("button", { name: "Use yours" }).click();
+  await expect(question).toBeHidden();
+  await expect(field).toHaveValue("Principal engineer");
+  await expect
+    .poll(async () => (await claude.call("profile get")).profile)
+    .toMatchObject({ basics: { label: "Principal engineer" } });
+  await dialog.getByRole("button", { name: "Close" }).click();
 });
 
 for (const choice of ["Use yours", "Use theirs"] as const) {

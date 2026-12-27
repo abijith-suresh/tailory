@@ -4,6 +4,7 @@
 
 import {
   type ApplicationOutcome,
+  type EntrySection,
   formatDateRange,
   indexProfileItems,
   profileSectionOrder,
@@ -103,11 +104,35 @@ const words = (name: string, more: Partial<Words> = {}): Words => ({
 const aboutLine = (text: string, title: string, verb: string, more: Partial<Words>): Words =>
   words(quote(text), { title, label: `${verb}: ${preview(text, 80)}`, ...more });
 
-const orderText = (order: unknown, profile: ResumeSchema) =>
-  (order as ResumeSectionKey[])
-    .filter((key) => (key === "summary" ? profile.basics.summary : profile[key]?.length))
-    .map((key) => SECTION_LABELS[key])
-    .join(", ");
+/** What each side says in short, or in full where that is the same for both. */
+const tellApart = <T>(
+  sides: readonly [unknown, unknown],
+  short: (side: unknown) => T,
+  full: (side: unknown) => T
+): { before: T; after: T } => {
+  const [before, after] = sides.map(short) as [T, T];
+  if (before !== after) return { before, after };
+  const [wasFull, nowFull] = sides.map(full) as [T, T];
+  return { before: wasFull, after: nowFull };
+};
+
+/** The sections that print, or all of them where only the empty ones moved. */
+const sectionOrders = (before: unknown, after: unknown, profile: ResumeSchema) => {
+  const text = (order: unknown, all: boolean) =>
+    order
+      ? (order as ResumeSectionKey[])
+          .filter(
+            (key) => all || (key === "summary" ? profile.basics.summary : profile[key]?.length)
+          )
+          .map((key) => SECTION_LABELS[key])
+          .join(", ")
+      : null;
+  return tellApart(
+    [before, after],
+    (order) => text(order, false),
+    (order) => text(order, true)
+  );
+};
 
 // ── An application ───────────────────────────────────────────────────────────────────────────
 
@@ -211,8 +236,7 @@ const describeApplicationEdit = (
     case "sectionOrder":
       return words("the section order", {
         part: "the section order",
-        before: before ? orderText(before, profile) : null,
-        after: after ? orderText(after, profile) : null,
+        ...sectionOrders(before, after, profile),
       });
     default: {
       const { name, text } = APPLICATION_FIELDS[key] ?? { name: key };
@@ -258,6 +282,9 @@ const LOCATION_NAMES: Record<string, string> = {
 const fieldText = (value: unknown): string =>
   Array.isArray(value) ? value.join(", ") : (formatDateRange(str(value)) ?? "");
 
+/** A field as it is kept, where that prints the same: a day in a month, a comma in a skill. */
+const keptText = (value: unknown): string => (Array.isArray(value) ? value.join("\n") : str(value));
+
 /** An entry with all it says, a line each. */
 const entryText = (section: Parameters<typeof entryTitle>[0], entry: AnyEntry) =>
   [
@@ -268,6 +295,26 @@ const entryText = (section: Parameters<typeof entryTitle>[0], entry: AnyEntry) =
   ]
     .filter(Boolean)
     .join("\n");
+
+/** What to call each entry in a list: its title, and what tells it from another of that title. */
+const entryLines = (section: EntrySection, entries: readonly AnyEntry[]) => {
+  const dates = sectionSpec(section)?.dates;
+  const names = [
+    (entry: AnyEntry) => entryTitle(section, entry),
+    (entry: AnyEntry) => {
+      const when = dates && formatDateRange(str(entry[dates.start]), str(entry[dates.end ?? ""]));
+      return joined(", ", entryTitle(section, entry), when);
+    },
+    ({ id: _, highlights, ...fields }: AnyEntry) =>
+      [...Object.values(fields).map(fieldText), ...(highlights ?? []).map((line) => line.text)]
+        .filter(Boolean)
+        .join(", "),
+  ].map((name) => entries.map(name));
+  return entries.map(({ id }, at) => {
+    const own = names.find((all) => all[at] && all.indexOf(all[at]) === all.lastIndexOf(all[at]));
+    return { id, text: (own ?? names.at(-1))?.[at] ?? "" };
+  });
+};
 
 const verbFor = (before: unknown, after: unknown) =>
   before ? (after ? "changed" : "removed") : "added";
@@ -287,13 +334,16 @@ const describeBasics = ([, field = "", id]: Path, { before, after }: Change): Wo
     const link = (after ?? before) as Link | undefined;
     const name = link?.network ? `the ${link.network} link` : "a link";
     const title = `${verbFor(before, after)} ${name}`;
-    // A link without an address prints its network and username.
-    const text = (side: unknown) => {
+    // A link without an address prints its network and username. An export has all three.
+    const text = (full: boolean) => (side: unknown) => {
       if (!side) return null;
       const { network, username, url } = side as Link;
-      return str(url) || joined(": ", network, username);
+      const named = joined(": ", network, username);
+      const inUrl = str(url).toLowerCase().includes(str(username).toLowerCase());
+      return full || !inUrl ? joined("\n", url, named) : str(url) || named;
     };
-    return words(name, { ...more, title, label: title, before: text(before), after: text(after) });
+    const sides = tellApart([before, after], text(false), text(true));
+    return words(name, { ...more, title, label: title, ...sides });
   }
   if (field === "location" && id) {
     return aboutField(LOCATION_NAMES[id] ?? id, str(before), str(after), more);
@@ -306,15 +356,10 @@ export const describeProfileEdit = (change: Change, resume: ResumeSchema): Words
   const { path, before, after } = change;
   const [section = "", id, field, lineId] = path;
   if (section === "sectionOrder") {
-    const text = (order: unknown) =>
-      orderText(
-        profileSectionOrder({ ...resume, sectionOrder: order as ResumeSectionKey[] }),
-        resume
-      );
+    const [was, now] = [before, after].map((sectionOrder) => profileSectionOrder({ sectionOrder }));
     return words("the section order", {
       part: "the section order",
-      before: text(before),
-      after: text(after),
+      ...sectionOrders(was, now, resume),
     });
   }
   if (!isEntrySection(section)) return describeBasics(path, change);
@@ -331,8 +376,8 @@ export const describeProfileEdit = (change: Change, resume: ResumeSchema): Words
   };
   const entries = entriesOf(resume, section);
   if (id === ORDER) {
-    const items = entries.map((item) => ({ id: item.id, text: entryTitle(section, item) }));
-    return words(`the order of ${SECTION_NAMES[section]}`, { ...inSection, ...orders(items) });
+    const lines = orders(entryLines(section, entries));
+    return words(`the order of ${SECTION_NAMES[section]}`, { ...inSection, ...lines });
   }
   const entry =
     entries.find((other) => other.id === id) ??
@@ -355,7 +400,8 @@ export const describeProfileEdit = (change: Change, resume: ResumeSchema): Words
     const label = sectionSpec(section)?.fields.find((spec) => spec.key === field)?.label ?? field;
     const name = `the ${label.toLowerCase()} of ${entryName}`;
     const title = `${verbFor(before, after)} the ${label.toLowerCase()}`;
-    return { ...aboutField(name, fieldText(before), fieldText(after), more), title };
+    const { before: was, after: now } = tellApart([before, after], fieldText, keptText);
+    return { ...aboutField(name, was, now, more), title };
   }
   if (lineId === ORDER) {
     const lines = orders(entry.highlights ?? []);
@@ -375,6 +421,13 @@ export const describeProfileEdit = (change: Change, resume: ResumeSchema): Words
 
 const PROFILE = { kind: "profile" } as const;
 
+/** Kept with a time or a note of their own, which can differ where nothing the person sees does. */
+const WITH_NOTES: ReadonlySet<string | undefined> = new Set([
+  "standing",
+  "rewordings",
+  "sectionOrder",
+]);
+
 /** The waiting edits of a profile or an application, in words, against `resume`, the profile. */
 const itemsOf = (
   kind: ChangeTarget["kind"],
@@ -384,8 +437,13 @@ const itemsOf = (
   const describe = kind === "profile" ? describeProfileEdit : describeApplicationEdit;
   return edits.flatMap((edit) => {
     const said = describe(edit, resume);
-    // Nothing to review where the person would see no difference, such as a status moved back.
-    if (!said || (said.before !== null && said.before === said.after)) return [];
+    // Nothing to review in a status moved there and back, or the usual section order spelled out.
+    // Anything else that differs is shown, even where its words come out the same.
+    if (
+      !said ||
+      (WITH_NOTES.has(edit.path[0]) && said.before !== null && said.before === said.after)
+    )
+      return [];
     const { path, version, agents, at } = edit;
     const who = agents.map((name) => name ?? "Your agent");
     return { ...said, key: path.join("/"), path, version, who, at };

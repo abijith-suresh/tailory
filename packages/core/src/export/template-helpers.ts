@@ -59,7 +59,9 @@ export function toClickableHref(url?: string): string | undefined {
 
   try {
     const parsed = new URL(candidate);
-    return /^https?:$/i.test(parsed.protocol) ? candidate : undefined;
+    if (!/^https?:$/i.test(parsed.protocol)) return undefined;
+    // A link in a file is ASCII, so müller.de is spelled the way browsers ask for it.
+    return /^\p{ASCII}*$/u.test(candidate) ? candidate : parsed.href;
   } catch {
     return undefined;
   }

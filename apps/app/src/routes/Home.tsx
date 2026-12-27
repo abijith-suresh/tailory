@@ -37,12 +37,24 @@ function Applications() {
                 <h1 class="page-title">Applications</h1>
                 <NewApplication />
               </div>
-              <EmptyState
-                title="No applications yet"
-                actions={<LinkButton href="/settings/agents">Set up your agent</LinkButton>}
+              <Show
+                when={board().profileWaits}
+                fallback={
+                  <EmptyState
+                    title="No applications yet"
+                    actions={<LinkButton href="/settings/agents">Set up your agent</LinkButton>}
+                  >
+                    <p>Ask your agent to tailor your resume for a job, or add one yourself.</p>
+                  </EmptyState>
+                }
               >
-                <p>Ask your agent to tailor your resume for a job, or add one yourself.</p>
-              </EmptyState>
+                <EmptyState
+                  title="No applications yet"
+                  actions={<LinkButton href="/profile">Review your profile</LinkButton>}
+                >
+                  <p>An agent’s changes to your profile are waiting for review.</p>
+                </EmptyState>
+              </Show>
             </>
           }
         >

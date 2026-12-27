@@ -31,14 +31,13 @@ describe("siteFromUrl", () => {
     });
     expect(siteFromUrl("  ")).toBeNull();
     expect(siteFromUrl("hello")?.label).toBe("Link");
-    expect(siteFromUrl("mailto:ada@example.com")?.label).toBe("Email");
     expect(siteFromUrl("javascript:alert(1)")?.label).toBe("Link");
   });
 });
 
 describe("linkProblem and emailProblem", () => {
   it("accept addresses with or without a scheme, and empty fields", () => {
-    for (const value of ["", "  ", "github.com/ada", "https://ada.dev", "mailto:ada@ada.dev"]) {
+    for (const value of ["", "  ", "github.com/ada", "https://ada.dev", "müller.de", "a.com?x=1"]) {
       expect(linkProblem(value)).toBeUndefined();
     }
     for (const value of ["", "ada@example.com", " ada@ada.dev "]) {
@@ -49,6 +48,7 @@ describe("linkProblem and emailProblem", () => {
   it("name what's wrong with text that isn't an address", () => {
     expect(linkProblem("my github")).toBe("Enter a web address, like github.com/you");
     expect(linkProblem("javascript:alert(1)")).toBeDefined();
+    expect(linkProblem("mailto:ada@ada.dev")).toBeDefined();
     expect(emailProblem("ada")).toBe("Enter an email address, like you@example.com");
     expect(emailProblem("ada@example")).toBeDefined();
   });

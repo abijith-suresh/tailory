@@ -6,7 +6,7 @@ import {
 } from "@tailory/core";
 
 import { type Edit, merge, type Path, sameJson, type Tree, valueAt } from "../lib/edits";
-import { isEmptyProfile } from "../lib/profile";
+import { isUnstarted } from "../lib/profile";
 import { listWords } from "../lib/review";
 import { type Clash, Clashed, type Conflict, conflictOf } from "./conflicts";
 import { type DataContext, DataError, getProfile, listChanges, updateProfile } from "./data";
@@ -95,7 +95,7 @@ export const describeProfileEdit = (before: ResumeSchema, after: ResumeSchema) =
 };
 
 /** The profile, and what waits for the person in it. */
-export const loadProfile = (ctx: DataContext): ProfileState => ({
+export const loadProfile = (ctx: Pick<DataContext, "db">): ProfileState => ({
   ...getProfile(ctx),
   review: reviewProfile(ctx),
 });
@@ -179,7 +179,7 @@ export const importProfile = (
     const { changed } = updateProfile(
       ctx,
       (current) => {
-        if (!replaces && !isEmptyProfile(current)) throw new Taken();
+        if (!replaces && !isUnstarted(loadProfile(ctx))) throw new Taken();
         return replaceResume(current, imported);
       },
       `Imported ${fileLabel(fileName)}`,

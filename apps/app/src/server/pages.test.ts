@@ -114,6 +114,13 @@ describe("the Applications screens' server side", () => {
       expect(rows.find((row) => row.id === third)?.archived).toBe(true);
     });
 
+    it("says that changes to the profile wait while it has no applications", async () => {
+      expect(getBoardView(ada).profileWaits).toBe(false);
+      const agent: DataContext = { ...ada, actor: { kind: "agent", client: "Claude" } };
+      updateProfile(agent, (current) => ({ ...current, work: [] }));
+      expect(getBoardView(ada).profileWaits).toBe(true);
+    });
+
     it("says whose changes wait, and since when, while the page has some to review", async () => {
       const id = await make("Stripe", "Engineer");
       const waiting = () => getBoardView(ada).rows[0]?.waiting;

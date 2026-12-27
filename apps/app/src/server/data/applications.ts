@@ -67,7 +67,8 @@ export const getApplication = ({ db }: Pick<DataContext, "db">, id: string): App
 
 /**
  * A new application, drafting, that keeps everything in the profile and starts from the
- * profile's section order.
+ * profile's section order. An order that waits for review in the profile waits here too, as undoing
+ * it there doesn't reach the application.
  */
 export const createApplication = (
   ctx: DataContext,
@@ -76,17 +77,22 @@ export const createApplication = (
 ): ApplicationRecord =>
   transaction(ctx.db, () => {
     const { resume: profile } = readProfile(ctx.db);
+    const pending = readVersion(ctx.db, { kind: "profile" })?.pending;
+    const accepted = profileSectionOrder(pending?.accepted ?? profile);
+    const sectionOrder = profileSectionOrder(profile);
     const application = normalizeApplication(
-      newApplication({ ...details, sectionOrder: profileSectionOrder(profile) }),
+      newApplication({ ...details, sectionOrder: accepted }),
       profile
     );
-    save(
-      ctx,
-      targetOf(application.id),
-      null,
-      applicationTree(application),
-      summary ?? `Created ${label(application)}`
-    );
+    const target = targetOf(application.id);
+    const tree = applicationTree(application);
+    save(ctx, target, null, tree, summary ?? `Created ${label(application)}`);
+    if (!sameJson(accepted, sectionOrder)) {
+      const by = pending?.made.findLast(({ path }) => path[0] === "sectionOrder");
+      const agent: DataContext = { ...ctx, actor: { kind: "agent", client: by?.client ?? null } };
+      const created = readVersion(ctx.db, target);
+      save(agent, target, created, { ...tree, sectionOrder }, "Changed the section order");
+    }
     return getApplication(ctx, application.id);
   });
 

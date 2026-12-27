@@ -22,7 +22,12 @@ import { formatMonth, isPresent, PRESENT, parseMonth } from "./dates.ts";
 import { createId } from "./ids.ts";
 import { inferProfileLink, WEBSITE_NETWORK } from "./links.ts";
 
-const URL_LIKE_RE = /^(?:www\.|[a-z0-9.-]+\.[a-z]{2,})(?:\/[^\s]*)?$/i;
+/** An address without its scheme: a host in any script, then a port, a path, a query or a hash. */
+const URL_LIKE_RE =
+  /^(?:www\.|[\p{L}\p{M}\p{N}.-]+\.(?:xn--[a-z0-9-]+|[\p{L}\p{M}]{2,}))(?::\d+)?(?:[/?#]\S*)?$/iu;
+/** A host that isn't in Latin letters alone, as it is written: müller.de. */
+const WRITTEN_HOST_RE =
+  /^https?:\/\/([\p{L}\p{M}\p{N}.-]*[^\p{ASCII}][\p{L}\p{M}\p{N}.-]*)(?=[:/?#]|$)/iu;
 
 export class ResumeExportValidationError extends Error {
   constructor(message: string) {
@@ -121,6 +126,15 @@ export function normalizeUrl(value: unknown): string | undefined {
   return url;
 }
 
+/** `address` with its host as `typed` has it: the parser spells müller.de "xn--mller-kva.de". */
+function withWrittenHost(address: string, { hostname }: URL, typed: string): string {
+  const host = WRITTEN_HOST_RE.exec(typed)?.[1]?.normalize("NFC").toLowerCase();
+  if (!host || !URL.canParse(`https://${host}`)) return address;
+  return new URL(`https://${host}`).hostname === hostname
+    ? address.replace(hostname, () => host)
+    : address;
+}
+
 function readUrl(value: unknown): string | undefined {
   const trimmed = trimAfterUrl(normalizeInlineText(value));
 
@@ -146,10 +160,10 @@ function readUrl(value: unknown): string | undefined {
     }
 
     if (url.pathname === "/" && !url.search && !url.hash) {
-      return url.origin;
+      return withWrittenHost(url.origin, url, candidate);
     }
 
-    return url.toString();
+    return withWrittenHost(url.toString(), url, candidate);
   } catch {
     return undefined;
   }
@@ -610,10 +624,6 @@ export function normalizeResume(data: ResumeSchema): ResumeSchema {
       ? {}
       : { sectionOrder: normalizeSectionOrder(source.sectionOrder) }),
   };
-}
-
-export function serializeNormalizedResume(data: ResumeSchema): string {
-  return JSON.stringify(normalizeResume(data));
 }
 
 export function validateResumeForExport(data: ResumeSchema): ResumeExportValidationResult {

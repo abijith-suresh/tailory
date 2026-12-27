@@ -43,6 +43,7 @@ import {
   type ReviewItem,
   reviewApplication,
   reviewApplications,
+  reviewProfile,
 } from "./review";
 
 type ReadContext = Pick<DataContext, "db">;
@@ -104,7 +105,8 @@ export const listApplicationRows = (
 
 /**
  * The board: every application, archived ones too, most recently moved first. The page filters
- * by search and archive itself, so typing and the View menu answer at once.
+ * by search and archive itself, so typing and the View menu answer at once. Without any, it says
+ * whether an agent's changes to the profile wait instead.
  */
 export const getBoardView = (ctx: ReadContext) => {
   const rows = listApplicationRows(ctx, { showArchived: true });
@@ -113,7 +115,7 @@ export const getBoardView = (ctx: ReadContext) => {
       Date.parse(b.statusChangedAt) - Date.parse(a.statusChangedAt) ||
       Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
   );
-  return { rows };
+  return { rows, profileWaits: rows.length === 0 && reviewProfile(ctx).length > 0 };
 };
 
 /** How a card's resume prints, as `print` of its row says. */

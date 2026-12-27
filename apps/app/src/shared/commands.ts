@@ -143,6 +143,7 @@ ${Object.entries(entries)
 highlights are the bullets. They, keywords, roles and courses are lists of text; the rest is text.
 A skill with keywords is a group, which prints as "name: keywords". A skill on its own takes only a name.
 Write dates as "2022-03", "Mar 2022" or "2022", and "Present" for the end of what still goes on.
+A new entry goes where its dates put it, newest first.
 
 ${SECTION_ORDER_NOTE}
 
@@ -237,7 +238,10 @@ is ready, then keeps running. Its notes go to stderr.`,
         help: "[{ id, fields }] for entries. A bullet's only field is text",
       },
       remove: { type: "json", help: "[ids] of entries and bullets" },
-      sectionOrder: { type: "json", help: "[sections], first to last, for new applications" },
+      sectionOrder: {
+        type: "json",
+        help: "[sections], first to last, for new applications",
+      },
     },
     notes: PROFILE_NOTES,
     answers: `changed (how many entries and bullets were added, edited and removed), newIds for what

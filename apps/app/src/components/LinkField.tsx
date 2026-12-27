@@ -1,14 +1,18 @@
 import type { JSX } from "@solidjs/web";
-import { createMemo, omit, Show } from "solid-js";
+import { createMemo, createSignal, omit, Show } from "solid-js";
 
-import { siteFromUrl } from "../lib/link-site";
+import { linkProblem, siteFromUrl } from "../lib/link-site";
 import { FieldError, FieldHead, fieldIds } from "./Field";
 import { Icon } from "./Icon";
 
-type LinkFieldProps = Omit<JSX.InputHTMLAttributes<HTMLInputElement>, "value" | "onInput"> & {
+type LinkFieldProps = Omit<
+  JSX.InputHTMLAttributes<HTMLInputElement>,
+  "value" | "onInput" | "onBlur"
+> & {
   label: string;
   value: string;
   onInput: (value: string) => void;
+  /** What else is wrong. The field checks by itself that it holds an address, once it is left. */
   error?: string;
   optional?: boolean;
 };
@@ -23,6 +27,9 @@ export function LinkField(props: LinkFieldProps) {
   const siteId = `${ids.id}-site`;
   // From the value the caller holds, so undo, reload and import move the name with the text.
   const site = createMemo(() => siteFromUrl(props.value));
+  // Set by leaving the field, and until the value is right: nothing turns red mid-word.
+  const [left, setLeft] = createSignal(false);
+  const error = () => props.error || (left() ? linkProblem(props.value) : undefined);
   let input: HTMLInputElement | undefined;
 
   return (
@@ -30,7 +37,7 @@ export function LinkField(props: LinkFieldProps) {
       <FieldHead for={ids.id} label={props.label} optional={props.optional} />
       <div
         class="link-input"
-        data-invalid={props.error ? "" : undefined}
+        data-invalid={error() ? "" : undefined}
         // The site name is part of the field's box: pressing it puts the caret in the input.
         onPointerDown={(event) => {
           if (event.target === input) return;
@@ -59,13 +66,18 @@ export function LinkField(props: LinkFieldProps) {
           spellcheck={false}
           value={props.value}
           aria-describedby={
-            [site() && siteId, props.error && ids.errorId].filter(Boolean).join(" ") || undefined
+            [site() && siteId, error() && ids.errorId].filter(Boolean).join(" ") || undefined
           }
-          aria-invalid={props.error ? "true" : undefined}
-          onInput={(event) => props.onInput(event.currentTarget.value)}
+          aria-invalid={error() ? "true" : undefined}
+          onInput={(event) => {
+            const { value } = event.currentTarget;
+            if (!linkProblem(value)) setLeft(false);
+            props.onInput(value);
+          }}
+          onBlur={() => setLeft(true)}
         />
       </div>
-      <FieldError id={ids.errorId} error={props.error} />
+      <FieldError id={ids.errorId} error={error()} />
     </div>
   );
 }

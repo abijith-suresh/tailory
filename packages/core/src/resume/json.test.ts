@@ -4,10 +4,8 @@ import { EMPTY_RESUME, type ResumeSchema } from "../types/resume.ts";
 
 import {
   exportJsonResumeDocument,
-  exportJsonResumeString,
   importJsonResumeDocument,
   parseJsonResumeDocument,
-  parseJsonResumeString,
 } from "./json.ts";
 
 const importJson = (source: string) => importJsonResumeDocument(JSON.parse(source));
@@ -82,10 +80,6 @@ describe("JSON Resume parsing", () => {
     });
   });
 
-  it("rejects malformed JSON strings", () => {
-    expect(() => parseJsonResumeString("{")).toThrowError("This isn't valid JSON.");
-  });
-
   it("rejects invalid top-level section shapes", () => {
     expect(() =>
       parseJsonResumeDocument({
@@ -140,7 +134,7 @@ describe("JSON Resume parsing", () => {
       skills: [{ id: "skill-1", name: "TypeScript", keywords: ["web"] }],
     });
 
-    const { resume, ignoredFields } = importJson(exportJsonResumeString(source));
+    const { resume, ignoredFields } = importJsonResumeDocument(exportJsonResumeDocument(source));
 
     expect(ignoredFields).toEqual([]);
     expect(resume.basics.name).toBe("Jane Doe");
@@ -188,7 +182,9 @@ describe("JSON Resume parsing", () => {
     resume.education = [{ id: "4", institution: "State U", startDate: "2020", endDate: "Present" }];
     resume.projects = [{ id: "5", name: "Site", startDate: "2024", endDate: "Present" }];
 
-    const { resume: back, ignoredFields } = importJson(exportJsonResumeString(resume));
+    const { resume: back, ignoredFields } = importJsonResumeDocument(
+      exportJsonResumeDocument(resume)
+    );
     const dates = ({ work, education, projects }: ResumeSchema) =>
       [...(work ?? []), ...(education ?? []), ...(projects ?? [])].map((entry) => [
         entry.startDate ?? "",
@@ -296,7 +292,7 @@ describe("JSON Resume export", () => {
       references: [{ id: "reference-1", name: "Alex Smith", reference: "Available on request" }],
     });
 
-    const roundTripped = parseJsonResumeString(exportJsonResumeString(source));
+    const roundTripped = parseJsonResumeDocument(exportJsonResumeDocument(source));
 
     expect(roundTripped.basics).toMatchObject({
       name: "Jane Doe",
@@ -520,8 +516,5 @@ describe("JSON Resume export", () => {
     };
 
     expect(exportJsonResumeDocument(parseJsonResumeDocument(document))).toEqual(document);
-    expect(
-      JSON.parse(exportJsonResumeString(parseJsonResumeString(JSON.stringify(document))))
-    ).toEqual(document);
   });
 });

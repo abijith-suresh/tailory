@@ -301,6 +301,16 @@ export const latestMade = (made: readonly Made[]) => [
   ...new Map(made.map((one) => [JSON.stringify([one.path, one.client]), one])).values(),
 ];
 
+/**
+ * What still waits after an import. The file says everything but the section order, which stays as
+ * it was, so an agent's order waits on.
+ */
+const leftInPlace = ({ accepted, made }: Pending, next: Tree): Pending => ({
+  accepted: { ...next, sectionOrder: accepted.sectionOrder },
+  made,
+  own: [],
+});
+
 /** What waits once the caller has made `next` of `before`. */
 const pendingAfter = (
   { actor }: DataContext,
@@ -319,14 +329,15 @@ const pendingAfter = (
     const mine = paths.map((path) => ({ path, client: actor.client, at }));
     return { accepted, made: latestMade([...made, ...mine]), own };
   }
-  if (whole || !before?.pending) return null;
+  if (!before?.pending) return null;
+  if (whole) return leftInPlace(before.pending, next);
   // The person accepts what they write by writing it, and nothing else.
   const { accepted, made, own } = adopt(before.pending, before.current);
   const over = paths.filter((path) => made.some((one) => overlaps(one.path, path)));
   return { accepted: carry(paths, next, accepted), made, own: distinct([...own, ...over]) };
 };
 
-/** Saves `next` as `target`, as a write by the caller. `whole` when they chose all of it. */
+/** Saves `next` as `target`, as a write by the caller. `whole` when they chose all of it, as in an import. */
 export const save = (
   ctx: DataContext,
   target: ChangeTarget,

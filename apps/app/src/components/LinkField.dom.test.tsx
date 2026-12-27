@@ -49,4 +49,20 @@ describe("LinkField", () => {
     expect(input.getAttribute("aria-invalid")).toBe("true");
     expect(input.getAttribute("aria-describedby")).toBe("bad-site bad-error");
   });
+
+  it("says what is wrong once it is left, and stops once it is right", () => {
+    const [value, setValue] = createSignal("");
+    mount(() => <LinkField id="left" label="Link" value={value()} onInput={setValue} />);
+    const input = document.getElementById("left") as HTMLInputElement;
+    const problem = () => document.querySelector(".field__error")?.textContent ?? "";
+    type(input, "mailto:ada@ada.dev");
+    expect(problem()).toBe("");
+    input.dispatchEvent(new FocusEvent("blur"));
+    flush();
+    expect(problem()).toBe("Enter a web address, like github.com/you");
+    type(input, "ada.dev");
+    expect(problem()).toBe("");
+    type(input, "ada.dev and");
+    expect(problem()).toBe("");
+  });
 });

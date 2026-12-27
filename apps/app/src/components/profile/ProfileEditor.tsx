@@ -22,7 +22,7 @@ import { focusIsAdrift, inPlace, keepField } from "../../lib/focus";
 import type { ImportPreview } from "../../lib/import/import-file";
 import { type SentImport, sentImport, setSentImport } from "../../lib/import/sent";
 import { check, stopped, wrote } from "../../lib/live";
-import { isEmptyProfile } from "../../lib/profile";
+import { isUnstarted, withSavedLinks } from "../../lib/profile";
 import { plural } from "../../lib/review";
 import { failedSaveToast, toast, UNREACHABLE } from "../../lib/toast";
 import { keepUnsaved } from "../../lib/unsaved";
@@ -115,12 +115,15 @@ export function ProfileEditor(props: { state: ProfileState }) {
   const [open, setOpen] = createSignal<string | null>(null);
   const [landed, setLanded] = createSignal<string | null>(null);
   const [printed, setPrinted] = createSignal<PrintedPreview | null | undefined>(undefined);
+  const unstarted = () => isUnstarted({ resume, review: waiting() });
   const conflict = createConflict<ProfileConflict>();
   const [params, setParams] = useSearchParams<{ sec?: string }>();
 
   // The profile the server has, as this page last saw it. Saves send it so the server can tell
   // when someone else changed the profile meanwhile.
   let base = first.resume;
+  /** What the editor shows, as it can be stored. */
+  const typed = () => plain(withSavedLinks(snapshot(resume), base));
 
   // ── Preview ──────────────────────────────────────────────────────────────────────────────
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
@@ -130,7 +133,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
     clearTimeout(previewTimer);
     const run = ++previewRun;
     try {
-      const next = await previewProfile(plain(snapshot(resume)));
+      const next = await previewProfile(typed());
       if (run === previewRun) setPrinted(next);
     } catch {
       // The pages on screen stay; the next edit tries again.
@@ -154,7 +157,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
   let unanswered: ResumeSchema[] = [];
   const save = async (): Promise<SaveOutcome> => {
     await reviewing;
-    const sent = plain(snapshot(resume));
+    const sent = typed();
     const lost = unanswered;
     unanswered = [...lost, sent].slice(-KEPT);
     const result = await saveProfileEdit(plain(base), sent);
@@ -193,8 +196,11 @@ export function ProfileEditor(props: { state: ProfileState }) {
     void printNow();
   };
 
+  /** The profile `state` was read from: the field the person is in keeps its text in `state`. */
+  const stored = (state: ProfileState) => withSavedLinks(state.resume, base);
+
   const show = (state: ProfileState) => {
-    base = state.resume;
+    base = stored(state);
     unanswered = [];
     saver.reset();
     put(state);
@@ -214,7 +220,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
     () => props.state,
     (state) => {
       if (state === first) return;
-      if (sameJson(state.resume, base)) setWaiting(state.review);
+      if (sameJson(stored(state), base)) setWaiting(state.review);
       else show(state);
     }
   );
@@ -277,11 +283,15 @@ export function ProfileEditor(props: { state: ProfileState }) {
     } else show(state);
   };
 
+  /** Saves what is typed. False when it couldn't: that has said so, and its answer comes first. */
+  const saveTyped = async () => {
+    await saver.flush();
+    return !saver.pending() || status() === "unsaved";
+  };
+
   /** Saves what is typed, runs a write, then shows the profile it left. */
   const run: Run = async (work) => {
-    await saver.flush();
-    // A save that failed has said so, and its answer comes first.
-    if (saver.pending() && status() !== "unsaved") return null;
+    if (!(await saveTyped())) return null;
     const { promise, resolve } = Promise.withResolvers<void>();
     reviewing = promise;
     setBusy(true);
@@ -340,7 +350,10 @@ export function ProfileEditor(props: { state: ProfileState }) {
 
   const confirmImport = async (preview: ImportPreview, replaces: boolean) => {
     try {
-      await saver.flush();
+      if (!(await saveTyped())) {
+        conflict.open();
+        return false;
+      }
       const result = await importProfileFile(plain(preview.resume), preview.fileName, replaces);
       wrote();
       if (result.ok) show(result);
@@ -446,7 +459,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
   return (
     <>
       <Show
-        when={!isEmptyProfile(resume) || byHand() || waiting().length > 0}
+        when={!unstarted() || byHand()}
         fallback={
           <div class="profile-start">
             <h1 class="profile-start__title">Start your profile</h1>
@@ -527,7 +540,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
 
       <ImportDialog
         open={importing() || taken() !== null}
-        replaces={taken() !== null || !isEmptyProfile(resume)}
+        replaces={taken() !== null || !unstarted()}
         taken={taken()}
         onClose={() => {
           setImporting(false);

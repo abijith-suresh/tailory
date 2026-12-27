@@ -4,7 +4,7 @@ import { createApplication } from "../applications/application.ts";
 import { resolveApplication } from "../applications/resolve.ts";
 import type { ResumeSchema } from "../types/resume.ts";
 import { createId } from "./ids.ts";
-import { exportJsonResumeString, parseJsonResumeDocument, parseJsonResumeString } from "./json.ts";
+import { exportJsonResumeDocument, parseJsonResumeDocument } from "./json.ts";
 import { normalizeResume } from "./normalize.ts";
 import { replaceResume } from "./replace.ts";
 
@@ -12,7 +12,7 @@ const resume = (value: object) => normalizeResume(value as ResumeSchema);
 
 /** The profile written to a JSON Resume file and read back, as an import does. */
 const reimported = (profile: ResumeSchema) =>
-  replaceResume(profile, parseJsonResumeString(exportJsonResumeString(profile)));
+  replaceResume(profile, parseJsonResumeDocument(exportJsonResumeDocument(profile)));
 
 const profile = () =>
   resume({
@@ -254,13 +254,11 @@ describe("replaceResume", () => {
 describe("ids in a file", () => {
   it("keeps Tailory's and no one else's", () => {
     const id = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
-    const read = parseJsonResumeString(
-      JSON.stringify({
-        basics: { name: "Maya", profiles: [{ id, url: "https://github.com/maya" }] },
-        work: [{ id: "1", name: "Acme", highlights: [{ id, text: "Built it" }] }],
-        skills: [{ id, name: "Go" }],
-      })
-    );
+    const read = parseJsonResumeDocument({
+      basics: { name: "Maya", profiles: [{ id, url: "https://github.com/maya" }] },
+      work: [{ id: "1", name: "Acme", highlights: [{ id, text: "Built it" }] }],
+      skills: [{ id, name: "Go" }],
+    });
     expect(read.basics.profiles?.[0]?.id).toBe(id);
     expect(read.work?.[0]?.highlights).toEqual([{ id, text: "Built it" }]);
     expect(read.skills?.[0]?.id).toBe(id);

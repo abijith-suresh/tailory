@@ -478,10 +478,15 @@ export const tailoringChanges = (
       const profileText = readProfileText(items, itemId, field);
       if (profileText === null) {
         const fields = (REWORDABLE_FIELDS[item.kind] as readonly string[]).join(", ");
+        const line = `${itemId}:${field}`;
         throw new Problem(
           "input",
           `"${field}" of ${itemId} can't be reworded.`,
-          fields ? `Reword one of its fields: ${fields}.` : "Leave it out with exclude instead."
+          items.has(line)
+            ? `It is a line of its own: give itemId "${line}" and field "text".`
+            : fields
+              ? `Rewordable fields: ${fields}. Others change only in the profile, for every application.`
+              : "Leave it out with exclude instead."
         );
       }
       const text = tidyWording(item, typed);

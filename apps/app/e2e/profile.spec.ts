@@ -6,7 +6,7 @@ import { expect, type Page, test } from "./test";
 
 /**
  * The profile in the section editor: import, sections, rows that open in place, Add with the
- * entry landing in date order, Delete with Undo, the live preview, saving and conflicts. Every
+ * entry landing in date order, Remove with Undo, the live preview, saving and conflicts. Every
  * test starts from the same imported profile.
  */
 
@@ -175,7 +175,7 @@ test("Add asks for what's missing, then the entry lands in date order", async ({
   await expect(sidebar(page).getByRole("link", { name: /^Work/ })).toContainText("5");
 });
 
-test("a row opens in place to edit, and Delete has Undo", async ({ page }) => {
+test("a row opens in place to edit, and Remove has Undo", async ({ page }) => {
   await openSection(page, "Work");
   await page.getByRole("button", { name: /Web developer/ }).click();
   const role = page.locator(".entry-row--open").getByLabel("Role", { exact: true });
@@ -184,12 +184,15 @@ test("a row opens in place to edit, and Delete has Undo", async ({ page }) => {
   await save;
   await expect(rows(page).nth(2)).toHaveText("Web engineer");
 
-  await page.locator(".entry-row--open").getByRole("button", { name: "Delete" }).click();
+  await page
+    .locator(".entry-row--open")
+    .getByRole("button", { name: "Remove", exact: true })
+    .click();
   await expect(rows(page)).toHaveCount(3);
   // Focus moves to the next row, the one under the deleted entry.
   await expect(page.locator(".entry-row__button").nth(2)).toBeFocused();
   const toast = page.locator(".toast");
-  await expect(toast).toContainText("Deleted Web engineer");
+  await expect(toast).toContainText("Removed Web engineer");
   await toast.getByRole("button", { name: "Undo" }).click();
   await expect(rows(page)).toHaveCount(4);
 
@@ -252,6 +255,38 @@ test("Basics checks an email or web address when you leave the field", async ({ 
   await website.fill("my site");
   await website.press("Tab");
   await expect(page.getByText("Enter a web address, like github.com/you")).toBeVisible();
+});
+
+test("a link that isn't a web address leaves the stored one", async ({ page }) => {
+  const website = page.getByLabel("Website", { exact: true });
+  const problem = page.getByText("Enter a web address, like github.com/you");
+  let save = saved(page);
+  await website.fill("müller.de?x=1");
+  await website.press("Tab");
+  await save;
+  await expect(problem).toHaveCount(0);
+
+  save = saved(page);
+  await website.fill("mailto:maya@example.com");
+  await website.press("Tab");
+  await save;
+  await expect(problem).toBeVisible();
+  await page.reload();
+  await expect(website).toHaveValue("https://müller.de/?x=1");
+
+  await openSection(page, "Projects");
+  await page.locator(".entry-row__button").first().click();
+  const link = page.locator(".entry-row--open").getByLabel("Link", { exact: true });
+  const before = await link.inputValue();
+  save = saved(page);
+  await link.fill("my site");
+  await save;
+  await page.getByRole("button", { name: "Done" }).press("Enter");
+  await expect(problem).toBeVisible();
+  await expect(link).toBeFocused();
+  await page.reload();
+  await page.locator(".entry-row__button").first().click();
+  await expect(link).toHaveValue(before);
 });
 
 test("the profile's section order can change", async ({ page }) => {
