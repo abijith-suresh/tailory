@@ -727,6 +727,46 @@ Engineer
     ]);
   });
 
+  /** Each company with its job, in the layout `lines` writes. */
+  const readCompanies = async (companies: string[], lines: (company: string) => string) => {
+    const jobs = companies.map(
+      (company, i) => `${lines(company)} | ${2020 - 3 * i} – ${2022 - 3 * i}`
+    );
+    const text = `Maya Fernandes\nmaya@x.com\n\nExperience\n${jobs.join("\n- Kept the books\n")}`;
+    const { data } = await parseResume(text);
+    return data.work?.map(({ name, location }) => [name, location].filter(Boolean).join(" @ "));
+  };
+
+  it.each(["INC.", "CO.", "LTD.", "CORP.", "PLC.", "Inc.", "Co.", "Ltd.", "Corp.", "Plc."])(
+    "keeps a job at a company that ends in %s",
+    async (end) => {
+      const companies = ["Pine Tools", `ROOK FISHERIES ${end}`, `Hull Toys ${end}`];
+      expect(await readCompanies(companies, (company) => `${company}\nClerk`)).toEqual(companies);
+    }
+  );
+
+  it.each([
+    [
+      "Alder Mills, Boise, Idaho",
+      "Rook Fisheries Ltd., Truro, Nova Scotia",
+      "Vale Paper, Leeds, UK",
+    ],
+    ["Merrow, Pike and Sons, Cairns, QLD", "Orme Glass, Darwin, NT", "Weir Dairy"],
+    ["The Tern Museum, Mysore, Karnataka", "Hull Toys, Surat, Gujarat"],
+  ])("takes the place off %s, as most jobs end in one", async (...companies) => {
+    const found = companies.map((company) => company.replace(/, ([^,]+, [^,]+)$/, " @ $1"));
+    expect(await readCompanies(companies, (company) => `Clerk\n${company}`)).toEqual(found);
+  });
+
+  it.each([
+    ["Merrow, Pike and Sons", "Hale, Ross, and Daughters"],
+    ["Department of Health, Policy Unit, Delhi", "Ministry of Ports, Audit Division, Surat"],
+    ["Orme Bank, Risk, London", "Vale Bank, Markets, London"],
+    ["Alder Mills, Boise, Idaho", "Rook Fisheries", "Vale Paper"],
+  ])("takes no place off %s", async (...companies) => {
+    expect(await readCompanies(companies, (company) => `Clerk\n${company}`)).toEqual(companies);
+  });
+
   it.each([
     ["Lumen\nVega", true],
     ["Vega — Lumen", true],
