@@ -290,7 +290,12 @@ function parseHeader(text: string, cities: Set<string>): { basics: ResumeBasics;
         if (site) urls.push(site);
         else if (NUMBER_RE.test(number)) phones.push(number);
         else if (named && !location && mayPlace) location = readPlace(word);
-        else words.push(text);
+        else {
+          words.push(text);
+          // "12 Oak Lane, Austin, TX 78701" stays whole and says where the person lives.
+          const { place } = splitPlace(/^\d/.test(word) ? word : "");
+          if (place) location ??= readPlace(place);
+        }
         named ||= words.length > 0;
       }
     }

@@ -1226,6 +1226,36 @@ Engineer
       { basics: { label: "Night Porter", location: { city: "Moncton" } } },
     ],
     [
+      "a street with its town, region and ZIP code",
+      "Maya Fernandes\n48 Mill Row, Boise, Idaho 83702 | maya@example.com\n",
+      {
+        basics: {
+          location: { city: "Boise", region: "Idaho 83702" },
+          summary: "48 Mill Row, Boise, Idaho 83702",
+        },
+      },
+    ],
+    [
+      "a street and a flat with their town and region",
+      "Maya Fernandes\n9 Elm Court, Unit 4, Lansing, MI 48933\nmaya@example.com\n",
+      {
+        basics: {
+          location: { city: "Lansing" },
+          summary: "9 Elm Court, Unit 4, Lansing, MI 48933",
+        },
+      },
+    ],
+    [
+      "a street with its town and country",
+      "Maya Fernandes\n7 Quai Perrache, Lyon, France | maya@example.com\n",
+      {
+        basics: {
+          location: { city: "Lyon", countryCode: "FR" },
+          summary: "7 Quai Perrache, Lyon, France",
+        },
+      },
+    ],
+    [
       "a headline that looks like a town and its region",
       "Maya Fernandes\nTranslator, Editor\nmaya@example.com\n",
       { basics: { label: "Translator, Editor", location: {} } },

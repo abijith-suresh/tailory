@@ -56,10 +56,14 @@ const REGIONS = new Set(
   ).split(" ")
 );
 
-/** Whether text ends in a country or a region there is, so that it can't be "Siemens, AG". */
+/** Whether text ends in a country, a known region or a ZIP code, so that it can't be "Siemens, AG". */
 export function isKnownPlace(text: string): boolean {
   const last = placeParts(text)?.at(-1) ?? "";
-  return COUNTRIES.has(last.toLowerCase()) || REGIONS.has(last.replace(/ [\d-]+$/, ""));
+  return (
+    COUNTRIES.has(last.toLowerCase()) ||
+    REGIONS.has(last.replace(/ [\d-]+$/, "")) ||
+    / \d{5}(?:-\d{4})?$/.test(last)
+  );
 }
 
 /** Whether text is a place and nothing else: "Leeds, United Kingdom", not "Acme, Austin, TX". */
