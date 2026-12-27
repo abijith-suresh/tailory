@@ -52,6 +52,9 @@ export { isProse, MARKS, takeDates } from "./lines.ts";
 
 // ─── Sections ──────────────────────────────────────────────────────────────
 
+/** The marks past the 200th in a row. No line that is read has so many, and every pattern tries each. */
+const LONG_RUN_RE = /(?<=[^\p{L}\p{N}\n\f]{200})[^\p{L}\p{N}\n\f]+/gu;
+
 function normalize(text: string): string {
   return text
     .replace(/\r\n/g, "\n")
@@ -59,6 +62,7 @@ function normalize(text: string): string {
     .replace(/\u00a0/g, " ") // non-breaking space
     .replace(/[\u2000-\u200b\u202f\u205f\u3000]/g, " ")
     .replace(/[^\S\n\f]+/g, " ") // collapse inline whitespace
+    .replace(LONG_RUN_RE, " ")
     .replace(/\n{3,}/g, "\n\n") // max two blank lines
     .trim();
 }
@@ -102,7 +106,7 @@ export const isSectionHeading = (line: string) =>
  * Highlights" hold jobs, and "Education & Training" goes by its first part.
  */
 export function headingSection(heading: string): SectionType | undefined {
-  const line = heading.replace(/\(.*?\)/g, "");
+  const line = heading.replace(/\([^()]*\)/g, "");
   // "Beyond Work" holds none.
   if (wordCount(line) > 6 || /[.,;]$|^(?:# )?(?:beyond|outside|besides)\b/i.test(line))
     return undefined;

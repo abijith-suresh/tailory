@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseResume } from "./resume-parser.ts";
+import { formatDisplayUrl } from "../export/template-helpers.ts";
+import { headingSection, parseResume } from "./resume-parser.ts";
 
 const SAMPLE_RESUME = `
 JANE DOE
@@ -1329,5 +1330,28 @@ Engineer
     const { data } = await parseResume(text);
 
     expect({ ...data, basics: { label: "", summary: "", ...data.basics } }).toMatchObject(expected);
+  });
+});
+
+describe("a very long run of marks", () => {
+  const run = (mark: string) => mark.repeat(100_000);
+
+  // Without a bound each takes from several seconds to minutes. A busy computer needs well under one.
+  it.each<[string, () => unknown]>([
+    ["in an entry", () => parseResume(`Jane Doe\n\nCertifications\nFirst Aid ${run("-")} 2021`)],
+    ["in the header", () => parseResume(`Jane Doe\nNurse ${run("–")} Leeds\njane@example.com`)],
+    ["in a heading", () => headingSection(`Skills ${run("((")}`)],
+    ["in a link", () => formatDisplayUrl(`https://a.example/${run("//")}a`)],
+  ])("%s doesn't hold the import up", async (_, read) => {
+    const started = performance.now();
+    await read();
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+
+  it("keeps the words around it", async () => {
+    const { data } = await parseResume(`Jane Doe\n\nSkills\nLean ${run(".")} Excel, SAP`);
+    const [first, second] = data.skills ?? [];
+    expect(first?.name).toMatch(/^Lean \.+ Excel$/);
+    expect(second?.name).toBe("SAP");
   });
 });

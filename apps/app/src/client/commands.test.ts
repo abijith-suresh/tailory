@@ -16,6 +16,8 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
+
+import { RESUME_SECTION_KEYS } from "@tailory/core";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { AGENT_HEADER, KEY_HEADER } from "../protocol";
@@ -235,6 +237,13 @@ describe("a running server", () => {
     const { out } = await tailory(["application", "update", id, "--notes", "Hi", "-h"]);
     expect(out).toBe((await tailory(["help", "application", "update"])).out);
     expect((await works("application get", { id })).notes).toBe("--help");
+  });
+
+  it("names every section an order takes, in the default order", async () => {
+    for (const command of ["profile update", "application tailor"]) {
+      const { out } = await tailory(["help", ...command.split(" ")]);
+      expect(out).toContain(`sectionOrder takes ${RESUME_SECTION_KEYS.join(", ")}.`);
+    }
   });
 
   it("says which Node.js it needs when an older one can't run the server", async () => {

@@ -1,4 +1,4 @@
-import type { Content, Margins, TDocumentDefinitions } from "pdfmake/interfaces";
+import type { Content, Margins, Style, TDocumentDefinitions } from "pdfmake/interfaces";
 import type {
   ResumeEntryModel,
   ResumeRenderModel,
@@ -18,6 +18,12 @@ import { textWidth } from "./text-width.ts";
 export const PDF_FONT_FAMILY = "Roboto";
 
 /**
+ * Ligatures are off: some PDF readers drop letters of a joined "fi" ("fnance"). The font engine
+ * takes this form; pdfmake's types know only a list of features to turn on.
+ */
+const FONT = { font: PDF_FONT_FAMILY, fontFeatures: { liga: false } } as unknown as Style;
+
+/**
  * Marks nodes with the part of the resume they print: a section key, or `section/itemId` for one
  * entry. A node already marked keeps its own mark. `buildPdfDocument` turns the marks into block
  * ids, so the preview can find them.
@@ -32,6 +38,9 @@ function mark(nodes: Content[], anchor: string): Content[] {
 
 const entryAnchor = (section: ResumeSectionModel, entry: ResumeEntryModel) =>
   entry.itemId ? `${section.id}/${entry.itemId}` : section.id;
+
+/** A margin, not an empty line: at the foot of a page a line would move on and open the next one. */
+const space = (points: number) => ({ stack: [], margin: spacing.after(points) }) satisfies Content;
 
 const hasBody = (entry: ResumeEntryModel) =>
   Boolean(entry.body || entry.details?.length || entry.bullets?.length || entry.address);
@@ -48,10 +57,7 @@ function renderEntryBody(
     ),
     ...renderBulletLines(entry.bullets, { marker: "-", style: bulletStyle }),
     ...(entry.address ? [{ ...entry.address, style: "link" } satisfies Content] : []),
-    // A margin, not an empty line: at the foot of a page a line would move on and open the next one.
-    ...(entry.spacerAfter
-      ? [{ stack: [], margin: spacing.after(entry.spacerAfter) } satisfies Content]
-      : []),
+    ...(entry.spacerAfter ? [space(entry.spacerAfter)] : []),
   ];
 }
 
@@ -110,7 +116,7 @@ function renderModernSection(section: ResumeSectionModel, model: ResumeRenderMod
   const body =
     section.kind === "text"
       ? // The same gap under the rule as above a section's first entry.
-        mark([{ text: section.text ?? "", style: "body", margin: spacing.y(6, 6) }], section.id)
+        mark([{ text: section.text ?? "", style: "body", margin: spacing.before(6) }], section.id)
       : (section.entries ?? []).flatMap((entry) =>
           mark(
             [
@@ -133,13 +139,13 @@ function renderModernSection(section: ResumeSectionModel, model: ResumeRenderMod
           )
         );
 
-  return [title, ...body];
+  return [title, ...body, space(12)];
 }
 
 function renderCompactSection(section: ResumeSectionModel, model: ResumeRenderModel): Content[] {
   const body =
     section.kind === "text"
-      ? [{ text: section.text ?? "", style: "body", margin: spacing.after(6) } satisfies Content]
+      ? [{ text: section.text ?? "", style: "body" } satisfies Content]
       : (section.entries ?? []).flatMap((entry) =>
           mark(
             [
@@ -171,6 +177,7 @@ function renderCompactSection(section: ResumeSectionModel, model: ResumeRenderMo
         headlineLevel: 1,
       } satisfies Content,
       ...body,
+      space(4),
       ...(section.dividerAfter
         ? [
             renderDivider({
@@ -239,7 +246,7 @@ export function renderPdfResumeModel(model: ResumeRenderModel): TDocumentDefinit
         bullet: { fontSize: 10, color: "#111827", lineHeight: 1.4 },
         link: { fontSize: 9, color: model.design.accentColor, decoration: "underline" },
       },
-      defaultStyle: { font: PDF_FONT_FAMILY, fontSize: 10 },
+      defaultStyle: { ...FONT, fontSize: 10 },
       pageMargins: model.pageMargins,
       pageSize: "A4",
     };
@@ -282,7 +289,7 @@ export function renderPdfResumeModel(model: ResumeRenderModel): TDocumentDefinit
         body: { fontSize: 9.5, color: "#111827", lineHeight: 1.35 },
         link: { fontSize: 9, color: model.design.accentColor, decoration: "underline" },
       },
-      defaultStyle: { font: PDF_FONT_FAMILY, fontSize: 9.5 },
+      defaultStyle: { ...FONT, fontSize: 9.5 },
       pageMargins: model.pageMargins,
       pageSize: "A4",
     };
@@ -316,7 +323,7 @@ export function renderPdfResumeModel(model: ResumeRenderModel): TDocumentDefinit
       body: { fontSize: 10, color: "#374151", lineHeight: 1.4 },
       link: { fontSize: 9, color: model.design.accentColor, decoration: "underline" },
     },
-    defaultStyle: { font: PDF_FONT_FAMILY, fontSize: 10 },
+    defaultStyle: { ...FONT, fontSize: 10 },
     pageMargins: model.pageMargins,
     pageSize: "A4",
   };

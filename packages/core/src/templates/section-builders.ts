@@ -34,7 +34,7 @@ export interface SectionStyle {
   /** Headings that differ from the usual ones. */
   titles?: Partial<Record<ResumeSectionKey, string>>;
   subtitleMode: "inline" | "stacked";
-  /** Space after each entry of a section. */
+  /** Space between the entries of a section. */
   spacerAfter?: Partial<Record<ResumeSectionKey, number>>;
   /** Rules off every section but the last. */
   dividers?: boolean;
@@ -87,8 +87,9 @@ export function buildSections(resume: ResumeSchema, style: SectionStyle): Resume
       ? {
           ...heading(id),
           kind: "entries",
-          entries: list.map((entry) => ({
-            ...withLink({ ...print(entry), subtitleMode, spacerAfter: style.spacerAfter?.[id] }),
+          entries: list.map((entry, index) => ({
+            ...withLink({ ...print(entry), subtitleMode }),
+            ...(index < list.length - 1 && { spacerAfter: style.spacerAfter?.[id] }),
             ...(entry.id && { itemId: entry.id }),
           })),
         }

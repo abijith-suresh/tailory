@@ -264,6 +264,21 @@ describe("what a write says it changed", () => {
     expect(await tailor(shorter)).toEqual({ reworded: [keywords] });
   });
 
+  it("puts the sections an order doesn't name after it, and the summary first", async () => {
+    const first = ["summary", "references", "skills"];
+    const profile = await works("profile update", { sectionOrder: ["references", "skills"] });
+    expect(profile.changed.sectionOrder.slice(0, 4)).toEqual([...first, "work"]);
+    await tailor({ sectionOrder: ["references", "skills"] });
+    const { sectionOrder } = await tailor({ sectionOrder: ["education"] });
+    expect(sectionOrder.slice(0, 5)).toEqual([
+      "summary",
+      "education",
+      "references",
+      "skills",
+      "work",
+    ]);
+  });
+
   it("counts what is different in the profile, a new order included", async () => {
     const change = async (input: Record<string, unknown>) =>
       (await works("profile update", input)).changed;
@@ -277,6 +292,15 @@ describe("what a write says it changed", () => {
     });
     expect(await change({ basics: { label: "Lead" } })).toEqual({ basics: ["label"] });
     expect(profile.work).toHaveLength(1);
+  });
+
+  it("says whether the page fits only when there is a page target", async () => {
+    const { page } = await works("profile update", { basics: { label: "Lead" } });
+    expect(page).toMatchObject({ message: "1 page", pagesNeeded: 1 });
+    expect(page).not.toHaveProperty("fits");
+    expect((await works("application get", { id: app })).page).not.toHaveProperty("fits");
+    const aimed = await works("application tailor", { id: app, pageTarget: 1 });
+    expect(aimed.page).toMatchObject({ message: "1 page, fits", fits: true });
   });
 
   it("says what a new application holds, so a mistyped value shows", async () => {

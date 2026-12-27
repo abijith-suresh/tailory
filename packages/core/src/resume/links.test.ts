@@ -15,6 +15,7 @@ describe("inferProfileLink", () => {
     ["https://mastodon.social/@jane", "Mastodon", "jane"],
     ["https://hachyderm.io/@jane", "Mastodon", "jane"],
     ["github.com/jane", "GitHub", "jane"],
+    ["https://github.com/a%zz", "GitHub", "a%zz"],
   ])("reads %s as %s", (url, network, username) => {
     expect(inferProfileLink(url)).toEqual({ network, username });
   });

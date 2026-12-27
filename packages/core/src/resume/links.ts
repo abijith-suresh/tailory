@@ -37,7 +37,12 @@ export function inferProfileLink(url: string): InferredLink | null {
     return null;
   }
   const host = parsed.hostname.toLowerCase();
-  const path = decodeURIComponent(parsed.pathname);
+  let path = parsed.pathname;
+  try {
+    path = decodeURIComponent(path);
+  } catch {
+    // "/a%zz" is no escape, so it stays as written.
+  }
   for (const site of KNOWN_SITES) {
     if (site.hosts.some((known) => hostMatches(host, known))) {
       return { network: site.network, username: site.user.exec(path)?.[1] ?? "" };

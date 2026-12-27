@@ -1,7 +1,11 @@
+import { inflateSync } from "node:zlib";
 import {
+  buildPdfDocument,
+  createPageMeasurer,
   EMPTY_RESUME,
   type FitResult,
   parseJsonResumeDocument,
+  RESUME_SECTION_KEYS,
   ResumeExportValidationError,
   TEMPLATE_IDS,
 } from "@tailory/core";
@@ -23,6 +27,15 @@ import {
   renderJsonResume,
   renderPdf,
 } from "./render";
+
+/** A stream of a PDF as text, or "" for one that isn't deflated. */
+const inflate = (body: string) => {
+  try {
+    return inflateSync(Buffer.from(body, "latin1")).toString("latin1");
+  } catch {
+    return "";
+  }
+};
 
 const modern = (overrides: Parameters<typeof sampleApplication>[0] = {}) =>
   sampleApplication({ templateId: "modern", ...overrides });
@@ -136,6 +149,21 @@ describe("renderPdf", () => {
     expect(new TextDecoder().decode(pdf.subarray(0, 5))).toBe("%PDF-");
   });
 
+  // A reader that takes one glyph for one letter reads "fnance" where "fi" prints as one.
+  it.each(TEMPLATE_IDS)("prints a glyph for each letter in %s", async (template) => {
+    const words = "First-rate finance officer: efficient workflow, offline staff";
+    const profile = parseJsonResumeDocument({
+      basics: { name: "Fifi Offley", label: words, summary: words, url: "https://fifi.example" },
+      work: [{ name: words, position: words, highlights: [words] }],
+    });
+    const pdf = Buffer.from(await renderPdf(profile, null, { template })).toString("latin1");
+    const maps = [...pdf.matchAll(/stream\r?\n(.*?)\r?\nendstream/gs)]
+      .map(([, body = ""]) => inflate(body))
+      .filter((text) => text.includes("beginbfrange"));
+    expect(maps.length).toBeGreaterThan(0);
+    for (const map of maps) expect(map).not.toMatch(/<[0-9a-f]{4} [0-9a-f]{4}/i);
+  });
+
   it("refuses a resume with nothing to print", async () => {
     await expect(renderPdf(structuredClone(EMPTY_RESUME), null)).rejects.toBeInstanceOf(
       ResumeExportValidationError
@@ -194,6 +222,27 @@ describe("printProfilePreview", () => {
     if (!printed) throw new Error("nothing printed");
     expect(printed.pages).toBe(1);
     expect(printed.blocks[0]).toMatchObject({ page: 1, section: "basics" });
+  });
+});
+
+describe("the gap above a section heading", () => {
+  it.each(TEMPLATE_IDS)("is the same whatever stands above it in %s", async (template) => {
+    const resume = parseJsonResumeDocument({
+      basics: { name: "A" },
+      work: [{ name: "Co", position: "Lead" }],
+      projects: [{ name: "P", roles: ["Lead"] }],
+      education: [{ institution: "U", studyType: "BA" }],
+      certificates: [{ name: "C", issuer: "I" }],
+      skills: [{ name: "S" }],
+    });
+    const doc = buildPdfDocument(resume, template, { sectionOrder: RESUME_SECTION_KEYS });
+    const { blocks } = await createPageMeasurer(loadPdfMake)(doc);
+    const tops = ["work", "projects", "education", "certificates", "skills"].map(
+      (section) => blocks.find(({ id }) => id.endsWith(`@${section}`))?.top ?? Number.NaN
+    );
+    // Each of these sections holds a name and the line under it, so the headings stand equally far apart.
+    const steps = tops.slice(1).map((top, index) => top - (tops[index] ?? Number.NaN));
+    for (const step of steps) expect(Math.abs(step - (steps[0] ?? 0))).toBeLessThan(1);
   });
 });
 

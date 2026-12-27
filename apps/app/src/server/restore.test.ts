@@ -461,11 +461,6 @@ describe("a refused file", () => {
     ["a field no entry has", edited((data) => (data.profile.resume.work[0].x = "y")), DAMAGED],
     ["a field no profile has", edited((data) => (data.profile.resume.nickname = "Ada")), DAMAGED],
     [
-      "a link nothing can read",
-      edited((data) => (data.profile.resume.basics.profiles[0].url = "https://github.com/a%zz")),
-      DAMAGED,
-    ],
-    [
       "a link that runs script",
       edited((data) => (data.profile.resume.basics.profiles[0].url = "javascript:alert(1)")),
       DAMAGED,
