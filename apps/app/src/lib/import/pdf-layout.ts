@@ -192,7 +192,10 @@ function joinDates(segments: Segment[]): Segment[] {
   return segments.filter((segment) => !joined.has(segment));
 }
 
-/** The lines at one end of a page that a wide space sets apart from the text, if any are. */
+/**
+ * The lines at one end of a page that a wide space sets apart from the text, if any are. A page
+ * may hold nothing but its number.
+ */
 function findMargin(segments: readonly Segment[]): Set<Segment> {
   const end = segments.findIndex((segment, index) => {
     const next = segments[index + 1];
@@ -200,7 +203,8 @@ function findMargin(segments: readonly Segment[]): Set<Segment> {
   });
   const margin = segments.slice(0, end + 1);
   const isShort = new Set(margin.map(({ y }) => Math.round(y))).size <= 3;
-  return new Set(isShort && margin.length < segments.length ? margin : []);
+  const isApart = margin.length < segments.length || segments.length === 1;
+  return new Set(isShort && isApart ? margin : []);
 }
 
 /** Drops page numbers, and all but the first of a header or footer that each page repeats. */

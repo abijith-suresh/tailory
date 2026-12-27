@@ -26,4 +26,28 @@ describe("layOutText", () => {
     const pages = [job("Northwind", "2019 – 2021", 1), job("Contoso", "2015 – 2017", 2)];
     expect(layOutText(pages, false)).toBe("Northwind\n\n2019 – 2021\nContoso\n\n2015 – 2017");
   });
+
+  it.each(["(2021)", "Hackathon (2021)"])("ends an item with a wrapped line of %s", (rest) => {
+    const lines = [
+      piece("Northwind", 40, 700),
+      piece("•", 40, 686),
+      piece("Led the team that won the annual", 50, 686),
+      piece(rest, 50, 672),
+      piece("Contoso", 40, 658),
+    ];
+    expect(layOutText([page(...lines)], false)).toBe(
+      `Northwind\n• Led the team that won the annual ${rest}\nContoso`
+    );
+  });
+
+  it("parts an address that fills its column from the text of the next one", () => {
+    const jobs = ["Experience", "Northwind", "Analyst", "Leeds", "Contoso", "Clerk"];
+    const contact = ["Contact", "a.long.address@mail.example.com", "Skills", "Audit", "Payroll"];
+    const pieces = [jobs, contact].flatMap((lines, column) =>
+      lines.map((text, index) => piece(text, column ? 40 : 195, 700 - index * 14))
+    );
+    const text = layOutText([page(...pieces)], false);
+    expect(text).toContain("Experience\nNorthwind\nAnalyst\nLeeds\nContoso\nClerk");
+    expect(text).toContain("Contact\na.long.address@mail.example.com");
+  });
 });

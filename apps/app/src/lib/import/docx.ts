@@ -69,7 +69,9 @@ function htmlToText(html: string): string {
     } else if (tag === "strong") {
       isBold = !closing;
     } else if (tag === "br") {
-      end();
+      // A line broken by hand inside a list item is still that item.
+      if (tagStyle === "li") line += " ";
+      else end();
     } else if (tag === "td" && !closing) {
       cells.push(lines.length);
     } else if (tag === "td") {
