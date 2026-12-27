@@ -83,7 +83,8 @@ Only when the person says so: `tailory application update <id>` with `--status a
 an `--outcome`. `--archived` hides an application from the board.
 
 `tailory application export <id>` writes the PDF and answers with its path. It never replaces a file
-unless you add `--force`.
+unless you add `--force`. An export includes changes the person hasn't reviewed. Ask them to review
+first, or say so.
 
 ## If `tailory` isn't there
 

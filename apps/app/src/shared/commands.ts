@@ -283,8 +283,10 @@ EOF`,
     does: "One application: the job, what its resume leaves out and rewords, and the page fit",
     argument: "id",
     fields: { resume: { type: "switch", help: "Include the resume as it prints" } },
-    answers: `the job's fields without the empty ones, tailoring, page, pendingChanges (how many edits
-wait for the person) and url. A rewording has profileText if the profile's text changed after it was written`,
+    answers: `the job's fields without the empty ones, tailoring, page, pendingChanges and url.
+pendingChanges counts the edits to this application that wait for the person. Edits to the profile
+can wait too, and aren't counted. A rewording has profileText if the profile's text changed after it
+was written`,
     example: "tailory application get <id>",
   },
   "application tailor": {
