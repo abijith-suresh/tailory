@@ -227,15 +227,15 @@ describe("the data layer", () => {
     it("starts from the profile's section order, and keeps its own after", () => {
       replaceProfile(you, {
         ...resume("Alice"),
-        sectionOrder: ["skills", "education", "work"],
+        sectionOrder: ["summary", "skills", "education"],
       });
       const created = createApplication(you, { company: "Stripe", role: "Engineer" });
-      expect(created.sectionOrder.slice(0, 3)).toEqual(["skills", "education", "work"]);
+      expect(created.sectionOrder.slice(0, 3)).toEqual(["summary", "skills", "education"]);
 
       updateProfile(you, (current) => ({ ...current, sectionOrder: ["work"] }));
-      expect(getApplication(you, created.id).sectionOrder[0]).toBe("skills");
+      expect(getApplication(you, created.id).sectionOrder[1]).toBe("skills");
       const later = createApplication(you, { company: "Linear", role: "Engineer" });
-      expect(later.sectionOrder[0]).toBe("work");
+      expect(later.sectionOrder.slice(0, 2)).toEqual(["summary", "work"]);
     });
 
     it("changes job fields, notes, archive and tailoring, normalized against the profile", () => {
@@ -398,7 +398,7 @@ describe("the data layer", () => {
     it("keeps its section order when an import replaces it", () => {
       replaceProfile(you, { ...resume("Alice"), sectionOrder: ["skills"] });
       const imported = replaceProfile(you, resume("Alice Smith"));
-      expect(imported.resume.sectionOrder?.[0]).toBe("skills");
+      expect(imported.resume.sectionOrder?.slice(0, 2)).toEqual(["summary", "skills"]);
     });
   });
 

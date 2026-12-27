@@ -4,6 +4,7 @@ import {
   importJsonResumeDocument,
   indexProfileItems,
   normalizeResume,
+  normalizeSectionOrder,
   type ResumeBasics,
   type ResumeSchema,
   type ResumeSectionKey,
@@ -205,7 +206,9 @@ export const editProfile = (current: ResumeSchema, edit: ProfileEdit): EditedPro
       );
   }
 
-  if (edit.sectionOrder) resume.sectionOrder = edit.sectionOrder;
+  if (edit.sectionOrder) {
+    resume.sectionOrder = normalizeSectionOrder(edit.sectionOrder, resume.sectionOrder);
+  }
 
   return { resume: normalizeResume(resume), added, ignoredFields };
 };

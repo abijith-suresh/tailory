@@ -4,15 +4,18 @@ import { RESUME_SECTION_KEYS, type ResumeSectionKey } from "../types/application
 const SECTION_KEY_SET = new Set<string>(RESUME_SECTION_KEYS);
 
 /**
- * Keeps known sections in the given order, once each, and appends any missing ones in the
- * default order, so a saved order always lists every section.
+ * Every section once, so a saved order always lists them all: the known ones in the given order,
+ * then the missing ones in the order of `rest`. A summary the order doesn't place goes first.
  */
-export function normalizeSectionOrder(order: unknown): ResumeSectionKey[] {
+export function normalizeSectionOrder(
+  order: unknown,
+  rest: readonly ResumeSectionKey[] = RESUME_SECTION_KEYS
+): ResumeSectionKey[] {
   const listed = Array.isArray(order)
     ? order.filter((key): key is ResumeSectionKey => SECTION_KEY_SET.has(key))
     : [];
-  const unique = [...new Set(listed)];
-  return [...unique, ...RESUME_SECTION_KEYS.filter((key) => !unique.includes(key))];
+  const placed = listed.includes("summary") ? listed : (["summary", ...listed] as const);
+  return [...new Set([...placed, ...rest, ...RESUME_SECTION_KEYS])];
 }
 
 /** Puts sections in the given order. Without an order they keep the template's order. */

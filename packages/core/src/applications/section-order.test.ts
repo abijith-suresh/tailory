@@ -9,12 +9,41 @@ import { normalizeSectionOrder, orderSections } from "./section-order.ts";
 const sections = (ids: ResumeSectionKey[]) => ids.map((id) => ({ id }));
 
 describe("normalizeSectionOrder", () => {
+  const without = (...keys: ResumeSectionKey[]) =>
+    RESUME_SECTION_KEYS.filter((key) => !keys.includes(key));
+
   it("lists every section once, in the given order then the default order", () => {
-    expect(normalizeSectionOrder(["skills", "summary"])).toEqual([
+    expect(normalizeSectionOrder(["skills", "summary", "skills"])).toEqual([
       "skills",
       "summary",
-      ...RESUME_SECTION_KEYS.filter((key) => key !== "skills" && key !== "summary"),
+      ...without("skills", "summary"),
     ]);
+  });
+
+  it("keeps the summary first unless the order places it", () => {
+    expect(normalizeSectionOrder(["skills", "work"])).toEqual([
+      "summary",
+      "skills",
+      "work",
+      ...without("summary", "skills", "work"),
+    ]);
+  });
+
+  it("keeps the missing sections in the order they had", () => {
+    const before = normalizeSectionOrder(["references", "skills", "work"]);
+
+    expect(normalizeSectionOrder(["work"], before).slice(0, 4)).toEqual([
+      "summary",
+      "work",
+      "references",
+      "skills",
+    ]);
+  });
+
+  it("leaves a full order as it is", () => {
+    const full = [...RESUME_SECTION_KEYS].reverse();
+
+    expect(normalizeSectionOrder(full, RESUME_SECTION_KEYS)).toEqual(full);
   });
 
   it("gives the default order for anything that isn't a list", () => {
@@ -30,7 +59,7 @@ describe("orderSections", () => {
       "skills",
     ]);
 
-    expect(ordered.map((section) => section.id)).toEqual(["projects", "skills", "summary", "work"]);
+    expect(ordered.map((section) => section.id)).toEqual(["summary", "projects", "skills", "work"]);
   });
 
   it("keeps the template's order without an order", () => {

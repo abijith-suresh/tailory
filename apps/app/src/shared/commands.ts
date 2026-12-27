@@ -130,6 +130,9 @@ export const PROFILE_FIELDS = {
 const { basics, location, link, ...entries } = PROFILE_FIELDS;
 const names = (fields: object) => Object.keys(fields).join(", ");
 
+const SECTION_ORDER_NOTE = `sectionOrder takes summary, ${names(entries)}.
+Sections you leave out follow in the order they had, and the summary stays first unless you place it.`;
+
 const PROFILE_NOTES = `In basics, location takes ${names(location)}, and profiles is
 the whole list of links, each with ${names(link)}; the url alone is enough.
 
@@ -139,6 +142,8 @@ ${Object.entries(entries)
   .join("\n")}
 highlights are the bullets. They, keywords, roles and courses are lists of text; the rest is text.
 Write dates as "2022-03", "Mar 2022" or "2022", and "Present" for the end of what still goes on.
+
+${SECTION_ORDER_NOTE}
 
 All changes are saved together, or none is. Clear a text with "". Ids come from tailory profile get.`;
 
@@ -307,14 +312,16 @@ was written`,
         type: "json",
         help: "[{ itemId, field, text }], for this resume only. A bullet's field is text",
       },
-      sectionOrder: { type: "json", help: "[sections], first to last. The rest follow" },
+      sectionOrder: { type: "json", help: "[sections], first to last" },
     },
     notes: `Ids come from tailory profile get. These can be left out too: basics:summary, contact:email,
 contact:phone, contact:url, contact:location, and contact:profile:<link id>. A school's courses and a
 project's roles and keywords print as a line each, to leave out or reword like a bullet, with commas
 between the items: <entry id>:courses, <entry id>:roles and <entry id>:keywords. To reword the
 summary or the headline, use the itemId basics and the field summary or label. Rewording to the
-profile's own text takes the rewording away. The profile never changes.`,
+profile's own text takes the rewording away. The profile never changes.
+
+${SECTION_ORDER_NOTE}`,
     answers: "changed, page and url. staleRewordings counts those to look at with application get",
     example: `tailory application tailor <id> --page-target 1 --input - <<'EOF'
 {

@@ -143,7 +143,7 @@ export const driveResumeFlow = async (server: TestServer, folder: string) => {
     second.name,
   ]);
   expect(read.resume.work[0].highlights[0].text).toBe("Moved billing to events.");
-  expect(read.tailoring.sectionOrder.slice(0, 2)).toEqual(["skills", "work"]);
+  expect(read.tailoring.sectionOrder.slice(0, 3)).toEqual(["summary", "skills", "work"]);
   expect(read.page.fits).toBe(true);
   expect(read.resume.basics).not.toHaveProperty("phone");
   expect(read.resume.basics.email).toBe("ada@example.com");

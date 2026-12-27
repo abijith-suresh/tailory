@@ -7,6 +7,7 @@ import {
   moveApplication,
   createApplication as newApplication,
   normalizeApplication,
+  normalizeSectionOrder,
   profileSectionOrder,
   type ResumeSchema,
   type ResumeSectionKey,
@@ -190,6 +191,9 @@ export const applyChanges = (
   }
   if (appliedAt !== undefined) next.appliedAt = appliedAt;
   if (closedAt !== undefined) next.closedAt = closedAt;
+  if (rest.sectionOrder) {
+    next.sectionOrder = normalizeSectionOrder(rest.sectionOrder, current.sectionOrder);
+  }
   return normalizeApplication(next, profile);
 };
 

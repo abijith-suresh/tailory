@@ -57,7 +57,7 @@ describe("createApplication", () => {
       role: "Designer",
       sectionOrder: ["skills", "work"],
     });
-    expect(application.sectionOrder.slice(0, 3)).toEqual(["skills", "work", "summary"]);
+    expect(application.sectionOrder.slice(0, 3)).toEqual(["summary", "skills", "work"]);
     expect(application.sectionOrder).toHaveLength(RESUME_SECTION_KEYS.length);
   });
 
@@ -243,7 +243,7 @@ describe("normalizeApplication", () => {
     });
     expect(normalized.id).not.toBe("");
     expect(Number.isNaN(Date.parse(normalized.createdAt))).toBe(false);
-    expect(normalized.sectionOrder[0]).toBe("skills");
+    expect(normalized.sectionOrder.slice(0, 2)).toEqual(["summary", "skills"]);
     expect(normalized.sectionOrder).toHaveLength(RESUME_SECTION_KEYS.length);
     expect(normalizeApplication(null, sampleProfile()).status).toBe("drafting");
   });
