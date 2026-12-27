@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
-import { DEFAULT_PORT, type ServerInfo } from "../protocol.ts";
+import { DEFAULT_PORT, type Reason, type ServerInfo } from "../protocol.ts";
 
 // What the command and the server both need to know about this install and its data folder.
 
@@ -11,14 +11,19 @@ declare const __TAILORY_BUILD__: string;
 export const version = __TAILORY_VERSION__;
 export const build = __TAILORY_BUILD__;
 
-/** An error the person or agent can act on: its message is all they see. */
+/**
+ * An error the person or agent can act on. `action` is the next step, with any command to run in
+ * backticks.
+ */
 export class Problem extends Error {
-  override name = "Problem";
-}
-
-/** A command typed wrong. Exits with 2. */
-export class UsageProblem extends Problem {
-  override name = "UsageProblem";
+  readonly reason: Reason;
+  readonly action: string;
+  constructor(reason: Reason, message: string, action: string) {
+    super(message);
+    this.name = "Problem";
+    this.reason = reason;
+    this.action = action;
+  }
 }
 
 export type Config = {
@@ -57,7 +62,11 @@ const parsePort = (value: string | undefined): number => {
   if (!text) return DEFAULT_PORT;
   const port = Number(text);
   if (!/^\d+$/.test(text) || port > 65535) {
-    throw new UsageProblem(`--port / PORT: must be a whole number from 0 to 65535, not ${text}`);
+    throw new Problem(
+      "usage",
+      `The port must be a whole number from 0 to 65535, not ${text}.`,
+      "Change --port, or PORT in the environment."
+    );
   }
   return port;
 };
@@ -84,12 +93,16 @@ export const explainFolderError = (error: unknown, dataDir: string): Problem | n
   const { code = "" } = error as NodeJS.ErrnoException;
   if (code === "ENOSPC") {
     return new Problem(
-      `The disk is full, so Tailory can't save to ${dataDir}. Free some space, then try again.`
+      "disk-full",
+      `The disk is full, so Tailory can't save to ${dataDir}.`,
+      "Free some space, then try again."
     );
   }
   if (["EACCES", "EPERM", "EROFS"].includes(code)) {
     return new Problem(
-      `Tailory isn't allowed to write to ${dataDir}. Check that the folder and the files in it belong to your account and aren't read-only.`
+      "folder",
+      `Tailory isn't allowed to write to ${dataDir}.`,
+      "Check that the folder and the files in it belong to your account and aren't read-only."
     );
   }
   return null;

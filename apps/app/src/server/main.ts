@@ -5,7 +5,6 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { HOST, IDLE_MS, type ServerInfo, STOP_LIMIT_MS } from "../protocol";
-import { localCommand } from "../shared/agent-prompt";
 import {
   build,
   type Config,
@@ -20,8 +19,6 @@ import { setState } from "./state";
 
 // The server: one process that has the data folder's database open and does all the work. Only the
 // modules above load before it has the data, so a second server that can't have it leaves quickly.
-
-export const help = async (tool?: string) => (await import("./help")).help(tool);
 
 type NodeEntry = {
   createListener: (options: {
@@ -46,14 +43,19 @@ const takeData = async ({ dataDir }: Config): Promise<Db | null> => {
 
 const explainStartError = (error: unknown, config: Config): Error => {
   const { code, syscall } = error as NodeJS.ErrnoException;
-  const another = `run ${localCommand(process.env, version)} ui --port <port>`;
   if (code === "EADDRINUSE") {
-    return new Problem(`Port ${config.port} is already in use. To use another, ${another}.`);
+    return new Problem(
+      "port-taken",
+      `Port ${config.port} is already in use.`,
+      "Run `tailory ui --port 0` to use any free one."
+    );
   }
   // Node's own permission model names no system call.
   if (code === "ERR_ACCESS_DENIED" || (syscall === "listen" && code)) {
     return new Problem(
-      `Tailory isn't allowed to listen on ${HOST}:${config.port} (${code}). Allow it to listen and connect on ${HOST}, this computer's own address, then try again. If only this port is refused, ${another}.`
+      "blocked",
+      `Tailory isn't allowed to listen on ${HOST}:${config.port} (${code}).`,
+      `Allow it to listen and connect on ${HOST}, this computer's own address, then try again. If only this port is refused, run \`tailory ui --port 0\` to use any free one.`
     );
   }
   return explainDataError(error, config.dataDir) ?? (error as Error);
@@ -75,16 +77,15 @@ const printToLog = (dataDir: string) => {
   process.on("uncaughtExceptionMonitor", (error) => console.error(error));
 };
 
-/** Starts the server and returns once it answers, or at once when another already runs here. */
+/** Starts the server and returns its address once it answers, or null when another runs here. */
 export const serve = async (
   config: Config,
   options: { background: boolean; idleMs?: number }
-): Promise<"started" | "already running"> => {
-  const started = performance.now();
+): Promise<string | null> => {
   let db: Db | null = null;
   try {
     db = await takeData(config);
-    if (!db) return "already running";
+    if (!db) return null;
     if (options.background) printToLog(config.dataDir);
     setState(config, db);
     const { createTailoryServer } = await import("./http");
@@ -111,25 +112,22 @@ export const serve = async (
       url: `http://${HOST}:${port}`,
       key: tailory.key,
       build,
+      version,
     };
     writeFileSync(serverFile(config.dataDir), JSON.stringify(info), { mode: 0o600 });
 
-    console.log(`Tailory ${version} is running at ${info.url}`);
-    console.log(`Data: ${config.dataDir}`);
-    console.log(
-      `Ready in ${Math.round(performance.now() - started)} ms.${options.background ? "" : " Press Ctrl+C to stop."}`
-    );
-
+    // Standard output is for the command's JSON.
+    if (!options.background) console.error("Press Ctrl+C to stop.");
     const stop = () => {
       if (!options.background && tailory.busy()) {
-        console.log("Stopping once the work under way is done. Press Ctrl+C again to stop now.");
+        console.error("Stopping once the work under way is done. Press Ctrl+C again to stop now.");
       }
       void tailory.stop();
     };
     process.once("SIGINT", stop);
     process.once("SIGTERM", stop);
     void tailory.stopped.then(() => process.exit(0));
-    return "started";
+    return info.url;
   } catch (error) {
     db?.close();
     throw explainStartError(error, config);

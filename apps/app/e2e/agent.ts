@@ -2,6 +2,9 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
+import { argumentsFor } from "../src/server/testing/arguments";
+import { COMMANDS, type CommandName, PROFILE_FIELDS } from "../src/shared/commands";
+
 // An agent for the browser tests: it runs `tailory <command>` the way Claude Code does on this
 // computer, against the server Playwright started, so its writes wait for review on the
 // Application page.
@@ -10,56 +13,41 @@ const run = promisify(execFile);
 const bin = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
 
 export type Agent = {
-  call: (name: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  call: (command: CommandName, input?: Record<string, unknown>) => Promise<Record<string, unknown>>;
   close: () => Promise<void>;
 };
 
-/** Runs one command as the named agent and returns its result. */
-export async function runCommand(name: string, tool: string, args: Record<string, unknown> = {}) {
-  try {
-    const { stdout } = await run(
-      process.execPath,
-      [bin, tool.replaceAll("_", "-"), "--input", JSON.stringify(args)],
-      // The data folder Playwright gave the server; see playwright.config.ts.
-      { env: { ...process.env, TAILORY_AGENT: name } }
-    );
-    return JSON.parse(stdout.slice(stdout.indexOf("\n") + 1)) as Record<string, unknown>;
-  } catch (error) {
-    throw new Error(`${tool}: ${(error as { stderr?: string }).stderr ?? error}`);
-  }
+/** Runs one command as the named agent and returns what it answers. */
+export async function runCommand(
+  name: string,
+  command: CommandName,
+  input?: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  const args = [bin, ...command.split(" "), ...argumentsFor(command, input)];
+  // The data folder Playwright gave the server; see playwright.config.ts.
+  const env = { ...process.env, TAILORY_AGENT: name };
+  const { stdout } = await run(process.execPath, args, { env }).catch((error) => error);
+  const answer = JSON.parse(stdout);
+  if (!answer.ok) throw new Error(`${command}: ${answer.error.message}`);
+  return answer.data;
 }
 
 export async function connectAgent(_baseURL: string, name = "Claude"): Promise<Agent> {
-  return { call: (tool, args) => runCommand(name, tool, args), close: async () => {} };
+  return { call: (command, input) => runCommand(name, command, input), close: async () => {} };
 }
 
-type Schema = { properties?: Record<string, Schema>; items?: Schema; anyOf?: Schema[] };
-
-/** The fields a schema names, as paths like `basics.location.city`. A list adds nothing. */
-const fields = (schema: Schema, path: string): string[] => {
-  if (schema.properties)
-    return Object.entries(schema.properties).flatMap(([name, part]) =>
-      fields(part, path ? `${path}.${name}` : name)
-    );
-  if (schema.items) return fields(schema.items, path);
-  return schema.anyOf?.flatMap((part) => fields(part, path)) ?? [path];
-};
-
-/** What `tailory help` lists: every command, with the fields its input takes. */
-export async function commandInputs(): Promise<Record<string, string[]>> {
-  const help = async (...args: string[]) =>
-    (await run(process.execPath, [bin, "help", ...args])).stdout;
-  const listed = (await help()).match(/Commands for agents[^\n]*\n\n([\s\S]*?)\n\n/)?.[1] ?? "";
-  const names = [...listed.matchAll(/^ {2}([a-z-]+) /gm)].map((match) => match[1] as string);
-  const inputs = await Promise.all(
-    names.map(async (name) => {
-      const text = await help(name);
-      const schema = JSON.parse(text.slice(text.indexOf("\n{\n"), text.lastIndexOf("}") + 1));
-      return [name, [...new Set(fields(schema, ""))]] satisfies [string, string[]];
-    })
+/** The fields a command takes, as paths like `basics.location.city`. */
+export const fieldsOf = (name: CommandName): string[] => {
+  const { basics, location, link } = PROFILE_FIELDS;
+  const inBasics = [
+    ...Object.keys(basics),
+    ...Object.keys(location).map((field) => `location.${field}`),
+    ...Object.keys(link).map((field) => `profiles.${field}`),
+  ];
+  return Object.keys(COMMANDS[name].fields).flatMap((field) =>
+    field === "basics" ? inBasics.map((inner) => `basics.${inner}`) : field
   );
-  return Object.fromEntries(inputs);
-}
+};
 
 const bullets = (...lines: string[]) => lines;
 
@@ -202,11 +190,16 @@ type Entry = {
   position?: string;
   highlights?: { id: string; text: string }[];
 };
-type Profile = { work: Entry[]; projects: Entry[]; education: Entry[]; volunteer: Entry[] };
+type Profile = {
+  work: Entry[];
+  projects: Entry[];
+  education: Entry[];
+  volunteer: Entry[];
+} & Record<string, Entry[] | undefined>;
 
 /** The profile's ids, by what they say. */
 export async function profileIds(agent: Agent) {
-  const { profile } = (await agent.call("get_profile")) as { profile: Profile };
+  const { profile } = (await agent.call("profile get")) as { profile: Profile };
   const work = (company: string) => profile.work.find((entry) => entry.name === company) as Entry;
   const bullet = (entry: Entry, start: string) =>
     (entry.highlights ?? []).find((line) => line.text.startsWith(start))?.id as string;
@@ -215,9 +208,9 @@ export async function profileIds(agent: Agent) {
 
 /** Sets up the profile once; later calls leave it as it is. */
 export async function ensureProfile(agent: Agent) {
-  const { profile } = (await agent.call("get_profile")) as { profile: Profile };
-  if (profile.work.length > 0) return;
-  await agent.call("update_profile", { replace: PROFILE });
+  const { profile } = (await agent.call("profile get")) as { profile: Partial<Profile> };
+  if (profile.work) return;
+  await agent.call("profile update", { replace: PROFILE });
 }
 
 export const NORTHWIND = {
@@ -245,8 +238,7 @@ export async function firstPass(
   job: { company: string; role: string; postingUrl?: string; jobDescription?: string },
   options: { autoFit: boolean; extraCuts?: boolean } = { autoFit: true }
 ) {
-  const created = (await agent.call("create_application", job)) as { application: { id: string } };
-  const id = created.application.id;
+  const { id } = (await agent.call("application create", job)) as { id: string };
   const { profile, work, bullet } = await profileIds(agent);
   const cartwheel = work("Cartwheel");
   const fernway = work("Fernway Travel");
@@ -271,7 +263,7 @@ export async function firstPass(
         ]
       : []),
   ];
-  await agent.call("tailor_application", { id, exclude, pageTarget: 1, autoFit: options.autoFit });
+  await agent.call("application tailor", { id, exclude, pageTarget: 1, autoFit: options.autoFit });
   return id;
 }
 
@@ -280,7 +272,7 @@ export async function secondPass(agent: Agent, id: string) {
   const { profile, work, bullet } = await profileIds(agent);
   const cartwheel = work("Cartwheel");
   const fernway = work("Fernway Travel");
-  await agent.call("tailor_application", {
+  await agent.call("application tailor", {
     id,
     reword: [
       { itemId: bullet(cartwheel, "Lead the web platform"), field: "text", text: REWORDS.lead },
@@ -289,7 +281,7 @@ export async function secondPass(agent: Agent, id: string) {
     ],
   });
   const contrast = profile.projects.find((entry) => entry.name === "contrast-cli") as Entry;
-  await agent.call("tailor_application", {
+  await agent.call("application tailor", {
     id,
     exclude: [bullet(fernway, "Built an interactive route map"), contrast.id],
   });

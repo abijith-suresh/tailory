@@ -5,15 +5,17 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { vi } from "vitest";
+import { expect, vi } from "vitest";
 
 import { main } from "../../client/commands";
-import type { ServerInfo } from "../../protocol";
-import { build, resolveConfig, serverFile } from "../../shared/runtime";
+import type { Failure, ServerInfo } from "../../protocol";
+import type { CommandName } from "../../shared/commands";
+import { build, resolveConfig, serverFile, version } from "../../shared/runtime";
 import { type Db, openDatabase } from "../db";
 import { DOWNLOAD_PATH, handleDownload } from "../downloads";
 import { createTailoryServer } from "../http";
 import { resetState, setState } from "../state";
+import { argumentsFor } from "./arguments";
 
 // Tailory's real HTTP server on a fresh data folder, announced in server.json so that `tailory`
 // commands find it. Pages aren't rendered: downloads work, and any other page is a 404.
@@ -64,7 +66,7 @@ export const startTestServer = async (
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const info: ServerInfo = { pid: process.pid, url, key, build };
+  const info: ServerInfo = { pid: process.pid, url, key, build, version };
   writeFileSync(serverFile(dataDir), JSON.stringify(info));
 
   return {
@@ -82,26 +84,56 @@ export const startTestServer = async (
   };
 };
 
-/** Runs `tailory <args>` as the agent `TAILORY_AGENT` names. */
-export const tailory = async (args: string[], agent = "Claude Code") => {
-  let out = "";
-  let err = "";
-  try {
-    await main(
-      args,
-      { ...process.env, TAILORY_AGENT: agent },
-      {
-        out: (text) => {
-          out += text;
-        },
-        err: (text) => {
-          err += text;
-        },
-      }
-    );
-    const start = out.indexOf("\n{") + 1;
-    return { ok: true, out, err, data: start ? JSON.parse(out.slice(start)) : null };
-  } catch (error) {
-    return { ok: false, out, err: (error as Error).message, data: null };
-  }
+/** Runs `tailory <args>` with `piped` on its standard input. Returns its answer, or its text. */
+export const tailory = async (args: string[], piped?: string | Uint8Array | Readable) => {
+  const printed = { out: "", err: "" };
+  const stdin = piped instanceof Readable ? piped : Readable.from(piped ? [piped] : []);
+  const code = await main(
+    args,
+    { TAILORY_AGENT: "Claude Code", ...process.env },
+    {
+      out: (text) => {
+        printed.out += text;
+      },
+      err: (text) => {
+        printed.err += text;
+      },
+      stdin: () => stdin,
+    }
+  );
+  return { code, ...printed };
+};
+
+/** What a command answered: its data, or its error. */
+// biome-ignore lint/suspicious/noExplicitAny: the tests read whatever each command answers
+export type Answer = { ok: boolean; data: any; error: Failure };
+
+/** Runs one command with `input` given as an agent would type it. */
+export const command = async (
+  name: CommandName,
+  input: Record<string, unknown> = {}
+): Promise<Answer> => {
+  const { code, out } = await tailory([...name.split(" "), ...argumentsFor(name, input)]);
+  const answer: Answer = JSON.parse(out);
+  expect(code).toBe(answer.ok ? 0 : 1);
+  return answer;
+};
+
+/** Runs a command that must work, and returns its data. */
+export const works = async (name: CommandName, input?: Record<string, unknown>) => {
+  const { ok, data, error } = await command(name, input);
+  expect(ok, `${name}: ${error?.message}`).toBe(true);
+  return data;
+};
+
+/** Runs a command that must be refused, and returns its error as one text. */
+export const refused = async (name: CommandName, input?: Record<string, unknown>) => {
+  const { ok, error } = await command(name, input);
+  expect(ok, `${name} was not refused`).toBe(false);
+  expect(error).toEqual({
+    reason: expect.any(String),
+    message: expect.stringMatching(/./),
+    action: expect.stringMatching(/./),
+  });
+  return `${error.reason}: ${error.message} ${error.action}`;
 };

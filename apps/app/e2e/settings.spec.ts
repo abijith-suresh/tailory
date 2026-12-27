@@ -62,7 +62,7 @@ test("tells you what to say to your agent", async ({ page, context }) => {
   await expect(page.getByRole("heading", { name: "Command line" })).toBeVisible();
   await page.getByRole("button", { name: "Copy: Message for your agent" }).click();
   const message = await page.evaluate(() => navigator.clipboard.readText());
-  expect(message).toContain("run `tailory help`");
+  expect(message).toContain("run `tailory guide`");
 });
 
 test("Export everything downloads one JSON file", async ({ page }, testInfo) => {

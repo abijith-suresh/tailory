@@ -1,7 +1,8 @@
 import { EMPTY_RESUME, normalizeResume, type ResumeSchema } from "@tailory/core";
 import { describe, expect, it } from "vitest";
 
-import { countItems, editProfile, ProfileEditError } from "./profile-edit";
+import { Problem } from "../shared/runtime";
+import { countItems, editProfile } from "./profile-edit";
 
 const base = (): ResumeSchema =>
   normalizeResume({
@@ -33,7 +34,7 @@ describe("editProfile", () => {
   });
 
   it("refuses a replacement that isn't a resume", () => {
-    expect(() => editProfile(base(), { replace: { work: "nope" } })).toThrow(ProfileEditError);
+    expect(() => editProfile(base(), { replace: { work: "nope" } })).toThrow(Problem);
   });
 
   it("merges basics, location included", () => {
@@ -89,7 +90,7 @@ describe("editProfile", () => {
       { id: "b1", fields: { text: "x", extra: 1 } },
     ];
     for (const change of attempts) {
-      expect(() => editProfile(base(), { change: [change] })).toThrow(ProfileEditError);
+      expect(() => editProfile(base(), { change: [change] })).toThrow(Problem);
     }
   });
 
@@ -97,7 +98,7 @@ describe("editProfile", () => {
     const { resume } = editProfile(base(), { remove: ["b1", "s1"] });
     expect(resume.skills).toEqual([]);
     expect(resume.work?.[0]?.highlights).toEqual([{ id: "b2", text: "Ran it" }]);
-    expect(() => editProfile(base(), { remove: ["b9"] })).toThrow("get-profile");
+    expect(() => editProfile(base(), { remove: ["b9"] })).toThrow('has id "b9"');
   });
 
   it("counts entries and bullets", () => {

@@ -149,7 +149,7 @@ test("leaves a line alone when it changed again since, and says so", async ({ pa
   await expect(popover(page)).toBeVisible();
 
   const { work, bullet } = await profileIds(agent);
-  await agent.call("tailor_application", {
+  await agent.call("application tailor", {
     id,
     reword: [
       {

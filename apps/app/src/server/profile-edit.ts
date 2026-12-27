@@ -4,35 +4,39 @@ import {
   importJsonResumeDocument,
   indexProfileItems,
   normalizeResume,
+  type ResumeBasics,
   type ResumeSchema,
   type ResumeSectionKey,
   replaceResume,
 } from "@tailory/core";
 import { z } from "zod";
 
+import { sameJson } from "../lib/edits";
+import { Problem } from "../shared/runtime";
 import {
   bulletChangeInput,
   checkResume,
   entryChangeInput,
   hasBullets,
+  inPlainWords,
   newEntryInput,
 } from "./profile-input";
 
-// The edits `update_profile` makes, as one pure step: replace the whole profile, merge fields
+// The edits `profile update` makes, as one pure step: replace the whole profile, merge fields
 // into `basics`, add entries and bullets, change entries and bullets by id, and remove them by
-// id. The tool writes the result in one transaction, so either every edit lands or none does.
+// id. The command writes the result in one transaction, so either every edit lands or none does.
 
-/** An edit the profile can't take, in words an agent can act on. */
-export class ProfileEditError extends Error {
-  override name = "ProfileEditError";
-}
+const refused = (
+  message: string,
+  action = "Run `tailory help profile update` for what it takes."
+) => new Problem("input", message, action);
 
 export type ProfileAdd =
   | { section: EntrySection; entry: Record<string, unknown> }
   | { entryId: string; bullet: string };
 
 export type ProfileEdit = {
-  /** A whole new profile: a JSON Resume, or the profile as get_profile returns it. Applied first. */
+  /** A whole new profile: a JSON Resume, or the profile as profile get returns it. Applied first. */
   replace?: Record<string, unknown>;
   /** Fields merged into `basics`. */
   basics?: Record<string, unknown>;
@@ -62,11 +66,15 @@ const locate = (resume: ResumeSchema, id: string) => {
 };
 
 const unknownId = (id: string) =>
-  new ProfileEditError(`No profile entry or bullet has id "${id}". Call get-profile for the ids.`);
+  new Problem(
+    "not-found",
+    `No profile entry or bullet has id "${id}".`,
+    "Run `tailory profile get` for the ids."
+  );
 
 const check = (schema: z.ZodType, fields: unknown, what: string) => {
-  const { error } = schema.safeParse(fields);
-  if (error) throw new ProfileEditError(`${what} doesn't fit:\n${z.prettifyError(error)}`);
+  const { error } = schema.safeParse(fields, { error: inPlainWords });
+  if (error) throw refused(`${what} doesn't fit:\n${z.prettifyError(error)}`);
 };
 
 /** Refuses two items with one id: which of them is the profile's own can't be told. */
@@ -74,7 +82,7 @@ const refuseRepeatedIds = (items: { id?: string }[]) => {
   const seen = new Set<string>();
   for (const { id } of items) {
     if (id && seen.has(id)) {
-      throw new ProfileEditError(`Two items have the id "${id}". Leave the id out of the new one.`);
+      throw refused(`Two items have the id "${id}".`, "Leave the id out of the new one.");
     }
     if (id) seen.add(id);
   }
@@ -93,7 +101,8 @@ const readReplacement = (document: unknown) => {
     ]);
     return { resume, ignoredFields };
   } catch (error) {
-    throw new ProfileEditError(
+    if (error instanceof Problem) throw error;
+    throw refused(
       error instanceof z.ZodError
         ? `The resume in replace doesn't fit:\n${z.prettifyError(error)}`
         : (error as Error).message
@@ -111,7 +120,7 @@ export type EditedProfile = {
 
 /**
  * Applies `edit` to `current` and returns the new profile, normalized so every entry and bullet
- * has an id. Throws ProfileEditError, changing nothing, when an edit names an id or a field the
+ * has an id. Throws a Problem, changing nothing, when an edit names an id or a field the
  * profile doesn't have.
  */
 export const editProfile = (current: ResumeSchema, edit: ProfileEdit): EditedProfile => {
@@ -144,7 +153,7 @@ export const editProfile = (current: ResumeSchema, edit: ProfileEdit): EditedPro
       resume = normalizeResume(resume);
       const fresh = sections(resume)[item.section]?.find((entry) => !before.has(entry.id));
       if (!fresh) {
-        throw new ProfileEditError(`The new ${item.section} entry is empty; give it some text.`);
+        throw refused(`The new ${item.section} entry is empty; give it some text.`);
       }
       added.push(fresh.id);
       continue;
@@ -152,18 +161,18 @@ export const editProfile = (current: ResumeSchema, edit: ProfileEdit): EditedPro
     const found = locate(resume, item.entryId);
     if (!found || found.bullet !== null) throw unknownId(item.entryId);
     if (!hasBullets(found.section)) {
-      throw new ProfileEditError(`${found.section} entries have no bullets.`);
+      throw refused(`${found.section} entries have no bullets.`);
     }
     const before = new Set(found.entry.highlights?.map((highlight) => highlight.id));
     found.entry.highlights = [...(found.entry.highlights ?? []), { id: "", text: item.bullet }];
     resume = normalizeResume(resume);
     const fresh = locate(resume, item.entryId)?.entry.highlights?.find((h) => !before.has(h.id));
-    if (!fresh) throw new ProfileEditError("A bullet needs some text.");
+    if (!fresh) throw refused("A bullet needs some text.");
     added.push(fresh.id);
   }
 
   for (const { id, fields } of edit.change ?? []) {
-    if (id === "basics") throw new ProfileEditError('Change the basics with "basics", not by id.');
+    if (id === "basics") throw refused('Change the basics with "basics", not by id.');
     const found = locate(resume, id);
     if (!found) throw unknownId(id);
     const bullet = found.bullet === null ? null : found.entry.highlights?.[found.bullet];
@@ -199,6 +208,38 @@ export const editProfile = (current: ResumeSchema, edit: ProfileEdit): EditedPro
   if (edit.sectionOrder) resume.sectionOrder = edit.sectionOrder;
 
   return { resume: normalizeResume(resume), added, ignoredFields };
+};
+
+/** The entries and bullets of a profile, by id, in order. */
+const itemsOf = (resume: ResumeSchema) =>
+  new Map<string, unknown>(
+    ENTRY_SECTIONS.flatMap((section) =>
+      (sections(resume)[section] ?? []).flatMap(({ highlights = [], ...entry }) => [
+        [entry.id, entry] as const,
+        ...highlights.map((bullet) => [bullet.id, bullet] as const),
+      ])
+    )
+  );
+
+/** What is different in `after`, without repeating it. Empty when nothing is. */
+export const compareProfiles = (before: ResumeSchema, after: ResumeSchema) => {
+  const [old, now] = [itemsOf(before), itemsOf(after)];
+  const kept = [...now.keys()].filter((id) => old.has(id));
+  const added = now.size - kept.length;
+  const removed = old.size - kept.length;
+  const edited = kept.filter((id) => !sameJson(old.get(id), now.get(id))).length;
+  const order = [...old.keys()].filter((id) => now.has(id));
+  const basics = (
+    Object.keys({ ...before.basics, ...after.basics }) as (keyof ResumeBasics)[]
+  ).filter((field) => !sameJson(before.basics[field], after.basics[field]));
+  return {
+    ...(added && { added }),
+    ...(edited && { edited }),
+    ...(removed && { removed }),
+    ...(!sameJson(order, kept) && { reordered: true }),
+    ...(basics.length && { basics }),
+    ...(!sameJson(before.sectionOrder, after.sectionOrder) && { sectionOrder: after.sectionOrder }),
+  };
 };
 
 /** How many entries and bullets a profile holds, for a short summary. */

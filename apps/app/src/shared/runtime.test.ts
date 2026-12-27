@@ -6,7 +6,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 
 import { DEFAULT_PORT } from "../protocol";
 
-import { readServer, resolveConfig, serverFile, standardDataDir, UsageProblem } from "./runtime";
+import { Problem, readServer, resolveConfig, serverFile, standardDataDir } from "./runtime";
 
 describe("standardDataDir", () => {
   it("uses XDG_DATA_HOME/tailory on Linux and other Unix when set to an absolute path", () => {
@@ -67,7 +67,7 @@ describe("resolveConfig", () => {
 
   it("refuses a port that isn't one", () => {
     for (const port of ["nope", "-1", "65536", "80.5"]) {
-      expect(() => resolveConfig({ PORT: port }), port).toThrow(UsageProblem);
+      expect(() => resolveConfig({ PORT: port }), port).toThrow(Problem);
     }
   });
 });

@@ -1,6 +1,7 @@
 import { exportJsonResumeString, parseJsonResumeString } from "@tailory/core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
+import type { CommandName } from "../shared/commands";
 import {
   type DataContext,
   eraseEverything,
@@ -11,10 +12,10 @@ import {
 } from "./data";
 import { editApplication } from "./pages";
 import { importProfile } from "./profile-page";
-import { tailory as run, startTestServer, type TestServer } from "./testing/server";
+import { refused, startTestServer, type TestServer, works } from "./testing/server";
 import { runTool } from "./tools";
 
-// What an agent sends either happens or is refused. Driven through `tailory <command>` against a
+// What an agent sends either happens or is refused. Driven through the command line against a
 // running server, beside the person's own edits in the browser.
 
 let server: TestServer;
@@ -26,9 +27,6 @@ beforeAll(async () => {
 });
 
 afterAll(() => server.close());
-
-const tailory = (command: string, input: object = {}) =>
-  run([command, "--input", JSON.stringify(input)]);
 
 const RESUME = {
   basics: {
@@ -47,6 +45,7 @@ const RESUME = {
     },
   ],
   skills: [{ name: "Languages", keywords: ["Go"] }],
+  projects: [{ name: "Ledger", keywords: ["Go", "SQL"] }],
 };
 
 let app: string;
@@ -54,16 +53,17 @@ let work: { id: string; highlights: { id: string }[] };
 let built: string;
 let ran: string;
 let link: string;
+let tool: string;
 
 beforeEach(async () => {
   eraseEverything(you.db);
-  await tailory("update-profile", { replace: RESUME });
-  const { profile } = (await tailory("get-profile")).data;
+  await works("profile update", { replace: RESUME });
+  const { profile } = await works("profile get");
   work = profile.work[0];
   [built, ran] = work.highlights.map((bullet) => bullet.id) as [string, string];
   link = profile.basics.profiles[0].id;
-  const created = await tailory("create-application", { company: "Lumen", role: "Lead" });
-  app = created.data.application.id;
+  tool = profile.projects[0].id;
+  app = (await works("application create", { company: "Lumen", role: "Lead" })).id;
 });
 
 /** Everything stored, to show a refused command changed none of it. */
@@ -74,99 +74,151 @@ const stored = async () => ({
 });
 
 describe("input a command doesn't take", () => {
-  const cases: [string, string, () => object, string[]][] = [
-    ["get-profile", "any field", () => ({ full: true }), ['"full"']],
-    ["list-applications", "an unknown field", () => ({ search: "x" }), ['"search"', "query"]],
+  const cases: [CommandName, string, () => Record<string, unknown>, string[]][] = [
+    ["application create", "no role", () => ({ company: "A" }), ["--role is needed"]],
     [
-      "create-application",
-      "an unknown field",
-      () => ({ company: "A", role: "B", url: "https://a.example" }),
-      ['"url"', "postingUrl"],
-    ],
-    ["get-application", "an unknown field", () => ({ id: app, full: true }), ['"full"', "id"]],
-    [
-      "tailor-application",
-      "an unknown field",
-      () => ({ id: app, excludes: [ran], pageTraget: 1 }),
-      ['"excludes"', '"pageTraget"', "exclude,", "pageTarget"],
+      "application create",
+      "a page target of none",
+      () => ({ company: "A", role: "B", pageTarget: 0 }),
+      ["--page-target", "1 or more"],
     ],
     [
-      "tailor-application",
+      "application create",
+      "a page target in words",
+      () => ({ company: "A", role: "B", pageTarget: "two" }),
+      ["--page-target", "whole number"],
+    ],
+    [
+      "application create",
+      "a template that isn't there",
+      () => ({ company: "A", role: "B", template: "fancy" }),
+      ["--template", "compact-ats"],
+    ],
+    [
+      "application create",
+      "a posting that isn't on the web",
+      () => ({ company: "A", role: "B", postingUrl: "javascript:alert(1)" }),
+      ["--posting-url", "web address"],
+    ],
+    [
+      "application tailor",
+      "an unknown field",
+      () => ({ id: app, excludes: [ran] }),
+      ['"excludes"', "exclude,"],
+    ],
+    [
+      "application tailor",
       "an unknown field of a rewording",
       () => ({ id: app, reword: [{ itemId: ran, field: "text", text: "x", old: "y" }] }),
       ['"old"', "itemId"],
     ],
-    ["update-application", "an unknown field", () => ({ id: app, note: "x" }), ['"note"', "notes"]],
     [
-      "update-application",
+      "application tailor",
+      "a bullet reworded to nothing",
+      () => ({ id: app, reword: [{ itemId: ran, field: "text", text: " " }] }),
+      ["reworded to nothing", "in exclude"],
+    ],
+    [
+      "application tailor",
+      "the headline reworded to nothing",
+      () => ({ id: app, reword: [{ itemId: "basics", field: "label", text: "" }] }),
+      ["reworded to nothing", "Give it some text"],
+    ],
+    [
+      "application update",
       "an outcome on an open application",
       () => ({ id: app, outcome: "rejected" }),
       ["outcome", "closed"],
     ],
     [
-      "update-application",
+      "application update",
       "an offer on a draft",
       () => ({ id: app, offer: true }),
       ["offer", "interviewing"],
     ],
-    ["export-resume", "an unknown field", () => ({ id: "x" }), ['"id"', "applicationId"]],
-    ["update-profile", "a JSON Resume outside replace", () => RESUME, ['"work"', "replace"]],
+    ["application update", "an empty company", () => ({ id: app, company: " " }), ["--company"]],
     [
-      "update-profile",
+      "application update",
+      "a date that isn't one",
+      () => ({ id: app, appliedAt: "soon" }),
+      ["--applied-at", "2026-11-26"],
+    ],
+    ["application list", "a status that isn't one", () => ({ status: ["open"] }), ["--status"]],
+    ["profile update", "a JSON Resume outside replace", () => RESUME, ['"work"', "replace"]],
+    [
+      "profile update",
       "an unknown field in basics",
       () => ({ basics: { headline: "x" } }),
       ['"headline"', "label"],
     ],
     [
-      "update-profile",
+      "profile update",
       "an unknown field in a link",
       () => ({ basics: { profiles: [{ link: "https://a.example" }] } }),
       ['"link"', "url"],
     ],
     [
-      "update-profile",
+      "profile update",
       "null for a text",
       () => ({ basics: { name: null } }),
-      ["basics.name", "string"],
+      ["basics.name", "must be text"],
     ],
     [
-      "update-profile",
+      "profile update",
       "an unknown field in a new entry",
       () => ({ add: [{ section: "work", entry: { name: "B", company: "B" } }] }),
       ['"company"', "position", "highlights"],
     ],
     [
-      "update-profile",
+      "profile update",
+      "a new entry without its fields",
+      () => ({ add: [{ section: "work" }] }),
+      ["add[0]", "entry: is needed"],
+    ],
+    [
+      "profile update",
+      "a section that isn't one",
+      () => ({ sectionOrder: ["jobs"] }),
+      ["sectionOrder[0]", "must be one of summary, work"],
+    ],
+    [
+      "profile update",
+      "an object in place of a list",
+      () => ({ remove: { id: ran } }),
+      ["remove", "must be a list"],
+    ],
+    [
+      "profile update",
       "an unknown field beside a new bullet",
       () => ({ add: [{ entryId: work.id, text: "x" }] }),
       ['"text"', "bullet"],
     ],
     [
-      "update-profile",
+      "profile update",
       "an unknown field in a changed entry",
       () => ({ change: [{ id: work.id, fields: { title: "Lead" } }] }),
       ['"title"', "position"],
     ],
     [
-      "update-profile",
+      "profile update",
       "a year as a number",
       () => ({ change: [{ id: work.id, fields: { startDate: 2021 } }] }),
-      ["startDate", "string"],
+      ["startDate", "must be text"],
     ],
     [
-      "update-profile",
+      "profile update",
       "a link that isn't a web address",
       () => ({ change: [{ id: work.id, fields: { url: "mailto:hr@acme.example" } }] }),
       ["url", "web address"],
     ],
     [
-      "update-profile",
+      "profile update",
       "an empty bullet",
       () => ({ change: [{ id: ran, fields: { text: " " } }] }),
       ["bullet", "remove"],
     ],
     [
-      "update-profile",
+      "profile update",
       "a wrong type in a replacement",
       () => ({ replace: { ...RESUME, work: [{ name: "Acme", highlights: [{ line: "x" }] }] } }),
       ["work[0].highlights[0]", "text"],
@@ -175,37 +227,88 @@ describe("input a command doesn't take", () => {
 
   it.each(cases)("%s refuses %s", async (command, _, input, says) => {
     const before = await stored();
-    const { ok, out, err } = await tailory(command, input());
-    expect({ ok, out }).toEqual({ ok: false, out: "" });
-    for (const text of says) expect(err).toContain(text);
+    const said = await refused(command, input());
+    for (const text of says) expect(said).toContain(text);
     expect(await stored()).toEqual(before);
   });
 });
 
-describe("a call that changes nothing", () => {
+describe("a command that changes nothing", () => {
   it("says so and logs nothing", async () => {
     const before = await stored();
     for (const [command, input] of [
-      ["update-profile", {}],
-      ["update-profile", { basics: { name: "Maya Fernandes" } }],
-      ["tailor-application", { id: app }],
-      ["tailor-application", { id: app, include: [ran] }],
-      ["update-application", { id: app, status: "drafting" }],
+      ["profile update", { basics: { name: "Maya Fernandes" } }],
+      ["application tailor", { id: app, include: [ran] }],
+      ["application update", { id: app, status: "drafting" }],
     ] as const) {
-      const { ok, out, data } = await tailory(command, input);
-      expect({ ok, changed: data.changed }).toEqual({ ok: true, changed: false });
-      expect(out).toMatch(/^Nothing changed/);
+      expect((await works(command, input)).changed).toEqual({});
     }
     expect(await stored()).toEqual(before);
   });
 });
 
+describe("what a write says it changed", () => {
+  const tailor = async (input: object) =>
+    (await works("application tailor", { id: app, ...input })).changed;
+  const reword = (text: string) => ({ reword: [{ itemId: ran, field: "text", text }] });
+
+  it("names what it left out, put back and reworded", async () => {
+    expect(await tailor({ exclude: [built] })).toEqual({ excluded: [built] });
+    expect(await tailor({ include: [built] })).toEqual({ included: [built] });
+    expect(await tailor(reword("Kept it going"))).toEqual({ reworded: [ran] });
+    expect(await tailor(reword("Ran it"))).toEqual({ rewordingDropped: [ran] });
+    expect(await tailor({ template: "minimal" })).toEqual({ template: "minimal" });
+    const keywords = `${tool}:keywords`;
+    expect(await tailor({ exclude: [keywords] })).toEqual({ excluded: [keywords] });
+    const shorter = { reword: [{ itemId: keywords, field: "text", text: "SQL" }] };
+    expect(await tailor(shorter)).toEqual({ reworded: [keywords] });
+  });
+
+  it("counts what is different in the profile, a new order included", async () => {
+    const change = async (input: Record<string, unknown>) =>
+      (await works("profile update", input)).changed;
+    expect(await change({ remove: [built] })).toEqual({ removed: 1 });
+    const { profile } = await works("profile get");
+    const other = { name: "Beta", position: "Lead", startDate: "2019" };
+    expect(await change({ add: [{ section: "work", entry: other }] })).toEqual({ added: 1 });
+    const both = (await works("profile get")).profile;
+    expect(await change({ replace: { ...both, work: [...both.work].reverse() } })).toEqual({
+      reordered: true,
+    });
+    expect(await change({ basics: { label: "Lead" } })).toEqual({ basics: ["label"] });
+    expect(profile.work).toHaveLength(1);
+  });
+
+  it("says what a new application holds, so a mistyped value shows", async () => {
+    const { saved } = await works("application create", {
+      company: " Lumen ",
+      role: "Lead",
+      jobDescription: "posting.txt", // Meant as @posting.txt.
+      template: "minimal",
+    });
+    expect(saved).toEqual({
+      company: "Lumen",
+      role: "Lead",
+      jobDescription: "posting.txt",
+      template: "minimal",
+    });
+  });
+
+  it("cuts long text short", async () => {
+    const jobDescription = "Build things.".repeat(50);
+    const { changed } = await works("application update", { id: app, jobDescription });
+    expect(changed.jobDescription).toHaveLength(101);
+    expect((await works("application get", { id: app })).jobDescription).toBe(jobDescription);
+  });
+});
+
 describe("replacing the profile", () => {
-  it("is a no-op with what get-profile returned", async () => {
+  it("is a no-op with what profile get returned", async () => {
     const before = await stored();
-    const { profile } = (await tailory("get-profile")).data;
-    const { data } = await tailory("update-profile", { replace: profile });
-    expect(data).toMatchObject({ changed: false, entries: 2, bullets: 2, ignoredFields: [] });
+    const { profile } = await works("profile get");
+    const answer = await works("profile update", { replace: profile });
+    expect(answer).toMatchObject({ changed: {}, entries: 3, bullets: 2 });
+    expect(answer).not.toHaveProperty("ignoredFields");
     expect(await stored()).toEqual(before);
   });
 
@@ -225,15 +328,13 @@ describe("replacing the profile", () => {
       [link, { replace: { ...RESUME, basics: { ...RESUME.basics, profiles } } }],
       [link, { basics: { profiles } }],
     ] as const) {
-      const { ok, err } = await tailory("update-profile", input);
-      expect(ok).toBe(false);
-      expect(err).toContain(`Two items have the id "${id}"`);
+      expect(await refused("profile update", input)).toContain(`Two items have the id "${id}"`);
     }
     expect(await stored()).toEqual(before);
   });
 
   it("takes a JSON Resume from another app, and lists what it doesn't keep", async () => {
-    const { data, out } = await tailory("update-profile", {
+    const { changed, ignoredFields } = await works("profile update", {
       replace: {
         $schema: "https://example.com/schema.json",
         basics: { ...RESUME.basics, name: "Maya F.", phone: null, pronouns: "they" },
@@ -241,59 +342,55 @@ describe("replacing the profile", () => {
         meta: { version: "1" },
       },
     });
-    expect(data.changed).toBe(true);
-    expect([...data.ignoredFields].sort()).toEqual([
-      "$schema",
-      "basics.pronouns",
-      "meta",
-      "work.team",
-    ]);
-    expect(out).toContain("work.team");
+    expect(changed).toMatchObject({ basics: ["name"] });
+    expect(ignoredFields.sort()).toEqual(["$schema", "basics.pronouns", "meta", "work.team"]);
     expect(getProfile(you).resume.work?.[0]).toMatchObject({ id: work.id, name: "Acme" });
   });
 
+  const printed = async () => (await works("application get", { id: app, resume: true })).resume;
+
   /** Leaves out a bullet and a link, and rewords the other bullet. */
   const tailored = async () => {
-    await tailory("tailor-application", {
+    await works("application tailor", {
       id: app,
       exclude: [ran, `contact:profile:${link}`],
       reword: [{ itemId: built, field: "text", text: "Shipped it" }],
     });
-    return (await tailory("get-application", { id: app })).data.resume;
+    return await printed();
   };
 
   it("keeps what applications print when the person imports the profile's own export", async () => {
-    const printed = await tailored();
+    const before = await tailored();
     const file = exportJsonResumeString(getProfile(you).resume);
     const imported = importProfile(you, parseJsonResumeString(file), "maya.json");
     expect(imported).toMatchObject({ ok: true, changeId: null });
-    expect((await tailory("get-application", { id: app })).data.resume).toEqual(printed);
+    expect(await printed()).toEqual(before);
   });
 
   it("keeps a link's id when the links are sent again without ids", async () => {
-    const printed = await tailored();
-    await tailory("update-profile", {
+    const before = await tailored();
+    await works("profile update", {
       basics: { profiles: [...RESUME.basics.profiles, { url: "https://gitlab.com/maya" }] },
     });
-    const { resume } = (await tailory("get-application", { id: app })).data;
-    expect(resume.basics.profiles.slice(0, 1)).toEqual(printed.basics.profiles);
+    const resume = await printed();
+    expect(resume.basics.profiles.slice(0, 1)).toEqual(before.basics.profiles);
     expect(resume.basics.profiles).toHaveLength(2);
   });
 
   it("brings an application's wording back with the bullet", async () => {
-    const printed = await tailored();
-    await tailory("update-profile", { remove: [built, ran] });
+    const before = await tailored();
+    await works("profile update", { remove: [built, ran] });
     const [removal] = listChanges(you, { kind: "profile" }, { limit: 1 });
     editApplication(you, app, { type: "details", notes: "Called back" });
-    const without = (await tailory("get-application", { id: app })).data;
-    expect(without.resume.work[0].highlights).toEqual([]);
+    const without = await works("application get", { id: app, resume: true });
+    expect(without.resume.work[0]).not.toHaveProperty("highlights");
     expect(without.tailoring).toMatchObject({
       excluded: [`contact:profile:${link}`],
       rewordings: [],
     });
 
     undoChange(you, removal?.id as string);
-    expect((await tailory("get-application", { id: app })).data.resume).toEqual(printed);
+    expect(await printed()).toEqual(before);
   });
 });
 
@@ -306,7 +403,7 @@ it("keeps the ticks made in the browser while an agent tailors", async () => {
   };
   // Called directly: over HTTP in one process, the database is done before the next request.
   await Promise.all([
-    runTool("tailor_application", { id: app, exclude: [ran] }, { origin: "", agent: "Codex" }),
+    runTool("application tailor", { id: app, exclude: [ran] }, { origin: "", agent: "Codex" }),
     tick(),
   ]);
   const { excluded } = getApplication(you, app);

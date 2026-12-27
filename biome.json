@@ -79,7 +79,9 @@
                       "!node:*/*",
                       "!./*",
                       "!../protocol*",
-                      "!../shared/*"
+                      "!../shared/*",
+                      "!../../skills/**",
+                      "!../../package.json"
                     ],
                     "message": "The client uses only Node built-ins, src/shared and src/protocol.ts."
                   }

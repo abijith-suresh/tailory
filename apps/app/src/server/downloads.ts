@@ -5,10 +5,10 @@ import { DataError, getApplication, getProfile } from "./data";
 import { renderJsonResume, renderPdf } from "./render";
 import { getDb } from "./state";
 
-// Download links, for `export_resume` and the web app's Download buttons. An agent hands the link
-// to the person, so the link carries its own authority: a token naming the resume and the format,
-// signed with a key this process made at start-up and good for an hour. Links stop working when
-// Tailory stops; the agent can ask for a new one. The download renders the resume as it is then.
+// A resume as a file: for `tailory profile export` and `application export`, and for the web app's
+// Download buttons. A button's link holds a token naming the resume and the format, signed with a
+// key this process made at start-up and good for an hour. Links stop working when Tailory stops. The
+// download renders the resume as it is then.
 
 export const DOWNLOAD_PATH = "/download/";
 
@@ -64,28 +64,42 @@ export const readDownloadToken = (token: string, now = Date.now()): DownloadClai
   return { applicationId: raw.a, format: raw.f, expiresAt: raw.e };
 };
 
-/** A download link for `origin`, good for DOWNLOAD_TTL_SECONDS. */
-export const createDownloadLink = (
-  origin: string,
+/** The path of a download, good for DOWNLOAD_TTL_SECONDS. */
+export const createDownloadPath = (
   claims: Omit<DownloadClaims, "expiresAt">,
   now = Date.now()
-) => {
+): string => {
   const expiresAt = Math.floor(now / 1000) + DOWNLOAD_TTL_SECONDS;
-  const token = createDownloadToken({ ...claims, expiresAt });
-  return {
-    url: `${origin}${DOWNLOAD_PATH}${token}`,
-    expiresAt: new Date(expiresAt * 1000).toISOString(),
-  };
+  return `${DOWNLOAD_PATH}${createDownloadToken({ ...claims, expiresAt })}`;
 };
 
 const slug = (...parts: (string | undefined)[]) =>
   parts
     .filter(Boolean)
     .join(" ")
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "") // An accent on its own, so é is e.
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 80) || "resume";
+
+/**
+ * An application's resume as a file, or the profile's when `applicationId` is null. Throws
+ * DataError for an unknown application and ResumeExportValidationError for a resume that has
+ * nothing to print yet.
+ */
+export const exportFile = async (applicationId: string | null, format: DownloadFormat) => {
+  const ctx = { db: getDb() };
+  const application = applicationId ? getApplication(ctx, applicationId) : null;
+  const { resume: profile } = getProfile(ctx);
+  const name = slug(profile.basics.name, application?.company, application?.role);
+  const body =
+    format === "pdf"
+      ? await renderPdf(profile, application)
+      : `${JSON.stringify(renderJsonResume(profile, application), null, 2)}\n`;
+  return { name: `${name}.${format}`, body: Buffer.from(body) };
+};
 
 const plain = (status: number, text: string) =>
   new Response(`${text}\n`, {
@@ -103,45 +117,23 @@ export const handleDownload = async (request: Request): Promise<Response> => {
   if (!claims) {
     return plain(
       404,
-      "This download link is invalid or has expired. Ask your agent for a new one."
+      "This download link is invalid or has expired. Download it again from Tailory."
     );
   }
-  const ctx = { db: getDb() };
-
-  let application = null;
   try {
-    application = claims.applicationId ? getApplication(ctx, claims.applicationId) : null;
+    const { name, body } = await exportFile(claims.applicationId, claims.format);
+    return new Response(body, {
+      headers: {
+        "cache-control": "private, no-store",
+        "referrer-policy": "no-referrer",
+        "x-content-type-options": "nosniff",
+        "content-type":
+          claims.format === "pdf" ? "application/pdf" : "application/json; charset=utf-8",
+        "content-disposition": `attachment; filename="${name}"`,
+      },
+    });
   } catch (error) {
     if (error instanceof DataError) return plain(404, "This application no longer exists.");
-    throw error;
-  }
-  const { resume: profile } = getProfile(ctx);
-  const name = slug(profile.basics.name, application?.company, application?.role);
-  const headers = {
-    "cache-control": "private, no-store",
-    "referrer-policy": "no-referrer",
-    "x-content-type-options": "nosniff",
-  };
-  if (claims.format === "json") {
-    const document = renderJsonResume(profile, application);
-    return new Response(`${JSON.stringify(document, null, 2)}\n`, {
-      headers: {
-        ...headers,
-        "content-type": "application/json; charset=utf-8",
-        "content-disposition": `attachment; filename="${name}.json"`,
-      },
-    });
-  }
-  try {
-    const pdf = await renderPdf(profile, application);
-    return new Response(Buffer.from(pdf), {
-      headers: {
-        ...headers,
-        "content-type": "application/pdf",
-        "content-disposition": `attachment; filename="${name}.pdf"`,
-      },
-    });
-  } catch (error) {
     if (error instanceof ResumeExportValidationError) return plain(422, error.message);
     throw error;
   }

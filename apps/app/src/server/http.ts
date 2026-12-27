@@ -9,13 +9,16 @@ import {
   AGENT_PATH,
   KEY_HEADER,
   PRESENCE_PATH,
+  type Reason,
   type Reply,
   STOP_LIMIT_MS,
   STOP_PATH,
   type StopReply,
 } from "../protocol";
+import { isServerCommand, whenUnsure } from "../shared/commands";
+import { Problem } from "../shared/runtime";
 import { localRequestRejection } from "./loopback";
-import { runTool, ToolError } from "./tools";
+import { runTool } from "./tools";
 
 type Listener = (req: IncomingMessage, res: ServerResponse) => unknown;
 
@@ -46,21 +49,32 @@ const json = (res: ServerResponse, status: number, body: Reply | StopReply) => {
   res.end(JSON.stringify(body));
 };
 
-/** Runs one agent command: the tool the path names, with the body as its input. */
-const answerCommand = async (req: IncomingMessage, res: ServerResponse, name: string) => {
-  let input: unknown;
-  try {
-    input = JSON.parse(await text(req));
-  } catch {
-    return json(res, 400, { error: "The input isn't JSON." });
+const refuse = (
+  res: ServerResponse,
+  status: number,
+  reason: Reason,
+  message: string,
+  action: string
+) => json(res, status, { ok: false, error: { reason, message, action } });
+
+/** Runs the command the path names, such as profile/get, with the body as its input. */
+const answerCommand = async (req: IncomingMessage, res: ServerResponse, target: string) => {
+  const name = target.replace("/", " ");
+  if (!isServerCommand(name)) {
+    return refuse(res, 404, "usage", `There is no command "${name}".`, "Run `tailory help`.");
   }
+  const input = JSON.parse(await text(req));
   try {
     const agent = String(req.headers[AGENT_HEADER] || "Tailory CLI");
-    const answer = await runTool(name, input, { origin: `http://${req.headers.host}`, agent });
-    json(res, 200, { text: answer });
+    const data = await runTool(name, input, { origin: `http://${req.headers.host}`, agent });
+    json(res, 200, { ok: true, data });
   } catch (error) {
-    if (!(error instanceof ToolError)) throw error;
-    json(res, 400, { error: error.message });
+    if (error instanceof Problem) {
+      return refuse(res, 400, error.reason, error.message, error.action);
+    }
+    console.error(error);
+    const failed = `Tailory failed: ${(error as Error).message}`;
+    refuse(res, 500, "failed", failed, whenUnsure(name, input.id));
   }
 };
 
@@ -96,24 +110,37 @@ export const createTailoryServer = (options: {
     res.setHeader("x-content-type-options", "nosniff");
     const reason = localRequestRejection({ host: req.headers.host, origin: req.headers.origin });
     if (reason) {
-      return json(res, 403, { error: `${reason}. Tailory only answers on this computer.` });
+      return refuse(
+        res,
+        403,
+        "blocked",
+        `${reason}. Tailory only answers on this computer.`,
+        "Run `tailory ui` to open it."
+      );
     }
     const target = (req.url ?? "/").split("?", 1)[0] as string;
     const command = target.startsWith(AGENT_PATH);
     if (command || target === STOP_PATH) {
-      if (req.method !== "POST") return json(res, 405, { error: "Method not allowed" });
-      if (!hasKey(req)) return json(res, 403, { error: "Wrong or missing key" });
+      const use = "Use the `tailory` command.";
+      if (req.method !== "POST") return refuse(res, 405, "usage", "Method not allowed.", use);
+      if (!hasKey(req)) return refuse(res, 403, "blocked", "Wrong or missing key.", use);
     }
     if (target === STOP_PATH) {
       if (req.headers.expect) res.writeContinue();
-      if (!stopping) console.log("Stopping: another tailory command asked for it.");
+      if (!stopping) console.error("Stopping: another tailory command asked for it.");
       stopReplies.push(res);
       void stop();
       return;
     }
     if (stopping) {
       res.setHeader("connection", "close");
-      return json(res, 503, { error: "Tailory is stopping. Start it again, then retry." });
+      return refuse(
+        res,
+        503,
+        "busy",
+        "Tailory is stopping.",
+        "Run `tailory ui` to start it again."
+      );
     }
 
     // From here the request counts as work: the server doesn't stop before it is answered.
@@ -146,7 +173,7 @@ export const createTailoryServer = (options: {
     handle(req, res).catch((error) => {
       console.error(error);
       if (res.headersSent) res.destroy();
-      else json(res, 500, { error: `Tailory failed: ${(error as Error).message}` });
+      else refuse(res, 500, "failed", `Tailory failed: ${(error as Error).message}`, "Try again.");
     });
   };
   const server = createServer(listener);
@@ -184,7 +211,7 @@ export const createTailoryServer = (options: {
     options.idleMs &&
     setInterval(() => {
       if (active.size > 0 || ++idleTicks < IDLE_TICKS) return;
-      console.log("Stopping: nothing has used Tailory for a while.");
+      console.error("Stopping: nothing has used Tailory for a while.");
       void stop();
     }, options.idleMs / IDLE_TICKS).unref(); // The open port alone keeps the process running.
 

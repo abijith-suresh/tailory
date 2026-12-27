@@ -35,10 +35,10 @@ let before: unknown;
 
 test.beforeAll(async ({ baseURL }) => {
   agent = await connectAgent(baseURL as string);
-  before = (await agent.call("get_profile")).profile;
+  before = (await agent.call("profile get")).profile;
 });
 
-/** A profile as get_profile gives it, as the JSON Resume `replace` reads: lines as text. */
+/** A profile as profile get gives it, as the JSON Resume `replace` reads: lines as text. */
 const asJsonResume = (profile: unknown) =>
   JSON.parse(JSON.stringify(profile), (key, value) =>
     key === "highlights" && Array.isArray(value)
@@ -51,7 +51,7 @@ const asJsonResume = (profile: unknown) =>
 test.afterAll(async () => {
   // An empty profile can't be written back; the next spec sets up its own.
   const had = before as { basics?: { name?: string } } | undefined;
-  if (had?.basics?.name) await agent.call("update_profile", { replace: asJsonResume(before) });
+  if (had?.basics?.name) await agent.call("profile update", { replace: asJsonResume(before) });
   await agent?.close();
 });
 

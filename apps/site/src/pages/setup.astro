@@ -7,7 +7,7 @@ import MarketingLayout from "@/layouts/MarketingLayout.astro";
 
 <MarketingLayout
   title="Set up"
-  description="Run Tailory on your computer with npm install -g tailory@dev and tailory ui --open, connect your coding agent, and review its changes."
+  description="Run Tailory on your computer with npm install -g tailory@dev and tailory ui, connect your coding agent, and review its changes."
 >
   <PageIntro
     title="Set up Tailory"
@@ -26,15 +26,15 @@ import MarketingLayout from "@/layouts/MarketingLayout.astro";
         sends anonymous usage data to its maker, unless you set <code>DISABLE_TELEMETRY=1</code>.
       </p>
       <p>Then start it:</p>
-      <Command command="tailory ui --open" />
+      <Command command="tailory ui" />
       <p>
         Tailory starts in the background and opens in your browser at
         <code>http://127.0.0.1:4413</code>. It answers only on this computer.
       </p>
       <p>
-        <code>tailory stop</code> stops it. It also stops by itself after 30 minutes with no
+        <code>tailory server stop</code> stops it. It also stops by itself after 30 minutes with no
         Tailory tab in view and no agent using it. To run it in your terminal instead, use
-        <code>tailory</code> and press Ctrl+C to stop it.
+        <code>tailory server run</code> and press Ctrl+C to stop it.
       </p>
       <p>
         Only dev builds exist so far, and a new one can change how Tailory keeps your data.
@@ -58,8 +58,7 @@ import MarketingLayout from "@/layouts/MarketingLayout.astro";
       <p>
         Your coding agent, such as Claude Code, Codex, Cursor or Gemini CLI, uses Tailory through
         its command line on the same computer. Settings › Agents in Tailory has a message to paste
-        into it. The message names the command to run, and its <code>help</code> explains the
-        rest.
+        into it. The message names the command to run, which explains the rest.
       </p>
       <p>
         Then give it a job posting and ask it to tailor your resume. It can set up your profile

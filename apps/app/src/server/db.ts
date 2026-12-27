@@ -103,12 +103,16 @@ export const explainDataError = (error: unknown, dataDir: string): Problem | nul
   const code = sqliteCode(error) ?? 0;
   if (code === BUSY) {
     return new DataInUse(
-      `Another Tailory is using ${dataDir}. Try again in a moment, or stop it first. If you run this in a sandbox, it may be blocking connections to ${HOST}: allow them.`
+      "busy",
+      `Another Tailory is using ${dataDir}.`,
+      `Try again in a moment, or run \`tailory server stop\` first. If you run this in a sandbox, it may be blocking connections to ${HOST}: allow them.`
     );
   }
   if (DAMAGED.includes(code)) {
     return new Problem(
-      `Tailory can't read ${databaseFile(dataDir)}: the file is damaged. It was left as it is. Put a copy from a backup in its place, or move it out of the folder to start empty.`
+      "damaged",
+      `Tailory can't read ${databaseFile(dataDir)}: the file is damaged. It was left as it is.`,
+      "Put a copy from a backup in its place, or move it out of the folder to start empty."
     );
   }
   if (code === FULL) return explainFolderError({ code: "ENOSPC" }, dataDir);
@@ -120,7 +124,9 @@ const updateSchema = (db: Db, file: string) => {
   const { user_version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
   if (user_version > SCHEMA_STEPS.length) {
     throw new Problem(
-      `${file} was saved by a newer Tailory, and this one can't read it. Update Tailory, then try again.`
+      "newer-data",
+      `${file} was saved by a newer Tailory, and this one can't read it.`,
+      "Run `npm install -g tailory@dev` to update Tailory, then try again."
     );
   }
   // Nothing to write, so data on a full disk can still be read.

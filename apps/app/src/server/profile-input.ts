@@ -10,8 +10,24 @@ import {
 } from "@tailory/core";
 import { z } from "zod";
 
-// What an agent may put in each part of the profile. The field lists are typed against core's
-// model, so a field added there has to be added here too.
+import { PROFILE_FIELDS } from "../shared/commands";
+
+// What an agent may put in each part of the profile, from the table of commands.
+
+const KINDS: Record<string, string> = {
+  string: "text",
+  boolean: "true or false",
+  array: "a list",
+  record: "an object",
+  object: "an object",
+};
+
+/** Says what a value must be. For a parse, where the field has no message of its own. */
+export const inPlainWords: z.core.$ZodErrorMap = (issue) => {
+  if (issue.code === "invalid_value") return `must be one of ${issue.values.join(", ")}`;
+  if (issue.code !== "invalid_type") return undefined;
+  return issue.input === undefined ? "is needed" : `must be ${KINDS[issue.expected]}`;
+};
 
 /** An object that refuses a field it doesn't have, naming the ones it does. */
 export const strict = <T extends z.ZodRawShape>(shape: T, hint = "") =>
@@ -42,81 +58,24 @@ const url = text.refine((value) => !value.trim() || normalizeUrl(value) !== unde
   error: "Must be a web address such as https://example.com",
 });
 
-type Fields<T> = Record<keyof T, z.ZodType>;
-
-const BASICS = {
-  name: text,
-  label: text,
-  image: url,
-  email: text,
-  phone: text,
-  url,
-  summary: text,
-} satisfies Fields<Omit<ResumeBasics, "location" | "profiles">>;
-
-const LOCATION = {
-  address: text,
-  postalCode: text,
-  city: text,
-  countryCode: text,
-  region: text,
-} satisfies Fields<ResumeLocation>;
-
-const LINK = { network: text, username: text, url } satisfies Fields<Omit<ResumeProfile, "id">>;
-
-const ENTRY: Record<EntrySection, Record<string, z.ZodType>> = {
-  work: {
-    name: text,
-    position: text,
-    location: text,
-    description: text,
-    url,
-    startDate: text,
-    endDate: text,
-    summary: text,
-    highlights: list,
-  },
-  volunteer: {
-    organization: text,
-    position: text,
-    url,
-    startDate: text,
-    endDate: text,
-    summary: text,
-    highlights: list,
-  },
-  education: {
-    institution: text,
-    url,
-    area: text,
-    studyType: text,
-    startDate: text,
-    endDate: text,
-    score: text,
-    courses: list,
-  },
-  awards: { title: text, date: text, awarder: text, summary: text },
-  certificates: { name: text, date: text, issuer: text, url },
-  publications: { name: text, publisher: text, releaseDate: text, url, summary: text },
-  skills: { name: text, level: text, keywords: list },
-  languages: { language: text, fluency: text },
-  interests: { name: text, keywords: list },
-  references: { name: text, reference: text },
-  projects: {
-    name: text,
-    description: text,
-    highlights: list,
-    keywords: list,
-    startDate: text,
-    endDate: text,
-    url,
-    roles: list,
-    entity: text,
-    type: text,
-  },
-} satisfies {
-  [S in EntrySection]: Fields<Omit<NonNullable<ResumeSchema[S]>[number], "id">>;
+/** The fields in core's model, by the part of the profile they belong to. */
+type CoreFields = {
+  basics: Exclude<keyof ResumeBasics, "location" | "profiles">;
+  location: keyof ResumeLocation;
+  link: Exclude<keyof ResumeProfile, "id">;
+} & { [S in EntrySection]: Exclude<keyof NonNullable<ResumeSchema[S]>[number], "id"> };
+type TableFields = {
+  [Part in keyof typeof PROFILE_FIELDS]: keyof (typeof PROFILE_FIELDS)[Part];
 };
+type Within<A extends B, B> = keyof A;
+/** Fails to compile when core's model has a field the table lacks, or the other way around. */
+type Part = Within<CoreFields, TableFields> & Within<TableFields, CoreFields>;
+
+const TYPES = { text, url, list, bullets: list };
+const typesOf = (part: Part): Record<string, z.ZodType> =>
+  Object.fromEntries(
+    Object.entries(PROFILE_FIELDS[part]).map(([name, type]) => [name, TYPES[type]])
+  );
 
 const mapFields = (fields: Record<string, z.ZodType>, wrap: (type: z.ZodType) => z.ZodType) =>
   Object.fromEntries(Object.entries(fields).map(([name, type]) => [name, wrap(type)]));
@@ -126,27 +85,24 @@ const nullish = (fields: Record<string, z.ZodType>) => mapFields(fields, z.nulli
 
 /** Fields to merge into the basics. */
 export const basicsInput = strict({
-  ...optional(BASICS),
-  location: strict(optional(LOCATION)).optional(),
-  profiles: z.array(strict({ id: text.optional(), ...optional(LINK) })).optional(),
+  ...optional(typesOf("basics")),
+  location: strict(optional(typesOf("location"))).optional(),
+  profiles: z.array(strict({ id: text.optional(), ...optional(typesOf("link")) })).optional(),
 });
 
-/** Whether a section's entries have bullets. */
-export const hasBullets = (section: EntrySection) => "highlights" in ENTRY[section];
+export const hasBullets = (section: EntrySection) => "highlights" in PROFILE_FIELDS[section];
 
-/** The fields of a new entry. */
-export const newEntryInput = (section: EntrySection) => strict(optional(ENTRY[section]));
+export const newEntryInput = (section: EntrySection) => strict(optional(typesOf(section)));
 
 /** Fields to merge into an entry. Its bullets change by their own ids. */
 export const entryChangeInput = (section: EntrySection) => {
-  const { highlights, ...fields } = ENTRY[section];
+  const { highlights, ...fields } = typesOf(section);
   return strict(
     optional(fields),
     highlights && " Change bullets by their own ids, and add them with add."
   );
 };
 
-/** A bullet's new text. */
 export const bulletChangeInput = strict({
   text: text.refine((value) => value.trim(), {
     error: "A bullet needs some text. Take it out with remove.",
@@ -155,15 +111,15 @@ export const bulletChangeInput = strict({
 
 const id = z.unknown().optional();
 const bullet = z.union([text, strict({ id, text })], {
-  error: 'Must be text, or { "id", "text" } as get-profile returns it',
+  error: 'Must be text, or { "id", "text" } as profile get returns it',
 });
 
 const resumeInput = z.object({
   basics: z
     .object({
-      ...nullish(BASICS),
-      location: z.object(nullish(LOCATION)).nullish(),
-      profiles: z.array(z.object({ id, ...nullish(LINK) })).nullish(),
+      ...nullish(typesOf("basics")),
+      location: z.object(nullish(typesOf("location"))).nullish(),
+      profiles: z.array(z.object({ id, ...nullish(typesOf("link")) })).nullish(),
     })
     .optional(),
   ...Object.fromEntries(
@@ -173,7 +129,7 @@ const resumeInput = z.object({
         .array(
           z.object({
             id,
-            ...nullish(ENTRY[section]),
+            ...nullish(typesOf(section)),
             ...(hasBullets(section) && { highlights: z.array(bullet).nullish() }),
           })
         )
@@ -188,5 +144,5 @@ const resumeInput = z.object({
  * keep is no error in a file from another app: the import lists it.
  */
 export const checkResume = (document: unknown) => {
-  resumeInput.parse(document);
+  resumeInput.parse(document, { error: inPlainWords });
 };
