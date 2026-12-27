@@ -37,7 +37,7 @@ export interface NameOrder {
 }
 
 /** A comma between two names, and not one in brackets or before "Inc". */
-const COMMA_RE = /, (?!(?:Inc|Ltd|LLC|LLP)\b|[^()]*\))/;
+const COMMA_RE = /, (?!(?:Inc|Ltd|LLC|LLP)\b|[^()]{0,80}\))/;
 /** What else stands between two names on one line. */
 const APART_RE = /\s(?:at|@|[|—–-])\s/;
 
@@ -280,8 +280,9 @@ const covers = (company: Entry, role: Entry) =>
  * is `unsure` when nothing tells its company from its role.
  */
 export function readJobs(entries: readonly Entry[], context: Context, orders: NameOrder[] = []) {
+  const shape = readShape(entries);
   const headings = splitCommas(
-    entries.map((entry) => readHeading(entry, context.cities, readShape(entries))),
+    entries.map((entry) => readHeading(entry, context.cities, shape)),
     context,
     orders.find((order) => order.isOneLine)
   );
