@@ -5,6 +5,7 @@ import {
   type ResumeSectionKey,
 } from "@tailory/core";
 
+import { linkProblem } from "../../lib/link-site";
 import type { ProfileSection } from "../../server/profile-page";
 
 // The profile's sections described as data: their fields, how a row names an entry, and how
@@ -316,9 +317,9 @@ export const blankEntry = (spec: SectionSpec, id: string): Entry => {
 };
 
 /**
- * What a filled-in entry is missing, as `[field, message]` in the label's place, or null. The
- * required field must be there, a required start date must be there, and an end can't come before
- * the start.
+ * What is wrong with a filled-in entry, as `[field, message]` in the label's place, or null. The
+ * required field must be there, a required start date must be there, an end can't come before the
+ * start, and a link has to be a web address.
  */
 export function entryProblem(spec: SectionSpec, entry: Entry): [string, string] | null {
   const required = spec.fields.find((field) => field.key === spec.required);
@@ -333,6 +334,10 @@ export function entryProblem(spec: SectionSpec, entry: Entry): [string, string] 
     if (start && end && spec.dates.end && monthRank(end) < monthRank(start)) {
       return [spec.dates.end, "Ends before it starts"];
     }
+  }
+  for (const { key, kind } of spec.fields) {
+    const problem = kind === "link" && linkProblem(text(entry[key]));
+    if (problem) return [key, problem];
   }
   return null;
 }

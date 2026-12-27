@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { createId, type ResumeSchema } from "@tailory/core";
 import { createSignal, createStore, For, Show, snapshot } from "solid-js";
 
-import { emailProblem, linkProblem, siteFromUrl } from "../../lib/link-site";
+import { emailProblem, siteFromUrl } from "../../lib/link-site";
 import { flip, land } from "../../lib/motion";
 import { toast } from "../../lib/toast";
 import { Button } from "../Button";
@@ -81,29 +81,6 @@ export function PaneHead(props: {
   );
 }
 
-/**
- * Errors for fields checked when you leave them. Leaving a field shows what's wrong with it;
- * typing only takes an error away once the value is right, so nothing turns red mid-word.
- */
-function leaveChecks() {
-  const [errors, setErrors] = createSignal<Record<string, string>>({});
-  const set = (key: string, problem: string | undefined) =>
-    setErrors((current) => {
-      if (current[key] === problem) return current;
-      const next = { ...current };
-      if (problem) next[key] = problem;
-      else delete next[key];
-      return next;
-    });
-  return {
-    error: (key: string) => errors()[key],
-    left: set,
-    typed: (key: string, problem: string | undefined) => {
-      if (errors()[key] && !problem) set(key, undefined);
-    },
-  };
-}
-
 /** Name, headline, contact details and links. Every field saves as you type. */
 export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
   const basics = () => props.resume.basics;
@@ -116,7 +93,8 @@ export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
       draft.basics.location ??= {};
       draft.basics.location[key] = value ?? "";
     });
-  const checks = leaveChecks();
+  // Set by leaving the field, and until the address is right: nothing turns red mid-word.
+  const [emailLeft, setEmailLeft] = createSignal(false);
 
   return (
     <div class="pane">
@@ -148,12 +126,13 @@ export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
             spellcheck={false}
             autocapitalize="off"
             value={basics().email ?? ""}
-            error={checks.error("email")}
+            error={emailLeft() ? emailProblem(basics().email ?? "") : undefined}
             onInput={(event) => {
-              set("email", event.currentTarget.value);
-              checks.typed("email", emailProblem(event.currentTarget.value));
+              const { value } = event.currentTarget;
+              if (!emailProblem(value)) setEmailLeft(false);
+              set("email", value);
             }}
-            onBlur={(event) => checks.left("email", emailProblem(event.currentTarget.value))}
+            onBlur={() => setEmailLeft(true)}
           />
         </div>
         <div class="entry-form__cell">
@@ -196,25 +175,16 @@ export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
             data-path="resume/basics/url"
             placeholder="https://"
             value={basics().url ?? ""}
-            error={checks.error("url")}
-            onInput={(value) => {
-              set("url", value);
-              checks.typed("url", linkProblem(value));
-            }}
-            onBlur={(event) => checks.left("url", linkProblem(event.currentTarget.value))}
+            onInput={(value) => set("url", value)}
           />
         </div>
       </div>
-      <Links resume={props.resume} edit={props.edit} checks={checks} />
+      <Links resume={props.resume} edit={props.edit} />
     </div>
   );
 }
 
-function Links(props: {
-  resume: ResumeSchema;
-  edit: Edit;
-  checks: ReturnType<typeof leaveChecks>;
-}) {
+function Links(props: { resume: ResumeSchema; edit: Edit }) {
   const links = () => props.resume.basics.profiles ?? [];
   const fieldId = (id: string) => `link-${id}`;
   const focusSoon = (elementId: string) =>
@@ -232,7 +202,6 @@ function Links(props: {
     props.edit((draft) => {
       draft.basics.profiles?.splice(at, 1);
     });
-    props.checks.left(fieldId(id), undefined);
     focusSoon("add-link");
     // An empty link holds nothing to get back.
     const held = removed.url?.trim() || byName(removed);
@@ -267,7 +236,6 @@ function Links(props: {
                 class="basics-links__field"
                 placeholder={byName(link()) || "https://"}
                 value={link().url ?? ""}
-                error={props.checks.error(fieldId(link().id))}
                 onInput={(value) => {
                   const id = link().id;
                   props.edit((draft) => {
@@ -277,11 +245,7 @@ function Links(props: {
                     item.url = value;
                     item.network = siteFromUrl(value)?.network ?? networks.get(id) ?? "";
                   });
-                  props.checks.typed(fieldId(id), linkProblem(value));
                 }}
-                onBlur={(event) =>
-                  props.checks.left(fieldId(link().id), linkProblem(event.currentTarget.value))
-                }
               />
               <Button
                 variant="quiet"

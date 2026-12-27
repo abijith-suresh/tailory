@@ -22,7 +22,7 @@ import { focusIsAdrift, inPlace, keepField } from "../../lib/focus";
 import type { ImportPreview } from "../../lib/import/import-file";
 import { type SentImport, sentImport, setSentImport } from "../../lib/import/sent";
 import { check, stopped, wrote } from "../../lib/live";
-import { isUnstarted } from "../../lib/profile";
+import { isUnstarted, withSavedLinks } from "../../lib/profile";
 import { plural } from "../../lib/review";
 import { failedSaveToast, toast, UNREACHABLE } from "../../lib/toast";
 import { keepUnsaved } from "../../lib/unsaved";
@@ -122,6 +122,8 @@ export function ProfileEditor(props: { state: ProfileState }) {
   // The profile the server has, as this page last saw it. Saves send it so the server can tell
   // when someone else changed the profile meanwhile.
   let base = first.resume;
+  /** What the editor shows, as it can be stored. */
+  const typed = () => plain(withSavedLinks(snapshot(resume), base));
 
   // ── Preview ──────────────────────────────────────────────────────────────────────────────
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
@@ -131,7 +133,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
     clearTimeout(previewTimer);
     const run = ++previewRun;
     try {
-      const next = await previewProfile(plain(snapshot(resume)));
+      const next = await previewProfile(typed());
       if (run === previewRun) setPrinted(next);
     } catch {
       // The pages on screen stay; the next edit tries again.
@@ -155,7 +157,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
   let unanswered: ResumeSchema[] = [];
   const save = async (): Promise<SaveOutcome> => {
     await reviewing;
-    const sent = plain(snapshot(resume));
+    const sent = typed();
     const lost = unanswered;
     unanswered = [...lost, sent].slice(-KEPT);
     const result = await saveProfileEdit(plain(base), sent);
@@ -194,8 +196,11 @@ export function ProfileEditor(props: { state: ProfileState }) {
     void printNow();
   };
 
+  /** The profile `state` was read from: the field the person is in keeps its text in `state`. */
+  const stored = (state: ProfileState) => withSavedLinks(state.resume, base);
+
   const show = (state: ProfileState) => {
-    base = state.resume;
+    base = stored(state);
     unanswered = [];
     saver.reset();
     put(state);
@@ -215,7 +220,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
     () => props.state,
     (state) => {
       if (state === first) return;
-      if (sameJson(state.resume, base)) setWaiting(state.review);
+      if (sameJson(stored(state), base)) setWaiting(state.review);
       else show(state);
     }
   );

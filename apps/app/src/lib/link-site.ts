@@ -1,3 +1,5 @@
+import { normalizeUrl } from "@tailory/core";
+
 /**
  * Names the site a profile link points to, from its address: "github.com/ada" is GitHub. The name
  * is what JSON Resume calls `profiles[].network`. Addresses we don't know are a "Website".
@@ -60,7 +62,6 @@ const hostOf = (value: string): string | null => {
 export function siteFromUrl(value: string): LinkSite | null {
   const trimmed = value.trim();
   if (trimmed === "") return null;
-  if (/^mailto:/i.test(trimmed)) return { network: null, label: "Email", known: false };
   const host = hostOf(trimmed);
   if (!host) return { network: null, label: "Link", known: false };
   const parts = host.split(".");
@@ -71,10 +72,9 @@ export function siteFromUrl(value: string): LinkSite | null {
   return { network: null, label: "Website", known: false };
 }
 
-/** What's wrong with a link, or undefined when it reads as an address (or is empty). */
+/** What's wrong with a link, or undefined when it can be stored as an address (or is empty). */
 export function linkProblem(value: string): string | undefined {
-  const trimmed = value.trim();
-  if (trimmed === "" || /^mailto:\S+@\S+$/i.test(trimmed) || hostOf(trimmed)) return undefined;
+  if (value.trim() === "" || normalizeUrl(value)) return undefined;
   return "Enter a web address, like github.com/you";
 }
 

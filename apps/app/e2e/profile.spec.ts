@@ -254,6 +254,38 @@ test("Basics checks an email or web address when you leave the field", async ({ 
   await expect(page.getByText("Enter a web address, like github.com/you")).toBeVisible();
 });
 
+test("a link that isn't a web address leaves the stored one", async ({ page }) => {
+  const website = page.getByLabel("Website", { exact: true });
+  const problem = page.getByText("Enter a web address, like github.com/you");
+  let save = saved(page);
+  await website.fill("müller.de?x=1");
+  await website.press("Tab");
+  await save;
+  await expect(problem).toHaveCount(0);
+
+  save = saved(page);
+  await website.fill("mailto:maya@example.com");
+  await website.press("Tab");
+  await save;
+  await expect(problem).toBeVisible();
+  await page.reload();
+  await expect(website).toHaveValue("https://müller.de/?x=1");
+
+  await openSection(page, "Projects");
+  await page.locator(".entry-row__button").first().click();
+  const link = page.locator(".entry-row--open").getByLabel("Link", { exact: true });
+  const before = await link.inputValue();
+  save = saved(page);
+  await link.fill("my site");
+  await save;
+  await page.getByRole("button", { name: "Done" }).press("Enter");
+  await expect(problem).toBeVisible();
+  await expect(link).toBeFocused();
+  await page.reload();
+  await page.locator(".entry-row__button").first().click();
+  await expect(link).toHaveValue(before);
+});
+
 test("the profile's section order can change", async ({ page }) => {
   await openSection(page, "Projects");
   const save = saved(page);

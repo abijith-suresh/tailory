@@ -72,6 +72,16 @@ describe("template registry", () => {
       { key: "contact:profile:p-bad", label: "Site", text: "[invalid" },
     ]);
 
+    // The page shows an address as it is written, and links to it in ASCII, as a file has to.
+    expect(contactItems({ name: "Jane Doe", url: "https://müller.de" })).toEqual([
+      {
+        key: "contact:url",
+        label: "Website",
+        text: "müller.de",
+        link: "https://xn--mller-kva.de/",
+      },
+    ]);
+
     const emptyDoc = renderPdfResumeModel({
       template: "compact-ats",
       design: resolveResumeDesignSettings({ template: "compact-ats" }),

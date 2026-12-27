@@ -105,6 +105,13 @@ describe("the profile's sections", () => {
     expect(entryProblem(work, job("x", "Mar 2022", "Present"))).toBeNull();
   });
 
+  it("asks for a web address in a link", () => {
+    const linked = (url: string) => entryProblem(projects, { ...project("x"), url });
+    expect(linked("my site")).toEqual(["url", "Enter a web address, like github.com/you"]);
+    expect(linked("github.com/ada")).toBeNull();
+    expect(linked("")).toBeNull();
+  });
+
   it("treats dates as optional outside work, education and volunteering", () => {
     expect(entryProblem(projects, project("x"))).toBeNull();
     expect(entryProblem(projects, project("x", "", "Mar 2022"))).toBeNull();
