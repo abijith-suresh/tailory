@@ -21,3 +21,9 @@ Changes in behaviour:
 - A country already written out, such as "USA", isn't printed again as "US".
 - An entry's name stays on the page with what is under it, and projects in Compact ATS and Minimal have a gap between them. Some resumes take more room.
 - Emptying the country box saves no country.
+- A PDF no longer ends on a blank page when the last line fills one. Compact ATS has no rule under its last section.
+- An agent can't reword a line to nothing; it leaves the line out instead. Blank items in a reworded list are dropped.
+- Importing keeps a grade such as "2:1" or "1st" whole.
+- The country picker takes the country typed by name, such as "India", over a longer name with it in.
+- A link imported with a username shows it in the editor, keeps its network and can be brought back with Undo.
+- In Tailor, the words "Save to profile too" tick the box.
