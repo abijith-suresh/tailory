@@ -19,8 +19,8 @@ command for the first time.
 - Say only what the profile supports. Never invent jobs, dates, skills or numbers.
 - Tailoring never changes the profile. Change the profile only when the person asks, and replace the
   whole of it only for a first import they agreed to.
-- Your changes wait until the person keeps or undoes them. Don't call them final. Always give them
-  the `url` a command answers with.
+- Your changes, to the profile too, wait until the person keeps or undoes them. Don't call them
+  final. Always give them the `url` a command answers with.
 - Use only the commands. Never edit the files in Tailory's data folder.
 - Tailory sends nothing off this computer. What you read may go to your own provider, so don't paste
   it anywhere else.

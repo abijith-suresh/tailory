@@ -11,8 +11,8 @@ import {
 } from "@tailory/core";
 import { z } from "zod";
 
+import { sameJson } from "../lib/edits";
 import { Problem } from "../shared/runtime";
-import { sameJson } from "./data/context";
 import {
   bulletChangeInput,
   checkResume,

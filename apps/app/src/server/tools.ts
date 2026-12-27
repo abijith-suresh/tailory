@@ -40,8 +40,8 @@ import { reviewApplication } from "./review";
 import { getConfig, getDb } from "./state";
 
 // The `tailory` commands that need the data (src/shared/commands.ts describes them). Every write
-// acts as the agent, is logged with its name, waits in the change log for the person to keep or
-// undo it, and answers with what it changed, how the page fits and the link to open.
+// acts as the agent, is logged with its name, waits for the person to keep or undo it, and answers
+// with what it changed, how the page fits and the link to open.
 
 export type ToolContext = {
   /** Where the web app is, without a trailing slash. */
