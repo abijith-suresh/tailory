@@ -54,6 +54,7 @@ let built: string;
 let ran: string;
 let link: string;
 let tool: string;
+let skill: string;
 
 beforeEach(async () => {
   eraseEverything(you.db);
@@ -63,6 +64,7 @@ beforeEach(async () => {
   [built, ran] = work.highlights.map((bullet) => bullet.id) as [string, string];
   link = profile.basics.profiles[0].id;
   tool = profile.projects[0].id;
+  skill = profile.skills[0].id;
   app = (await works("application create", { company: "Lumen", role: "Lead" })).id;
 });
 
@@ -111,6 +113,18 @@ describe("input a command doesn't take", () => {
       "an unknown field of a rewording",
       () => ({ id: app, reword: [{ itemId: ran, field: "text", text: "x", old: "y" }] }),
       ['"old"', "itemId"],
+    ],
+    [
+      "application tailor",
+      "the skills of a group reworded",
+      () => ({ id: app, reword: [{ itemId: skill, field: "keywords", text: "SQL" }] }),
+      ['"keywords"', "Rewordable fields: name. Others change only in the profile"],
+    ],
+    [
+      "application tailor",
+      "the keywords of a project reworded as a field",
+      () => ({ id: app, reword: [{ itemId: tool, field: "keywords", text: "SQL" }] }),
+      ['"keywords"', `:keywords" and field "text"`],
     ],
     [
       "application tailor",
