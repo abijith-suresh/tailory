@@ -47,6 +47,45 @@ describe("normalizeUrl", () => {
   });
 });
 
+describe("what is stored reads back as itself", () => {
+  const cleaned = (value: string) =>
+    normalizeResume(
+      createResume({
+        basics: {
+          name: "Ada",
+          url: value,
+          profiles: [{ id: "p", network: "", username: "", url: value }],
+        },
+        work: [
+          { id: "w", name: "Acme", position: "", startDate: value, endDate: value, url: value },
+        ],
+      })
+    );
+
+  it.each([
+    "2019 . . .",
+    "mar 2021 ,.",
+    "present .",
+    "https://a.com/x . .",
+    "http://a.com&now'）",
+    "http://a.compresent./",
+    "github.com/-.\u0000.",
+    "https://github.com/%20a%20",
+  ])("cleans %j once and for all", (value) => {
+    const once = cleaned(value);
+
+    expect(normalizeResume(once)).toEqual(once);
+  });
+
+  it("takes no time over a long run of brackets or dots", () => {
+    const started = performance.now();
+
+    expect(normalizeUrl(`https://a.com/x${")".repeat(40_000)}`)).toBe("https://a.com/x");
+    expect(cleaned(`${".".repeat(100_000)}x`).work?.[0]?.startDate).toHaveLength(100_001);
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+});
+
 describe("normalizeResume", () => {
   it("trims fields, normalizes urls and dates, and prunes empty items", () => {
     const normalized = normalizeResume(
