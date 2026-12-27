@@ -174,7 +174,8 @@
     "basics": {
       "name": "Noor Haddad",
       "email": "noor.haddad@example.com",
-      "phone": "+1 503 555 0188"
+      "phone": "+1 503 555 0188",
+      "location": { "city": "Portland", "region": "Oregon" }
     },
     "work": [
       {
