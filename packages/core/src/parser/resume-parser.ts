@@ -420,7 +420,7 @@ function parseVolunteer(text: string): ResumeVolunteer[] {
 }
 
 const SCORE_PATTERNS = [
-  /\b(?:cgpa|gpa|score|grade(?=\s*:))\b\s*[:=-]?\s*(\d{1,3}(?:\.\d{1,2})?(?:\s*\/\s*\d{1,3}(?:\.\d{1,2})?)?%?)/i,
+  /\b(?:cgpa|gpa|score|grade(?=\s*:))\b\s*[:=-]?\s*(\d{1,3}(?:\.\d{1,2})?(?:\s*\/\s*\d{1,3}(?:\.\d{1,2})?)?%?)(?![\w:])/i,
   /(\d{1,3}(?:\.\d{1,2})?(?:\s*\/\s*\d{1,3}(?:\.\d{1,2})?)?%?)\s*(?:cgpa|gpa)\b/i,
 ];
 
