@@ -114,4 +114,17 @@ describe("layOutText", () => {
     const text = layOutText([{ ...page(...column(lines)), dots }], false);
     expect(text).toContain("Tern Museum\n• Education\n• Tours");
   });
+
+  it.each([
+    [["robin@valecraft.org", "valecraft.org"], "robin@valecraft.org\nvalecraft.org"],
+    [["ida@example.com", "www.idalund.net/work"], "ida@example.com\nwww.idalund.net/work"],
+    [["Truro, Cornwall", "demelza.studio"], "Truro, Cornwall\ndemelza.studio"],
+    [["bartholomew.higgs@northern", "lights.example.com"], "bartholomew.higgs@northernlights."],
+    [
+      ["www.linkedin.com/in/orla-", "fennelly-data (LinkedIn)"],
+      "/in/orla-fennelly-data (LinkedIn)",
+    ],
+  ])("reads the lines %j of one column", (lines, expected) => {
+    expect(layOutText([page(...column(lines))], true)).toContain(expected);
+  });
 });

@@ -1,4 +1,4 @@
-import { isSectionHeading, MARKS } from "@tailory/core/parser";
+import { isProse, isSectionHeading, MARKS } from "@tailory/core/parser";
 
 import { findHeadings } from "./headings";
 
@@ -388,9 +388,17 @@ const mostCommon = <Value>(values: readonly Value[]): Value | undefined => {
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
 };
 
+const HOST = "(?:[\\p{L}\\d-]+\\.)+\\p{L}{2,}";
+/** A whole address: "ada@northwind.com" and "github.com/ada". */
+const WHOLE_CONTACT_RE = new RegExp(`(?:^|\\s|@|/)${HOST}(?:/\\S*)?$`, "u");
+const OWN_CONTACT_RE = new RegExp(`^${HOST}(?:/|$)`, "u");
+
 /** Whether an address too long for its column goes on in the line below. */
 const isTorn = (above: string, text: string) =>
-  CONTACT_RE.test(above) && /^[\p{Ll}\d./_-]+$/u.test(text);
+  CONTACT_RE.test(above) &&
+  // LinkedIn's own export says "(LinkedIn)" after it.
+  /^[\p{Ll}\d./_-]+(?: \(\p{L}+\))?$/u.test(text) &&
+  !(WHOLE_CONTACT_RE.test(above) && OWN_CONTACT_RE.test(text));
 
 /** Whether the first word of `to` has no room left before `edge` on the line of `from`. */
 function fills(from: Segment, to: Segment, edge: number): boolean {
@@ -447,6 +455,8 @@ function writeColumn(column: Column, hyphenates: boolean): string[] {
     if (from.endStyle !== to.style && from.style !== to.style) return false;
     if (isSectionHeading(from.text) && !/(?:and|&)$/i.test(from.text)) return false;
     if (CONTACT_RE.test(from.text)) return isTorn(from.text, to.text);
+    // "Portland, Oregon" and the person's own site.
+    if (OWN_CONTACT_RE.test(to.text) && !isProse(from.text)) return false;
     if (headings.has(to)) return fills(from, to, edge);
 
     // Nobody knows how wide a column is, only how wide its text gets.
@@ -472,8 +482,10 @@ function writeColumn(column: Column, hyphenates: boolean): string[] {
     const edge = above?.cells[(at ?? 0) + 1]?.x ?? column.edge;
     if (from && !line.item && line.cells.length === 1 && wraps(from, first, edge)) {
       const { text, y, end, endStyle, page } = first;
-      const isSplit = hyphenates && /\p{Ll}{2}-$/u.test(from.text) && /^\p{Ll}{2}/u.test(text);
-      const space = /-$/.test(from.text) || isTorn(from.text, text) ? "" : " ";
+      const torn = isTorn(from.text, text);
+      const isSplit =
+        !torn && hyphenates && /\p{Ll}{2}-$/u.test(from.text) && /^\p{Ll}{2}/u.test(text);
+      const space = torn || /-$/.test(from.text) ? "" : " ";
       from.text = (isSplit ? from.text.slice(0, -1) : from.text) + space + text;
       Object.assign(from, { y, end, endStyle, page });
       continue;
