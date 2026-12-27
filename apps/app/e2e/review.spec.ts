@@ -153,6 +153,11 @@ const PROFILE_WRITES: Record<string, Write> = {
     }),
     says: "changed the basics and the summary",
   },
+  "changes a link without an address": {
+    first: () => ({ basics: { profiles: [{ network: "Skype", username: "maya.f" }] } }),
+    input: () => ({ basics: { profiles: [{ network: "Skype", username: "maya" }] } }),
+    says: "changed the basics",
+  },
   "adds an entry and a line": {
     input: ({ work }) => ({
       add: [
@@ -392,7 +397,7 @@ for (const [command, writes] of [
     oncePerWidth();
     for (const [what, { lists, first, input, says }] of Object.entries<Write>(writes)) {
       test(what, async ({ page }) => {
-        if (lists) await claude("update-profile", addLists(await profileIds(agent)));
+        if (lists) await claude("profile update", addLists(await profileIds(agent)));
         const id = await newApplication(page, "Tidewater");
         const ids = await profileIds(agent);
         if (first) {
@@ -503,7 +508,7 @@ test("undoing a profile change keeps what the person edited since", async ({ pag
 test("the popover stays where it is while an answer draws the page again", async ({ page }) => {
   const id = await newApplication(page, "Tidewater");
   const { work, bullet } = await profileIds(agent);
-  await claude("tailor-application", {
+  await claude("application tailor", {
     id,
     exclude: ["Mentored", "Partnered"].map((start) => bullet(work("Cartwheel"), start)),
   });

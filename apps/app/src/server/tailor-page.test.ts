@@ -174,9 +174,7 @@ describe("an entry's lists in an application", () => {
       tailoringChanges(saved, getApplication(you, applicationId), {
         reword: [{ itemId: "ledger:keywords", field: "text", text }],
       })
-    ).toThrow(
-      `Can't reword "text" on "ledger:keywords" to nothing. To leave the line out, use exclude: ["ledger:keywords"].`
-    );
+    ).toThrow('"text" of ledger:keywords can\'t be reworded to nothing.');
   });
 
   it("are stored without their blank items, from the page and from the tailor command", () => {

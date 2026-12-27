@@ -45,6 +45,7 @@ const RESUME = {
     },
   ],
   skills: [{ name: "Languages", keywords: ["Go"] }],
+  projects: [{ name: "Ledger", keywords: ["Go", "SQL"] }],
 };
 
 let app: string;
@@ -52,6 +53,7 @@ let work: { id: string; highlights: { id: string }[] };
 let built: string;
 let ran: string;
 let link: string;
+let tool: string;
 
 beforeEach(async () => {
   eraseEverything(you.db);
@@ -60,6 +62,7 @@ beforeEach(async () => {
   work = profile.work[0];
   [built, ran] = work.highlights.map((bullet) => bullet.id) as [string, string];
   link = profile.basics.profiles[0].id;
+  tool = profile.projects[0].id;
   app = (await works("application create", { company: "Lumen", role: "Lead" })).id;
 });
 
@@ -108,6 +111,18 @@ describe("input a command doesn't take", () => {
       "an unknown field of a rewording",
       () => ({ id: app, reword: [{ itemId: ran, field: "text", text: "x", old: "y" }] }),
       ['"old"', "itemId"],
+    ],
+    [
+      "application tailor",
+      "a bullet reworded to nothing",
+      () => ({ id: app, reword: [{ itemId: ran, field: "text", text: " " }] }),
+      ["reworded to nothing", "in exclude"],
+    ],
+    [
+      "application tailor",
+      "the headline reworded to nothing",
+      () => ({ id: app, reword: [{ itemId: "basics", field: "label", text: "" }] }),
+      ["reworded to nothing", "Give it some text"],
     ],
     [
       "application update",
@@ -243,6 +258,10 @@ describe("what a write says it changed", () => {
     expect(await tailor(reword("Kept it going"))).toEqual({ reworded: [ran] });
     expect(await tailor(reword("Ran it"))).toEqual({ rewordingDropped: [ran] });
     expect(await tailor({ template: "minimal" })).toEqual({ template: "minimal" });
+    const keywords = `${tool}:keywords`;
+    expect(await tailor({ exclude: [keywords] })).toEqual({ excluded: [keywords] });
+    const shorter = { reword: [{ itemId: keywords, field: "text", text: "SQL" }] };
+    expect(await tailor(shorter)).toEqual({ reworded: [keywords] });
   });
 
   it("counts what is different in the profile, a new order included", async () => {
@@ -288,7 +307,7 @@ describe("replacing the profile", () => {
     const before = await stored();
     const { profile } = await works("profile get");
     const answer = await works("profile update", { replace: profile });
-    expect(answer).toMatchObject({ changed: {}, entries: 2, bullets: 2 });
+    expect(answer).toMatchObject({ changed: {}, entries: 3, bullets: 2 });
     expect(answer).not.toHaveProperty("ignoredFields");
     expect(await stored()).toEqual(before);
   });

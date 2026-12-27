@@ -4,6 +4,7 @@ import {
   APPLICATION_STATUSES,
   CONTACT_KEYS,
   ENTRY_SECTIONS,
+  listLines,
   SUMMARY_KEY,
   TEMPLATE_IDS,
 } from "@tailory/core";
@@ -22,6 +23,13 @@ it("offers the choices core has", () => {
   expect(Object.keys(PROFILE_FIELDS)).toEqual(expect.arrayContaining([...ENTRY_SECTIONS]));
   for (const key of [SUMMARY_KEY, ...Object.values(CONTACT_KEYS)]) {
     expect(COMMANDS["application tailor"].notes).toContain(key);
+  }
+  // The lists that print as a line an application can leave out.
+  for (const [section, fields] of Object.entries(PROFILE_FIELDS)) {
+    const full = Object.fromEntries(Object.keys(fields).map((field) => [field, ["x"]]));
+    for (const { id } of listLines(section, { ...full, id: "<entry id>" })) {
+      expect(COMMANDS["application tailor"].notes).toContain(id);
+    }
   }
 });
 

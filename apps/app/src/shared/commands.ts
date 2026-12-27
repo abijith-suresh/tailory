@@ -310,9 +310,11 @@ was written`,
       sectionOrder: { type: "json", help: "[sections], first to last. The rest follow" },
     },
     notes: `Ids come from tailory profile get. These can be left out too: basics:summary, contact:email,
-contact:phone, contact:url, contact:location, and contact:profile:<link id>. To reword the summary
-or the headline, use the itemId basics and the field summary or label. Rewording to the profile's
-own text takes the rewording away. The profile never changes.`,
+contact:phone, contact:url, contact:location, and contact:profile:<link id>. A school's courses and a
+project's roles and keywords print as a line each, to leave out or reword like a bullet, with commas
+between the items: <entry id>:courses, <entry id>:roles and <entry id>:keywords. To reword the
+summary or the headline, use the itemId basics and the field summary or label. Rewording to the
+profile's own text takes the rewording away. The profile never changes.`,
     answers: "changed, page and url. staleRewordings counts those to look at with application get",
     example: `tailory application tailor <id> --page-target 1 --input - <<'EOF'
 {
