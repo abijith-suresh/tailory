@@ -4,11 +4,17 @@
 export * from "./applications";
 export * from "./context";
 export * from "./everything";
-export { type ChangeRow, type ChangeTarget, listChanges } from "./log";
+export { type ChangeRow, type ChangeTarget, KEPT, listChanges } from "./log";
 export * from "./profile";
 export * from "./review";
 export {
   type ApplicationRecord,
+  applicationTree,
+  emptyProfile,
+  type Pending,
+  profileTree,
   readPending,
   type Standing,
+  toApplication,
+  type Version,
 } from "./store";

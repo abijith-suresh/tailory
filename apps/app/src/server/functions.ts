@@ -3,6 +3,7 @@
 // Server functions the pages call.
 
 import { eraseData, exportFile } from "./actions";
+import { undoRestore } from "./data";
 import { createDownloadPath } from "./downloads";
 import {
   createApplicationFromForm,
@@ -11,7 +12,7 @@ import {
   getBoardView,
   listPageResults,
 } from "./pages";
-import { asUser } from "./state";
+import { asUser, getDb } from "./state";
 
 // ── Applications ─────────────────────────────────────────────────────────────────────────────
 
@@ -59,6 +60,11 @@ export async function getDownloadUrl(id: string, format: "pdf" | "json") {
 /** The profile and every application, as one JSON file to save. */
 export async function exportAllData() {
   return exportFile(asUser());
+}
+
+/** Brings back what the last restore replaced. */
+export async function undoLastRestore() {
+  undoRestore(getDb());
 }
 
 /** Erases the profile, every application and the change log. */
