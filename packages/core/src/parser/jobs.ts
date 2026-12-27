@@ -1,6 +1,7 @@
 /** Tells a job's company from its role, by the order that all the jobs of a section share. */
 
 import type { Entry } from "./entries.ts";
+import { COMPANY_END } from "./lines.ts";
 import { kindOf, stripNameLabel } from "./names.ts";
 import { isCity, isKnownPlace, isPlace, mayBePlace, splitPlace } from "./places.ts";
 
@@ -37,8 +38,7 @@ export interface NameOrder {
 }
 
 /** A comma between two names, and not one in brackets or before "Inc", "CORP." or "S.A." */
-const COMMA_RE =
-  /, (?!(?:inc|ltd|llc|llp|lp|pllc|plc|corp|gmbh|pty)\b|co\.|(?:[a-z]\.){2}(?:,|$)|[^()]{0,80}\))/i;
+const COMMA_RE = new RegExp(`, (?!${COMPANY_END}|(?:[a-z]\\.){2}(?:,|$)|[^()]{0,80}\\))`, "i");
 /** What else stands between two names on one line. */
 const APART_RE = /\s(?:at|@|[|·—–-])\s/;
 /** A gap between columns, or the dot that stands for one: "Analyst · Northwind". */
@@ -230,6 +230,38 @@ function splitCommas(headings: Heading[], { headline, cities }: Context, known?:
   });
 }
 
+/** A part of a company, which stands before a town as a town does before its region. */
+const DIVISION_RE = /\b(?:unit|division|branch|section|directorate|team|wing|campus)\b/i;
+
+/**
+ * "Larch Insurance, Denver, Colorado" as a company and its place. No word says that Colorado is a
+ * region, so most jobs have to end that way.
+ */
+function takePlaces(jobs: Job[], cities: Set<string>): Job[] {
+  const split = (line: string) => {
+    const known = splitPlace(line);
+    const parts = line.split(COMMA_RE);
+    const ends = parts.slice(-2);
+    const mayEnd =
+      parts.length > 2 &&
+      mayBePlace(ends.join(", ")) &&
+      // "Barclays, Risk, London" ends in a town.
+      !cities.has(ends[1] ?? "") &&
+      !ends.some((part) => kindOf(part) || DIVISION_RE.test(part));
+    if (known.place || !mayEnd) return known;
+    return { name: parts.slice(0, -2).join(", "), place: ends.join(", ") };
+  };
+  const named = jobs.filter(({ name }) => name);
+  const placed = named.filter(({ name, entry }) =>
+    entry.headings.some((line) => line.startsWith(name) && split(line).place)
+  );
+  if (placed.length < 2 || placed.length * 2 <= named.length) return jobs;
+  return jobs.map((job) => {
+    const { name, place } = split(job.name);
+    return place && !job.location ? { ...job, name, location: place } : job;
+  });
+}
+
 /** Work done for nobody else, which no company above it takes in. */
 const FREELANCE_RE = /\b(?:freelance|self-employed|independent|contract)/i;
 
@@ -340,5 +372,5 @@ export function readJobs(read: readonly Entry[], context: Context, orders: NameO
       unsure: Boolean(first) && (isGuess || (!isCertain && !isFollowed)),
     };
   });
-  return { jobs: shareCompanies(jobs), orders: found };
+  return { jobs: shareCompanies(takePlaces(jobs, context.cities)), orders: found };
 }
