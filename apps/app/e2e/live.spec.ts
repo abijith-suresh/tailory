@@ -419,7 +419,7 @@ for (const [choice, headline] of [
     // Escape puts it aside, with nothing lost, and the next edit says again that it waits.
     await page.keyboard.press("Escape");
     await expect(field).toHaveValue("Principal engineer");
-    const aside = page.locator(".toast--error", { hasText: "Your edits aren’t saved." });
+    const aside = page.locator(".toast--error", { hasText: "What you wrote isn’t saved." });
     await aside.getByRole("button", { name: "Dismiss" }).click();
     await expect(aside).toHaveCount(0);
     await page.getByLabel("Region").fill("Norte");
@@ -479,7 +479,7 @@ for (const choice of ["Use yours", "Use theirs"] as const) {
     await expect(dialog).toContainText("Sam: 555 0100");
     // Put aside, it is said again as long as someone types into it.
     await page.keyboard.press("Escape");
-    const aside = page.locator(".toast--error", { hasText: "Your edits aren’t saved." });
+    const aside = page.locator(".toast--error", { hasText: "What you wrote isn’t saved." });
     await aside.getByRole("button", { name: "Dismiss" }).click();
     await expect(aside).toHaveCount(0);
     await notes.press("ControlOrMeta+End");
