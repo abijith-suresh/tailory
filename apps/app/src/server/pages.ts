@@ -15,6 +15,7 @@ import {
   sameText,
   TEMPLATE_IDS,
   TEMPLATE_OPTIONS,
+  tidyWording,
 } from "@tailory/core";
 import { z } from "zod";
 import { agentsOf, latestOf, quote } from "../lib/review";
@@ -280,8 +281,9 @@ export const editToChanges =
         const others = current.rewordings.filter(
           (rewording) => !(rewording.itemId === edit.itemId && rewording.field === edit.field)
         );
+        const text = tidyWording(items.get(edit.itemId), edit.text);
         // Empty, or the profile's own words: go back to the profile.
-        if (!edit.text.trim() || sameText(edit.text, profileText)) {
+        if (!text || sameText(text, profileText)) {
           return {
             changes: { rewordings: others },
             summary: `Went back to the profile's wording of ${quote(profileText)}`,
@@ -294,7 +296,7 @@ export const editToChanges =
               {
                 itemId: edit.itemId,
                 field: edit.field,
-                text: edit.text.trim(),
+                text,
                 baseText: profileText,
               },
             ],

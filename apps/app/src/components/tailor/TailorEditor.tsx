@@ -5,6 +5,7 @@ import {
   type ResumeSectionKey,
   readProfileText,
   sameText,
+  tidyWording,
   writeProfileText,
 } from "@tailory/core";
 import { createMemo, createSignal, createStore, flush, onSettled, Show, snapshot } from "solid-js";
@@ -225,7 +226,8 @@ export function TailorEditor(props: { initial: TailorState }) {
     commitWording(itemId, field, toProfile) {
       const profileText = profileTextOf(profile, itemId, field);
       const typed = findWording(tailoring.rewordings, itemId, field)?.text;
-      const wording = (typed ?? profileText).trim();
+      const item = indexProfileItems(profile).get(itemId);
+      const wording = tidyWording(item, typed ?? profileText);
       if (typed !== undefined) {
         update((draft) => {
           draft.rewordings = reword(draft.rewordings, itemId, field, wording, profileText);

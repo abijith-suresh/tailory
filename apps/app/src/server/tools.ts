@@ -16,6 +16,7 @@ import {
   SUMMARY_KEY,
   sameText,
   TEMPLATE_IDS,
+  tidyWording,
   validateResumeForExport,
 } from "@tailory/core";
 import { z } from "zod";
@@ -539,7 +540,7 @@ export const tailoringChanges = (
         rewording,
       ])
     );
-    for (const { itemId, field, text } of input.reword) {
+    for (const { itemId, field, text: typed } of input.reword) {
       const item = items.get(itemId);
       if (!item)
         throw new ToolError(`No profile item has id "${itemId}". Call get-profile for the ids.`);
@@ -548,6 +549,14 @@ export const tailoringChanges = (
         throw new ToolError(
           `"${field}" can't be reworded on "${itemId}"; its fields are: ${describeItemFields(item.kind)}.`
         );
+      }
+      const text = tidyWording(item, typed);
+      if (!text) {
+        const leaveOut =
+          item.kind === "highlight" || item.kind === "list"
+            ? ` To leave the line out, use exclude: ["${itemId}"].`
+            : "";
+        throw new ToolError(`Can't reword "${field}" on "${itemId}" to nothing.${leaveOut}`);
       }
       const key = `${itemId}\u0000${field}`;
       if (sameText(text, profileText)) rewordings.delete(key);

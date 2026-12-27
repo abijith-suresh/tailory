@@ -168,6 +168,29 @@ describe("an entry's lists in an application", () => {
     expect(resume.projects?.[0]).toMatchObject({ roles: [], keywords: ["Kafka"] });
   });
 
+  it.each(["", "  ", " , , "])("can't be reworded to nothing with %o", (text) => {
+    const { resume: saved } = getProfile(you);
+    expect(() =>
+      tailoringChanges(saved, getApplication(you, applicationId), {
+        reword: [{ itemId: "ledger:keywords", field: "text", text }],
+      })
+    ).toThrow(
+      `Can't reword "text" on "ledger:keywords" to nothing. To leave the line out, use exclude: ["ledger:keywords"].`
+    );
+  });
+
+  it("are stored without their blank items, from the page and from the tailor command", () => {
+    const reword = { itemId: "ledger:roles", field: "text", text: "Lead, , Designer," };
+    editApplication(you, applicationId, { type: "reword", ...reword });
+    expect(getApplication(you, applicationId).rewordings[0]?.text).toBe("Lead, Designer");
+
+    const { resume: saved } = getProfile(you);
+    const changes = tailoringChanges(saved, getApplication(you, applicationId), {
+      reword: [{ ...reword, text: ",Designer, , Lead" }],
+    });
+    expect(changes.rewordings?.[0]?.text).toBe("Designer, Lead");
+  });
+
   it("save back to the profile as a list", () => {
     const done = rewordInProfile(you, applicationId, {
       itemId: "ledger:keywords",

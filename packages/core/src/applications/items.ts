@@ -136,6 +136,10 @@ export interface ProfileItem {
   values: object;
 }
 
+/** New wording as it is stored: trimmed, and a list line without its blank items. */
+export const tidyWording = (item: ProfileItem | undefined, text: string) =>
+  item?.kind === "list" ? splitList(text).join(", ") : text.trim();
+
 export function isRewordableField(kind: ItemKind, field: string): boolean {
   return (REWORDABLE_FIELDS[kind] as readonly string[]).includes(field);
 }

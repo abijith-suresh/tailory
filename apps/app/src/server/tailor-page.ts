@@ -11,7 +11,7 @@ import {
   RESUME_SECTION_KEYS,
   type ResumeSchema,
   sameText,
-  splitList,
+  tidyWording,
   writeProfileText,
 } from "@tailory/core";
 import { z } from "zod";
@@ -133,7 +133,7 @@ export const rewordInProfile = (
 
   const before = (item.values as Record<string, unknown>)[field];
   // A list is kept as its parts, so compare and save it as it will read back.
-  const words = item.kind === "list" ? splitList(text).join(", ") : text;
+  const words = tidyWording(item, text);
   if (typeof before !== "string" || !sameText(before, words)) {
     updateProfile(
       ctx,
