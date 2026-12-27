@@ -1,4 +1,5 @@
 import { ensureProfile, firstPass, profileIds, REWORDS } from "./agent";
+import { holdSaves } from "./helpers";
 import { claude, expect, type Page, test } from "./tailory";
 
 /**
@@ -16,16 +17,6 @@ const card = (page: Page, company: string) =>
 /** The page has had its chance to bring in what changed. */
 const checksIn = async (page: Page) => {
   for (let times = 0; times < 2; times++) await page.waitForResponse("**/presence");
-};
-
-/** Holds the page's saves back until the function this returns is called. */
-const holdSaves = async (page: Page, name = "changeApplication") => {
-  const { promise: released, resolve: release } = Promise.withResolvers<void>();
-  await page.route(`**/*${name}*`, async (route) => {
-    await released;
-    await route.continue();
-  });
-  return release;
 };
 
 /** Answers what waits on the page. The bar goes at once; the toast says that the answer is in. */

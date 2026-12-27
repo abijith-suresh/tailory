@@ -115,7 +115,9 @@ When you and someone else both changed the profile or an application, Tailory sa
 it is the same field, or the same line in Tailor, does it ask, with both versions. For the text of an
 application, the page sends the versions of it you have seen (`src/lib/seen.ts`), and the server
 refuses to write over any other, also when the text was cleared or a line was put back to the
-profile's words (`src/server/conflicts.ts`). The change log says who wrote the other version.
+profile's words (`src/server/conflicts.ts`). The change log says who wrote the other version. A
+restore, its undo and an erase count too: an open tab shows what they left, and asks before it saves
+over it.
 
 When Tailory isn't running, the app says so and keeps what you typed. Leaving a page waits until it
 is saved (`src/lib/unsaved.ts`). Once Tailory is back, the page saves and carries on. What Tailory

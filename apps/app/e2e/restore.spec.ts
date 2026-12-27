@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 
-import { type Agent, connectAgent, ensureProfile, firstPass, NORTHWIND } from "./agent";
-import { eraseAll, fillProfile } from "./helpers";
+import { type Agent, connectAgent, ensureProfile, firstPass, NORTHWIND, profileIds } from "./agent";
+import { eraseAll, FIRST_RUN, fillProfile, holdSaves } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 /**
@@ -232,7 +232,7 @@ test("a damaged, newer or other file is refused and changes nothing", async ({
   expect(await contents(after)).toEqual(await contents(file));
 });
 
-test("a tab left open from before a restore doesn't write its old copy back", async ({
+test("other open tabs show what a restore, its undo and an erase leave", async ({
   page,
   context,
   baseURL,
@@ -244,25 +244,172 @@ test("a tab left open from before a restore doesn't write its old copy back", as
   await fillProfile(page, "Old Name");
   const agent = await connectAgent(baseURL as string);
   const { id } = await agent.call("application create", NORTHWIND);
-  const profileTab = await context.newPage();
-  await profileTab.goto("/profile");
-  const name = profileTab.getByLabel("Name", { exact: true }).first();
+
+  const open = async (path: string) => {
+    const tab = await context.newPage();
+    await tab.goto(path);
+    return tab;
+  };
+  const [board, profile, application, settings] = await Promise.all(
+    ["/", "/profile", `/applications/${id}`, "/settings/data"].map(open)
+  );
+  const card = board.getByRole("link", { name: NORTHWIND.company });
+  const name = profile.getByLabel("Name", { exact: true }).first();
+  const notes = application.getByLabel("Notes");
+  const gone = application.getByRole("heading", { name: "Application not found" });
+  const undoable = settings.getByText("Undo the last restore");
+  await expect(card).toBeVisible();
   await expect(name).toHaveValue("Old Name");
-  const applicationTab = await context.newPage();
-  await applicationTab.goto(`/applications/${id}`);
-  await expect(applicationTab.getByLabel("Notes")).toBeVisible();
+  // A caret left in a field of something that is gone doesn't keep it on the page.
+  await notes.click();
+  await expect(undoable).toHaveCount(0);
 
   await pick(page, file);
   await confirm(page, restoreDialog(page), "Restore");
+  await expect(name).toHaveValue("Restored Name");
+  await expect(card).toHaveCount(0);
+  await expect(gone).toBeVisible();
+  await expect(undoable).toBeVisible();
 
-  await profileTab.getByLabel("Headline").fill("Typed in the old tab");
-  await expect(profileTab.getByRole("dialog")).toBeVisible();
-  await applicationTab.getByLabel("Notes").fill("Typed in the old tab");
-  await applicationTab.getByLabel("Notes").blur();
-  await expect(
-    applicationTab.getByRole("alert").filter({ hasText: "Couldn’t save your notes" })
-  ).toHaveCount(1);
+  await page.getByRole("button", { name: "Undo…" }).click();
+  await confirm(page, undoDialog(page), "Undo restore");
+  await expect(name).toHaveValue("Old Name");
+  await expect(card).toBeVisible();
+  await expect(notes).toBeVisible();
 
-  const restored = await exportTo(page, testInfo.outputPath("after.json"));
-  expect(await contents(restored)).toEqual(await contents(file));
+  await eraseAll(page);
+  await expect(profile.getByRole("heading", { name: "Start your profile" })).toBeVisible();
+  await expect(board.getByRole("heading", { level: 1, name: FIRST_RUN })).toBeVisible();
+  await expect(gone).toBeVisible();
+  await expect(undoable).toHaveCount(0);
+});
+
+const EXPORTED = { headline: "Exported headline", notes: "Exported notes", line: "Exported line." };
+const NEWER = { headline: "Newer headline", notes: "Newer notes", line: "Newer line." };
+
+/** An export with one version of three texts, and Tailory with a newer one of each. */
+async function twoVersions(page: Page, baseURL: string, path: string) {
+  const { agent, id } = await agentWork(page, baseURL);
+  const { work, bullet } = await profileIds(agent);
+  const itemId = bullet(work("Cartwheel"), "Lead the web");
+  const write = async ({ headline, notes, line }: typeof NEWER) => {
+    await agent.call("profile update", { basics: { label: headline } });
+    await agent.call("application update", { id, notes });
+    await agent.call("application tailor", { id, reword: [{ itemId, field: "text", text: line }] });
+  };
+  await write(EXPORTED);
+  const file = await exportTo(page, path);
+  await write(NEWER);
+  return { file, id };
+}
+
+const clash = (tab: Page) => tab.getByRole("dialog");
+
+test("text half typed in another tab isn't saved over what a restore brought", async ({
+  page,
+  context,
+  baseURL,
+}, testInfo) => {
+  const path = testInfo.outputPath("export.json");
+  const { file, id } = await twoVersions(page, baseURL as string, path);
+
+  const profile = await context.newPage();
+  await profile.goto("/profile");
+  const saveHeadline = await holdSaves(profile, "saveProfileEdit");
+  const headline = profile.getByRole("textbox", { name: "Headline" });
+  await expect(headline).toHaveValue(NEWER.headline);
+  await headline.fill("Half typed headline");
+
+  const application = await context.newPage();
+  await application.goto(`/applications/${id}`);
+  const saveNotes = await holdSaves(application);
+  const notes = application.getByRole("textbox", { name: "Notes" });
+  await expect(notes).toHaveValue(NEWER.notes);
+  await notes.fill("Half typed notes");
+
+  const tailor = await context.newPage();
+  await tailor.goto(`/applications/${id}/tailor?sec=work`);
+  await tailor.getByRole("button", { name: /^Senior frontend engineer/ }).click();
+  const line = tailor.locator(".tailor-line").first();
+  await expect(line).toContainText(NEWER.line);
+  await line.getByRole("button").click();
+  const box = tailor.getByRole("textbox", { name: "Line for this application" });
+  await box.fill("Half typed line.");
+
+  await pick(page, file);
+  await confirm(page, restoreDialog(page), "Restore");
+  saveHeadline();
+  saveNotes();
+  await box.press("Enter");
+  for (const [tab, typed, restored] of [
+    [profile, "Half typed headline", EXPORTED.headline],
+    [application, "Half typed notes", EXPORTED.notes],
+    [tailor, "Half typed line.", EXPORTED.line],
+  ] as const) {
+    await expect(clash(tab)).toContainText(typed);
+    await expect(clash(tab)).toContainText(restored);
+  }
+  const after = () => exportTo(page, testInfo.outputPath("after.json")).then(contents);
+  expect(await after()).toEqual(await contents(file));
+
+  for (const tab of [profile, application, tailor]) {
+    await clash(tab).getByRole("button", { name: "Use theirs" }).click();
+  }
+  await expect(headline).toHaveValue(EXPORTED.headline);
+  await expect(notes).toHaveValue(EXPORTED.notes);
+  await expect(line).toContainText(EXPORTED.line);
+  expect(await after()).toEqual(await contents(file));
+});
+
+test("text half typed in another tab isn't saved over what an undo or an erase left", async ({
+  page,
+  context,
+  baseURL,
+}, testInfo) => {
+  const path = testInfo.outputPath("export.json");
+  const { file, id } = await twoVersions(page, baseURL as string, path);
+  await pick(page, file);
+  await confirm(page, restoreDialog(page), "Restore");
+
+  const profile = await context.newPage();
+  await profile.goto("/profile");
+  const headline = profile.getByRole("textbox", { name: "Headline" });
+  await expect(headline).toHaveValue(EXPORTED.headline);
+  const saveHeadline = await holdSaves(profile, "saveProfileEdit");
+  await headline.fill("Half typed headline");
+  const application = await context.newPage();
+  await application.goto(`/applications/${id}`);
+  const notes = application.getByRole("textbox", { name: "Notes" });
+  await expect(notes).toHaveValue(EXPORTED.notes);
+  await notes.click();
+
+  await page.getByRole("button", { name: "Undo…" }).click();
+  await confirm(page, undoDialog(page), "Undo restore");
+  saveHeadline();
+  await expect(clash(profile)).toContainText(NEWER.headline);
+  await clash(profile).getByRole("button", { name: "Use theirs" }).click();
+  await expect(headline).toHaveValue(NEWER.headline);
+  // The caret was in the notes, which keep their text until it is typed on.
+  await notes.press("End");
+  await notes.pressSequentially(" and more");
+  await expect(clash(application)).toContainText(NEWER.notes);
+  const agent = await connectAgent(baseURL as string);
+  expect(await agent.call("application get", { id })).toMatchObject({ notes: NEWER.notes });
+  await clash(application).getByRole("button", { name: "Use theirs" }).click();
+  await expect(notes).toHaveValue(NEWER.notes);
+
+  await profile.unrouteAll();
+  const saveLast = await holdSaves(profile, "saveProfileEdit");
+  await headline.fill("Typed before the erase");
+  const saveNotes = await holdSaves(application);
+  await notes.fill("Typed before the erase");
+  await eraseAll(page);
+  saveLast();
+  saveNotes();
+  await expect(clash(profile)).toContainText("The headline changed too");
+  await expect(application.locator(".toast--error")).toContainText(
+    "This application no longer exists."
+  );
+  expect(await agent.call("application list")).toMatchObject({ applications: [] });
+  expect(await agent.call("profile get")).toEqual({ profile: {}, updatedAt: null });
 });

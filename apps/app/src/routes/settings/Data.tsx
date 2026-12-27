@@ -1,4 +1,4 @@
-import { createMemo, createSignal, Loading, refresh, Show } from "solid-js";
+import { createSignal, Loading, Show } from "solid-js";
 
 import { Button } from "../../components/Button";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -6,6 +6,7 @@ import { CopyButton } from "../../components/CopyButton";
 import { describeCopy, type Replacement, RestoreDialog } from "../../components/RestoreDialog";
 import { RowsSkeleton } from "../../components/Skeleton";
 import { fullTime } from "../../lib/applications";
+import { live } from "../../lib/live";
 import { MAX_EXPORT_BYTES, RESTORE_PATH, type RestoreReply, TOO_LARGE } from "../../lib/restore";
 import { plural } from "../../lib/review";
 import { toast } from "../../lib/toast";
@@ -42,7 +43,7 @@ async function send(file: File, query: string): Promise<RestoreReply> {
 const reload = () => window.location.reload();
 
 export default function Data() {
-  const info = createMemo(() => getDataInfo());
+  const [info, askAgain] = live(() => "", getDataInfo);
   const [exporting, setExporting] = createSignal(false);
   const [erasing, setErasing] = createSignal(false);
   const [reading, setReading] = createSignal(false);
@@ -97,7 +98,7 @@ export default function Data() {
     }
     if (!reply.ok) {
       // The row under the dialog shows what there is to undo now.
-      refresh(info);
+      await askAgain();
       throw new Error(reply.error);
     }
     reload();
