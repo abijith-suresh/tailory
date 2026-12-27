@@ -13,12 +13,11 @@ import {
   type SaveResult,
   saveProfile,
   toResumeInput,
-  undoProfileChange,
 } from "./profile-page";
 import { type PrintedPreview, printProfilePreview } from "./render";
 import { asUser } from "./state";
 
-/** The profile and its recent changes. */
+/** The profile, and what agents changed in it that waits. */
 export async function getProfileState(): Promise<ProfileState> {
   return loadProfile(asUser());
 }
@@ -31,11 +30,6 @@ export async function saveProfileEdit(base: unknown, next: unknown): Promise<Sav
 /** Replaces the profile with a resume read from a file. */
 export async function importProfileFile(resume: unknown, fileName: string): Promise<ImportResult> {
   return importProfile(asUser(), resume, typeof fileName === "string" ? fileName : "");
-}
-
-/** Undoes the newest change to the profile. */
-export async function undoProfileEdit(changeId: string): Promise<SaveResult> {
-  return undoProfileChange(asUser(), String(changeId));
 }
 
 /**

@@ -1,7 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { expect, type Page, test } from "@playwright/test";
-
 import { FIRST_RUN, fillProfile } from "./helpers";
+import { expect, type Page, test } from "./test";
 
 /**
  * Settings: General, Agents and Data, and the first-run screen. Every test starts from the state

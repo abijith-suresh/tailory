@@ -1,7 +1,7 @@
-import { createSignal, flush } from "solid-js";
+import { createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 
-import { click, mount, press } from "../testing/dom";
+import { click, mount, press, settle } from "../testing/dom";
 import { Menu } from "./Menu";
 
 function ViewMenu(props: { onExport?: () => void }) {
@@ -146,11 +146,11 @@ describe("Menu", () => {
     expect(focused()).toBe("Interviewing");
   });
 
-  it("follows the browser when it light-dismisses", () => {
+  it("follows the browser when it light-dismisses", async () => {
     mount(() => <ViewMenu />);
     click(trigger());
     menu().hidePopover();
-    flush();
+    await settle();
     expect(trigger().getAttribute("aria-expanded")).toBe("false");
   });
 });

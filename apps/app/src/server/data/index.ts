@@ -2,10 +2,13 @@
 // agent's commands and the web app's server functions both go through it. Every write normalizes
 // with core and logs a change in the same transaction.
 export * from "./applications";
-export * from "./changes";
 export * from "./context";
 export * from "./everything";
-export * from "./lines";
-export type { ChangeTarget, ReviewState } from "./log";
+export { type ChangeRow, type ChangeTarget, listChanges } from "./log";
 export * from "./profile";
 export * from "./review";
+export {
+  type ApplicationRecord,
+  readPending,
+  type Standing,
+} from "./store";

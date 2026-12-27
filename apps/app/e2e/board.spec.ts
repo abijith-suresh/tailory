@@ -1,6 +1,5 @@
-import { expect, test } from "@playwright/test";
-
 import { FIRST_RUN, fillProfile } from "./helpers";
+import { expect, test } from "./test";
 
 /**
  * The Applications board: creating an application through the New application dialog works once

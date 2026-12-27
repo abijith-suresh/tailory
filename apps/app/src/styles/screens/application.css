@@ -128,43 +128,6 @@
     display: none;
   }
 
-  .stage-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2) var(--space-3);
-    padding: var(--space-2) var(--space-2) var(--space-2) 0.875rem;
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-xl);
-    background: var(--color-surface);
-    box-shadow: 0 6px 20px -14px var(--color-shadow-deep);
-    font-size: var(--text-sm);
-    line-height: var(--text-sm--lh);
-  }
-
-  .stage-bar__text {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-width: 0;
-    margin-right: auto;
-    color: var(--color-fg-muted);
-  }
-
-  .stage-bar__text b {
-    color: var(--color-fg);
-    font-weight: 600;
-  }
-
-  .stage-bar__swatch {
-    width: 0.875rem;
-    height: 0.875rem;
-    flex: none;
-    border-radius: 3px;
-    background: var(--mark-fill-strong);
-    box-shadow: -3px 0 0 -1px var(--mark-edge);
-  }
-
   .stage-bar--over {
     border-color: color-mix(in srgb, var(--color-over) 40%, var(--color-line));
     background: color-mix(in srgb, var(--color-surface) 96%, var(--color-over));
@@ -174,33 +137,6 @@
     border: 1.5px dashed var(--color-over);
     background: color-mix(in srgb, var(--color-over) 10%, transparent);
     box-shadow: none;
-  }
-
-  .stage-missing {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    padding: 0;
-    list-style: none;
-  }
-
-  .stage-missing__item {
-    max-width: 100%;
-    padding: var(--space-1) var(--space-3);
-    overflow: hidden;
-    border: 1px dashed var(--mark-edge);
-    border-radius: var(--radius-lg);
-    background: var(--color-surface);
-    color: var(--color-fg-muted);
-    font-size: var(--text-xs);
-    line-height: var(--text-xs--lh);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-
-  .stage-missing__item:hover {
-    background-image: linear-gradient(var(--color-tint-hover), var(--color-tint-hover));
   }
 
   /* ── The pages ──────────────────────────────────────────────────── */
@@ -282,13 +218,6 @@
 
   /* ── The agent's marks ──────────────────────────────────────────── */
 
-  .stage,
-  .stage-bar {
-    --mark-fill: rgb(43 63 209 / 0.1);
-    --mark-fill-strong: rgb(43 63 209 / 0.22);
-    --mark-edge: #2b3fd1;
-  }
-
   .marks {
     position: absolute;
     inset: 0;
@@ -308,8 +237,14 @@
     transition: background-color var(--duration-hover);
   }
 
-  /* Keep the highlight matching the line height while giving at least a 24 px tap target. */
-  .mark-line::before {
+  /* At least 24 px to tap around a line, while the highlight keeps the line's own height. */
+  .mark-reach {
+    position: absolute;
+    pointer-events: auto;
+    cursor: pointer;
+  }
+
+  .mark-reach::before {
     content: "";
     position: absolute;
     top: 50%;
@@ -333,7 +268,7 @@
 
   .mark-bar {
     position: absolute;
-    left: calc(var(--text-left) - 1.125rem);
+    left: calc(var(--text-left) - 0.625rem);
     width: 3px;
     border-radius: 2px;
     background: var(--mark-edge);
@@ -346,17 +281,23 @@
 
   .mark-cut {
     position: absolute;
-    left: calc(var(--text-left) - 2.25rem);
-    display: grid;
-    place-items: center;
-    width: 1.5rem;
+    right: calc(100% - var(--text-left) + 0.75rem);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 1.5rem;
     height: 1.25rem;
-    padding: 0;
+    padding: 0 0.1875rem;
     translate: 0 -50%;
     border: 1px dashed var(--mark-edge);
     border-radius: var(--radius-sm);
     background: #f2f3fd;
     color: var(--mark-edge);
+    font-size: 0.6875rem;
+    line-height: 1;
+    font-weight: 620;
+    font-variant-numeric: tabular-nums;
     pointer-events: auto;
     cursor: pointer;
     transition:
@@ -394,104 +335,6 @@
 
   .mark-cut:active {
     scale: var(--motion-press-scale);
-  }
-
-  /* ── The change popover ─────────────────────────────────────────── */
-
-  .change-pop {
-    position: fixed;
-    inset: auto;
-    width: min(21.25rem, calc(100vw - var(--space-4)));
-    margin: 0;
-    padding: 0.875rem;
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-xl);
-    background: var(--color-surface);
-    color: var(--color-fg);
-    box-shadow: var(--shadow-popover);
-    font-size: var(--text-sm);
-    line-height: var(--text-sm--lh);
-    overscroll-behavior: contain;
-    opacity: 0;
-    translate: 0 var(--motion-drop);
-    scale: var(--motion-scale);
-    transform-origin: top left;
-    transition:
-      opacity var(--duration-exit) var(--ease-in),
-      translate var(--duration-exit) var(--ease-in),
-      scale var(--duration-exit) var(--ease-in),
-      display var(--duration-exit) allow-discrete,
-      overlay var(--duration-exit) allow-discrete;
-  }
-
-  .change-pop:popover-open {
-    opacity: 1;
-    translate: 0 0;
-    scale: 1;
-    transition-duration: var(--duration-enter);
-    transition-timing-function: var(--ease-out);
-  }
-
-  @starting-style {
-    .change-pop:popover-open {
-      opacity: 0;
-      translate: 0 var(--motion-drop);
-      scale: var(--motion-scale);
-    }
-  }
-
-  .change-pop__meta {
-    margin-bottom: var(--space-2);
-    color: var(--color-fg-muted);
-    font-size: var(--text-xs);
-    line-height: var(--text-xs--lh);
-  }
-
-  .change-pop__who {
-    color: var(--color-fg);
-    font-weight: 600;
-  }
-
-  .change-pop__was {
-    padding: var(--space-2) 0.625rem;
-    border-radius: var(--radius-md);
-    background: var(--color-canvas);
-    color: var(--color-fg-muted);
-    font-size: var(--text-xs);
-    line-height: var(--text-xs--lh);
-  }
-
-  .change-pop__was-label {
-    display: block;
-    margin-bottom: 2px;
-    color: var(--color-fg-subtle);
-    font-size: 0.6875rem;
-    font-weight: 620;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-
-  .change-pop__edit {
-    width: 100%;
-    min-height: 5rem;
-    font-size: var(--text-sm);
-  }
-
-  .change-pop__actions {
-    display: flex;
-    gap: 0.375rem;
-    margin-top: var(--space-3);
-  }
-
-  .change-pop__keep {
-    margin-left: auto;
-  }
-
-  .change-pop__note {
-    margin-top: var(--space-2);
-    color: var(--color-fg-subtle);
-    font-size: var(--text-2xs);
-    line-height: var(--text-2xs--lh);
   }
 
   /* ── Job details ────────────────────────────────────────────────── */
@@ -672,29 +515,22 @@
       padding-bottom: calc(var(--space-16) + 2rem);
     }
 
-    .stage-bar {
-      font-size: var(--text-xs);
-      line-height: var(--text-xs--lh);
-    }
-
-    .stage-bar__text {
-      width: 100%;
-    }
-
     .sheets {
       gap: var(--space-3);
     }
 
-    /* The page is narrow, so the margin marks sit at the very edge and stay big enough to tap. */
+    /* The margin is narrow, so the tabs stick out over the page's edge. */
     .mark-bar {
-      left: 2px;
+      left: calc(var(--text-left) - 0.3125rem);
     }
 
     .mark-cut {
-      left: 0;
-      width: 1.75rem;
+      right: calc(100% - var(--text-left) + 0.375rem);
       height: 1.75rem;
-      translate: -35% -50%;
+    }
+
+    .mark-cut--many svg {
+      display: none;
     }
 
     .job {

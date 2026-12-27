@@ -40,6 +40,10 @@
     font-weight: 650;
   }
 
+  .page-title:focus {
+    outline: none;
+  }
+
   @media (max-width: 40rem) {
     .app-main {
       padding-block: var(--space-5) var(--space-12);

@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./test";
 
 /**
  * The profile in the section editor: import, sections, rows that open in place, Add with the
@@ -268,7 +268,7 @@ test("the profile's section order can change", async ({ page }) => {
   await expect(sidebar(page).getByRole("link").nth(2)).toHaveText(/^Work/);
 });
 
-test("a change made elsewhere asks whether to load it or keep this version", async ({
+test("a change made elsewhere asks whether to load it or keep these edits", async ({
   page,
   context,
 }) => {
@@ -286,28 +286,34 @@ test("a change made elsewhere asks whether to load it or keep this version", asy
   await expect(conflict).toBeHidden();
   await expect(page.getByLabel("Headline")).toHaveValue("Staff engineer");
 
-  // And the other way: keep this version over the other change.
+  // And the other way: keep these edits, on top of the rest of the other change.
   const third = await context.newPage();
   await third.goto("/profile");
   const thirdSave = saved(third);
   await third.getByLabel("Headline").fill("Engineering manager");
+  await third.getByLabel("Phone").fill("555 0100");
   await thirdSave;
   await third.close();
   await page.getByLabel("Headline").fill("Design engineer");
   await expect(conflict).toBeVisible();
   const keep = saved(page);
-  await conflict.getByRole("button", { name: "Keep my version" }).click();
+  await conflict.getByRole("button", { name: "Keep my edits" }).click();
   await keep;
   await expect(conflict).toBeHidden();
   await page.reload();
   await expect(page.getByLabel("Headline")).toHaveValue("Design engineer");
+  await expect(page.getByLabel("Phone")).toHaveValue("555 0100");
 });
 
-test("saving says nothing when it works and is loud when it fails", async ({ page }) => {
+test("saving says nothing when it works and is loud when it fails", async ({
+  page,
+  pageErrors,
+}) => {
   await page.route("**/saveProfileEdit*", (route) => route.abort());
   await page.getByLabel("Headline").fill("Offline engineer");
   const toast = page.locator(".toast--error");
   await expect(toast).toContainText("Couldn’t save");
+  expect(pageErrors.splice(0)).toEqual(["Failed to load resource: net::ERR_FAILED"]);
   await page.unroute("**/saveProfileEdit*");
   const save = saved(page);
   await toast.getByRole("button", { name: "Retry" }).click();

@@ -1,5 +1,5 @@
 import type { ApplicationOutcome, ApplicationStatus } from "@tailory/core";
-import { createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 
 import { fullTime, timeAgo } from "../../lib/applications";
 import { createAutosave } from "../../lib/autosave";
@@ -56,6 +56,13 @@ export function JobDetails(props: JobDetailsProps) {
       }
     },
   });
+  // An undo can change the notes under this field. What is being typed stays.
+  createEffect(
+    () => props.application.notes,
+    (saved) => {
+      if (!autosave.pending()) setNotes(saved);
+    }
+  );
   onCleanup(() => {
     void autosave.flush();
     autosave.dispose();

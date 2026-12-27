@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ApplicationRow } from "../server/pages";
-import { agentText, columnsOf, fitText, matchesSearch, moveTo } from "./board";
+import { columnsOf, fitText, matchesSearch, moveTo } from "./board";
 
 const day = 24 * 60 * 60 * 1000;
 const row = (id: string, overrides: Partial<ApplicationRow> = {}): ApplicationRow => ({
@@ -14,7 +14,7 @@ const row = (id: string, overrides: Partial<ApplicationRow> = {}): ApplicationRo
   archived: false,
   statusChangedAt: new Date(Date.now() - Number(id) * day).toISOString(),
   updatedAt: new Date().toISOString(),
-  pending: null,
+  waiting: null,
   ...overrides,
 });
 
@@ -94,10 +94,5 @@ describe("a card's words", () => {
     expect(fitText({ ...page, fits: false, pageTarget: 2, pagesNeeded: 3, linesOver: 1 })).toBe(
       "1 line over 2 pages"
     );
-  });
-
-  it("names the agent by its client name", () => {
-    expect(agentText({ count: 5, client: "Claude" })).toBe("Claude changed 5");
-    expect(agentText({ count: 1, client: null })).toBe("Your agent changed 1");
   });
 });

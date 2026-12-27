@@ -1,9 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-
-import { expect, type Page, test } from "@playwright/test";
-
 import { PROFILE, runCommand } from "./agent";
+import { expect, type Page, test } from "./test";
 
 /**
  * Word and PDF files through the real readers, in the built app. Who made each file is in

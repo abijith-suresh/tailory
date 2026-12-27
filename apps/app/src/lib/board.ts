@@ -84,7 +84,3 @@ export const fitText = (page: CardPage) =>
   page.fits
     ? plural(page.pagesNeeded, "page")
     : `${plural(Math.max(1, page.linesOver), "line")} over ${plural(page.pageTarget ?? 1, "page")}`;
-
-/** "Claude changed 5": who changed the card and how often, for the agent strip. */
-export const agentText = (pending: { count: number; client: string | null }) =>
-  `${pending.client?.trim() || "Your agent"} changed ${pending.count}`;

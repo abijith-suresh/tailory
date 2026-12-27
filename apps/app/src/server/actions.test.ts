@@ -1,15 +1,7 @@
 import { EMPTY_RESUME, type ResumeSchema } from "@tailory/core";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import {
-  eraseData,
-  exportFile,
-  keepAll,
-  keepOne,
-  pendingChangesView,
-  undoAll,
-  undoOne,
-} from "./actions";
+import { eraseData, exportFile } from "./actions";
 import {
   createApplication,
   type DataContext,
@@ -17,7 +9,6 @@ import {
   getProfile,
   listChanges,
   replaceProfile,
-  updateApplication,
 } from "./data";
 import { createApplicationFromForm } from "./pages";
 import { freshDatabase } from "./testing/database";
@@ -39,17 +30,13 @@ const profile = (): ResumeSchema => ({
   sectionOrder: ["work", "summary"],
 });
 
-describe("the web app's review, export and erase actions", () => {
+describe("the web app's export and erase actions", () => {
   let ada: DataContext;
-  let agent: DataContext;
-  let bullets: string[];
 
   beforeEach(() => {
     const db = freshDatabase();
     ada = { db, actor: { kind: "user" } };
-    agent = { ...ada, actor: { kind: "agent", client: "claude-code" } };
-    const saved = replaceProfile(ada, profile());
-    bullets = (saved.resume.work?.[0]?.highlights ?? []).map((bullet) => bullet.id);
+    replaceProfile(ada, profile());
   });
 
   it("creates an application from the dialog, in the profile's section order", () => {
@@ -71,38 +58,6 @@ describe("the web app's review, export and erase actions", () => {
       "work",
       "summary",
     ]);
-  });
-
-  it("keeps or undoes the agent's changes, one or all", () => {
-    const { id } = createApplication(ada, { company: "Stripe", role: "Engineer" });
-    updateApplication(agent, id, { excluded: [bullets[0] as string] });
-    updateApplication(agent, id, { excluded: bullets });
-    const [newer, older] = pendingChangesView(ada, id) ?? [];
-
-    expect(keepOne(ada, older?.id ?? "")).toEqual({ ok: true, value: undefined });
-    // The older change can't be undone with the newer one on top of it.
-    expect(undoOne(ada, older?.id ?? "")).toEqual({
-      ok: false,
-      error: expect.stringContaining("changed again since"),
-    });
-    expect(undoOne(ada, newer?.id ?? "")).toEqual({ ok: true, value: undefined });
-    expect(keepOne(ada, newer?.id ?? "")).toEqual({
-      ok: false,
-      error: "This change was undone already.",
-    });
-
-    updateApplication(agent, id, { notes: "One" });
-    updateApplication(agent, id, { notes: "Two" });
-    expect(undoAll(ada, id)).toEqual({ ok: true, value: { count: 2 } });
-    expect(getApplication(ada, id).notes).toBe("");
-    updateApplication(agent, id, { notes: "Three" });
-    expect(keepAll(ada, id)).toEqual({ ok: true, value: { count: 1 } });
-    expect(pendingChangesView(ada, id)).toEqual([]);
-    expect(pendingChangesView(ada, "someone-elses")).toBeNull();
-    expect(keepOne(ada, "no-such-change")).toEqual({
-      ok: false,
-      error: "That change is gone.",
-    });
   });
 
   it("exports everything as one dated JSON file", () => {

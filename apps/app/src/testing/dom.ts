@@ -32,3 +32,9 @@ export function type(input: HTMLInputElement, value: string) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
   flush();
 }
+
+/** Waits for what the browser does a task later, then applies Solid's updates. */
+export async function settle() {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  flush();
+}

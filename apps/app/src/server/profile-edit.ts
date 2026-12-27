@@ -1,9 +1,9 @@
 import {
   ENTRY_SECTIONS,
   type EntrySection,
+  importJsonResumeDocument,
   indexProfileItems,
   normalizeResume,
-  importJsonResumeDocument,
   type ResumeSchema,
   type ResumeSectionKey,
   replaceResume,

@@ -1,6 +1,18 @@
 /* Profile (/profile): the parts of the section editor only the profile has. */
 
 @layer screens {
+  /* What agents changed, above the section it is about. */
+  .profile-review {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    margin-bottom: var(--space-5);
+  }
+
+  .profile-review:empty {
+    display: none;
+  }
+
   /* Import a resume: icon only beside the title on phones. */
   @media (max-width: 45rem) {
     .section-editor__foot .profile-import {

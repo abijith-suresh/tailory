@@ -2,7 +2,7 @@ import { createSignal, flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ImportOutcome } from "../../lib/import/import-file";
-import { mount } from "../../testing/dom";
+import { mount, settle } from "../../testing/dom";
 import { ImportDialog } from "./ImportDialog";
 
 const pending: ((outcome: ImportOutcome) => void)[] = [];
@@ -21,11 +21,6 @@ const found = (fileName: string): ImportOutcome => ({
     ignoredFields: [],
   },
 });
-
-const settle = async () => {
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  flush();
-};
 
 const pick = (name: string) => {
   const input = document.querySelector<HTMLInputElement>("dialog input[type=file]");

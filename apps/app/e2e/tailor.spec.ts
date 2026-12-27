@@ -1,8 +1,6 @@
 import { join } from "node:path";
-
-import { expect, type Page, test } from "@playwright/test";
-
 import { type Agent, connectAgent } from "./agent";
+import { expect, type Page, test } from "./test";
 
 /**
  * Tailor (/applications/:id/tailor): one application in the section editor. Keep or leave out
@@ -314,12 +312,13 @@ test("fitting counts down to a green seam, and reports what's over at the tighte
   await expect(page.locator(".tailor-cut--fits")).toHaveCount(0);
 });
 
-test("a save that fails says so, and Retry sends it", async ({ page }) => {
+test("a save that fails says so, and Retry sends it", async ({ page, pageErrors }) => {
   await page.route("**/*changeApplication*", (route) => route.abort());
   const intern = page.locator(".tailor-row", { hasText: "Software engineering intern" });
   await intern.getByRole("checkbox").uncheck();
   const toast = page.locator(".toast--error");
   await expect(toast).toContainText("Couldn’t save your last change");
+  expect(pageErrors.splice(0)).toEqual(["Failed to load resource: net::ERR_FAILED"]);
   await page.unroute("**/*changeApplication*");
   const save = saved(page);
   await toast.getByRole("button", { name: "Retry" }).click();

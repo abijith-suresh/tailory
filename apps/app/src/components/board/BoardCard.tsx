@@ -2,7 +2,8 @@ import type { ApplicationStatus } from "@tailory/core";
 import { Loading, Show } from "solid-js";
 
 import { fullTime, timeAgo } from "../../lib/applications";
-import { agentText, type CardPage, COLUMNS } from "../../lib/board";
+import { type CardPage, COLUMNS } from "../../lib/board";
+import { possessive } from "../../lib/review";
 import type { ApplicationRow } from "../../server/pages";
 import { Icon } from "../Icon";
 import { Menu } from "../Menu";
@@ -29,6 +30,12 @@ export type BoardCardProps = {
   onMove: (status: ApplicationStatus) => void;
   onArchive: (archived: boolean) => void;
 };
+
+/** Whose changes wait, in words that fit a card. The application names them all. */
+const changesFrom = (who: readonly string[]) =>
+  who.length === 1
+    ? `${possessive(who[0] as string)} changes to review`
+    : `Changes from ${who.length} agents`;
 
 export const cardLinkSelector = (id: string) => `[data-flip-key="${id}"] .board-card__link`;
 
@@ -95,13 +102,13 @@ export function BoardCard(props: BoardCardProps) {
           </time>
         </p>
       </div>
-      <Show when={props.row.pending}>
-        {(pending) => (
+      <Show when={props.row.waiting}>
+        {(waiting) => (
           <p class="board-card__agent">
-            <span>{agentText(pending())}</span>
+            <span>{changesFrom(waiting().who)}</span>
             <span class="visually-hidden"> · </span>
-            <time datetime={pending().latestAt} title={fullTime(pending().latestAt)}>
-              {timeAgo(pending().latestAt)}
+            <time datetime={waiting().at} title={fullTime(waiting().at)}>
+              {timeAgo(waiting().at)}
             </time>
           </p>
         )}

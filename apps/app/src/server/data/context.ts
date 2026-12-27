@@ -25,20 +25,3 @@ export class DataError extends Error {
 }
 
 export const notFound = (what: string) => new DataError("not_found", `${what} not found`);
-
-/** JSON with object keys sorted, so two values compare equal whatever order their keys are in. */
-const canonical = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(canonical);
-  if (value && typeof value === "object") {
-    return Object.fromEntries(
-      Object.keys(value)
-        .sort()
-        .map((key) => [key, canonical((value as Record<string, unknown>)[key])])
-    );
-  }
-  return value;
-};
-
-/** Whether two JSON values hold the same data. `undefined` and `null` count as the same. */
-export const sameJson = (a: unknown, b: unknown) =>
-  JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null));

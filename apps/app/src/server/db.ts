@@ -15,8 +15,9 @@ export class DataInUse extends Problem {}
  * The schema, as the steps that build it. `user_version` in the file counts the steps it has had.
  * To change the schema, add a step; never edit one that has shipped.
  *
- * Times are ISO strings in UTC, so they sort as text. `resume`, `data`, `before` and `after` are
- * JSON. In `change`, `seq` orders changes exactly, since several can share a millisecond.
+ * Times are ISO strings in UTC, so they sort as text. Documents (`resume`, `data`, `pending`
+ * and `before`) are JSON. In `change`, `seq` orders changes exactly, since
+ * several can share a millisecond.
  */
 const SCHEMA_STEPS = [
   `
@@ -53,6 +54,28 @@ const SCHEMA_STEPS = [
     reviewerClient TEXT,
     before TEXT,
     after TEXT
+  ) STRICT;
+
+  CREATE INDEX change_target ON change (targetKind, targetId, seq);
+  `,
+  // What waits for review is the difference between a document and the version the person accepted,
+  // kept beside it in `pending`, instead of a state on each change. The log starts again, since it
+  // is written differently.
+  `
+  ALTER TABLE profile ADD COLUMN pending TEXT;
+  ALTER TABLE application ADD COLUMN pending TEXT;
+
+  DROP TABLE change;
+  CREATE TABLE change (
+    seq INTEGER PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    targetKind TEXT NOT NULL,
+    targetId TEXT NOT NULL,
+    actorKind TEXT NOT NULL,
+    actorClient TEXT,
+    summary TEXT NOT NULL,
+    createdAt TEXT NOT NULL,
+    before TEXT
   ) STRICT;
 
   CREATE INDEX change_target ON change (targetKind, targetId, seq);

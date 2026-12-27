@@ -28,7 +28,8 @@ if (typeof element.showPopover !== "function") {
     const event = new Event("toggle") as Event & { newState: string; oldState: string };
     event.newState = open ? "open" : "closed";
     event.oldState = open ? "closed" : "open";
-    target.dispatchEvent(event);
+    // As in a browser, the event comes a task later.
+    setTimeout(() => target.dispatchEvent(event), 0);
   };
   element.showPopover = function (this: HTMLElement) {
     toggle(this, true);
@@ -36,6 +37,14 @@ if (typeof element.showPopover !== "function") {
   element.hidePopover = function (this: HTMLElement) {
     toggle(this, false);
   };
+  // jsdom reads `:popover-open` but never matches it.
+  const open = (selector: string) => selector.replaceAll(":popover-open", "[data-popover-open]");
+  const { matches } = element;
+  element.matches = function (this: HTMLElement, selector: string): this is HTMLElement {
+    return matches.call(this, open(selector));
+  };
+  const { querySelector } = document;
+  document.querySelector = (selector: string) => querySelector.call(document, open(selector));
   // jsdom's own stylesheet hides every popover, which also makes its contents unfocusable.
   const style = document.createElement("style");
   style.textContent = "[popover][data-popover-open] { display: block !important; }";

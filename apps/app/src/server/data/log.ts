@@ -2,20 +2,29 @@ import { randomUUID } from "node:crypto";
 
 import type { Db } from "../db";
 import type { Actor, DataContext } from "./context";
+import type { Version } from "./store";
 
-// The change log: one row per write, with the value before and after it, so a change can be shown
-// and undone.
+// The change log: one row per write, with what it was made to as it was before, so the write can be
+// taken back. What a write left is what the next one to the same target found.
 
 /** What a change was made to: the profile, or one application. */
 export type ChangeTarget = { kind: "profile" } | { kind: "application"; id: string };
 
-/**
- * Where a change stands with the person: an agent's change waits as `pending` until they keep or
- * undo it. Their own changes are born `kept`.
- */
-export type ReviewState = "pending" | "kept" | "undone";
-
 export type ChangeRow = {
+  id: string;
+  target: ChangeTarget;
+  actor: Actor;
+  summary: string;
+  createdAt: string;
+};
+
+/**
+ * How many changes the log keeps. Only an Undo still on screen needs one, so the latest few do; the
+ * log would otherwise grow by a whole document with every save.
+ */
+const KEPT = 30;
+
+type StoredRow = {
   seq: number;
   id: string;
   targetKind: ChangeTarget["kind"];
@@ -25,109 +34,88 @@ export type ChangeRow = {
   /** The agent's name, from its environment. */
   actorClient: string | null;
   summary: string;
-  /** The change this one undid, if it is an undo. */
-  undoes: string | null;
   createdAt: string;
-  review: ReviewState;
-  /** When the change was kept or undone, and by whom. Set at birth for the person's own. */
-  reviewedAt: string | null;
-  reviewerKind: Actor["kind"] | null;
-  reviewerClient: string | null;
-  /** Null when the write created the target. */
-  before: unknown;
-  /** Null when the write deleted the target. */
-  after: unknown;
+  before: string | null;
 };
 
 const toRow = (stored: unknown): ChangeRow => {
-  const row = stored as ChangeRow & { before: string | null; after: string | null };
+  const { id, targetKind, targetId, actorKind, actorClient, summary, createdAt } =
+    stored as StoredRow;
   return {
-    ...row,
-    before: row.before === null ? null : JSON.parse(row.before),
-    after: row.after === null ? null : JSON.parse(row.after),
+    id,
+    target: targetKind === "profile" ? { kind: "profile" } : { kind: "application", id: targetId },
+    actor: actorKind === "user" ? { kind: "user" } : { kind: "agent", client: actorClient },
+    summary,
+    createdAt,
   };
 };
 
 const targetId = (target: ChangeTarget) => (target.kind === "profile" ? "profile" : target.id);
 
-const clientOf = (actor: Actor | null) => (actor?.kind === "agent" ? actor.client : null);
-
-/** Changes, newest first: all, or those to one target, in one review state, or the latest few. */
-export const selectChanges = (
-  db: Db,
-  { target, review, limit = -1 }: { target?: ChangeTarget; review?: ReviewState; limit?: number }
+/** The latest changes, newest first: all, or those to one target. */
+export const listChanges = (
+  { db }: Pick<DataContext, "db">,
+  target?: ChangeTarget,
+  { limit = KEPT }: { limit?: number } = {}
 ): ChangeRow[] => {
-  const where = ["TRUE"];
-  const values: string[] = [];
-  if (target) {
-    where.push("targetKind = ? AND targetId = ?");
-    values.push(target.kind, targetId(target));
-  }
-  if (review) {
-    where.push("review = ?");
-    values.push(review);
-  }
+  const where = target ? "WHERE targetKind = ? AND targetId = ?" : "";
+  const values = target ? [target.kind, targetId(target)] : [];
   return db
-    .prepare(`SELECT * FROM change WHERE ${where.join(" AND ")} ORDER BY seq DESC LIMIT ?`)
+    .prepare(`SELECT * FROM change ${where} ORDER BY seq DESC LIMIT ?`)
     .all(...values, limit)
     .map(toRow);
 };
 
-/** Change `id`, or null. */
-export const readChange = (db: Db, id: string): ChangeRow | null => {
-  const row = db.prepare("SELECT * FROM change WHERE id = ?").get(id);
-  return row ? toRow(row) : null;
+const parse = (row: unknown): Version | null => {
+  const { before } = row as Pick<StoredRow, "before">;
+  return before === null ? null : JSON.parse(before);
 };
 
 /**
- * Logs one write, inside the caller's transaction. An agent's change waits for the person's
- * review; the person's own is kept as it is made.
+ * Change `id` with its target before and after it, or null when the log doesn't have it (any more).
+ * `now` reads what a target is. `before` is null for a write that created the target, and `after`
+ * for one that deleted it.
  */
+export const readChange = (
+  db: Db,
+  id: string,
+  now: (target: ChangeTarget) => Version | null
+): (ChangeRow & { before: Version | null; after: Version | null }) | null => {
+  const row = db.prepare("SELECT * FROM change WHERE id = ?").get(id) as StoredRow | undefined;
+  if (!row) return null;
+  const next = db
+    .prepare(
+      "SELECT before FROM change WHERE targetKind = ? AND targetId = ? AND seq > ? ORDER BY seq LIMIT 1"
+    )
+    .get(row.targetKind, row.targetId, row.seq);
+  const change = toRow(row);
+  return { ...change, before: parse(row), after: next ? parse(next) : now(change.target) };
+};
+
+/** Logs one write, inside the caller's transaction. Returns the change's id. */
 export const recordChange = (
   { db, actor }: DataContext,
   target: ChangeTarget,
-  change: { summary: string; before: unknown; after: unknown; undoes: string | null },
+  summary: string,
+  before: Version | null,
   now: string
-): ChangeRow => {
-  const byUser = actor.kind === "user";
-  const row = db
+): string => {
+  const id = randomUUID();
+  const { lastInsertRowid } = db
     .prepare(
-      `INSERT INTO change (id, targetKind, targetId, actorKind, actorClient, summary, undoes,
-         createdAt, review, reviewedAt, reviewerKind, before, after)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`
+      `INSERT INTO change (id, targetKind, targetId, actorKind, actorClient, summary, createdAt, before)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    .get(
-      randomUUID(),
+    .run(
+      id,
       target.kind,
       targetId(target),
       actor.kind,
-      clientOf(actor),
-      change.summary,
-      change.undoes,
+      actor.kind === "agent" ? actor.client : null,
+      summary,
       now,
-      byUser ? "kept" : "pending",
-      byUser ? now : null,
-      byUser ? "user" : null,
-      change.before === null ? null : JSON.stringify(change.before),
-      change.after === null ? null : JSON.stringify(change.after)
+      before && JSON.stringify(before)
     );
-  return toRow(row);
-};
-
-/** Marks a change kept or undone by the caller, or waiting for review again. */
-export const setReview = ({ db, actor }: DataContext, id: string, review: ReviewState) => {
-  const reviewer = review === "pending" ? null : actor;
-  const row = db
-    .prepare(
-      `UPDATE change SET review = ?, reviewedAt = ?, reviewerKind = ?, reviewerClient = ?
-       WHERE id = ? RETURNING *`
-    )
-    .get(
-      review,
-      reviewer ? new Date().toISOString() : null,
-      reviewer?.kind ?? null,
-      clientOf(reviewer),
-      id
-    );
-  return toRow(row);
+  db.prepare("DELETE FROM change WHERE seq <= ?").run(Number(lastInsertRowid) - KEPT);
+  return id;
 };

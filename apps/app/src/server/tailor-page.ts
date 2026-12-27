@@ -16,6 +16,7 @@ import {
 } from "@tailory/core";
 import { z } from "zod";
 
+import { quote } from "../lib/review";
 import {
   type ApplicationRecord,
   type DataContext,
@@ -102,11 +103,6 @@ export const previewTailor = async (
 const PROFILE_FIELDS: Record<string, readonly string[]> = {
   highlight: ["text"],
   basics: ["label", "summary"],
-};
-
-const quote = (value: string) => {
-  const flat = value.replace(/\s+/g, " ").trim();
-  return `“${flat.length > 48 ? `${flat.slice(0, 47)}…` : flat}”`;
 };
 
 /**
