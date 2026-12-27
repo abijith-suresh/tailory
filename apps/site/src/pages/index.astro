@@ -1,6 +1,6 @@
 ---
 import Command from "@/components/site/Command.astro";
-import VersionBoard from "@/components/site/VersionBoard.astro";
+import ReviewPreview from "@/components/site/ReviewPreview.astro";
 import MarketingLayout from "@/layouts/MarketingLayout.astro";
 
 const points = [
@@ -10,18 +10,18 @@ const points = [
   },
   {
     title: "Your agent tailors, you decide",
-    text: "Your coding agent rewords lines, leaves entries out and fits the page count. Each change waits on the printed page for you to keep or undo.",
+    text: "Your coding agent leaves out what doesn’t help, rewords lines and fits the page count, using Tailory’s skill and command line. Each change waits for you to keep or undo.",
   },
   {
     title: "On your computer",
-    text: "No account. Tailory answers only on this computer and keeps your data in its folder there. Download a PDF or JSON Resume when you’re ready.",
+    text: "No account. Tailory answers only on this computer and keeps your data in a folder there. Your agent sends what it reads to its model provider.",
   },
 ];
 
 const imports = [
   { format: "JSON", how: "JSON Resume, read field by field. The most reliable." },
-  { format: "DOCX", how: "Text sorted into sections. Check them after." },
-  { format: "PDF", how: "Text PDFs only, best effort. Scanned pages can’t be read." },
+  { format: "Word", how: ".docx files. Text is sorted into sections; check them after." },
+  { format: "PDF", how: "Text PDFs only; check them after. Scanned pages can’t be read." },
 ];
 ---
 
@@ -44,14 +44,18 @@ const imports = [
           and you keep or undo every change on the page. It runs on your computer.
         </p>
         <Command command="npm install -g tailory@dev" class="mt-8 lg:mt-6 xl:mt-8" />
+        <Command command="npx skills add -g abijith-suresh/tailory" class="mt-3" />
         <Command command="tailory ui" class="mt-3" />
+        <p class="mt-3 max-w-[30em] text-body-sm text-pretty text-fg-muted">
+          The second command adds the skill your coding agent follows.
+        </p>
         <div class="mt-4 flex flex-wrap items-center gap-3">
           <a href="/setup" class="btn-primary h-11 px-4 text-ui-sm md:h-9">Set up Tailory</a>
         </div>
       </div>
     </div>
 
-    <VersionBoard />
+    <ReviewPreview />
   </section>
 
   <section class="border-t border-line">
@@ -73,7 +77,8 @@ const imports = [
         <div>
           <h2 class="text-heading-5 text-balance">Start from your resume</h2>
           <p class="mt-2 max-w-measure text-body-md text-pretty text-fg-muted">
-            Import a file into your profile, or fill it in by hand.
+            Import a file into your profile, or fill it in by hand. Some layouts and languages{" "}
+            <a href="/faq#import" class="underline underline-offset-4">can’t be read yet</a>.
           </p>
         </div>
         <dl class="grid grid-cols-[--spacing(20)_minmax(0,1fr)] text-body-md md:grid-cols-[--spacing(24)_minmax(0,1fr)]">

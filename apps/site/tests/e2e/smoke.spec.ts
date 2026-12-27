@@ -8,7 +8,12 @@ test("home page renders the hero", async ({ page }) => {
   const heading = page.getByRole("heading", { level: 1 });
   await expect(heading).toBeVisible();
   await expect(heading).toHaveText("Cut your resume to fit the job.");
-  await expect(page.getByRole("main").getByText("npm install -g tailory@dev")).toBeVisible();
+  for (const command of [
+    "npm install -g tailory@dev",
+    "npx skills add -g abijith-suresh/tailory",
+  ]) {
+    await expect(page.getByRole("main").getByText(command)).toBeVisible();
+  }
   await expect(
     page.getByRole("img", { name: /sample resume in the Modern template/ })
   ).toBeVisible();

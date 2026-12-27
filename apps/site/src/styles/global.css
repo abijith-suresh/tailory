@@ -259,10 +259,6 @@
   color: #111827;
 }
 
-.resume-document__page {
-  box-sizing: border-box;
-}
-
 .resume-document__section-title {
   break-after: avoid-page;
 }
