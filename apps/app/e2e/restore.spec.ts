@@ -166,7 +166,7 @@ test("the copy Undo holds goes only when the person has been told", async ({
   );
   await restoreDialog(page).getByRole("button", { name: "Cancel" }).click();
 
-  await page.getByRole("button", { name: "Erase…" }).click();
+  await page.getByRole("button", { name: "Erase all data…" }).click();
   const erase = page.getByRole("dialog", { name: "Erase all data?" });
   await expect(erase).toContainText(
     "The copy Undo holds goes too, and an export doesn’t include it: My Name, 0 applications"
