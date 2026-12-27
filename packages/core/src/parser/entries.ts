@@ -127,13 +127,14 @@ export interface Entry {
 }
 
 /**
- * Whether a line gives the role and its dates under a sentence about the company above it:
- * "Northwind", "A software firm of 300 people.", "Analyst (2019 – 2021)".
+ * Whether a line gives the role under a sentence about the company above it: "Northwind", "A
+ * software firm of 300 people.", "Analyst". One of the two names has the dates.
  */
 function isBesideAbout(lines: readonly Line[], index: number): boolean {
   const [company, about, role, next] = lines.slice(index - 2);
-  const isNamed = company?.names && !company.dates && about && !about.names && !about.bullet;
-  return Boolean(isNamed && role?.names && (role.dates || (next && isDateLine(next))));
+  if (!company?.names || !about || about.names || about.bullet || !role?.names) return false;
+  if (company.dates) return !role.dates && Boolean(next && !next.names);
+  return Boolean(role.dates || (next && isDateLine(next)));
 }
 
 /**
