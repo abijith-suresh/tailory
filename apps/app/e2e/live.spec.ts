@@ -327,10 +327,14 @@ for (const [choice, headline] of [
     const dialog = page.getByRole("dialog", { name: "Claude Code changed the headline too" });
     await expect(dialog).toContainText("Principal engineer");
     await expect(dialog).toContainText("Staff engineer");
-    // Escape puts it aside, with nothing lost.
+    // Escape puts it aside, with nothing lost, and the next edit says again that it waits.
     await page.keyboard.press("Escape");
     await expect(field).toHaveValue("Principal engineer");
-    await page.locator(".toast--error").getByRole("button", { name: "Choose" }).click();
+    const aside = page.locator(".toast--error", { hasText: "Your edits aren’t saved." });
+    await aside.getByRole("button", { name: "Dismiss" }).click();
+    await expect(aside).toHaveCount(0);
+    await page.getByLabel("Region").fill("Norte");
+    await aside.getByRole("button", { name: "Choose" }).click();
     await dialog.getByRole("button", { name: choice }).click();
 
     await expect(dialog).toBeHidden();
