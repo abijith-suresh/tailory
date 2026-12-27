@@ -51,18 +51,23 @@ const LABEL_RE = new RegExp(`^(?:(${ROLE_LABEL})|${COMPANY_LABEL})\\s*[:|]\\s*`,
 export const isNameLabel = (line: string) => LABEL_RE.test(line);
 export const stripNameLabel = (line: string) => line.replace(LABEL_RE, "");
 
+const isRole = (word: string) => ROLE_WORDS.includes(word) || TRADE_RE.test(word);
+const isCompany = (word: string) => COMPANY_WORDS.includes(word);
+const wordsIn = (text: string) => text.toLowerCase().match(/[\p{L}\d-]+/gu) ?? [];
+const frontOf = (name: string) => name.split(HEAD_END_RE)[0] ?? "";
+/** The last word before "of" or a comma says what it is: "Bank Teller", "Bank of Leeds". */
+const headOf = (name: string) => wordsIn(frontOf(name).replace(LEVEL_RE, "")).at(-1) ?? "";
+
+/** Whether text names a person's role or a company, whatever stands in front of that. */
+export const endsAsName = (text: string) => isRole(headOf(text)) || isCompany(headOf(text));
+
 /** 1 for the name of a role, -1 for that of a company, and 0 when no word in it says. */
 export function kindOf(name: string): number {
   const label = LABEL_RE.exec(name);
   if (label) return label[1] ? 1 : -1;
-  const read = (text: string) => text.toLowerCase().match(/[\p{L}\d-]+/gu) ?? [];
-  const [front = ""] = name.split(HEAD_END_RE);
-  // The last word before "of" or a comma says what it is: "Bank Teller", "Bank of Leeds".
-  const last = read(front.replace(LEVEL_RE, "")).at(-1) ?? "";
-  const isRole = (word: string) => ROLE_WORDS.includes(word) || TRADE_RE.test(word);
-  const isCompany = (word: string) => COMPANY_WORDS.includes(word);
+  const last = headOf(name);
   if (isRole(last)) return 1;
   if (isCompany(last) || /^the\s/i.test(name)) return -1;
-  if (read(front).some(isRole)) return 1;
-  return read(name).some(isCompany) ? -1 : 0;
+  if (wordsIn(frontOf(name)).some(isRole)) return 1;
+  return wordsIn(name).some(isCompany) ? -1 : 0;
 }

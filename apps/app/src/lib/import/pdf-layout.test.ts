@@ -80,4 +80,38 @@ describe("layOutText", () => {
     expect(text).toContain("Experience\nNorthwind\nAnalyst\nLeeds\nContoso\nClerk");
     expect(text).toContain("Contact\na.long.address@mail.example.com");
   });
+
+  /** Lines under each other. A line in stars is bold, and all are of one size. */
+  const column = (lines: string[]) =>
+    lines.map((line, index) => ({
+      ...piece(line.replaceAll("*", ""), 40, 700 - index * 14),
+      font: line.startsWith("*") ? "bold" : "body",
+    }));
+
+  it.each([
+    ["Tide Clock Works", "Horologist", "Pier Nine Books", "Paper Conservator"],
+    ["Rook & Sons", "Community Warden", "Vale Trust", "Education Officer"],
+    ["Oslo Tram", "Fare Checker", "Bergen Bus", "Night Dispatcher"],
+  ])("takes no job title at %s for a heading of the same size", (first, title, second, other) => {
+    const lines = [
+      "*Experience",
+      `${first}, 2018 – 2022`,
+      `*${title}`,
+      "Kept the rota",
+      `${second}, 2012 – 2018`,
+      `*${other}`,
+      "Kept the log",
+      "*Skills",
+      "Excel",
+    ];
+    const text = layOutText([page(...column(lines))], false);
+    expect(text.match(/# .*/g)).toEqual(["# Experience", "# Skills"]);
+  });
+
+  it("takes no item with a drawn dot for a heading", () => {
+    const lines = ["*Experience", "Tern Museum", "Education", "Tours", "*Skills", "Excel"];
+    const dots = [2, 3].map((row) => ({ x: 30, y: 703 - row * 14 }));
+    const text = layOutText([{ ...page(...column(lines)), dots }], false);
+    expect(text).toContain("Tern Museum\n• Education\n• Tours");
+  });
 });

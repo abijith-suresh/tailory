@@ -33,7 +33,7 @@ import {
   urlsOnly,
   wordCount,
 } from "./lines.ts";
-import { isNameLabel, kindOf, stripNameLabel } from "./names.ts";
+import { endsAsName, isNameLabel, kindOf, stripNameLabel } from "./names.ts";
 import { findCities, isCity, isPlace, mayBePlace, readPlace, splitPlace } from "./places.ts";
 import type { SectionType } from "./section-keywords.ts";
 import { HEADING_WORDS, QUALIFIERS, SECTION_KEYWORDS } from "./section-keywords.ts";
@@ -48,7 +48,7 @@ export interface ParseResult {
   rawSections: Record<string, string>;
 }
 
-export { MARKS } from "./lines.ts";
+export { isProse, MARKS, takeDates } from "./lines.ts";
 
 // ─── Sections ──────────────────────────────────────────────────────────────
 
@@ -106,6 +106,9 @@ export function headingSection(heading: string): SectionType | undefined {
   // "Beyond Work" holds none.
   if (wordCount(line) > 6 || /[.,;]$|^(?:# )?(?:beyond|outside|besides)\b/i.test(line))
     return undefined;
+  const exact = namedSection(line);
+  // "Training Coordinator" and "Community College" are who someone was, and where.
+  if (exact || endsAsName(line)) return exact;
   const parts = line.split(/\s*(?:&|\/|,|\band\b)\s*/i).map(wordsOf);
   const topics = Object.entries(HEADING_WORDS) as [SectionType, string[]][];
   const topicOf = (word = "") => topics.find(([, words]) => words.includes(word))?.[0];
@@ -116,8 +119,11 @@ export function headingSection(heading: string): SectionType | undefined {
         ([words.at(-1), words[0]].map(topicOf).find((topic) => topic && topic !== "summary") ??
         topicOf(words.at(-1)))
   );
-  return namedSection(line) ?? named.find(Boolean);
+  return named.find(Boolean);
 }
+
+/** Whether a line names a role, a company, a school or a degree, going by its words. */
+export const namesEntry = (line: string) => kindOf(line) !== 0 || DEGREE_RE.test(line);
 
 interface Heading {
   /** The section, or null for one Tailory has no place for. */

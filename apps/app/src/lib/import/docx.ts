@@ -36,7 +36,8 @@ function htmlToText(html: string): string {
     const text = line.trim().replace(/:\t+/g, ": ").replace(/\t+/g, " | ");
     if (text && text !== "•") {
       const isAllBold = bold.replace(/\s/g, "") === line.replace(/\s/g, "");
-      lines.push({ text, style: `${tagStyle} ${isAllBold ? "bold" : ""}` });
+      const item = text.startsWith("• ");
+      lines.push({ text, style: `${tagStyle} ${isAllBold ? "bold" : ""}`, item });
       afterHeading = isHeading;
     }
     line = "";

@@ -1,9 +1,49 @@
-import { headingSection, isSectionHeading } from "@tailory/core/parser";
+import {
+  headingSection,
+  isProse,
+  isSectionHeading,
+  namesEntry,
+  takeDates,
+} from "@tailory/core/parser";
 
-/** A line of a file and the look it is set in: font and size. */
+/** A line of a file, the look it is set in (font and size), and whether it is a list item. */
 export interface StyledLine {
   text: string;
   style: string;
+  item?: boolean;
+}
+
+/** Sections made of entries, each of which has names that may be set as the headings are. */
+const ENTRY_SECTIONS = new Set(["work", "volunteer", "education", "projects"]);
+
+/** Whether a line says all there is to an entry: "BA History, University of Tartu, 2009". */
+const isWholeEntry = ({ text }: StyledLine) => {
+  const names = takeDates(text)?.rest.split(/\s*[|,]\s*|\s[·—–-]\s/) ?? [];
+  return names.length > 1 && names.some(namesEntry);
+};
+
+/**
+ * Which lines of one section, set in the look of a heading, name its entries: the bold job titles
+ * of a resume whose headings are bold too. The first of them stands in an entry that has begun
+ * and isn't whole, or most of them read as names. The others have their dates in the same place.
+ */
+function findNames<Line extends StyledLine>(lines: Line[], alike: number[], section: string) {
+  const [first] = alike;
+  if (first === undefined || !ENTRY_SECTIONS.has(section)) return [];
+  const above = lines.slice(0, first);
+  const hasBegun =
+    above.length <= 2 &&
+    !above.some((line) => line.item || isProse(line.text) || isWholeEntry(line));
+  const names = alike.filter((at) => namesEntry(lines[at]?.text ?? ""));
+  const isList = section === "projects" && alike.length > 1;
+  if (!hasBegun && !isList && names.length * 2 <= alike.length) return [];
+
+  const isDated = (line?: Line) => Boolean(line && !line.item && takeDates(line.text));
+  const places = [-2, -1, 0, 1, 2].filter((offset) => isDated(lines[first + offset]));
+  return alike.filter(
+    (at) =>
+      names.includes(at) || !places.length || places.some((offset) => isDated(lines[at + offset]))
+  );
 }
 
 /**
@@ -11,10 +51,16 @@ export interface StyledLine {
  * the way most lines that may name a section do. When a line with that look stands right under a
  * heading, as the first job does, the look isn't only for headings.
  */
-export function findHeadings<Line extends StyledLine>(lines: readonly Line[]): Set<Line> {
+export function findHeadings<Line extends StyledLine>(all: readonly Line[]): Set<Line> {
+  // A list item opens no section, unless the file sets a mark in front of every heading.
+  const exact = all.filter(({ text }) => isSectionHeading(text));
+  const areMarked = exact.length > 1 && exact.every(({ item }) => item);
+  const lines = areMarked ? all : all.filter(({ item }) => !item);
+
   const lookOf = ({ text, style }: Line) => `${style} ${/\p{Ll}/u.test(text) ? "" : "capitals"}`;
-  const texts = lines.map(({ text }) => text);
-  const isOnce = ({ text }: Line) => texts.indexOf(text) === texts.lastIndexOf(text);
+  const counts = new Map<string, number>();
+  for (const { text } of lines) counts.set(text, (counts.get(text) ?? 0) + 1);
+  const isOnce = ({ text }: Line) => counts.get(text) === 1;
   const known = lines.filter(({ text }) => isSectionHeading(text));
   // "Key Achievements" under each job names no section, and nor does "Achievements:" in a file
   // whose headings have no colon.
@@ -37,6 +83,7 @@ export function findHeadings<Line extends StyledLine>(lines: readonly Line[]): S
   const first = lines.findIndex((line) => named.has(line));
   const contact = lines.findIndex(({ text }) => text.includes("@"));
   const rest = lines.slice(contact < 0 ? first : Math.min(first, contact + 1));
+  const starts = all.flatMap((line, index) => (named.has(line) ? [index] : []));
 
   for (const look of new Set([...named].map(lookOf))) {
     const alike = rest.filter((line) => lookOf(line) === look);
@@ -51,7 +98,17 @@ export function findHeadings<Line extends StyledLine>(lines: readonly Line[]): S
       );
     });
     if (count < 2 || count * 2 < alike.length || isShared) continue;
-    for (const line of alike) if (/\p{L}{3}/u.test(line.text)) headings.add(line);
+    const others = new Set(alike.filter((line) => !named.has(line) && /\p{L}{3}/u.test(line.text)));
+    const names = new Set(
+      starts.flatMap((start, index) => {
+        const inside = all.slice(start + 1, starts[index + 1]);
+        const alike = inside.flatMap((line, at) => (others.has(line) ? [at] : []));
+        const section = headingSection(all[start]?.text ?? "") ?? "";
+        return findNames(inside, alike, section).map((at) => inside[at]);
+      })
+    );
+    for (const line of alike)
+      if (/\p{L}{3}/u.test(line.text) && !names.has(line)) headings.add(line);
   }
   return headings;
 }

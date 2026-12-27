@@ -39,6 +39,10 @@ interface Segment {
   style: string;
   endStyle: string;
   page: number;
+  /** Whether it starts with a list mark. */
+  item: boolean;
+  /** Where the dot stands that a browser drew in front of it. */
+  dot?: number;
 }
 
 interface Line {
@@ -107,7 +111,7 @@ function findIconFonts(pages: PdfPage[]): Set<string> {
 }
 
 /** Puts the pieces of a page that touch, or nearly do, into segments. */
-function toSegments({ pieces }: PdfPage, page: number, icons: Set<string>): Segment[] {
+function toSegments({ pieces, dots }: PdfPage, page: number, icons: Set<string>): Segment[] {
   const sorted = pieces
     .filter((piece) => piece.text.trim())
     .map((piece) => (icons.has(piece.font) ? { ...piece, text: "•" } : piece))
@@ -160,12 +164,20 @@ function toSegments({ pieces }: PdfPage, page: number, icons: Set<string>): Segm
           style: styleOf(piece),
           endStyle: styleOf(piece),
           page,
+          item: false,
         });
       }
       last = piece;
     }
-    for (const segment of segments)
+    for (const segment of segments) {
+      const { x, y, height } = segment;
       segment.text = closeUp(segment.text.replace(/\s+/g, " ").trim());
+      segment.dot = dots.find(
+        (dot) =>
+          dot.x < x && dot.x > x - height * 2.5 && dot.y > y - height * 0.2 && dot.y < y + height
+      )?.x;
+      segment.item = segment.dot !== undefined || BULLET_RE.test(segment.text);
+    }
     return segments;
   });
   return joinDates(segments);
@@ -345,7 +357,7 @@ function toColumns(pages: Segment[][], width: number): Column[] {
 }
 
 /** A column's segments, in order, as the lines they stand on. */
-function toLines({ segments }: Column, dots: PdfPage["dots"][], headings: Set<Segment>): Line[] {
+function toLines({ segments }: Column, headings: Set<Segment>): Line[] {
   const lines: Line[] = [];
   const isBeside = (a: Segment | Line, b: Segment) =>
     a.page === b.page && Math.abs(a.y - b.y) <= b.height * 0.45;
@@ -363,13 +375,8 @@ function toLines({ segments }: Column, dots: PdfPage["dots"][], headings: Set<Se
       line.end = segment.end;
       continue;
     }
-    const { x, end, y, height, page } = segment;
-    const mark = dots[page]?.find(
-      (dot) =>
-        dot.x < x && dot.x > x - height * 2.5 && dot.y > y - height * 0.2 && dot.y < y + height
-    );
-    if (mark) segment.x = mark.x;
-    const item = Boolean(mark) || BULLET_RE.test(segment.text);
+    const { x, end, y, height, page, item } = segment;
+    segment.x = segment.dot ?? x;
     lines.push({ cells: [segment], x, end, y, height, page, item });
   }
   return lines;
@@ -416,9 +423,9 @@ function findItemIndent(lines: Line[], headings: Line[]): number | undefined {
 }
 
 /** Writes one column as text. */
-function writeColumn(column: Column, dots: PdfPage["dots"][], hyphenates: boolean): string[] {
+function writeColumn(column: Column, hyphenates: boolean): string[] {
   const headings = findHeadings(column.segments);
-  const lines = toLines(column, dots, headings);
+  const lines = toLines(column, headings);
   const headingLines = lines.filter(
     ({ cells }) => cells.length === 1 && headings.has(cells[0] as Segment)
   );
@@ -499,9 +506,8 @@ export function layOutText(pages: PdfPage[], hyphenates: boolean): string {
   const icons = findIconFonts(pages);
   const segments = dropRepeats(pages.map((page, index) => toSegments(page, index, icons)));
   if (!segments.some((page) => page.length)) return "";
-  const dots = pages.map((page) => page.dots);
   const width = Math.max(...pages.map((page) => page.width));
   return toColumns(segments, width)
-    .map((column) => writeColumn(column, dots, hyphenates).join("\n"))
+    .map((column) => writeColumn(column, hyphenates).join("\n"))
     .join("\n\f\n");
 }
