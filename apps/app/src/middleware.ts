@@ -10,7 +10,9 @@ const pathOf = (request: Request) => new URL(request.url).pathname;
 
 /** Open pages checking in; see src/lib/live.ts. */
 const presence: StartMiddleware = (event, next) =>
-  pathOf(event.request) === PRESENCE_PATH ? Response.json(checkIn()) : next();
+  event.request.method === "POST" && pathOf(event.request) === PRESENCE_PATH
+    ? Response.json(checkIn())
+    : next();
 
 /** Resume downloads, by a signed link; see src/server/downloads.ts. */
 const downloads: StartMiddleware = (event, next) =>

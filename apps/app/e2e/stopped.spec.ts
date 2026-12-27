@@ -138,3 +138,33 @@ test("a tab nobody is using moves to the new build by itself", async ({
   await expect(page.locator('script[src*="newer-"], link[href*="newer-"]').first()).toBeAttached();
   await expect(page.getByLabel("Headline")).toHaveValue(PROFILE.basics.label);
 });
+
+test("a tab where only text was clicked moves to the new build too", async ({
+  page,
+  tailory,
+  newerBuild,
+}) => {
+  await page.goto("/profile");
+  await page.getByRole("heading", { name: "Basics" }).click();
+  await tailory.stop();
+  await tailory.start(newerBuild);
+  await expect(page.locator('script[src*="newer-"], link[href*="newer-"]').first()).toBeAttached();
+});
+
+test("a tab that is being typed in says that Tailory was updated", async ({
+  page,
+  tailory,
+  newerBuild,
+}) => {
+  await page.goto("/profile");
+  const headline = page.getByLabel("Headline");
+  await headline.click();
+  await tailory.stop();
+  await tailory.start(newerBuild);
+  const updated = page.locator(".toast", { hasText: "Tailory was updated." });
+  await expect(updated).toBeVisible();
+  await headline.fill("Staff engineer");
+  await updated.getByRole("button", { name: "Reload" }).click();
+  await expect(page.locator('script[src*="newer-"], link[href*="newer-"]').first()).toBeAttached();
+  await expect(headline).toHaveValue("Staff engineer");
+});

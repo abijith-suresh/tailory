@@ -53,29 +53,49 @@ export const focusIsAdrift = (within?: Element | null) => {
   return !at || at === document.body || Boolean(within?.contains(at));
 };
 
-/** Makes a change to the page that leaves the element the person is in where it is on the screen. */
+/** The text field the person is in. */
+export const textField = () => {
+  const field = document.activeElement;
+  return field?.matches("textarea, input:not([type=checkbox], [type=radio], [type=file])")
+    ? (field as HTMLInputElement | HTMLTextAreaElement)
+    : null;
+};
+
+/**
+ * Makes a change to the page that leaves what the person looks at where it is on the screen: the
+ * field they are in, or else what the page marks with `data-still`, whatever comes in above it.
+ */
 export const inPlace = (change: () => void) => {
-  const element = document.activeElement;
-  const top = element?.getBoundingClientRect().top ?? 0;
+  const at = document.activeElement;
+  const still = document.querySelector("[data-still]");
+  const watched = [!still || textField() || still.contains(at) ? at : null, still].flatMap(
+    (element) => (element ? [{ element, top: element.getBoundingClientRect().top }] : [])
+  );
   change();
   flush();
-  if (!element?.isConnected || element === document.body) return;
-  let scroller = element.parentElement;
+  const kept = watched.find(({ element }) => element.isConnected);
+  if (!kept) return;
+  let scroller = kept.element.parentElement;
   while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) {
     scroller = scroller.parentElement;
   }
-  const moved = element.getBoundingClientRect().top - top;
+  const moved = kept.element.getBoundingClientRect().top - kept.top;
   if (moved) (scroller ?? document.documentElement).scrollTop += moved;
 };
 
 /**
- * Whether `next` has the text of the field the person is in fewer times than `now`: someone changed
- * or removed it.
+ * Whether `data` has something else for the field the person is in than what it shows. The field
+ * says where to look with `data-path`: keys, and the ids of items in lists, with slashes between.
  */
-export const takesTextAway = (now: unknown, next: unknown) => {
-  const field = document.activeElement;
-  if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return false;
-  const text = JSON.stringify(field.value);
-  const times = (data: unknown) => JSON.stringify(data).split(text).length;
-  return times(next) < times(now);
+export const changesField = (data: unknown) => {
+  const field = textField();
+  if (!field?.dataset.path) return false;
+  let value = data;
+  for (const key of field.dataset.path.split("/")) {
+    if (Array.isArray(value)) {
+      value = value.find((item) => item.id === key);
+      if (!value) return true;
+    } else value = (value as Record<string, unknown> | null | undefined)?.[key];
+  }
+  return (Array.isArray(value) ? value.join(", ") : (value ?? "")) !== field.value;
 };

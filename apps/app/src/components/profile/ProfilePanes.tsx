@@ -125,6 +125,7 @@ export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
         <div class="entry-form__cell entry-form__cell--wide">
           <Field
             label="Name"
+            data-path="resume/basics/name"
             autocomplete="name"
             value={basics().name ?? ""}
             onInput={(event) => set("name", event.currentTarget.value)}
@@ -133,6 +134,7 @@ export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
         <div class="entry-form__cell entry-form__cell--wide">
           <Field
             label="Headline"
+            data-path="resume/basics/label"
             value={basics().label ?? ""}
             onInput={(event) => set("label", event.currentTarget.value)}
           />
@@ -140,6 +142,7 @@ export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
         <div class="entry-form__cell">
           <Field
             label="Email"
+            data-path="resume/basics/email"
             type="email"
             autocomplete="email"
             spellcheck={false}
@@ -156,6 +159,7 @@ export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
         <div class="entry-form__cell">
           <Field
             label="Phone"
+            data-path="resume/basics/phone"
             type="tel"
             autocomplete="tel"
             value={basics().phone ?? ""}
@@ -165,6 +169,7 @@ export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
         <div class="entry-form__cell">
           <Field
             label="City"
+            data-path="resume/basics/location/city"
             autocomplete="address-level2"
             value={basics().location?.city ?? ""}
             onInput={(event) => setLocation("city", event.currentTarget.value)}
@@ -173,6 +178,7 @@ export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
         <div class="entry-form__cell">
           <Field
             label="Region"
+            data-path="resume/basics/location/region"
             autocomplete="address-level1"
             value={basics().location?.region ?? ""}
             onInput={(event) => setLocation("region", event.currentTarget.value)}
@@ -187,6 +193,7 @@ export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
         <div class="entry-form__cell entry-form__cell--wide">
           <LinkField
             label="Website"
+            data-path="resume/basics/url"
             placeholder="https://"
             value={basics().url ?? ""}
             error={checks.error("url")}
@@ -256,6 +263,7 @@ function Links(props: {
               <LinkField
                 id={fieldId(link().id)}
                 label={`Link ${index() + 1}`}
+                data-path={`resume/basics/profiles/${link().id}/url`}
                 class="basics-links__field"
                 placeholder={byName(link()) || "https://"}
                 value={link().url ?? ""}
@@ -314,6 +322,7 @@ export function SummaryPane(props: { resume: ResumeSchema; edit: Edit; moves: Se
       <PaneHead title="Summary" moves={props.moves} />
       <TextArea
         label="Summary"
+        data-path="resume/basics/summary"
         rows={6}
         value={props.resume.basics.summary ?? ""}
         onInput={(event) => {
@@ -563,6 +572,7 @@ export function ListPane(props: ListPaneProps) {
                         entry={entry()}
                         change={changeEntry(entry().id)}
                         idPrefix="i"
+                        path={`resume/${props.spec.key}/${entry().id}`}
                         errors={errors()}
                         onDates={reflow}
                       />

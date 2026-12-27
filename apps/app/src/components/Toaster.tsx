@@ -1,7 +1,8 @@
 import { For, Show } from "solid-js";
 
-import { stopped } from "../lib/live";
+import { outdated, stopped } from "../lib/live";
 import { actOnToast, dismissToast, pauseToast, resumeToast, toasts } from "../lib/toast";
+import { saveAll } from "../lib/unsaved";
 import { Icon } from "./Icon";
 
 /**
@@ -15,7 +16,8 @@ export function Toaster() {
   return (
     <section class="toaster" aria-label="Notifications">
       <div class="visually-hidden" role="status" aria-live="polite">
-        {latest("neutral") || (stopped() ? "Tailory isn’t running." : "")}
+        {latest("neutral") ||
+          (stopped() ? "Tailory isn’t running." : outdated() ? "Tailory was updated." : "")}
       </div>
       <div class="visually-hidden" role="alert" aria-live="assertive">
         {latest("error")}
@@ -29,6 +31,18 @@ export function Toaster() {
             </span>
           </div>
         )}
+      </Show>
+      <Show when={outdated() && !stopped()}>
+        <div class="toast">
+          <span class="toast__message">Tailory was updated.</span>
+          <button
+            type="button"
+            class="toast__action"
+            onClick={() => void saveAll().then(() => window.location.reload())}
+          >
+            Reload
+          </button>
+        </div>
       </Show>
       {/* Keyed by id: a toast keeps its element while it leaves, so its entrance never replays. */}
       <For each={toasts()} keyed={(toast) => toast.id}>

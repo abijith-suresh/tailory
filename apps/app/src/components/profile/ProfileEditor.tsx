@@ -14,9 +14,9 @@ import {
 
 import { type AutosaveStatus, createAutosave } from "../../lib/autosave";
 import { carry, merge, sameJson, type Tree } from "../../lib/edits";
-import { inPlace, takesTextAway } from "../../lib/focus";
+import { changesField, inPlace } from "../../lib/focus";
 import type { ImportPreview } from "../../lib/import/import-file";
-import { stopped } from "../../lib/live";
+import { check, stopped } from "../../lib/live";
 import { listWords, sentence } from "../../lib/review";
 import { failedSaveToast, toast, UNREACHABLE } from "../../lib/toast";
 import { keepUnsaved } from "../../lib/unsaved";
@@ -165,10 +165,10 @@ export function ProfileEditor(props: { state: ProfileState }) {
       const sent = plain(snapshot(resume));
       const result = await saveProfileEdit(plain(base), sent);
       if (result.ok) {
-        if (result.merged) showUnder(result, sent);
-        else base = result.resume;
-        // Writing over an agent's change answers it.
-        inPlace(() => setWaiting(result.review));
+        // What someone else changed, and what this answered of an agent's changes, is for the next
+        // check to bring.
+        base = result.merged ? sent : result.resume;
+        void check();
         return "saved";
       }
       if (result.reason === "invalid") {
@@ -253,16 +253,14 @@ export function ProfileEditor(props: { state: ProfileState }) {
 
   // ── What agents changed ──────────────────────────────────────────────────────────────────
   /**
-   * Shows the profile a write left, with what was typed since `from` on top, for the next save. When
+   * Shows the profile a write left, with what was typed meanwhile on top, for the next save. When
    * someone else changed what is being typed, that save asks; when they changed the field the person
    * is in, the next check for changes brings it once they have left it.
    */
-  const showUnder = (state: ProfileState, from = base) => {
-    const shown = snapshot(resume);
-    const { merged, clashes } = onTop(from, shown, state.resume);
-    if (clashes.length > 0 || takesTextAway(shown, merged)) {
-      base = from;
-      setWaiting(state.review);
+  const showUnder = (state: ProfileState) => {
+    const { merged, clashes } = onTop(base, snapshot(resume), state.resume);
+    if (clashes.length > 0 || changesField({ resume: merged })) {
+      inPlace(() => setWaiting(state.review));
     } else if (saver.pending()) {
       base = state.resume;
       put({ ...state, resume: merged as unknown as ResumeSchema });
@@ -462,25 +460,27 @@ export function ProfileEditor(props: { state: ProfileState }) {
           <div class="profile-review">
             <ReviewBar review={review} chips={chips()} />
           </div>
-          <Show when={current() === "basics"}>
-            <BasicsPane resume={resume} edit={edit} />
-          </Show>
-          <Show when={current() === "summary"}>
-            <SummaryPane resume={resume} edit={edit} moves={moves("summary", "Summary")} />
-          </Show>
-          <Show when={sectionSpec(current())} keyed>
-            {(spec) => (
-              <ListPane
-                spec={spec}
-                resume={resume}
-                edit={edit}
-                moves={moves(spec.key, spec.title)}
-                open={open()}
-                onOpen={setOpen}
-                onLanded={markLanded}
-              />
-            )}
-          </Show>
+          <div class="profile-pane" data-still="">
+            <Show when={current() === "basics"}>
+              <BasicsPane resume={resume} edit={edit} />
+            </Show>
+            <Show when={current() === "summary"}>
+              <SummaryPane resume={resume} edit={edit} moves={moves("summary", "Summary")} />
+            </Show>
+            <Show when={sectionSpec(current())} keyed>
+              {(spec) => (
+                <ListPane
+                  spec={spec}
+                  resume={resume}
+                  edit={edit}
+                  moves={moves(spec.key, spec.title)}
+                  open={open()}
+                  onOpen={setOpen}
+                  onLanded={markLanded}
+                />
+              )}
+            </Show>
+          </div>
         </SectionEditor>
       </Show>
 

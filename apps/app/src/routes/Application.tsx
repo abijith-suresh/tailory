@@ -23,7 +23,8 @@ import {
   OutcomeTag,
   StatusTag,
 } from "../components/StatusTag";
-import { live } from "../lib/live";
+import { inPlace } from "../lib/focus";
+import { check, live } from "../lib/live";
 import { indexRuns, placeSpot, textLeft } from "../lib/pdf-marks";
 import { type DrawnPage, drawPdf } from "../lib/pdf-pages";
 import { toast, UNREACHABLE } from "../lib/toast";
@@ -91,13 +92,17 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
     try {
       const drawn = await drawPdf(pdf);
       if (current !== drawing) return;
-      setDrawError(false);
-      setPages(drawn);
-      setDrawnPdf(pdf);
+      inPlace(() => {
+        setDrawError(false);
+        setPages(drawn);
+        setDrawnPdf(pdf);
+      });
     } catch {
       if (current !== drawing) return;
-      setDrawError(true);
-      setDrawnPdf(pdf);
+      inPlace(() => {
+        setDrawError(true);
+        setDrawnPdf(pdf);
+      });
     }
   };
   createEffect(
@@ -449,7 +454,7 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
             try {
               const result = await changeApplication(id(), { type: "details", notes });
               // Writing notes can answer an agent's, or take on an application one added.
-              if (review.items().length > 0) void props.reload();
+              void check();
               return result.ok;
             } catch {
               return false;

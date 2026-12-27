@@ -3,12 +3,12 @@ import "./styles/index.css";
 import { Link, Meta, Title } from "@solidjs/meta";
 import { createRouter, useBeforeLeave, useLocation } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createEffect, Errored, lazy, onSettled } from "solid-js";
+import { createEffect, Errored, lazy, onSettled, untrack } from "solid-js";
 
 import { AppHeader } from "./components/AppHeader";
 import { PageProblem } from "./components/PageProblem";
 import { Toaster } from "./components/Toaster";
-import { isOutdated, keepUp } from "./lib/live";
+import { keepUp, outdated } from "./lib/live";
 import { followTheme, themeColor } from "./lib/theme";
 import { clearToasts } from "./lib/toast";
 import { saveAll, unsaved } from "./lib/unsaved";
@@ -79,7 +79,7 @@ function Shell(props: { children?: JSX.Element }) {
     () => location.pathname,
     (_pathname, previous) => {
       if (previous === undefined) return;
-      if (isOutdated()) window.location.reload();
+      if (untrack(outdated)) window.location.reload();
       clearToasts();
     }
   );

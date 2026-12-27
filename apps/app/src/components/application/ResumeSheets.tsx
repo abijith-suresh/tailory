@@ -41,7 +41,7 @@ export function ResumeSheets(props: ResumeSheetsProps) {
     props.pageTarget !== null && !props.fits && index >= props.pageTarget;
 
   return (
-    <div class="sheets" role="group" aria-label={props.label}>
+    <div class="sheets" role="group" aria-label={props.label} data-still="">
       <Show
         when={props.pages.length > 0}
         fallback={

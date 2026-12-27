@@ -8,7 +8,7 @@ import { createSignal, onSettled, untrack } from "solid-js";
 import { PRESENCE_PATH } from "../protocol";
 import type { CheckIn } from "../server/presence";
 import { sameJson } from "./edits";
-import { inPlace, takesTextAway } from "./focus";
+import { changesField, inPlace, textField } from "./focus";
 import { saveAll, unsaved } from "./unsaved";
 
 declare const __TAILORY_BUILD__: string;
@@ -24,13 +24,14 @@ const reloads = new Set<() => Promise<boolean>>();
 let start = "tailory ui";
 /** What the page last caught up with. */
 let seen: string | undefined;
-let updated = false;
 
 /** Whether an update replaced the server, so that this page is of an older build. */
-export const isOutdated = () => updated;
+export const [outdated, setOutdated] = createSignal(false);
 
 /** Whether the person is in the middle of something: the page's data waits until they aren't. */
-const isBusy = () => unsaved() || document.querySelector("dialog[open], :popover-open") !== null;
+const isBusy = () =>
+  unsaved() ||
+  document.querySelector("dialog[open], :popover-open, [data-hold]:focus-within") !== null;
 
 const catchUp = async () => {
   if (document.hidden) return;
@@ -51,9 +52,8 @@ const catchUp = async () => {
   if (now.build !== __TAILORY_BUILD__) {
     // This page's code may not understand the new server's data. It reloads once nobody is in the
     // middle of something in it, or on the way to the next page; see Shell.
-    updated = true;
-    const inPage = document.getElementById("main")?.contains(document.activeElement);
-    if (!isBusy() && !inPage) window.location.reload();
+    if (isBusy() || textField()) setOutdated(true);
+    else window.location.reload();
     return;
   }
   if (now.data === seen || isBusy()) return;
@@ -97,7 +97,7 @@ export const live = <K, T>(key: () => K, ask: (key: K) => Promise<T>) => {
     const next = await ask(asked);
     if (run !== latest || asked !== untrack(key)) return false;
     const now = untrack(value);
-    if (waits && (isBusy() || takesTextAway(now, next))) return false;
+    if (waits && (isBusy() || changesField(next))) return false;
     if (!sameJson(now, next)) inPlace(() => setValue(() => next));
     return true;
   };

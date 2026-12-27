@@ -1,4 +1,4 @@
-import { ensureProfile, firstPass, PROFILE, profileIds, REWORDS } from "./agent";
+import { ensureProfile, firstPass, profileIds, REWORDS } from "./agent";
 import { claude, expect, type Page, test } from "./tailory";
 
 /**
@@ -12,6 +12,11 @@ const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 720;
 const bar = (page: Page) => page.getByRole("group", { name: "Changes to review" });
 const card = (page: Page, company: string) =>
   page.locator(".board-card").filter({ has: page.getByRole("link", { name: company }) });
+
+/** The page has had its chance to bring in what changed. */
+const checksIn = async (page: Page) => {
+  for (let times = 0; times < 2; times++) await page.waitForResponse("**/presence");
+};
 
 /** Goes to the application and answers what waits there, so that only what follows shows. */
 const openApplication = async (page: Page, id: string) => {
@@ -112,33 +117,53 @@ test("tailoring shows on the open application, which stays where it was and keep
   await expect(bar(page)).toContainText("Claude Code reworded 1 line");
 });
 
-test("the resume stays where it is while a change is drawn into it", async ({ page }) => {
-  const id = await firstPass(claude, { company: "Marram", role: "Engineer" });
-  await openApplication(page, id);
-  const { work, bullet } = await profileIds(claude);
-  const reword = (start: string, text: string) =>
-    claude.call("application tailor", {
-      id,
-      reword: [{ itemId: bullet(work("Cartwheel"), start), field: "text", text }],
-    });
-  await reword("Lead the web", REWORDS.lead);
-  await expect(page.locator("button[data-mark]")).toHaveCount(1);
-
-  // Where the first page is in every frame from here on.
-  await page.evaluate(() => {
+/** Where the first `selector` is in every frame from here on. */
+const watchTop = async (page: Page, selector: string) => {
+  await page.evaluate((selector) => {
     const tops = new Set<number>();
     const look = () => {
-      tops.add(document.querySelector(".sheet")?.getBoundingClientRect().top ?? 0);
+      tops.add(Math.round(document.querySelector(selector)?.getBoundingClientRect().top ?? 0));
       requestAnimationFrame(look);
     };
     look();
     Object.assign(window, { tops });
+  }, selector);
+  return () => page.evaluate(() => [...(window as unknown as { tops: Set<number> }).tops]);
+};
+
+for (const from of [0, 300]) {
+  test(`the resume stays where it is when changes come in, scrolled ${from}`, async ({ page }) => {
+    const id = await firstPass(claude, { company: "Marram", role: "Engineer" });
+    await openApplication(page, id);
+    const { work, bullet } = await profileIds(claude);
+    const reword = (start: string, text: string) =>
+      claude.call("application tailor", {
+        id,
+        reword: [{ itemId: bullet(work("Cartwheel"), start), field: "text", text }],
+      });
+    await page.evaluate((top) => window.scrollTo(0, top), from);
+    const tops = await watchTop(page, ".sheet");
+    // The first brings the review bar, the second only its mark.
+    await reword("Lead the web", REWORDS.lead);
+    await expect(page.locator("button[data-mark]")).toHaveCount(1);
+    await expect(bar(page)).toBeInViewport();
+    await reword("Cut the checkout", REWORDS.bundle);
+    await expect(page.locator("button[data-mark]")).toHaveCount(2);
+    expect(await tops()).toHaveLength(1);
   });
-  await reword("Cut the checkout", REWORDS.bundle);
-  await expect(page.locator("button[data-mark]")).toHaveCount(2);
-  const tops = () => page.evaluate(() => [...(window as unknown as { tops: Set<number> }).tops]);
-  expect(await tops()).toHaveLength(1);
-});
+}
+
+for (const section of ["basics", "summary", "work"]) {
+  test(`the section stays where it is when the first change comes in: ${section}`, async ({
+    page,
+  }) => {
+    await openProfile(page, section);
+    const tops = await watchTop(page, ".pane-head");
+    await claude.call("profile update", { basics: { label: "Staff engineer" } });
+    await expect(bar(page)).toBeAttached();
+    expect(await tops()).toHaveLength(1);
+  });
+}
 
 test("what the agent does waits while a change is being reviewed", async ({ page }) => {
   const id = await firstPass(claude, { company: "Tidewater", role: "Engineer" });
@@ -153,14 +178,40 @@ test("what the agent does waits while a change is being reviewed", async ({ page
     company: "Tidewater Group",
     role: "Lead engineer",
   });
-  // Two check-ins later, the page has had its chance.
-  for (let times = 0; times < 2; times++) await page.waitForResponse("**/presence");
+  await checksIn(page);
   await expect(popover).toContainText("Staff engineer");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tidewater");
 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tidewater Group");
   await expect(bar(page)).toContainText("changed the company and the role");
+});
+
+test("saving the notes doesn't change the change that is open", async ({ page }) => {
+  const id = await firstPass(claude, { company: "Spindrift", role: "Engineer" });
+  await openApplication(page, id);
+  await claude.call("application update", { id, role: "Staff engineer" });
+  const chip = page.getByRole("button", { name: "Changed the role" });
+  await expect(chip).toBeVisible();
+
+  const { promise: released, resolve: release } = Promise.withResolvers<void>();
+  await page.route("**/*changeApplication*", async (route) => {
+    await released;
+    await route.continue();
+  });
+  await page.getByRole("textbox", { name: "Notes" }).fill("Call Maria on Monday");
+  await claude.call("application update", { id, role: "Lead engineer" });
+  await chip.click();
+  const popover = page.locator(".change-pop:popover-open");
+  await expect(popover).toContainText("Staff engineer");
+  const saved = page.waitForResponse("**/*changeApplication*");
+  release();
+  await saved;
+  await checksIn(page);
+  await expect(popover).toContainText("Staff engineer");
+  await page.keyboard.press("Escape");
+  await chip.click();
+  await expect(popover).toContainText("Lead engineer");
 });
 
 test("a profile edit comes in around the row and the field that are open", async ({ page }) => {
@@ -209,19 +260,47 @@ test("a profile edit comes in around the row and the field that are open", async
     });
 });
 
-test("a field that has focus isn't changed under the person", async ({ page }) => {
-  await openProfile(page);
-  const headline = page.getByRole("textbox", { name: "Headline" });
-  // Neither the page's own save nor its check for changes touches it.
-  await page.getByLabel("City").fill("Porto");
-  await headline.click();
-  await claude.call("profile update", { basics: { label: "Staff engineer", phone: "555 0100" } });
-  for (let times = 0; times < 2; times++) await page.waitForResponse("**/presence");
-  await expect(headline).toHaveValue(PROFILE.basics.label);
-  await headline.blur();
-  await expect(headline).toHaveValue("Staff engineer");
-  await expect(page.getByLabel("City")).toHaveValue("Porto");
-  await expect(page.getByLabel("Phone")).toHaveValue("555 0100");
+for (const [name, key] of [
+  ["Headline", "label"],
+  ["Phone", "phone"],
+] as const) {
+  test(`an agent's ${name} doesn't replace the one being typed`, async ({ page }) => {
+    await openProfile(page);
+    const field = page.getByRole("textbox", { name });
+    const typed = `Mine ${name}`;
+    await field.fill(typed);
+    await expect
+      .poll(async () => (await claude.call("profile get")).profile)
+      .toMatchObject({ basics: { [key]: typed } });
+    await checksIn(page);
+
+    await claude.call("profile update", {
+      basics: { [key]: `Theirs ${name}`, location: { city: "Porto" } },
+    });
+    await checksIn(page);
+    await expect(field).toHaveValue(typed);
+    await field.blur();
+    await expect(field).toHaveValue(`Theirs ${name}`);
+    await expect(page.getByLabel("City")).toHaveValue("Porto");
+  });
+}
+
+test("an agent's notes don't replace the notes being typed", async ({ page }) => {
+  const id = await firstPass(claude, { company: "Sandbar", role: "Engineer" });
+  await openApplication(page, id);
+  const notes = page.getByRole("textbox", { name: "Notes" });
+  await notes.fill("Call Maria on Monday");
+  await expect
+    .poll(() => claude.call("application get", { id }))
+    .toMatchObject({ notes: "Call Maria on Monday" });
+  await checksIn(page);
+
+  await claude.call("application update", { id, notes: "Sam: 555 0100" });
+  await checksIn(page);
+  await expect(notes).toHaveValue("Call Maria on Monday");
+  await notes.blur();
+  await expect(notes).toHaveValue("Sam: 555 0100");
+  await expect(bar(page)).toContainText("changed the notes");
 });
 
 for (const [choice, headline] of [

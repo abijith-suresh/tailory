@@ -152,6 +152,7 @@ export function JobDetails(props: JobDetailsProps) {
         </label>
         <textarea
           id="job-notes"
+          data-path="application/notes"
           class="input textarea job__notes"
           rows={4}
           placeholder="Interview dates, people, salary…"
