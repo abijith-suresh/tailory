@@ -21,6 +21,7 @@ function htmlToText(html: string): string {
   const lines: StyledLine[] = [];
   /** Where the open table cells start. */
   const cells: number[] = [];
+  let length = 0;
   let line = "";
   let href = "";
   let linkStart = 0;
@@ -43,6 +44,12 @@ function htmlToText(html: string): string {
 
   for (const [token] of html.matchAll(/<[^>]*>|[^<]+/g)) {
     if (!token.startsWith("<")) {
+      length += token.length;
+      if (length > MAX_EXTRACTED_TEXT_LENGTH) {
+        throw new Error(
+          "This DOCX contains too much text to process safely. Please upload a shorter resume."
+        );
+      }
       line += decode(token);
       if (isBold) bold += decode(token);
       continue;
@@ -130,12 +137,6 @@ export async function extractTextFromDOCX(file: File): Promise<string> {
   if (!extractedText) {
     throw new Error(
       "No text could be extracted from this DOCX file. Try another DOCX, or a PDF or JSON file."
-    );
-  }
-
-  if (extractedText.length > MAX_EXTRACTED_TEXT_LENGTH) {
-    throw new Error(
-      "This DOCX contains too much text to process safely. Please upload a shorter resume."
     );
   }
 
