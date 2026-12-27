@@ -1,65 +1,35 @@
 # Tailory
 
-Tailory keeps one profile of your career and makes a resume from it for each job you apply to.
-Your coding agent does the tailoring. You see each change on the printed page and keep or undo
-it.
+Tailory keeps one profile of your career and makes a tailored resume from it for each job you apply
+to. Your coding agent does the tailoring, and you keep or undo each change on the printed page.
 
-Tailory runs on your own computer, with no account. Only development builds exist so far.
-
-## An example
-
-Your profile holds eight years of work. You find a posting for a backend role, paste it into
-Claude Code, Codex or another coding agent, and ask:
-
-> Tailor my resume for this posting on two pages. Use only what's in my profile and leave the
-> profile alone.
-
-The agent checks whether you already have an application for the job and starts one if not. It
-leaves out what doesn't help, rewords lines and checks the resume fits two pages. Then it tells
-you what it changed and gives you a link. On that page each change waits for you to keep or undo.
-When you're happy, download a PDF or a JSON Resume file.
+It runs on your own computer, with no account. Only development builds exist so far, and a new one
+can change how your data is stored.
 
 ## Start
 
-You need Node.js 24.19 or later. Run both commands to install Tailory and its agent skill. Run
-them again to update.
+You need Node.js 24.19 or later.
 
 ```sh
 npm install -g tailory@dev
 npx skills add -g abijith-suresh/tailory
-```
-
-The second command asks which of your coding agents get the skill. It is a separate tool that sends
-anonymous usage data to its maker, unless you set `DISABLE_TELEMETRY=1`.
-
-Then start it:
-
-```sh
 tailory ui
 ```
 
-Tailory starts in the background and opens in your browser at `http://127.0.0.1:4413`.
+The second command adds the skill your agent follows. It is a separate tool that sends anonymous
+usage data to its maker, unless you set `DISABLE_TELEMETRY=1`. Run the first two commands again to
+update.
 
-1. Import a PDF, Word or JSON Resume file, or let your agent set up your profile.
-2. Copy the message on the first screen, or in Settings › Agents, into a coding agent on this
-   computer. It tells the agent which `tailory` command to run, for the version you started.
-3. Ask for a tailored resume, as in the example.
-
-`tailory server stop` stops Tailory. It also stops by itself after 30 minutes with no Tailory tab in
-view and no agent using it. To run it in your terminal instead, use `tailory server run` and press
-Ctrl+C to stop it. `tailory --help` lists every command.
+Import a resume in the browser, give your agent the message in Settings › Agents, then paste it a
+job posting and ask for a tailored resume.
 
 ## Where your data lives
 
-Tailory keeps everything in your system's data folder and never sends your resume anywhere:
+In your system's data folder: `~/.local/share/tailory` on Linux,
+`~/Library/Application Support/Tailory` on macOS, `%LOCALAPPDATA%\Tailory` on Windows. Tailory never
+sends your resume off your computer. Your agent sends what it reads to its model provider.
 
-- Linux: `$XDG_DATA_HOME/tailory`, or `~/.local/share/tailory`
-- macOS: `~/Library/Application Support/Tailory`
-- Windows: `%LOCALAPPDATA%\Tailory`
-
-Your coding agent reads your profile and applications through the `tailory` command, and may send
-what it reads to its model provider. Check your agent's data settings before you start.
-
+[An example, and what import can't read yet](https://github.com/abijith-suresh/tailory#readme) ·
 [How Tailory works](https://github.com/abijith-suresh/tailory/blob/main/apps/app/guide.md) ·
 [Contributing](https://github.com/abijith-suresh/tailory/blob/main/CONTRIBUTING.md) ·
 [Security](https://github.com/abijith-suresh/tailory/blob/main/SECURITY.md)
