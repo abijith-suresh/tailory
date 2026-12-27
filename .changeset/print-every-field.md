@@ -27,3 +27,4 @@ Changes in behaviour:
 - The country picker takes the country typed by name, such as "India", over a longer name with it in.
 - A link imported with a username shows it in the editor, keeps its network and can be brought back with Undo.
 - In Tailor, the words "Save to profile too" tick the box.
+- Reviewing an agent's changes shows courses, roles and keywords it left out or reworded, and marks each on its own line.
