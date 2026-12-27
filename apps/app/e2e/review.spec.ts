@@ -198,7 +198,7 @@ const PROFILE_WRITES: Record<string, Write> = {
   },
   "changes the section order": {
     input: () => ({ sectionOrder: ["skills", "projects", "work"] }),
-    says: "changed the section order",
+    says: "Changed the section order",
   },
 };
 
