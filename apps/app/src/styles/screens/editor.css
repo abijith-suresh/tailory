@@ -466,6 +466,7 @@
   }
 
   .entry-row__chevron {
+    grid-column: 3;
     width: 0.875rem;
     height: 0.875rem;
     color: var(--color-fg-subtle);

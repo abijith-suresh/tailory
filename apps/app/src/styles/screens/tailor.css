@@ -446,6 +446,10 @@
     opacity: 0.7;
   }
 
+  .fit-readout--none .fit-readout__page {
+    display: none;
+  }
+
   .fit-readout--over {
     color: var(--color-over);
   }

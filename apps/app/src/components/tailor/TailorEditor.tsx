@@ -655,7 +655,12 @@ export function TailorEditor(props: { state: TailorState }) {
           </a>
         }
         foot={
-          <Button class="tailor-download" onClick={() => void download()} aria-label="Download PDF">
+          <Button
+            class="tailor-download"
+            disabled={printed()?.preview === null}
+            onClick={() => void download()}
+            aria-label="Download PDF"
+          >
             <Icon name="download" />
             <span class="tailor-download__label">Download PDF</span>
           </Button>
