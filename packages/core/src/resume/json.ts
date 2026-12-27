@@ -178,10 +178,6 @@ export interface JsonResumeImport {
   ignoredFields: string[];
 }
 
-export function parseJsonResumeImport(source: string): JsonResumeImport {
-  return importJsonResumeDocument(parseJsonSource(source));
-}
-
 export function parseJsonResumeDocument(document: unknown): ResumeSchema {
   return importJsonResumeDocument(document).resume;
 }

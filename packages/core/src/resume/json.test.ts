@@ -5,10 +5,12 @@ import { EMPTY_RESUME, type ResumeSchema } from "../types/resume.ts";
 import {
   exportJsonResumeDocument,
   exportJsonResumeString,
+  importJsonResumeDocument,
   parseJsonResumeDocument,
-  parseJsonResumeImport,
   parseJsonResumeString,
 } from "./json.ts";
+
+const importJson = (source: string) => importJsonResumeDocument(JSON.parse(source));
 
 type DeepPartial<T> = {
   [K in keyof T]?: T[K] extends Array<infer U>
@@ -94,7 +96,7 @@ describe("JSON Resume parsing", () => {
   });
 
   it("imports a document with $schema and meta and reports them as ignored", () => {
-    const { resume, ignoredFields } = parseJsonResumeImport(
+    const { resume, ignoredFields } = importJson(
       JSON.stringify({
         $schema: "https://jsonresume.org/schema",
         meta: { theme: "kendall" },
@@ -109,7 +111,7 @@ describe("JSON Resume parsing", () => {
   });
 
   it("imports a document with an unknown custom key and reports it as ignored", () => {
-    const { resume, ignoredFields } = parseJsonResumeImport(
+    const { resume, ignoredFields } = importJson(
       JSON.stringify({
         basics: { name: "Jane Doe" },
         portfolio: { website: "https://janedoe.dev" },
@@ -124,7 +126,7 @@ describe("JSON Resume parsing", () => {
   });
 
   it("reports no ignored fields for a document with only supported sections", () => {
-    const { ignoredFields } = parseJsonResumeImport(
+    const { ignoredFields } = importJson(
       JSON.stringify({ basics: { name: "Jane Doe" }, work: [] })
     );
 
@@ -138,14 +140,14 @@ describe("JSON Resume parsing", () => {
       skills: [{ id: "skill-1", name: "TypeScript", keywords: ["web"] }],
     });
 
-    const { resume, ignoredFields } = parseJsonResumeImport(exportJsonResumeString(source));
+    const { resume, ignoredFields } = importJson(exportJsonResumeString(source));
 
     expect(ignoredFields).toEqual([]);
     expect(resume.basics.name).toBe("Jane Doe");
   });
 
   it("keeps a role's location and description, and names what it doesn't keep by path", () => {
-    const { resume, ignoredFields } = parseJsonResumeImport(
+    const { resume, ignoredFields } = importJson(
       JSON.stringify({
         basics: { name: "Jane Doe", location: { city: "Porto", planet: "Earth" } },
         work: [
@@ -186,7 +188,7 @@ describe("JSON Resume parsing", () => {
     resume.education = [{ id: "4", institution: "State U", startDate: "2020", endDate: "Present" }];
     resume.projects = [{ id: "5", name: "Site", startDate: "2024", endDate: "Present" }];
 
-    const { resume: back, ignoredFields } = parseJsonResumeImport(exportJsonResumeString(resume));
+    const { resume: back, ignoredFields } = importJson(exportJsonResumeString(resume));
     const dates = ({ work, education, projects }: ResumeSchema) =>
       [...(work ?? []), ...(education ?? []), ...(projects ?? [])].map((entry) => [
         entry.startDate ?? "",
@@ -198,7 +200,7 @@ describe("JSON Resume parsing", () => {
   });
 
   it("lists a web address it can't read among what it leaves out", () => {
-    const { resume, ignoredFields } = parseJsonResumeImport(
+    const { resume, ignoredFields } = importJson(
       JSON.stringify({
         basics: { name: "Jane Doe", url: "mailto:jane@example.com" },
         work: [{ name: "Acme", url: "https://acme.example" }],
@@ -212,17 +214,17 @@ describe("JSON Resume parsing", () => {
 
   it("still rejects documents that are not JSON objects", () => {
     for (const source of ["[]", '"text"', "42", "null"]) {
-      expect(() => parseJsonResumeImport(source)).toThrowError("A JSON Resume must be an object.");
+      expect(() => importJson(source)).toThrowError("A JSON Resume must be an object.");
     }
   });
 
   it("still rejects wrongly typed known sections when unknown fields are present", () => {
     expect(() =>
-      parseJsonResumeImport(
+      importJson(
         JSON.stringify({ meta: {}, custom: true, basics: { name: "Jane Doe" }, skills: "none" })
       )
     ).toThrowError("'skills' must be an array.");
-    expect(() => parseJsonResumeImport(JSON.stringify({ basics: "Jane Doe" }))).toThrowError(
+    expect(() => importJson(JSON.stringify({ basics: "Jane Doe" }))).toThrowError(
       "'basics' must be an object."
     );
   });
