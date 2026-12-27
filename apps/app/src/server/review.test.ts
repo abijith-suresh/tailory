@@ -9,7 +9,7 @@ import {
   updateApplication,
   updateProfile,
 } from "./data";
-import { reviewApplication, reviewProfile } from "./review";
+import { answerReview, reviewApplication, reviewProfile } from "./review";
 import { freshDatabase } from "./testing/database";
 
 const profile = (): ResumeSchema => ({
@@ -62,6 +62,57 @@ describe("what waits, in words", () => {
         after: "Engineer, Globex\nEngineer, Acme",
       },
     ]);
+  });
+
+  it("leaves nothing of an agent's entry whose line the person wrote over and then cleared", () => {
+    updateProfile(agent, (resume) => ({
+      ...resume,
+      projects: [
+        {
+          id: "",
+          name: "Tidepool",
+          highlights: [
+            { id: "", text: "Buitl it" },
+            { id: "", text: "Shipped it" },
+          ],
+        },
+      ],
+    }));
+    for (const text of ["Built it", ""]) {
+      updateProfile(you, (resume) => {
+        const [line] = resume.projects?.[0]?.highlights ?? [];
+        if (line) line.text = text;
+        return resume;
+      });
+    }
+    expect(reviewProfile(you)).toMatchObject([{ title: "added Tidepool", who: ["Claude"] }]);
+
+    const items = reviewProfile(you).map(({ path, version }) => ({ path: [...path], version }));
+    expect(answerReview(you, "undo", { target: { kind: "profile" }, items })).toMatchObject({
+      ok: true,
+      value: { changedSince: 0, stays: [] },
+    });
+    expect(getProfile(you).resume.projects).toEqual([]);
+    expect(reviewProfile(you)).toEqual([]);
+  });
+
+  it("doesn't name a line the person took out after an agent changed it", () => {
+    updateProfile(agent, (resume) => {
+      const [line] = resume.work?.[0]?.highlights ?? [];
+      if (line) line.text = "Led Acme";
+      resume.basics.phone = "555 0100";
+      return resume;
+    });
+    updateProfile(you, (resume) => {
+      if (resume.work?.[0]) resume.work[0].highlights = [];
+      return resume;
+    });
+    const items = reviewProfile(you).map(({ path, version }) => ({ path: [...path], version }));
+    expect(items).toHaveLength(1);
+    expect(answerReview(you, "undo", { target: { kind: "profile" }, items })).toMatchObject({
+      ok: true,
+      value: { stays: [] },
+    });
   });
 
   it("keeps an agent's new entry together, whole or in the parts still to review", () => {

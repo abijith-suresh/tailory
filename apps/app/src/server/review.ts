@@ -275,7 +275,8 @@ const describeBasics = ([, field = "", id]: Path, { before, after }: Change): Wo
   return aboutField(BASICS_NAMES[field] ?? field, str(before), str(after), more);
 };
 
-const describeProfileEdit = (change: Change, resume: ResumeSchema): Words => {
+/** A profile edit in words. Null when it is about an entry or a line that is gone from both sides. */
+const describeProfileEdit = (change: Change, resume: ResumeSchema): Words | null => {
   const { path, before, after } = change;
   const [section = "", id, field, lineId] = path;
   if (section === "sectionOrder") {
@@ -310,7 +311,8 @@ const describeProfileEdit = (change: Change, resume: ResumeSchema): Words => {
   const entry =
     entries.find((other) => other.id === id) ??
     (field ? undefined : ((after ?? before) as AnyEntry | undefined));
-  const entryName = (entry && entryTitle(section, entry)) || "an entry";
+  if (!entry) return null;
+  const entryName = entryTitle(section, entry) || "an entry";
   const more = { ...inSection, entry: { id: id ?? "", name: sentence(entryName) } };
   if (!field) {
     const text = (side: unknown) => (side ? entryText(section, side as AnyEntry) : null);
@@ -329,13 +331,14 @@ const describeProfileEdit = (change: Change, resume: ResumeSchema): Words => {
     return aboutField(name, fieldText(before), fieldText(after), more);
   }
   if (lineId === ORDER) {
-    const lines = orders(entry?.highlights ?? []);
+    const lines = orders(entry.highlights ?? []);
     return words(`the order of the lines in ${entryName}`, { ...more, ...lines });
   }
   // A whole line that came or went, or new words for one.
   const text = (side: unknown) => (side ? str((side as { text?: string }).text ?? side) : null);
   const [was, now] = [text(before), text(after)];
-  const line = now ?? was ?? entry?.highlights?.find((other) => other.id === lineId)?.text ?? "";
+  const line = now ?? was ?? entry.highlights?.find((other) => other.id === lineId)?.text;
+  if (line === undefined) return null;
   const verb = path.length > 4 ? "reworded" : verbFor(before, after);
   return aboutLine(line, `${verb} this line`, verb, { ...more, before: was, after: now });
 };

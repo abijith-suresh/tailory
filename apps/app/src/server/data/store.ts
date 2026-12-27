@@ -188,9 +188,12 @@ const storePending = (db: Db, target: ChangeTarget, pending: Pending | null) => 
 };
 
 /** `pending` without what the person has answered. Null when that is everything. */
-const settle = (pending: Pending | null, current: Tree): Pending | null => {
+const settle = (target: ChangeTarget, pending: Pending | null, current: Tree): Pending | null => {
   if (!pending) return null;
-  const { accepted, made, own } = pending;
+  const { made, own } = pending;
+  // An entry or a line the profile drops for being empty isn't accepted either.
+  const accepted =
+    target.kind === "profile" ? normalizeProfile(pending.accepted) : pending.accepted;
   const waiting = diff(accepted, current).map((edit) => edit.path);
   if (waiting.length === 0) return null;
   const waits = (path: Path) => waiting.some((other) => overlaps(other, path));
@@ -215,7 +218,7 @@ export const writeVersion = (
   const now = new Date().toISOString();
   if (after) {
     const current = normalize(ctx.db, target, after.current);
-    const pending = settle(after.pending, current);
+    const pending = settle(target, after.pending, current);
     if (before && sameJson(before.current, current)) storePending(ctx.db, target, pending);
     else store(ctx.db, target, { current, pending }, now);
   } else {
@@ -224,18 +227,25 @@ export const writeVersion = (
   return recordChange(ctx, target, summary, before, now);
 };
 
+const normalizeProfile = (tree: Tree): Tree =>
+  profileTree(normalizeResume(tree as unknown as ResumeSchema));
+
 const normalize = (db: Db, target: ChangeTarget, tree: Tree): Tree =>
   target.kind === "profile"
-    ? profileTree(normalizeResume(tree as unknown as ResumeSchema))
+    ? normalizeProfile(tree)
     : applicationTree(toApplication(tree, readProfile(db).resume));
 
 /** An application's own id is an edit like any other: accepting it accepts the application. */
 export const EXISTS = ["id"] as const;
 
-/** What an application an agent adds starts with that the agent chose, as if it hadn't. */
-const UNCHOSEN: Record<keyof Omit<ApplicationDetails, "sectionOrder">, string | null> = {
-  company: "",
-  role: "",
+/**
+ * What an application an agent adds starts with that the agent chose, as if it hadn't. The company
+ * and role aren't among them: an application is for a job, so whoever works on it accepts those.
+ */
+const UNCHOSEN: Record<
+  keyof Omit<ApplicationDetails, "company" | "role" | "sectionOrder">,
+  string | null
+> = {
   postingUrl: null,
   jobDescription: null,
   templateId: DEFAULT_TEMPLATE_ID,

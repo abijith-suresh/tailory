@@ -581,21 +581,36 @@ describe("the data layer", () => {
       updateApplication(claude(), one.id, { pageTarget: 1 });
       updateApplication(you, one.id, { notes: "Mine", role: "Staff engineer" });
       // It is the person's now, and what the agent chose for it goes on waiting.
-      expect(waiting(one).sort()).toEqual(["company", "pageTarget"]);
-      expect(listWaiting(you.db, one).map((edit) => edit.agents)).toEqual([
-        ["claude-code"],
-        ["claude-code"],
+      expect(listWaiting(you.db, one)).toMatchObject([
+        { path: ["pageTarget"], agents: ["claude-code"] },
       ]);
-      expect(undoEdits(you, one, listWaiting(you.db, one))).toMatchObject({
-        removed: false,
-        yours: [["role"]],
-      });
+      expect(undoEdits(you, one, listWaiting(you.db, one)).removed).toBe(false);
+      // The company stays, since an application can't be without one.
       expect(getApplication(you, one.id)).toMatchObject({
-        company: "",
+        company: "Stripe",
         role: "Staff engineer",
         notes: "Mine",
         pageTarget: null,
       });
+    });
+
+    it("keeps the job of an application an agent added once the person moves it", () => {
+      const { id } = createApplication(claude(), {
+        company: "Stripe",
+        role: "Engineer",
+        pageTarget: 1,
+      });
+      const one = { kind: "application", id } as const;
+      updateApplication(you, id, { status: "applied" });
+      expect(waiting(one)).toEqual(["pageTarget"]);
+      undoEdits(you, one, listWaiting(you.db, one));
+      expect(getApplication(you, id)).toMatchObject({
+        company: "Stripe",
+        role: "Engineer",
+        status: "applied",
+        pageTarget: null,
+      });
+      expect(waiting(one)).toEqual([]);
     });
 
     it("keeps an agent's new entry waiting when the person edits one line of it", () => {
