@@ -239,9 +239,9 @@ export const writeVersion = (
   target: ChangeTarget,
   before: Version | null,
   after: Version | null,
-  summary: string
+  summary: string,
+  now = new Date().toISOString()
 ): string => {
-  const now = new Date().toISOString();
   if (after) {
     const current = normalize(ctx.db, target, after.current);
     const pending = settle(target, after.pending, current);
@@ -306,7 +306,8 @@ const pendingAfter = (
   { actor }: DataContext,
   before: Version | null,
   next: Tree,
-  whole: boolean
+  whole: boolean,
+  at: string
 ): Pending | null => {
   const paths = diff(before?.current ?? {}, next).map((edit) => edit.path);
   if (actor.kind === "agent") {
@@ -315,7 +316,6 @@ const pendingAfter = (
       made: [],
       own: [],
     };
-    const at = new Date().toISOString();
     const mine = paths.map((path) => ({ path, client: actor.client, at }));
     return { accepted, made: latestMade([...made, ...mine]), own };
   }
@@ -334,11 +334,8 @@ export const save = (
   next: Tree,
   summary: string,
   whole = false
-): string =>
-  writeVersion(
-    ctx,
-    target,
-    before,
-    { current: next, pending: pendingAfter(ctx, before, next, whole) },
-    summary
-  );
+): string => {
+  const now = new Date().toISOString();
+  const pending = pendingAfter(ctx, before, next, whole, now);
+  return writeVersion(ctx, target, before, { current: next, pending }, summary, now);
+};
