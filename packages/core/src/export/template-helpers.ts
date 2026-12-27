@@ -42,7 +42,7 @@ export function formatDisplayUrl(url?: string): string | undefined {
   const formatted = trimmed
     .replace(/^https?:\/\//i, "")
     .replace(/^www\./i, "")
-    .replace(/\/+$/, "");
+    .replace(/(?<!\/)\/+$/, "");
   return formatted || undefined;
 }
 
