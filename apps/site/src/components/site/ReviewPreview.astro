@@ -1,0 +1,167 @@
+---
+// Static picture of an application as the app shows it after an agent tailored it: the review bar
+// over the printed page, with reworded lines marked and a tab where lines were left out.
+import ResumeDocument, { type LineMark } from "@/components/resume/ResumeDocument";
+import {
+  createSampleResume,
+  resolveResumeDesignSettings,
+  RESUME_PREVIEW_FONT_FAMILY,
+  toHighlights,
+} from "@tailory/core";
+
+const redesigned = "Redesigned scheduling for 4,000 field teams and cut support tickets by a third";
+const system = "Built the design system the web and mobile apps now share";
+const onboarding = "Led onboarding research and cut time to first report from 3 days to 40 minutes";
+const interviews = "Interviewed 60+ customers and set up the research repository";
+
+const marks: Record<string, LineMark> = {
+  [redesigned]: { reworded: true },
+  [system]: { leftOutAfter: 1 },
+  [onboarding]: { leftOutAfter: 1 },
+  [interviews]: { reworded: true },
+};
+
+const resume = createSampleResume();
+const tailored = [
+  [redesigned, system],
+  [onboarding, interviews],
+];
+resume.work = resume.work.map((work, i) => ({
+  ...work,
+  highlights: toHighlights(tailored[i] ?? []),
+}));
+
+const design = resolveResumeDesignSettings({ template: "modern" });
+---
+
+<figure class="review-preview min-w-0 rounded-2xl bg-surface p-2 ring-1 ring-line md:p-4">
+  <figcaption class="sr-only">
+    An application for a product designer job at Linear, with an agent’s changes waiting for review:
+    two lines reworded and two left out, each marked on the page, with Undo all and Keep all above
+    it.
+  </figcaption>
+
+  <div
+    class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-2 pt-1 pb-3"
+    aria-hidden="true"
+  >
+    <span class="text-ui-sm">Linear · Product designer</span>
+    <span class="font-mono text-ui-xs text-fg-muted">1 page, fits</span>
+  </div>
+
+  <div
+    class="flex flex-wrap items-center gap-2 rounded-xl px-3 py-2 ring-1 ring-line"
+    aria-hidden="true"
+  >
+    <span class="flex min-w-0 flex-[1_1_16rem] items-center gap-3 text-body-sm text-fg-muted">
+      <span class="swatch"></span>
+      <span>
+        <b class="font-semibold text-fg">Claude Code</b> reworded 2 lines and left out 2 · just now
+      </span>
+    </span>
+    <span class="chip ml-auto ring-1 ring-line-strong">Undo all</span>
+    <span class="chip bg-primary text-on-primary">Keep all</span>
+  </div>
+
+  <div
+    class="review-preview__sheet mt-3"
+    role="img"
+    aria-label={`${resume.basics.name}'s sample resume in the Modern template, with the changes marked`}
+  >
+    <div
+      class="review-preview__page mx-auto bg-sheet pt-6 pr-4 pl-10 text-xs leading-relaxed md:pt-10 md:pr-10 md:pl-10"
+      style={{ "font-family": RESUME_PREVIEW_FONT_FAMILY }}
+      aria-hidden="true"
+    >
+      <ResumeDocument design={design} resume={resume} marks={marks} />
+    </div>
+  </div>
+</figure>
+
+<style>
+  .swatch {
+    width: calc(var(--spacing) * 3);
+    height: calc(var(--spacing) * 3);
+    flex: none;
+    border-radius: var(--radius-xs);
+    background: color-mix(in srgb, var(--color-primary) 22%, transparent);
+    box-shadow: -3px 0 0 -1px var(--color-primary);
+  }
+
+  .chip {
+    border-radius: var(--radius-button-sm);
+    padding: var(--spacing) calc(var(--spacing) * 3);
+    font-size: var(--text-ui-xs);
+    line-height: var(--text-ui-xs--line-height);
+    font-weight: var(--text-ui-xs--font-weight);
+    white-space: nowrap;
+  }
+
+  /* The page is cut off by the card's foot, and fades so no line stops mid-height. */
+  .review-preview__sheet {
+    position: relative;
+    height: 34rem;
+    overflow: hidden;
+  }
+
+  .review-preview__sheet::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: calc(var(--spacing) * 16);
+    background: linear-gradient(transparent, var(--color-surface));
+  }
+
+  @media (min-width: 48rem) {
+    .review-preview__sheet {
+      height: 27rem;
+    }
+  }
+
+  .review-preview__page {
+    max-width: 42.5rem;
+    min-height: 100%;
+    box-shadow: var(--shadow-sheet);
+  }
+
+  /* The app's marks for a change waiting for review. The page is white, so they have one colour. */
+  .review-preview :global(.mark-reworded) {
+    background: rgb(43 63 209 / 0.1);
+    border-radius: 2px;
+  }
+
+  .review-preview :global(.mark-reworded)::before {
+    content: "";
+    position: absolute;
+    inset: 1px auto 1px calc(var(--spacing) * -3);
+    width: 3px;
+    border-radius: 2px;
+    background: var(--color-primary);
+  }
+
+  .review-preview :global(.mark-left-out) {
+    position: absolute;
+    right: calc(100% + var(--spacing) * 3.5);
+    bottom: calc(var(--spacing) * -2.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: calc(var(--spacing) * 6);
+    height: calc(var(--spacing) * 5);
+    padding: 0 3px;
+    border: 1px dashed var(--color-primary);
+    border-radius: var(--radius-sm);
+    background: var(--color-selected);
+    color: var(--color-primary);
+  }
+
+  .review-preview :global(.mark-left-out svg) {
+    width: calc(var(--spacing) * 3);
+    height: calc(var(--spacing) * 3);
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+  }
+</style>

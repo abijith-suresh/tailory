@@ -259,10 +259,6 @@
   color: #111827;
 }
 
-.resume-document__page {
-  box-sizing: border-box;
-}
-
 .resume-document__section-title {
   break-after: avoid-page;
 }
@@ -313,6 +309,7 @@
  */
 @utility split {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   row-gap: --spacing(2);
 
   @variant md {

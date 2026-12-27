@@ -1,95 +1,90 @@
 ---
-
 name: tailory
 description: Use when the user wants a resume tailored for a job posting, to set up or update their career profile, to create or track a job application, to check whether a resume fits its pages, or to export a PDF or JSON Resume. Drives Tailory with the `tailory` command on this computer.
 ---
 
 # Tailory
 
-Tailory keeps the person's career in one profile and makes a separate resume from it for each job
-they apply to. You do the tailoring with the `tailory` command. They see each change you make on
-the printed page in their browser, and keep or undo it.
+The person's career is in one profile. Each application prints its own resume from it, and you
+tailor that with the `tailory` command. Your changes wait for review: the person keeps or undoes each
+one in their browser.
 
-`tailory help` lists the commands. `tailory help <command>`, such as
-`tailory help application tailor`, says what one takes, with an example. Read it before you use a
-command for the first time.
-
-## Rules
-
-- Say only what the profile supports. Never invent jobs, dates, skills or numbers.
-- Tailoring never changes the profile. Change the profile only when the person asks, and replace the
-  whole of it only for a first import they agreed to.
-- Your changes, to the profile too, wait until the person keeps or undoes them. Don't call them
-  final. Always give them the `url` a command answers with.
-- Use only the commands. Never edit the files in Tailory's data folder.
-- Tailory sends nothing off this computer. What you read may go to your own provider, so don't paste
-  it anywhere else.
-
-## Input and answers
-
-Every command prints one JSON object. When `ok` is true, `data` has the answer, without the fields
-that are empty. When it is false, the command exits with 1: `error.message` says what happened and
-`error.action` what to do next. Nothing was changed, unless the action asks you to check.
-
-Simple values are options. Lists and edits go in `--input`, as JSON. `--input`, `--job-description`
-and `--notes` also take `@file`, or `-` for piped text, so nothing needs escaping:
-
-```sh
-tailory application update <id> --notes - <<'EOF'
-Spoke to Sam. They're hiring two people.
-
-Next call on Friday.
-EOF
-```
-
-Where the shell has no `<<`, such as in PowerShell, write the text to a file and use `@file`.
+`tailory help` lists the commands. Before you use one for the first time, run
+`tailory help <command>` for its options, fields and an example. If the person's message names a
+longer command, such as `npx tailory@<version>`, type that wherever this says `tailory`.
 
 ## Tailor a resume for a job
 
-1. Run `tailory profile get`. The ids in it are how you name entries and bullets. If the profile is
-   empty, stop: ask the person to import a resume in the app, which `tailory ui` opens, or to give
-   you one to set up the profile from.
-2. Run `tailory application list --search "<company>" --archived include`. If one matches the role
-   and the posting, use it. If it is archived, or you aren't sure, ask. If none does, save the
-   posting's text to a file and start one:
+1. `tailory profile get`. You name entries and bullets by the ids in it. If the profile is empty,
+   set it up first.
+2. `tailory application list --search "<company>" --archived include`. Use the application for this
+   role and posting if there is one; ask if it is archived or you aren't sure. Otherwise save the
+   posting's text to a file and start one, leaving out any option you have nothing for:
 
    ```sh
    tailory application create --company "<company>" --role "<role>" --posting-url "<url>" --job-description @posting.txt --page-target 1
    ```
 
-   One page suits most people. Use what the person asks for.
-3. The new resume prints the whole profile. Leave out what doesn't help with this job, and reword
-   bullets toward the posting, with `tailory application tailor <id>`. Several edits can go in one
-   call.
-4. Read `page` in the answer. If `fits` is false, `linesOver` says how far over it is: leave out or
-   shorten more, and look again. Spacing is already tightened as far as it goes. If
-   `lastPageFill` is low, something left out may fit again.
-5. Read the result once with `tailory application get <id> --resume`, as the employer will.
+   One page suits most people; use what the person asks for.
+3. `tailory application tailor <id>`: the resume starts with the whole profile. Leave out what
+   doesn't help with this job, and reword bullets toward the posting. Several changes go in one call.
+4. Read `page` in the answer. While `fits` is false, leave out or shorten more; `linesOver` says how
+   far over it is, with the spacing already tightened as far as it goes. If `lastPageFill` is low,
+   you may be able to put something back.
+5. Read it once with `tailory application get <id> --resume`, as the employer will.
 6. Tell the person what you left out and reworded and whether it fits, and give them the `url`.
 
-If a rewording in `application get` has `profileText`, the profile changed after it was written.
-Reword it from the new text, or send exactly the `profileText` to go back to the profile's own.
+If `application get` shows a rewording with `profileText`, the profile changed after you wrote it.
+Reword from the new text, or send exactly the `profileText` to drop the rewording.
+
+## Ask the person first
+
+- Before you change the profile with `tailory profile update`. Tailoring never changes it.
+- Before you replace the whole profile. Do that only to set up an empty one, or when they ask.
+- Before you record anything with `tailory application update`: send only what they told you.
+- Before you export while changes wait for review (`pendingChanges` in `application get`), because
+  the file includes them.
+- Before you add `--force` to an export, which replaces a file.
+- Before you install anything.
+
+Say only what the profile supports: never invent jobs, dates, skills or numbers. Don't touch the
+files in Tailory's data folder. Tailory never sends resume content off the computer; what you read
+goes to your model provider, so don't paste it anywhere else.
+
+## Pass input
+
+Simple values are options. Lists and changes go in `--input`, as JSON. `--input`,
+`--job-description` and `--notes` also take `@file`, or `-` for piped text, so nothing needs
+escaping:
+
+```sh
+tailory application update <id> --notes - <<'EOF'
+Spoke to Sam. They're hiring two people.
+EOF
+```
+
+Where the shell has no `<<`, as in PowerShell, write the text to a file and pass `'@file'`, quoted.
 
 ## Set up the profile
 
-Importing a file in the app is the simplest, and the person sees the result at once. If they give you
-the text of a resume instead, run `tailory profile update` with the whole of it as one JSON Resume in
-`replace`. Then tell them how many entries and bullets it holds and give them the `url` to check it.
+Importing a file in the app, which `tailory ui` opens, is simplest. If the person gives you the text
+of a resume instead, send all of it as one JSON Resume in `replace` with `tailory profile update`.
+Tell them how many entries and bullets it holds and what `ignoredFields` lists, and give them the
+`url`.
 
-## Keep track
+## Export and track
 
-Only when the person says so: `tailory application update <id>` with `--status applied`,
-`--status interviewing`, `--offer` while an offer waits for their answer, or `--status closed` with
-an `--outcome`. `--archived` hides an application from the board.
+`tailory application export <id>` writes the PDF in the current folder and answers with its path.
+`tailory application update <id>` records the status, the outcome, an offer and notes.
 
-`tailory application export <id>` writes the PDF and answers with its path. It never replaces a file
-unless you add `--force`. An export includes changes the person hasn't reviewed. Ask them to review
-first, or say so.
+## When something fails
 
-## If `tailory` isn't there
+Every command but `help`, `guide` and `--version` prints one JSON object. When `ok` is false, do what
+`error.action` says. Nothing was changed, unless the action asks you to check: then look before you
+send it again.
 
-It needs Node.js 24.19 or later. Ask the person before you install anything. These two commands
-install it and this guide, and update them later:
+If there is no `tailory` command, it needs Node.js 24.19 or later and these two commands, which also
+update it:
 
 ```sh
 npm install -g tailory@dev

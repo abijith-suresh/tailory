@@ -13,8 +13,8 @@ How it runs: `npx tailory@dev ui` (in the background) or `npx tailory@dev server
 person's own computer. There is no account and no hosted version. It listens on loopback only,
 keeps its data in the OS data folder, and one process owns that folder at a time. Agents on the same computer use the `tailory` command line.
 
-Core promise: the agent proposes and the person decides. Every agent write is pending until the
-person keeps or undoes it, and nothing in an application changes the profile unless the person
+Core promise: the agent proposes and the person decides. Every agent change waits for review until
+the person keeps or undoes it, and nothing in an application changes the profile unless the person
 asks. Tailory never sends resume content off the computer. Public copy must say where data lives.
 
 Non-goals: accounts, remote access or MCP, sync between installs, collaboration or shared resumes;
@@ -23,6 +23,34 @@ schema; extra templates or design controls before that work is tracked and teste
 code for possible future expansion.
 
 Status: dev builds only (`<next version>-dev.<date>.<run number>` on npm `dev`). No stable release yet.
+
+## UI standard
+
+- The resume comes first: it is the largest thing on any screen that shows one.
+- No text that restates what the screen already shows.
+- One main button in a view.
+- Shared tokens and components, never one-off values.
+- 44 px targets on a phone.
+
+## Terms
+
+One word for each idea, the same as in the commands.
+
+| Say                | For                                                 | Not                             |
+| ------------------ | --------------------------------------------------- | ------------------------------- |
+| profile            | the person's whole career                           | master resume, career history   |
+| application        | the record for one job, with its resume             | version, variant                |
+| tailor             | choosing and wording what an application prints     | customise, optimise             |
+| leave out          | taking a line or entry off one application's resume | hide, cut, remove               |
+| put back           | undoing a leave out                                 | include again                   |
+| reword             | new words for one application                       | rewrite, rephrase               |
+| change             | anything an agent writes                            | edit, suggestion                |
+| waiting for review | a change not yet kept or undone                     | pending, unapproved             |
+| keep               | approving a change, never "on the resume"           | accept, approve                 |
+| undo               | putting back what was there                         | revert, reject, discard changes |
+
+`exclude`, `include` and `pendingChanges` are names in the commands' JSON, not words for prose.
+"Remove" deletes from the profile, "delete" an application, "erase" all data.
 
 ## Sources of Truth
 

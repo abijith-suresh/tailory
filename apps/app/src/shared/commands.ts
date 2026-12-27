@@ -3,7 +3,7 @@
 
 /**
  * What a field holds. A list of words is a choice between them. "long" text can also come from a
- * file or a pipe. "json" fields are the larger edits, given together in `--input`; every other
+ * file or a pipe. "json" fields are the larger changes, given together in `--input`; every other
  * field is a flag.
  */
 export type FieldType =
@@ -140,7 +140,7 @@ ${Object.entries(entries)
 highlights are the bullets. They, keywords, roles and courses are lists of text; the rest is text.
 Write dates as "2022-03", "Mar 2022" or "2022", and "Present" for the end of what still goes on.
 
-All edits are saved together, or none is. Clear a text with "". Ids come from tailory profile get.`;
+All changes are saved together, or none is. Clear a text with "". Ids come from tailory profile get.`;
 
 const PORT: Field = {
   type: "text",
@@ -208,7 +208,7 @@ is ready, then keeps running. Its notes go to stderr.`,
     example: "tailory help application tailor",
   },
   "profile get": {
-    does: "The person's whole career, with an id on every entry and bullet",
+    does: "The profile: the whole career, with an id on every entry and bullet",
     fields: {},
     answers: "profile, in JSON Resume shape without its empty fields, and updatedAt",
     example: "tailory profile get",
@@ -284,7 +284,7 @@ EOF`,
     argument: "id",
     fields: { resume: { type: "switch", help: "Include the resume as it prints" } },
     answers: `the job's fields without the empty ones, tailoring, page, pendingChanges and url.
-pendingChanges counts the edits to this application that wait for the person. Edits to the profile
+pendingChanges counts the changes to this application waiting for review. Changes to the profile
 can wait too, and aren't counted. A rewording has profileText if the profile's text changed after it
 was written`,
     example: "tailory application get <id>",

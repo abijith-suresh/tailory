@@ -102,7 +102,7 @@ const review = (
       verdict === "keep"
         ? { current, pending: { ...pending, accepted: carry(paths, current, pending.accepted) } }
         : { current: carry(paths, pending.accepted, current), pending };
-    const count = `${paths.length} agent ${paths.length === 1 ? "edit" : "edits"}`;
+    const count = `${paths.length} agent ${paths.length === 1 ? "change" : "changes"}`;
     const summary = `${verdict === "keep" ? "Kept" : "Undid"} ${count}`;
     const changeId = writeVersion(ctx, target, before, removed ? null : after, summary);
     return { changeId, removed, ...result };

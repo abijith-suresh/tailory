@@ -4,16 +4,21 @@
 interface Props {
   title: string;
   id?: string;
+  /** The number of a step, shown before the title. */
+  step?: number;
 }
 
-const { title, id } = Astro.props;
+const { title, id, step } = Astro.props;
 ---
 
 <section
   class="split border-b border-line py-6 last:border-b-0 md:items-baseline"
   id={id}
 >
-  <h2 class="text-heading-6 text-balance">{title}</h2>
+  <h2 class="flex items-baseline gap-3 text-heading-6 text-balance">
+    {step && <span class="font-mono text-ui-sm text-fg-muted">{step}</span>}
+    {title}
+  </h2>
   <div class="prose-section space-y-3 text-body-md text-fg-muted">
     <slot />
   </div>

@@ -8,9 +8,18 @@ import {
 } from "@tailory/core";
 import { type Component, For, omit, Show } from "solid-js";
 
+/** What an agent did to a bullet, drawn the way the app marks a change waiting for review. */
+export interface LineMark {
+  reworded?: boolean;
+  /** How many lines were left out under this one. */
+  leftOutAfter?: number;
+}
+
 export interface ResumeDocumentProps extends JSX.HTMLAttributes<HTMLDivElement> {
   design: ResumeDesignSettings;
   resume: ResumeSchema;
+  /** Marks for bullets, by their printed text. */
+  marks?: Record<string, LineMark>;
 }
 
 function renderSectionTitle(
@@ -53,7 +62,8 @@ function renderSectionTitle(
 function renderEntry(
   entry: ResumeEntryModel,
   template: ResumeDesignSettings["template"],
-  accentColor: string
+  accentColor: string,
+  marks: Record<string, LineMark>
 ) {
   const titleClass =
     template === "compact-ats"
@@ -90,9 +100,23 @@ function renderEntry(
         <ul class="resume-document__highlights mt-1 space-y-0.5 text-gray-700">
           <For each={entry.bullets}>
             {(highlight) => (
-              <li class="resume-document__highlight flex gap-2 leading-snug">
+              <li class="resume-document__highlight relative flex gap-2 leading-snug">
                 <span aria-hidden="true">-</span>
-                <span>{highlight}</span>
+                <span class={marks[highlight]?.reworded ? "mark-reworded" : undefined}>
+                  {highlight}
+                </span>
+                <Show when={marks[highlight]?.leftOutAfter}>
+                  {(count) => (
+                    <span class="mark-left-out">
+                      <svg viewBox="0 0 16 16" aria-hidden="true">
+                        <circle cx="4.5" cy="4.5" r="2" />
+                        <circle cx="4.5" cy="11.5" r="2" />
+                        <path d="M6.2 5.7 13.5 12M6.2 10.3 13.5 4" />
+                      </svg>
+                      <Show when={count() > 1}>{count()}</Show>
+                    </span>
+                  )}
+                </Show>
               </li>
             )}
           </For>
@@ -109,7 +133,7 @@ function renderEntry(
 
 const ResumeDocument: Component<ResumeDocumentProps> = (props) => {
   const local = props;
-  const rest = omit(props, "class", "design", "resume");
+  const rest = omit(props, "class", "design", "resume", "marks");
 
   const model = () => buildResumeRenderModel(local.resume, local.design);
   const headerClass = () =>
@@ -161,7 +185,14 @@ const ResumeDocument: Component<ResumeDocumentProps> = (props) => {
               when={section.kind === "text"}
               fallback={
                 <For each={section.entries ?? []}>
-                  {(entry) => renderEntry(entry, local.design.template, local.design.accentColor)}
+                  {(entry) =>
+                    renderEntry(
+                      entry,
+                      local.design.template,
+                      local.design.accentColor,
+                      local.marks ?? {}
+                    )
+                  }
                 </For>
               }
             >

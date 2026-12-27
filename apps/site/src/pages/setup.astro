@@ -7,37 +7,67 @@ import MarketingLayout from "@/layouts/MarketingLayout.astro";
 
 <MarketingLayout
   title="Set up"
-  description="Run Tailory on your computer with npm install -g tailory@dev and tailory ui, connect your coding agent, and review its changes."
+  description="Set up Tailory in five steps: install it and its skill, start it, add your resume, connect your coding agent, and review its changes."
 >
   <PageIntro
     title="Set up Tailory"
-    lead="Tailory runs on your computer. There is no account and no hosted version."
+    lead="Tailory runs on your computer, with no account. Only development builds exist so far, and a new one can change how your data is stored."
   />
   <div class="site-x pb-12 md:pb-16">
-    <ProseSection title="Run it" id="run">
+    <ProseSection step={1} title="Install" id="install">
       <p>
-        You need Node.js 24.19 or later. In a terminal, run both commands to install Tailory and its
-        agent skill. Run them again to update.
+        You need Node.js 24.19 or later. Run both commands in a terminal, and run them again to
+        update.
       </p>
       <Command command="npm install -g tailory@dev" />
       <Command command="npx skills add -g abijith-suresh/tailory" class="mt-3" />
       <p>
-        The second command asks which of your coding agents get the skill. It is a separate tool that
-        sends anonymous usage data to its maker, unless you set <code>DISABLE_TELEMETRY=1</code>.
+        The second adds the skill your coding agent follows, and asks which of your agents get it.
+        It is a separate tool that sends anonymous usage data to its maker, unless you set{" "}
+        <code>DISABLE_TELEMETRY=1</code>.
       </p>
-      <p>Then start it:</p>
+    </ProseSection>
+
+    <ProseSection step={2} title="Start it" id="start">
       <Command command="tailory ui" />
       <p>
-        Tailory starts in the background and opens in your browser at
-        <code>http://127.0.0.1:4413</code>. It answers only on this computer.
+        Tailory starts in the background and opens in your browser at{" "}
+        <code>http://127.0.0.1:4413</code>.
       </p>
       <p>
         <code>tailory server stop</code> stops it. It also stops by itself after 30 minutes with no
-        Tailory tab in view and no agent using it. To run it in your terminal instead, use
-        <code>tailory server run</code> and press Ctrl+C to stop it.
+        Tailory tab in view and no agent using it.
       </p>
+    </ProseSection>
+
+    <ProseSection step={3} title="Add your resume" id="resume">
       <p>
-        Only dev builds exist so far, and a new one can change how Tailory keeps your data.
+        Import a PDF, Word or JSON Resume file, or fill in your profile by hand. Check what import
+        read: some layouts and languages <a href="/faq#import">can’t be read yet</a>.
+      </p>
+    </ProseSection>
+
+    <ProseSection step={4} title="Connect your agent" id="agent">
+      <p>
+        Use Claude Code, Codex, Cursor, Gemini CLI or another agent that runs commands on this
+        computer. Paste it the message from Settings › Agents, which names the command to start
+        with.
+      </p>
+    </ProseSection>
+
+    <ProseSection step={5} title="Tailor and review" id="review">
+      <p>
+        Give the agent a job posting and ask for a tailored resume. Open the application it links
+        to: each change is waiting for review on the printed page. Keep or undo them one at a time
+        or all at once. Nothing in an application changes your profile unless you ask.
+      </p>
+      <p>Then download the resume as a PDF or a JSON Resume file.</p>
+    </ProseSection>
+
+    <ProseSection title="Without an agent" id="by-hand">
+      <p>
+        Start an application from the board. In Tailor, leave out and reword what you like, and fit
+        the resume to 1, 2 or 3 pages.
       </p>
     </ProseSection>
 
@@ -49,38 +79,9 @@ import MarketingLayout from "@/layouts/MarketingLayout.astro";
         <li>Windows: <code>%LOCALAPPDATA%\Tailory</code></li>
       </ul>
       <p>
-        Your data is still there each time you start Tailory. Settings › Data exports everything
-        as one JSON file, or erases it.
+        Settings › Data exports everything as one JSON file, restores from that file, or erases it
+        all.
       </p>
-    </ProseSection>
-
-    <ProseSection title="Connect your agent" id="agent">
-      <p>
-        Your coding agent, such as Claude Code, Codex, Cursor or Gemini CLI, uses Tailory through
-        its command line on the same computer. Settings › Agents in Tailory has a message to paste
-        into it. The message names the command to run, which explains the rest.
-      </p>
-      <p>
-        Then give it a job posting and ask it to tailor your resume. It can set up your profile
-        too.
-      </p>
-    </ProseSection>
-
-    <ProseSection title="Review the changes" id="review">
-      <p>
-        Every change the agent makes waits on the printed page. Open the application, and keep or
-        undo each reworded line or left-out entry, or all of them at once. Nothing in an application
-        changes your profile unless you ask.
-      </p>
-    </ProseSection>
-
-    <ProseSection title="Without an agent" id="by-hand">
-      <p>
-        Import a PDF, DOCX or JSON Resume file into your profile, or fill it in by hand. Start an
-        application from the board, then choose what its resume keeps and fit it to 1, 2 or 3
-        pages.
-      </p>
-      <p>Download each resume as a PDF or a JSON Resume file.</p>
     </ProseSection>
   </div>
 </MarketingLayout>
