@@ -1,6 +1,6 @@
 ---
 // Static picture of an application as the app shows it after an agent tailored it: the review bar
-// over the printed page, with reworded lines marked and a tab where lines were left out.
+// over the printed page, with reworded bullets marked and a tab where bullets were left out.
 import ResumeDocument, { type LineMark } from "@/components/resume/ResumeDocument";
 import {
   createSampleResume,
@@ -37,7 +37,7 @@ const design = resolveResumeDesignSettings({ template: "modern" });
 <figure class="review-preview min-w-0 rounded-2xl bg-surface p-2 ring-1 ring-line md:p-4">
   <figcaption class="sr-only">
     An application for a product designer job at Linear, with an agent’s changes waiting for review:
-    two lines reworded and two left out, each marked on the page, with Undo all and Keep all above
+    two bullets reworded and two left out, each marked on the page, with Undo all and Keep all above
     it.
   </figcaption>
 
@@ -56,7 +56,7 @@ const design = resolveResumeDesignSettings({ template: "modern" });
     <span class="flex min-w-0 flex-[1_1_16rem] items-center gap-3 text-body-sm text-fg-muted">
       <span class="swatch"></span>
       <span>
-        <b class="font-semibold text-fg">Claude Code</b> reworded 2 lines and left out 2 · just now
+        <b class="font-semibold text-fg">Claude Code</b> reworded 2 bullets and left out 2 · just now
       </span>
     </span>
     <span class="chip ml-auto ring-1 ring-line-strong">Undo all</span>

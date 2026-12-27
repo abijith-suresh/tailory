@@ -13,7 +13,7 @@ Paste a job posting into Claude Code, Codex or another coding agent and ask:
 > Tailor my resume for this posting on two pages. Use only what's in my profile and leave the
 > profile alone.
 
-The agent starts an application for the job, leaves out what doesn't help, rewords lines and fits
+The agent starts an application for the job, leaves out what doesn't help, rewords bullets and fits
 two pages. It tells you what it changed and gives you a link, where each change is waiting for
 review. Then download a PDF or a JSON Resume file.
 

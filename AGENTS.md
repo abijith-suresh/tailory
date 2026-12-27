@@ -41,7 +41,8 @@ One word for each idea, the same as in the commands.
 | profile            | the person's whole career                           | master resume, career history   |
 | application        | the record for one job, with its resume             | version, variant                |
 | tailor             | choosing and wording what an application prints     | customise, optimise             |
-| leave out          | taking a line or entry off one application's resume | hide, cut, remove               |
+| bullet             | a point under an entry                              | line, which is a page's length  |
+| leave out          | taking a bullet or entry off one resume             | hide, cut, remove               |
 | put back           | undoing a leave out                                 | include again                   |
 | reword             | new words for one application                       | rewrite, rephrase               |
 | change             | anything an agent writes                            | edit, suggestion                |
