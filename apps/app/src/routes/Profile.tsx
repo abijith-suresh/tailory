@@ -1,17 +1,18 @@
 import { Title } from "@solidjs/meta";
-import { createMemo, Loading } from "solid-js";
+import { Loading } from "solid-js";
 
 import { ProfileEditor } from "../components/profile/ProfileEditor";
 import { EditorSkeleton } from "../components/Skeleton";
+import { live } from "../lib/live";
 import { getProfileState } from "../server/profile-functions";
 
 export default function Profile() {
-  const state = createMemo(() => getProfileState());
+  const [state] = live(() => "", getProfileState);
   return (
     <>
       <Title>Profile · Tailory</Title>
       <Loading fallback={<EditorSkeleton />}>
-        <ProfileEditor initial={state()} />
+        <ProfileEditor state={state()} />
       </Loading>
     </>
   );

@@ -16,6 +16,10 @@ export const loadPdfJs = () => {
     module.GlobalWorkerOptions.workerSrc = worker.default;
     return { module, worker: new module.PDFWorker() };
   });
+  // The next drawing tries again.
+  pdfjs.catch(() => {
+    pdfjs = null;
+  });
   return pdfjs;
 };
 

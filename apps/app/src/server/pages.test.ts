@@ -13,10 +13,9 @@ import {
 import {
   createApplicationFromForm,
   editApplication,
-  getApplicationPdf,
   getBoardView,
+  getCard,
   listApplicationRows,
-  listPageResults,
 } from "./pages";
 import { takeBackChange } from "./review";
 import { freshDatabase } from "./testing/database";
@@ -98,17 +97,8 @@ describe("the Applications screens' server side", () => {
         statusChangedAt: expect.any(String),
         updatedAt: expect.any(String),
         waiting: null,
+        print: expect.any(String),
       });
-    });
-
-    it("gives each application its page result, and only the caller's", async () => {
-      const id = await make("Stripe", "Engineer");
-      const results = await listPageResults(ada, [id, "someone-elses"]);
-      expect(Object.keys(results)).toEqual([id]);
-      expect(results[id]).toMatchObject({ pagesNeeded: 1, fits: true, message: "1 page" });
-
-      updateApplication(ada, id, { pageTarget: 1 });
-      expect((await listPageResults(ada, [id]))[id]?.message).toBe("1 page, fits");
     });
   });
 
@@ -183,18 +173,44 @@ describe("the Applications screens' server side", () => {
       expect(same).toMatchObject({ ok: true, value: { changeId: null } });
     });
 
-    it("prints a card's PDF for its thumbnail, only for the caller's applications", async () => {
+    it("prints a card's resume, and says how it falls on its pages", async () => {
       const id = await make("Stripe", "Engineer");
-      const pdf = await getApplicationPdf(ada, id);
-      expect(
-        Buffer.from(pdf ?? "", "base64")
-          .subarray(0, 5)
-          .toString()
-      ).toBe("%PDF-");
-      expect(await getApplicationPdf(ada, id)).toBe(pdf);
-      expect(await getApplicationPdf(ada, "someone-elses")).toBeNull();
+      const card = await getCard(ada, id);
+      expect(card?.page.message).toBe("1 page");
+      expect(card?.print).toBe(getBoardView(ada).rows[0]?.print);
+      expect(Buffer.from(card?.pdf ?? "", "base64").toString("latin1")).toMatch(/^%PDF-/);
+
+      updateApplication(ada, id, { pageTarget: 1 });
+      expect((await getCard(ada, id))?.page.message).toBe("1 page, fits");
+      expect(await getCard(ada, "someone-elses")).toBeNull();
       replaceProfile(ada, structuredClone(EMPTY_RESUME));
-      expect(await getApplicationPdf(ada, id)).toBeNull();
+      expect(await getCard(ada, id)).toBeNull();
+    });
+
+    it("has a card print again only when its resume changed", async () => {
+      const [line, other] = bullets.map(({ id }) => id);
+      const full = await make("Stripe", "Engineer");
+      const without = await make("Linear", "Engineer");
+      updateApplication(ada, without, { excluded: [line ?? ""] });
+      const prints = () =>
+        Object.fromEntries(getBoardView(ada).rows.map((row) => [row.id, row.print]));
+      const before = prints();
+
+      updateApplication(ada, full, { status: "applied", notes: "Call on Monday" });
+      expect(prints()).toEqual(before);
+      const reword = (id: string | undefined, text: string) =>
+        updateProfile(ada, (resume) => {
+          for (const entry of resume.work?.[0]?.highlights ?? [])
+            if (entry.id === id) entry.text = text;
+          return resume;
+        });
+      reword(line, "Only one of them prints this");
+      expect(prints()).toEqual({
+        ...before,
+        [full]: expect.not.stringMatching(before[full] ?? ""),
+      });
+      reword(other, "Both print this");
+      expect(prints()[without]).not.toBe(before[without]);
     });
   });
 

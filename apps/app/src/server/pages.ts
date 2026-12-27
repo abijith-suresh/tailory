@@ -8,8 +8,6 @@ import {
   indexProfileItems,
   isExcludable,
   RESUME_SECTION_KEYS,
-  ResumeExportValidationError,
-  type ResumeSchema,
   type ResumeSectionKey,
   readProfileText,
   sameText,
@@ -32,7 +30,8 @@ import {
   listChanges,
   updateApplication,
 } from "./data";
-import { fitApplicationResult, type PageResult, printApplication } from "./render";
+import { printedInTurn, printKey } from "./prints";
+import type { PageResult } from "./render";
 import { itemText, SECTION_LABELS, str } from "./resume-words";
 import { type ReviewItem, reviewApplication, reviewApplications } from "./review";
 
@@ -59,6 +58,8 @@ export type ApplicationRow = Pick<
   | "updatedAt"
 > & {
   waiting: Waiting | null;
+  /** Differs whenever the resume prints differently; see prints.ts. */
+  print: string;
 };
 
 /** The rows of the home screen, most recently changed first. Archived ones only when asked. */
@@ -71,8 +72,11 @@ export const listApplicationRows = (
     archived: options.showArchived ? undefined : false,
   });
   const waiting = reviewApplications(ctx);
-  return applications.map(
-    ({ id, company, role, status, outcome, offer, archived, statusChangedAt, updatedAt }) => ({
+  const { resume: profile } = getProfile(ctx);
+  return applications.map((application) => {
+    const { id, company, role, status, outcome, offer, archived, statusChangedAt, updatedAt } =
+      application;
+    return {
       id,
       company,
       role,
@@ -83,8 +87,9 @@ export const listApplicationRows = (
       statusChangedAt,
       updatedAt,
       waiting: waitingOf(waiting[id]),
-    })
-  );
+      print: printKey(profile, application),
+    };
+  });
 };
 
 /**
@@ -101,58 +106,11 @@ export const getBoardView = (ctx: ReadContext) => {
   return { rows };
 };
 
-// Fitting measures the resume with pdfmake, ~100 ms or more each, so the list's page results are
-// kept per process. The key holds both change times, so an edit to either misses the cache.
-const PAGE_CACHE_SIZE = 500;
-const pageCache = new Map<string, PageResult>();
+/** How a card's resume prints, as `print` of its row says. */
+export type Card = { print: string; pdf: string; page: PageResult };
 
-const cachedPage = async (
-  profile: { resume: ResumeSchema; updatedAt: string | null },
-  application: ApplicationRecord
-) => {
-  const key = `${application.id}|${application.updatedAt}|${profile.updatedAt ?? ""}`;
-  const hit = pageCache.get(key);
-  if (hit) {
-    // Refresh its place, so the cache drops the least recently used.
-    pageCache.delete(key);
-    pageCache.set(key, hit);
-    return hit;
-  }
-  const { page } = await fitApplicationResult(profile.resume, application);
-  pageCache.set(key, page);
-  if (pageCache.size > PAGE_CACHE_SIZE) {
-    pageCache.delete(pageCache.keys().next().value as string);
-  }
-  return page;
-};
-
-/** The page result of each of the user's applications in `ids`; ids they don't have are left out. */
-export const listPageResults = async (
-  ctx: ReadContext,
-  ids: readonly string[]
-): Promise<Record<string, PageResult>> => {
-  const wanted = new Set(ids.slice(0, 500));
-  if (wanted.size === 0) return {};
-  const profile = getProfile(ctx);
-  const applications = listApplications(ctx);
-  const results: Record<string, PageResult> = {};
-  for (const application of applications) {
-    if (wanted.has(application.id))
-      results[application.id] = await cachedPage(profile, application);
-  }
-  return results;
-};
-
-// The board draws page one of each card's PDF. Printing costs as much as fitting, so the PDFs
-// are kept too, fewer of them, under the same key.
-const PDF_CACHE_SIZE = 100;
-const pdfCache = new Map<string, string>();
-
-/**
- * The PDF of the user's application `id` as it prints, base64, for the board's thumbnail. Null
- * for an id the user doesn't have, or a resume with nothing to print.
- */
-export const getApplicationPdf = async (ctx: ReadContext, id: string): Promise<string | null> => {
+/** Null for an id the user doesn't have, or a resume with nothing to print. */
+export const getCard = async (ctx: ReadContext, id: string): Promise<Card | null> => {
   let application: ApplicationRecord;
   try {
     application = getApplication(ctx, id);
@@ -160,26 +118,9 @@ export const getApplicationPdf = async (ctx: ReadContext, id: string): Promise<s
     if (error instanceof DataError) return null;
     throw error;
   }
-  const profile = getProfile(ctx);
-  const key = `${application.id}|${application.updatedAt}|${profile.updatedAt ?? ""}`;
-  const hit = pdfCache.get(key);
-  if (hit) {
-    pdfCache.delete(key);
-    pdfCache.set(key, hit);
-    return hit;
-  }
-  let printed: Awaited<ReturnType<typeof printApplication>>;
-  try {
-    printed = await printApplication(profile.resume, application);
-  } catch (error) {
-    if (error instanceof ResumeExportValidationError) return null;
-    throw error;
-  }
-  const pdf = Buffer.from(printed.pdf).toString("base64");
-  pdfCache.set(key, pdf);
-  pageCache.set(key, printed.page);
-  if (pdfCache.size > PDF_CACHE_SIZE) pdfCache.delete(pdfCache.keys().next().value as string);
-  return pdf;
+  const { resume: profile } = getProfile(ctx);
+  const { pdf, page } = await printedInTurn(profile, application);
+  return pdf === null ? null : { print: printKey(profile, application), pdf, page };
 };
 
 // ── Writes ───────────────────────────────────────────────────────────────────────────────────

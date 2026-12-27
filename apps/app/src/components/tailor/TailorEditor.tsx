@@ -8,11 +8,24 @@ import {
   tidyWording,
   writeProfileText,
 } from "@tailory/core";
-import { createMemo, createSignal, createStore, flush, onSettled, Show, snapshot } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createStore,
+  flush,
+  onSettled,
+  Show,
+  snapshot,
+  untrack,
+} from "solid-js";
 
 import { createEditQueue } from "../../lib/edit-queue";
+import { sameJson } from "../../lib/edits";
+import { stopped } from "../../lib/live";
 import { play, prefersReducedMotion } from "../../lib/motion";
-import { dismissToast, toast } from "../../lib/toast";
+import { failedSaveToast, toast } from "../../lib/toast";
+import { keepUnsaved } from "../../lib/unsaved";
 import { changeApplication, getDownloadUrl } from "../../server/functions";
 import type { ApplicationEditInput } from "../../server/pages";
 import type { PrintedPreview } from "../../server/render";
@@ -106,10 +119,11 @@ const isWebAddress = (value: string) => !value.trim() || /^https?:\/\/\S+\.\S+/i
  * to a page count. Every edit shows at once and saves in the background, logged as yours, with a
  * red toast and Retry when a save fails.
  */
-export function TailorEditor(props: { initial: TailorState }) {
-  const id = props.initial.application.id;
-  const [profile, setProfile] = createStore(structuredClone(props.initial.profile));
-  const [tailoring, setTailoring] = createStore<Tailoring>(fromState(props.initial));
+export function TailorEditor(props: { state: TailorState }) {
+  const first = untrack(() => props.state);
+  const id = first.application.id;
+  const [profile, setProfile] = createStore(structuredClone(first.profile));
+  const [tailoring, setTailoring] = createStore<Tailoring>(fromState(first));
   const [printed, setPrinted] = createSignal<TailorPreview | undefined>(undefined);
   const [open, setOpen] = createSignal<string | null>(null);
   const [jobOpen, setJobOpen] = createSignal(false);
@@ -150,11 +164,10 @@ export function TailorEditor(props: { initial: TailorState }) {
   };
 
   // ── Saving ───────────────────────────────────────────────────────────────────────────────
-  let errorToast: number | null = null;
   // What each line's wording was last sent as, so closing a box without a change sends nothing.
-  const sent = new Map<string, string>(
-    props.initial.application.rewordings.map((r) => [`${r.itemId}:${r.field}`, r.text])
-  );
+  let sent = new Map<string, string>();
+  /** The line whose words are being typed. They are sent when its box closes. */
+  let typing: { itemId: string; field: string } | null = null;
 
   const queue = createEditQueue<SaveEdit>({
     send: async (save) => {
@@ -168,24 +181,10 @@ export function TailorEditor(props: { initial: TailorState }) {
             });
       return result.ok ? { ok: true } : { ok: false, error: result.error };
     },
-    onStatus: (status) => {
-      if (status === "error" && errorToast === null) {
-        errorToast = toast("Couldn’t save your last change. It’s only in this tab for now.", {
-          tone: "error",
-          action: {
-            label: "Retry",
-            run: () => {
-              errorToast = null;
-              void queue.retry();
-            },
-          },
-        });
-      }
-      if (status === "saved" && errorToast !== null) {
-        dismissToast(errorToast);
-        errorToast = null;
-      }
-    },
+    onStatus: failedSaveToast(
+      "Couldn’t save your last change. It’s only in this tab for now.",
+      () => queue.retry()
+    ),
     onSaved: (save) => {
       if (save.kind !== "profile") return;
       // The profile has the words now; the application no longer needs its own.
@@ -217,6 +216,7 @@ export function TailorEditor(props: { initial: TailorState }) {
       edited();
     },
     setWording(itemId, field, text) {
+      typing = { itemId, field };
       const profileText = profileTextOf(profile, itemId, field);
       update((draft) => {
         draft.rewordings = reword(draft.rewordings, itemId, field, text, profileText, true);
@@ -224,6 +224,7 @@ export function TailorEditor(props: { initial: TailorState }) {
       edited();
     },
     commitWording(itemId, field, toProfile) {
+      typing = null;
       const profileText = profileTextOf(profile, itemId, field);
       const typed = findWording(tailoring.rewordings, itemId, field)?.text;
       const item = indexProfileItems(profile).get(itemId);
@@ -546,20 +547,47 @@ export function TailorEditor(props: { initial: TailorState }) {
     await go();
   };
 
+  // ── Keeping up ───────────────────────────────────────────────────────────────────────────
+  // What was changed elsewhere. It comes only while nothing here is unsaved. A detail that can't
+  // be saved as it is typed stays.
+  createEffect(
+    () => props.state,
+    (state) => {
+      const before = { profile: snapshot(profile), draft: draftOf(snapshot(tailoring)) };
+      const kept = Object.keys(jobErrors()).map((field) => [field, tailoring[field as JobField]]);
+      const next: Tailoring = { ...fromState(state), ...Object.fromEntries(kept) };
+      sent = new Map(next.rewordings.map((r) => [`${r.itemId}:${r.field}`, r.text]));
+      if (state === first) return;
+      setProfile(() => structuredClone(state.profile));
+      setTailoring(() => next);
+      flush();
+      if (!sameJson(before, { profile: state.profile, draft: draftOf(next) })) {
+        setSeam(false);
+        void printNow();
+      }
+    }
+  );
+  // A preview that failed because the server stopped prints once it is back.
+  createEffect(stopped, (start, before) => {
+    if (before && !start) void printNow();
+  });
+
   onSettled(() => {
     void printNow();
-    const warn = (event: BeforeUnloadEvent) => {
-      if (queue.pending() || jobTimers.size > 0) event.preventDefault();
-    };
-    window.addEventListener("beforeunload", warn);
+    const done = keepUnsaved({
+      pending: () => typing !== null || jobTimers.size > 0 || queue.pending(),
+      save: () => {
+        if (typing) actions.commitWording(typing.itemId, typing.field, false);
+        flushJob();
+        return queue.retry();
+      },
+    });
     return () => {
-      window.removeEventListener("beforeunload", warn);
+      done();
       clearTimeout(previewTimer);
       clearTimeout(momentTimer);
       previewRun++;
       momentRun++;
-      flushJob();
-      void queue.flush();
     };
   });
 

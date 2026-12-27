@@ -4,13 +4,7 @@
 
 import { eraseData, exportFile } from "./actions";
 import { createDownloadPath } from "./downloads";
-import {
-  createApplicationFromForm,
-  editApplication,
-  getApplicationPdf,
-  getBoardView,
-  listPageResults,
-} from "./pages";
+import { createApplicationFromForm, editApplication, getBoardView, getCard } from "./pages";
 import { undoFromSettings } from "./restore";
 import { asUser, getDb } from "./state";
 
@@ -21,14 +15,9 @@ export async function getBoard() {
   return getBoardView(asUser());
 }
 
-/** An application's PDF as it prints, base64, for its card's thumbnail; null if nothing prints. */
-export async function getCardPdf(id: string) {
-  return getApplicationPdf(asUser(), String(id));
-}
-
-/** Page results for the cards on the board, by application id. */
-export async function getPageResults(ids: string[]) {
-  return listPageResults(asUser(), Array.isArray(ids) ? ids.map(String) : []);
+/** What a card shows of an application's resume: its PDF, base64, and how it falls on its pages. */
+export async function getCardPrint(id: string) {
+  return getCard(asUser(), String(id));
 }
 
 /**

@@ -1,15 +1,17 @@
 import "./styles/index.css";
 
 import { Link, Meta, Title } from "@solidjs/meta";
-import { createRouter, useLocation } from "@solidjs/router";
+import { createRouter, useBeforeLeave, useLocation } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createEffect, lazy, onSettled } from "solid-js";
+import { createEffect, Errored, lazy, onSettled } from "solid-js";
 
 import { AppHeader } from "./components/AppHeader";
+import { PageProblem } from "./components/PageProblem";
 import { Toaster } from "./components/Toaster";
-import { keepPresence } from "./lib/presence";
-import { syncThemeColor, themeColor } from "./lib/theme";
+import { isOutdated, keepUp } from "./lib/live";
+import { followTheme, themeColor } from "./lib/theme";
 import { clearToasts } from "./lib/toast";
+import { saveAll, unsaved } from "./lib/unsaved";
 import Application from "./routes/Application";
 import Home from "./routes/Home";
 import NotFound from "./routes/NotFound";
@@ -45,14 +47,40 @@ function Shell(props: { children?: JSX.Element }) {
 
   // Runs in the browser only: the server can't know the pinned theme.
   onSettled(() => {
-    syncThemeColor();
-    return keepPresence();
+    const stops = [followTheme(), keepUp()];
+    const onUnload = (event: BeforeUnloadEvent) => {
+      if (unsaved()) event.preventDefault();
+    };
+    const onHidden = () => {
+      if (document.hidden) void saveAll();
+    };
+    window.addEventListener("beforeunload", onUnload);
+    document.addEventListener("visibilitychange", onHidden);
+    return () => {
+      window.removeEventListener("beforeunload", onUnload);
+      document.removeEventListener("visibilitychange", onHidden);
+      for (const stop of stops) stop();
+    };
+  });
+
+  // The next page waits until this one is saved. When it can't be, this one stays, and has said so.
+  useBeforeLeave((leave) => {
+    // On Back and Forward the address has changed already, and `to` is only how far.
+    const { pathname } =
+      typeof leave.to === "number" ? window.location : new URL(leave.to, window.location.href);
+    if (pathname === leave.from.pathname || !unsaved()) return;
+    leave.preventDefault();
+    void saveAll().then(() => {
+      if (!unsaved()) leave.retry(true);
+    });
   });
 
   createEffect(
     () => location.pathname,
     (_pathname, previous) => {
-      if (previous !== undefined) clearToasts();
+      if (previous === undefined) return;
+      if (isOutdated()) window.location.reload();
+      clearToasts();
     }
   );
 
@@ -82,7 +110,9 @@ function Shell(props: { children?: JSX.Element }) {
       </a>
       <AppHeader pathname={location.pathname} />
       <main id="main" class="app-main page-x" tabindex="-1">
-        {props.children}
+        <Errored fallback={(error, retry) => <PageProblem error={error()} retry={retry} />}>
+          {props.children}
+        </Errored>
       </main>
       <Toaster />
     </>

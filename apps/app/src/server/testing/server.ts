@@ -8,23 +8,26 @@ import { fileURLToPath } from "node:url";
 import { expect, vi } from "vitest";
 
 import { main } from "../../client/commands";
-import type { Failure, ServerInfo } from "../../protocol";
+import { type Failure, PRESENCE_PATH, type ServerInfo } from "../../protocol";
 import type { CommandName } from "../../shared/commands";
 import { build, resolveConfig, serverFile, version } from "../../shared/runtime";
 import { type Db, openDatabase } from "../db";
 import { DOWNLOAD_PATH, handleDownload } from "../downloads";
 import { createTailoryServer } from "../http";
+import { checkIn } from "../presence";
 import { resetState, setState } from "../state";
 import { argumentsFor } from "./arguments";
 
 // Tailory's real HTTP server on a fresh data folder, announced in server.json so that `tailory`
-// commands find it. Pages aren't rendered: downloads work, and any other page is a 404.
+// commands find it. Pages aren't rendered: downloads and checking in work, and any other page is a 404.
 
 const page = async (req: IncomingMessage, res: ServerResponse) => {
   const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
   const response = url.pathname.startsWith(DOWNLOAD_PATH)
     ? await handleDownload(new Request(url, { method: req.method }))
-    : new Response("Not found", { status: 404 });
+    : url.pathname === PRESENCE_PATH
+      ? Response.json(checkIn())
+      : new Response("Not found", { status: 404 });
   res.writeHead(response.status, Object.fromEntries(response.headers));
   if (response.body) Readable.fromWeb(response.body as never).pipe(res);
   else res.end();

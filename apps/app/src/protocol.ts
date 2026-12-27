@@ -11,7 +11,7 @@ export const DEFAULT_PORT = 4413;
 export const AGENT_PATH = "/cli/";
 /** Answers once the server has finished its work and closed its data, with what it left undone. */
 export const STOP_PATH = "/stop";
-/** Any request keeps the server awake. This one does nothing else. */
+/** An open page checks in here, which also keeps the server awake; see src/server/presence.ts. */
 export const PRESENCE_PATH = "/presence";
 
 export const KEY_HEADER = "x-tailory-key";

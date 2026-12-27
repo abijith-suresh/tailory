@@ -11,7 +11,6 @@ import {
   formatDateRange,
   indexProfileItems,
   listLines,
-  ResumeExportValidationError,
   type ResumeSchema,
   readProfileText,
   resolveResumeDesignSettings,
@@ -27,7 +26,8 @@ import {
   getProfile,
 } from "./data";
 import type { WriteResult } from "./pages";
-import { fitApplicationResult, type PageResult, printApplication } from "./render";
+import { printed } from "./prints";
+import type { PageResult } from "./render";
 import { entriesOf, isEntrySection, itemText, str } from "./resume-words";
 import { type ReviewItem, reviewApplication } from "./review";
 
@@ -187,26 +187,14 @@ export const getApplicationPage = async (
   }
   const { resume: profile, updatedAt } = getProfile(ctx);
 
-  let fitted: Awaited<ReturnType<typeof fitApplicationResult>>;
-  let pdf: string | null = null;
-  let printError: string | null = null;
-  try {
-    const printed = await printApplication(profile, application);
-    fitted = printed;
-    pdf = Buffer.from(printed.pdf).toString("base64");
-  } catch (error) {
-    if (!(error instanceof ResumeExportValidationError)) throw error;
-    printError = error.message;
-    fitted = await fitApplicationResult(profile, application);
-  }
+  const { resume, page, pdf, problem } = await printed(profile, application);
 
   let tightenFits: boolean | null = null;
-  if (pdf && !fitted.page.fits && !application.autoFit) {
-    const tight = await fitApplicationResult(profile, { ...application, autoFit: true });
-    tightenFits = tight.page.fits;
+  if (pdf && !page.fits && !application.autoFit) {
+    tightenFits = (await printed(profile, { ...application, autoFit: true })).page.fits;
   }
 
-  const order = printOrder(profile, application, fitted.resume);
+  const order = printOrder(profile, application, resume);
   const review = reviewApplication(ctx, id).map((item) => ({
     ...item,
     spot: spotFor(item, order, profile),
@@ -214,9 +202,9 @@ export const getApplicationPage = async (
 
   return {
     application,
-    page: pdf ? fitted.page : null,
+    page: pdf ? page : null,
     pdf,
-    printError,
+    printError: problem,
     profileEmpty: updatedAt === null,
     tightenFits,
     review,

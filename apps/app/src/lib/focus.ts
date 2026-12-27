@@ -1,4 +1,6 @@
-// Focus helpers shared by the dialogs, popovers and the preview drawer.
+// Focus helpers for the pages, dialogs, popovers and the preview drawer.
+
+import { flush } from "solid-js";
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -49,4 +51,31 @@ export const trapTab = (event: KeyboardEvent, root: HTMLElement) => {
 export const focusIsAdrift = (within?: Element | null) => {
   const at = document.activeElement;
   return !at || at === document.body || Boolean(within?.contains(at));
+};
+
+/** Makes a change to the page that leaves the element the person is in where it is on the screen. */
+export const inPlace = (change: () => void) => {
+  const element = document.activeElement;
+  const top = element?.getBoundingClientRect().top ?? 0;
+  change();
+  flush();
+  if (!element?.isConnected || element === document.body) return;
+  let scroller = element.parentElement;
+  while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) {
+    scroller = scroller.parentElement;
+  }
+  const moved = element.getBoundingClientRect().top - top;
+  if (moved) (scroller ?? document.documentElement).scrollTop += moved;
+};
+
+/**
+ * Whether `next` has the text of the field the person is in fewer times than `now`: someone changed
+ * or removed it.
+ */
+export const takesTextAway = (now: unknown, next: unknown) => {
+  const field = document.activeElement;
+  if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return false;
+  const text = JSON.stringify(field.value);
+  const times = (data: unknown) => JSON.stringify(data).split(text).length;
+  return times(next) < times(now);
 };

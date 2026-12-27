@@ -17,7 +17,7 @@ const glyphs = (page: CardPage) => {
  * A card's page result: "1 page", or "3 lines over 1 page" in the over colour. The words say it
  * all; the page outlines are decoration.
  */
-export function PageFit(props: { page: CardPage | null | undefined }) {
+export function PageFit(props: { page: CardPage | null }) {
   return (
     <Show
       when={props.page}

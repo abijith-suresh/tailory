@@ -8,8 +8,6 @@ type ResumeSheetsProps = {
   pages: readonly DrawnPage[];
   /** Says what the pages are of, for screen readers. */
   label: string;
-  /** Dims the pages while a newer version is on its way. */
-  stale?: boolean;
   pageTarget: number | null;
   fits: boolean;
   linesOver: number;
@@ -43,12 +41,7 @@ export function ResumeSheets(props: ResumeSheetsProps) {
     props.pageTarget !== null && !props.fits && index >= props.pageTarget;
 
   return (
-    <div
-      class={["sheets", { "sheets--stale": Boolean(props.stale) }]}
-      role="group"
-      aria-label={props.label}
-      aria-busy={props.stale ? "true" : "false"}
-    >
+    <div class="sheets" role="group" aria-label={props.label}>
       <Show
         when={props.pages.length > 0}
         fallback={

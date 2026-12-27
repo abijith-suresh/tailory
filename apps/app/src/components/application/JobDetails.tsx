@@ -1,9 +1,10 @@
 import type { ApplicationOutcome, ApplicationStatus } from "@tailory/core";
-import { createEffect, createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, onSettled, Show } from "solid-js";
 
 import { fullTime, timeAgo } from "../../lib/applications";
 import { createAutosave } from "../../lib/autosave";
-import { toast } from "../../lib/toast";
+import { failedSaveToast } from "../../lib/toast";
+import { keepUnsaved } from "../../lib/unsaved";
 import type { ApplicationRecord } from "../../server/data";
 import type { PageResult } from "../../server/render";
 import { Icon } from "../Icon";
@@ -47,25 +48,24 @@ export function JobDetails(props: JobDetailsProps) {
 
   const autosave = createAutosave({
     save: async () => ((await props.saveNotes(notes())) ? "saved" : "failed"),
-    onStatus: (status) => {
-      if (status === "error") {
-        toast("Couldn’t save your notes. They’re still here.", {
-          tone: "error",
-          action: { label: "Retry", run: () => void autosave.flush() },
-        });
-      }
-    },
+    onStatus: failedSaveToast(
+      "Couldn’t save your notes. They’re still here.",
+      () => void autosave.flush()
+    ),
   });
-  // An undo can change the notes under this field. What is being typed stays.
+  // The notes can change under this field. What is being typed stays.
   createEffect(
     () => props.application.notes,
     (saved) => {
       if (!autosave.pending()) setNotes(saved);
     }
   );
-  onCleanup(() => {
-    void autosave.flush();
-    autosave.dispose();
+  onSettled(() => {
+    const done = keepUnsaved({ pending: autosave.pending, save: autosave.flush });
+    return () => {
+      done();
+      autosave.dispose();
+    };
   });
 
   const targets = () => {

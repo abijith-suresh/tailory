@@ -1,15 +1,7 @@
 import { Title } from "@solidjs/meta";
 import { useNavigate, useParams } from "@solidjs/router";
 import { isServer } from "@solidjs/web";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  isPending,
-  Loading,
-  refresh,
-  Show,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, Loading, Show } from "solid-js";
 
 import { JobDetails, type StatusMove } from "../components/application/JobDetails";
 import { MarkLayer, type PlacedMark } from "../components/application/MarkLayer";
@@ -31,9 +23,10 @@ import {
   OutcomeTag,
   StatusTag,
 } from "../components/StatusTag";
+import { live } from "../lib/live";
 import { indexRuns, placeSpot, textLeft } from "../lib/pdf-marks";
 import { type DrawnPage, drawPdf } from "../lib/pdf-pages";
-import { toast } from "../lib/toast";
+import { toast, UNREACHABLE } from "../lib/toast";
 import { deleteApplicationById, getApplicationPageView } from "../server/application-functions";
 import type { ApplicationPage, PlacedItem } from "../server/application-page";
 import { changeApplication, getDownloadUrl } from "../server/functions";
@@ -42,7 +35,7 @@ import { undoLoggedChange } from "../server/review-functions";
 
 export default function Application() {
   const params = useParams<{ id: string }>();
-  const screen = createMemo(() => getApplicationPageView(params.id));
+  const [screen, reload] = live(() => params.id, getApplicationPageView);
 
   return (
     <Loading fallback={<ApplicationSkeleton />}>
@@ -70,11 +63,7 @@ export default function Application() {
         {(view) => (
           // A new id is a new screen: nothing from the last application carries over.
           <Show when={view().application.id} keyed>
-            <ApplicationScreen
-              view={view()}
-              pending={isPending(() => screen())}
-              reload={() => refresh(screen)}
-            />
+            <ApplicationScreen view={view()} reload={reload} />
           </Show>
         )}
       </Show>
@@ -84,11 +73,7 @@ export default function Application() {
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
-function ApplicationScreen(props: {
-  view: ApplicationPage;
-  pending: boolean;
-  reload: () => Promise<unknown>;
-}) {
+function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise<unknown> }) {
   const navigate = useNavigate();
   const app = () => props.view.application;
   const id = () => app().id;
@@ -97,6 +82,8 @@ function ApplicationScreen(props: {
   // ── The pages ──────────────────────────────────────────────────────────────────────────────
   const [pages, setPages] = createSignal<DrawnPage[]>([]);
   const [drawError, setDrawError] = createSignal(false);
+  /** The PDF the pages show, or the one that couldn't be drawn. */
+  const [drawnPdf, setDrawnPdf] = createSignal<string | null>(null);
   // Drawn in the browser only. The effect is made on the server too, so both sides make the
   // same computations and hydration lines up; only its body is skipped there.
   let drawing = 0;
@@ -106,8 +93,11 @@ function ApplicationScreen(props: {
       if (current !== drawing) return;
       setDrawError(false);
       setPages(drawn);
+      setDrawnPdf(pdf);
     } catch {
-      if (current === drawing) setDrawError(true);
+      if (current !== drawing) return;
+      setDrawError(true);
+      setDrawnPdf(pdf);
     }
   };
   createEffect(
@@ -116,7 +106,10 @@ function ApplicationScreen(props: {
       if (isServer) return;
       const current = ++drawing;
       if (pdf) void draw(pdf, current);
-      else setPages([]);
+      else {
+        setPages([]);
+        setDrawnPdf(null);
+      }
     }
   );
 
@@ -133,7 +126,7 @@ function ApplicationScreen(props: {
       else await props.reload();
       return result.ok ? result.value : null;
     } catch {
-      toast("Couldn’t reach Tailory. Check that it’s running and try again.", { tone: "error" });
+      toast(UNREACHABLE, { tone: "error" });
       return null;
     } finally {
       setBusy(false);
@@ -160,7 +153,7 @@ function ApplicationScreen(props: {
       const place = marksHidden() ? null : item.spot && placeSpot(index(), item.spot);
       if (place) marks.push({ item, place });
       // While the pages are still being drawn, where a change goes isn't known.
-      else if (!item.spot || pages().length > 0 || !props.view.pdf) chips.push(item);
+      else if (!item.spot || marksHidden() || drawnPdf() === props.view.pdf) chips.push(item);
     }
     return { marks, chips };
   });
@@ -230,6 +223,8 @@ function ApplicationScreen(props: {
       }
       setConfirmDelete(false);
       navigate("/");
+    } catch {
+      toast(UNREACHABLE, { tone: "error" });
     } finally {
       setBusy(false);
     }
@@ -426,7 +421,6 @@ function ApplicationScreen(props: {
             <ResumeSheets
               pages={pages()}
               label={`Resume for ${name()}, as it will print`}
-              stale={props.pending}
               pageTarget={props.view.page?.pageTarget ?? null}
               fits={props.view.page?.fits ?? true}
               linesOver={props.view.page?.linesOver ?? 0}

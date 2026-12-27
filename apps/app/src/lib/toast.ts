@@ -10,6 +10,9 @@ import { createSignal } from "solid-js";
 
 import { duration } from "./motion";
 
+/** What a page says when the server didn't answer. */
+export const UNREACHABLE = "Couldn’t reach Tailory. Check that it’s running and try again.";
+
 export type ToastAction = { label: string; run: () => void };
 
 export type ToastOptions = {
@@ -85,6 +88,26 @@ export function dismissToast(id: number) {
   commit(current.map((toast) => (toast.id === id ? { ...toast, leaving: true } : toast)));
   setTimeout(() => commit(current.filter((toast) => toast.id !== id)), duration("exit") + 20);
 }
+
+/**
+ * The toast for saves that fail. Give it each status of the save: it shows on "error", with Retry,
+ * and goes once a save works.
+ */
+export const failedSaveToast = (message: string, retry: () => void) => {
+  let shown: number | null = null;
+  return (status: string) => {
+    if (status === "error") {
+      shown = toast(message, {
+        tone: "error",
+        action: { label: "Retry", run: retry },
+      });
+    }
+    if (status === "saved" && shown !== null) {
+      dismissToast(shown);
+      shown = null;
+    }
+  };
+};
 
 /** Runs the toast's action, then dismisses it. */
 export function actOnToast(id: number) {

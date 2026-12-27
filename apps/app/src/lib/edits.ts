@@ -130,6 +130,26 @@ export const carry = (paths: readonly Path[], from: Tree, onto: Tree): Tree =>
   paths.reduce((tree, path) => carryPath(path, from, tree) as Tree, onto);
 
 /**
+ * `theirs` with what changed from `base` to `mine` on top, and where the two changed the same thing
+ * differently: `before` is theirs, `after` is mine.
+ */
+export const merge = (base: Tree, mine: Tree, theirs: Tree): { merged: Tree; clashes: Edit[] } => {
+  const others = diff(base, theirs).map(({ path }) => path);
+  // A line changed here in an entry that is gone there brings the whole entry.
+  const paths = diff(base, mine).map(({ path }) =>
+    others.reduce(
+      (whole, other) => (overlaps(whole, other) && other.length < whole.length ? other : whole),
+      path
+    )
+  );
+  const merged = carry(paths, mine, theirs);
+  const clashes = diff(theirs, merged).filter(({ path }) =>
+    others.some((other) => overlaps(other, path))
+  );
+  return { merged, clashes };
+};
+
+/**
  * `document` with the edits from `before` to `after` taken back. What has changed again since
  * stays as it is.
  */

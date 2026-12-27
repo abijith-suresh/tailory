@@ -1,17 +1,18 @@
 import { Title } from "@solidjs/meta";
-import { createMemo, Loading, Show } from "solid-js";
+import { Loading, Show } from "solid-js";
 import { LinkButton } from "../components/Button";
 import { Board } from "../components/board/Board";
 import { EmptyState } from "../components/EmptyState";
 import { FirstRun } from "../components/FirstRun";
 import { NewApplication } from "../components/NewApplication";
 import { BoardSkeleton } from "../components/Skeleton";
+import { live } from "../lib/live";
 import { getBoard } from "../server/functions";
 import { isFirstRun } from "../server/settings-functions";
 
 /** A fresh install (no profile, no applications) gets the first-run screen instead. */
 export default function Home() {
-  const firstRun = createMemo(() => isFirstRun());
+  const [firstRun] = live(() => "", isFirstRun);
   return (
     <Loading fallback={<BoardLoading />}>
       <Show when={!firstRun()} fallback={<FirstRun />}>
@@ -22,7 +23,7 @@ export default function Home() {
 }
 
 function Applications() {
-  const board = createMemo(() => getBoard());
+  const [board] = live(() => "", getBoard);
 
   return (
     <>

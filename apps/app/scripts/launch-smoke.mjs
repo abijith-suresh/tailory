@@ -128,7 +128,7 @@ const processes = () =>
 /** A visible tab checking in. */
 const checkIn = async (url) => {
   try {
-    return (await fetch(`${url}/presence`, { method: "POST" })).status === 204;
+    return (await fetch(`${url}/presence`, { method: "POST" })).ok;
   } catch {
     return false;
   }

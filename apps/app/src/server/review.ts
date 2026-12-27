@@ -287,7 +287,7 @@ const describeBasics = ([, field = "", id]: Path, { before, after }: Change): Wo
 };
 
 /** A profile edit in words. Null when it is about an entry or a line that is gone from both sides. */
-const describeProfileEdit = (change: Change, resume: ResumeSchema): Words | null => {
+export const describeProfileEdit = (change: Change, resume: ResumeSchema): Words | null => {
   const { path, before, after } = change;
   const [section = "", id, field, lineId] = path;
   if (section === "sectionOrder") {

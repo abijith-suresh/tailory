@@ -29,8 +29,6 @@ export type EditQueue<E> = {
   flush: () => Promise<void>;
   /** Edits are waiting or one is on its way. */
   pending: () => boolean;
-  /** Drops everything waiting, as when leaving the page after a failure. */
-  clear: () => void;
 };
 
 export function createEditQueue<E>(options: EditQueueOptions<E>): EditQueue<E> {
@@ -83,8 +81,5 @@ export function createEditQueue<E>(options: EditQueueOptions<E>): EditQueue<E> {
       if (waiting.length > 0 && !failed) await start();
     },
     pending: () => waiting.length > 0 || running !== null,
-    clear() {
-      waiting.length = 0;
-    },
   };
 }

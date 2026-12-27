@@ -15,6 +15,7 @@ import {
   fitApplication,
   fitResume,
   fitTrail,
+  type MeasurePages,
   normalizeResume,
   PDF_FONT_FAMILY,
   type PdfLayoutRuntime,
@@ -141,9 +142,10 @@ function pageResult(fit: FitResult, autoFit: boolean): PageResult {
 /** An application's resume as it will print, fitted to the application's page target. */
 export async function fitApplicationResult(
   profile: ResumeSchema,
-  application: Application
+  application: Application,
+  measure: MeasurePages = measurePages
 ): Promise<FittedApplicationResume> {
-  const fitted = await fitApplication(profile, application, measurePages);
+  const fitted = await fitApplication(profile, application, measure);
   return {
     resume: fitted.resume,
     template: application.templateId,
@@ -213,14 +215,20 @@ export async function renderPdf(
 }
 
 /**
- * An application's fit and its PDF from one measure, for the web app's preview. Throws
+ * An application's fit and its PDF from one measure, for the web app's preview. Each layout holds
+ * the process up for a moment, so work that can wait gives a `pause` to take before each. Throws
  * `ResumeExportValidationError` for a resume with nothing to print.
  */
 export async function printApplication(
   profile: ResumeSchema,
-  application: Application
+  application: Application,
+  pause?: () => Promise<unknown>
 ): Promise<FittedApplicationResume & { pdf: Uint8Array }> {
-  const fitted = await fitApplicationResult(profile, application);
+  const fitted = await fitApplicationResult(profile, application, async (doc) => {
+    await pause?.();
+    return measurePages(doc);
+  });
+  await pause?.();
   const pdf = await printPdf(fitted.resume, fitted.template, {
     step: fitted.fit.step,
     sectionOrder: application.sectionOrder,
