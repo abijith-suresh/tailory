@@ -67,14 +67,27 @@ test("clicking through a stopped Tailory always shows the app, and the page open
     await expect(problem).toBeVisible();
     await expect(notice(page)).toBeVisible();
   }
+  // Settings opens without the server. Only the version isn't known, and stays out.
+  const asked = page.waitForEvent("requestfailed", (request) => /getVersion/.test(request.url()));
   await nav(page, "Settings").click();
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await asked;
+  await page.waitForTimeout(300);
+  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Dark" })).toBeVisible();
+  await expect(page.getByText("Version")).toHaveCount(0);
   await nav(page, "Applications").click();
   await expect(problem).toBeVisible();
 
   await tailory.start();
   await expect(page.getByRole("link", { name: "Saltmarsh" })).toBeVisible();
   await expect(notice(page)).toHaveCount(0);
+
+  // Opened without the server, Settings says the version once there is one.
+  await tailory.stop();
+  await expect(notice(page)).toBeVisible();
+  await nav(page, "Settings").click();
+  await tailory.start();
+  await expect(page.getByText("Version")).toBeVisible();
 });
 
 test("a write that finds no server says so and changes nothing on the page", async ({

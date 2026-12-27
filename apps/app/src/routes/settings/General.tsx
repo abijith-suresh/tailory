@@ -1,6 +1,7 @@
-import { createMemo, Loading } from "solid-js";
+import { createMemo, Loading, Show } from "solid-js";
 
 import { Segmented } from "../../components/Segmented";
+import { stopped } from "../../lib/live";
 import { setTheme, theme } from "../../lib/theme";
 import { getVersion } from "../../server/settings-functions";
 
@@ -11,7 +12,11 @@ const OPTIONS = [
 ] as const;
 
 export default function General() {
-  const version = createMemo(() => getVersion());
+  // Asked again once a stopped Tailory is back. Until then the rest of the page stays as it is.
+  const version = createMemo((last?: string) => {
+    stopped();
+    return getVersion().catch(() => last ?? "");
+  });
   return (
     <>
       <h2 class="settings__title">General</h2>
@@ -24,14 +29,18 @@ export default function General() {
           </div>
           <Segmented label="Theme" options={OPTIONS} value={theme()} onChange={setTheme} />
         </div>
-        <div class="settings-row">
-          <div class="settings-row__text">
-            <span class="settings-row__name">Version</span>
-          </div>
-          <code class="settings-version" translate="no">
-            <Loading>{version()}</Loading>
-          </code>
-        </div>
+        <Loading>
+          <Show when={version()}>
+            <div class="settings-row">
+              <div class="settings-row__text">
+                <span class="settings-row__name">Version</span>
+              </div>
+              <code class="settings-version" translate="no">
+                {version()}
+              </code>
+            </div>
+          </Show>
+        </Loading>
       </div>
     </>
   );
