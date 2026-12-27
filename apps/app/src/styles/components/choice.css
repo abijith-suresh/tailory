@@ -18,7 +18,7 @@
     height: 1.125rem;
     margin: 0.1875rem 0 0;
     border: 1.5px solid var(--color-control-border);
-    border-radius: 0.3125rem;
+    border-radius: var(--radius-sm);
     background: var(--color-surface);
     cursor: pointer;
     transition:
@@ -212,7 +212,7 @@
     color: var(--color-fg-muted);
     font-size: var(--text-xs);
     line-height: 1;
-    font-weight: 560;
+    font-weight: var(--weight-semibold);
     white-space: nowrap;
     cursor: pointer;
     user-select: none;

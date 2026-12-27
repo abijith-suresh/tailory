@@ -20,7 +20,7 @@
     box-shadow: var(--shadow-raised);
     font-size: var(--text-sm);
     line-height: var(--text-sm--lh);
-    font-weight: 560;
+    font-weight: var(--weight-semibold);
     text-decoration: none;
     white-space: nowrap;
     cursor: pointer;
@@ -100,7 +100,7 @@
   /* The one solid red button: the final "Erase" or "Delete" in a confirmation. */
   .button--danger-solid {
     --button-bg: var(--color-danger);
-    --button-fg: light-dark(#ffffff, #1b1c20);
+    --button-fg: var(--color-on-danger);
     --button-line: transparent;
   }
 

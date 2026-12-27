@@ -2,7 +2,7 @@
 @layer layout {
   .skip-link {
     position: fixed;
-    z-index: 100;
+    z-index: var(--layer-top);
     top: var(--space-2);
     left: max(var(--space-2), env(safe-area-inset-left));
     padding: var(--space-2) var(--space-3);
@@ -11,7 +11,7 @@
     color: var(--color-on-primary);
     font-size: var(--text-sm);
     line-height: var(--text-sm--lh);
-    font-weight: 560;
+    font-weight: var(--weight-semibold);
     text-decoration: none;
     translate: 0 -200%;
   }
@@ -23,7 +23,7 @@
   .app-header {
     position: sticky;
     top: 0;
-    z-index: 40;
+    z-index: var(--layer-header);
     border-bottom: 1px solid var(--color-line);
     background: color-mix(in srgb, var(--color-canvas) 88%, transparent);
     backdrop-filter: saturate(1.4) blur(10px);
@@ -57,7 +57,7 @@
     font-size: 1.0625rem;
     line-height: 1;
     letter-spacing: -0.03em;
-    font-weight: 680;
+    font-weight: var(--weight-bold);
   }
 
   /* ── Main navigation ────────────────────────────────────────────── */
@@ -85,7 +85,7 @@
     color: var(--color-fg-muted);
     font-size: var(--text-sm);
     line-height: var(--text-sm--lh);
-    font-weight: 520;
+    font-weight: var(--weight-medium);
     text-decoration: none;
     white-space: nowrap;
     transition:
@@ -107,7 +107,7 @@
 
   .app-nav__link[aria-current="page"] {
     color: var(--color-fg);
-    font-weight: 620;
+    font-weight: var(--weight-bold);
   }
 
   /* The current section carries a seam: one cobalt line along the header's bottom edge. */
@@ -118,7 +118,7 @@
     right: var(--space-3);
     bottom: calc((var(--header-height) - 2.125rem) / -2 - 1px);
     height: 2px;
-    border-radius: 2px;
+    border-radius: var(--radius-xs);
     background: var(--color-primary);
   }
 

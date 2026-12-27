@@ -168,7 +168,7 @@
     }
 
     .select option:checked {
-      font-weight: 620;
+      font-weight: var(--weight-bold);
     }
   }
 }

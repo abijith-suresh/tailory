@@ -83,21 +83,21 @@
     font-size: var(--text-title);
     line-height: var(--text-title--lh);
     letter-spacing: -0.03em;
-    font-weight: 650;
+    font-weight: var(--weight-bold);
   }
 
   h2 {
     font-size: var(--text-heading-6);
     line-height: var(--text-heading-6--lh);
     letter-spacing: -0.015em;
-    font-weight: 620;
+    font-weight: var(--weight-bold);
   }
 
   h3 {
     font-size: var(--text-md);
     line-height: 1.25rem;
     letter-spacing: -0.01em;
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
   }
 
   p {

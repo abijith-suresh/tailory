@@ -24,6 +24,7 @@ import {
 import { Switch } from "../components/Switch";
 import { flip, land } from "../lib/motion";
 import { toast } from "../lib/toast";
+import "../styles/screens/dev-components.css";
 
 type Entry = { id: string; role: string; company: string; start: string };
 
@@ -37,10 +38,8 @@ const newestFirst = (list: Entry[]) => [...list].sort((a, b) => b.start.localeCo
 
 function Section(props: { id: string; title: string; children: unknown }) {
   return (
-    <section class="panel stack dev-section" aria-labelledby={props.id}>
-      <h2 class="panel__title" id={props.id}>
-        {props.title}
-      </h2>
+    <section class="dev-section" aria-labelledby={props.id}>
+      <h2 id={props.id}>{props.title}</h2>
       {props.children as never}
     </section>
   );
@@ -68,7 +67,7 @@ function FlipDemo() {
 
   return (
     <>
-      <div class="panel__actions">
+      <div class="dev-row-wrap">
         <Button onClick={() => void add()}>
           <Icon name="plus" />
           Add a role
@@ -181,7 +180,7 @@ export default function Components() {
             </Button>
             <LinkButton href="#c-buttons">Link button</LinkButton>
           </div>
-          <p class="muted">Press and hold any of them: they go down fast and spring back.</p>
+          <p>Press and hold any of them: they go down fast and spring back.</p>
         </Section>
 
         <Section id="c-fields" title="Fields">
@@ -301,7 +300,7 @@ export default function Components() {
               onClick={() =>
                 toast("Couldn’t save. Check your connection.", {
                   tone: "error",
-                  action: { label: "Retry", run: () => {} },
+                  action: { label: "Try again", run: () => {} },
                 })
               }
             >
@@ -350,7 +349,7 @@ export default function Components() {
               </>
             }
           >
-            <p class="muted">Your profile and 6 applications go. This can’t be undone.</p>
+            <p>Your profile and 6 applications go. This can’t be undone.</p>
           </Dialog>
         </Section>
 

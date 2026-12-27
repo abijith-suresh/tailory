@@ -37,7 +37,7 @@
     font-size: var(--text-title);
     line-height: var(--text-title--lh);
     letter-spacing: -0.03em;
-    font-weight: 650;
+    font-weight: var(--weight-bold);
   }
 
   .page-title:focus {
@@ -50,46 +50,9 @@
     }
   }
 
-  /* A titled block on a surface: settings groups, forms. */
-  .panel {
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-2xl);
-    background: var(--color-surface);
-    padding: var(--space-5);
-  }
-
-  .panel + .panel {
-    margin-top: var(--space-4);
-  }
-
-  .panel__title {
-    font-size: var(--text-heading-6);
-    line-height: var(--text-heading-6--lh);
-    letter-spacing: -0.015em;
-    font-weight: 620;
-  }
-
-  .panel__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    margin-top: var(--space-5);
-  }
-
-  @media (max-width: 40rem) {
-    .panel {
-      padding: var(--space-4);
-    }
-  }
-
-  /* Inside a stack, the gap does the spacing. */
-  .stack > .panel,
-  .stack > .panel__actions {
-    margin-top: 0;
-  }
-
-  .stack {
+  .form-row {
     display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
     gap: var(--space-4);
   }
 

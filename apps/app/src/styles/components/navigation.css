@@ -23,7 +23,7 @@
     color: var(--color-fg-muted);
     font-size: var(--text-sm);
     line-height: var(--text-sm--lh);
-    font-weight: 520;
+    font-weight: var(--weight-medium);
     text-decoration: none;
     transition:
       background-color var(--duration-hover) var(--ease-out),
@@ -46,7 +46,7 @@
   .sidenav__link[aria-current="true"] {
     background: var(--color-tint-hover);
     color: var(--color-fg);
-    font-weight: 620;
+    font-weight: var(--weight-bold);
   }
 
   .sidenav__link[aria-current="page"]::before,
@@ -57,14 +57,14 @@
     top: 0.5rem;
     bottom: 0.5rem;
     width: 2px;
-    border-radius: 2px;
+    border-radius: var(--radius-xs);
     background: var(--color-primary);
   }
 
   .sidenav__count {
     color: var(--color-fg-subtle);
     font-size: var(--text-2xs);
-    font-weight: 500;
+    font-weight: var(--weight-medium);
     font-variant-numeric: tabular-nums;
   }
 
