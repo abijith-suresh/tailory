@@ -213,7 +213,7 @@ function dropRepeats(pages: Segment[][]): Segment[][] {
   // The name is the largest text on the first page. The lines at its ends may only repeat it.
   const [title] = (pages[0] ?? []).toSorted((a, b) => b.height - a.height);
   const isName = (text: string) => {
-    const name = title?.text.toLowerCase().match(/\p{L}+/gu) ?? [];
+    const name: string[] = title?.text.toLowerCase().match(/\p{L}+/gu) ?? [];
     const words = text.toLowerCase().replace(TITLE_RE, " ").split(" ").filter(Boolean);
     return /\p{L}/u.test(text) && words.every((word) => name.includes(word));
   };
