@@ -31,6 +31,10 @@ built app and how it works.
 | `npm run format`                                | Fix formatting with Biome                                        |
 | `npm run lint:fix`                              | Fix lint findings with Biome                                     |
 
+Root builds, tests, coverage, browser runs, package checks and verification take turns across local
+checkouts. CI and direct workspace commands run independently. Set `TAILORY_NO_TEST_LOCK=1` to
+opt out for one command when the machine has room.
+
 Install the Playwright browsers once per machine with `npx playwright install`.
 
 Git hooks run on your machine. `pre-commit` runs Biome on staged files, `commit-msg` runs
