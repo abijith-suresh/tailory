@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 
 import {
   describeFound,
@@ -90,16 +90,14 @@ export function ImportDialog(props: ImportDialogProps) {
 
   // Each step's control goes away with the last one, so focus moves to the new step's: the file
   // picker, the reading line, or Replace my profile.
-  createEffect(
-    () => props.open && step().kind,
-    (kind) => {
-      if (!kind) return;
-      document
-        .querySelector("dialog.import-dialog")
-        ?.querySelector<HTMLElement>(`[data-step-focus="${kind}"]`)
-        ?.focus();
-    }
-  );
+  const openStep = createMemo(() => props.open && step().kind);
+  createEffect(openStep, (kind) => {
+    if (!kind) return;
+    document
+      .querySelector("dialog.import-dialog")
+      ?.querySelector<HTMLElement>(`[data-step-focus="${kind}"]`)
+      ?.focus();
+  });
 
   const found = () => {
     const current = step();
