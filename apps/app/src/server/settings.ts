@@ -1,20 +1,5 @@
-import type { ResumeSchema } from "@tailory/core";
-
+import { isEmptyProfile } from "../lib/profile";
 import { type DataContext, getProfile, listApplications } from "./data";
-
-const filled = (value: unknown) => typeof value === "string" && value.trim() !== "";
-
-/** Whether a profile holds anything a person wrote: a basics field, or any entry in a section. */
-export const hasContent = (resume: ResumeSchema) => {
-  const { location, profiles, ...basics } = resume.basics;
-  if (Object.values(basics).some(filled)) return true;
-  if (location && Object.values(location).some(filled)) return true;
-  if ((profiles?.length ?? 0) > 0) return true;
-  return Object.entries(resume).some(
-    ([key, value]) =>
-      key !== "basics" && key !== "sectionOrder" && Array.isArray(value) && value.length > 0
-  );
-};
 
 /**
  * A fresh start: no applications, and a profile that was never saved or holds nothing. The home
@@ -23,5 +8,5 @@ export const hasContent = (resume: ResumeSchema) => {
 export const isEmptyInstall = (ctx: Pick<DataContext, "db">) => {
   if (listApplications(ctx).length > 0) return false;
   const profile = getProfile(ctx);
-  return profile.updatedAt === null || !hasContent(profile.resume);
+  return profile.updatedAt === null || isEmptyProfile(profile.resume);
 };

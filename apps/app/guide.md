@@ -65,8 +65,8 @@ Keep or an Undo included, and what changed again since stays.
 While an agent's change waits for review, the profile or application also keeps the version you last
 accepted. What waits is the difference between the two, field by field (`src/lib/edits.ts`). Keep
 moves a change into the accepted version, and Undo puts the accepted value back. What you write
-yourself is accepted as you write it, and nothing beside it: fix one line of an entry an agent added,
-and the rest of the entry still waits. Undoing an agent's change never takes yours back.
+yourself is accepted as you write it, and nothing beside it: fix one bullet of an entry an agent
+added, and the rest of the entry still waits. Undoing an agent's change never takes yours back.
 
 ## Export and restore
 
@@ -91,7 +91,7 @@ says with `data-path` where in the page's data its text is (`src/lib/focus.ts`).
 for before it saved something is asked for again, so it never shows older text than yours.
 
 When you and someone else change the same profile or application, both are saved. Only for the same
-field, or the same line in Tailor, does it ask, with both versions. For an application's text the
+field, or the same bullet in Tailor, does it ask, with both versions. For an application's text the
 page sends the versions you have seen (`src/lib/seen.ts`), and the server refuses to write over any
 other (`src/server/conflicts.ts`). A restore, its undo and an erase count as changes too.
 

@@ -15,12 +15,14 @@ test.skip(({ viewport }) => (viewport?.width ?? 0) < 720, "Reading a file is the
 test.skip(({ colorScheme }) => colorScheme === "dark", "Reading a file is the same in the dark");
 
 // The other specs share this profile and only write it when it has no work.
+test.beforeAll(() => runCommand("Claude", "profile update", { replace: PROFILE }));
 test.afterAll(() => runCommand("Claude", "profile update", { replace: PROFILE }));
 
 type Upload = string | { name: string; mimeType: string; buffer: Buffer };
 
 async function chooseFile(page: Page, file: Upload) {
-  await page.goto("/profile?import");
+  await page.goto("/profile");
+  await page.getByRole("button", { name: "Import a resume" }).click();
   const dialog = page.getByRole("dialog", { name: "Import a resume" });
   await dialog.locator('input[type="file"]').setInputFiles(file);
   return dialog;
@@ -209,13 +211,19 @@ test("a file that holds no resume, or too much, leaves the profile alone", async
   };
 
   for (const [file, message] of [
-    [await print("<p>Page 1 of 1</p>"), "No resume details were found"],
-    [await print("<p style='break-after: page'>Page</p>".repeat(21)), "too many pages"],
+    [await print("<p>Page 1 of 1</p>"), "scan.pdf has no resume details"],
+    [
+      await print("<p style='break-after: page'>Page</p>".repeat(21)),
+      "scan.pdf has too many pages",
+    ],
     [
       { name: "cv.docx", mimeType: "", buffer: readFileSync(join(fixtures, "resume.html")) },
-      "valid DOCX",
+      "cv.docx isn’t a readable Word file",
     ],
-    [{ name: "cv.docx", mimeType: "", buffer: Buffer.from("PK\u0003\u0004 not a zip") }, "damaged"],
+    [
+      { name: "cv.docx", mimeType: "", buffer: Buffer.from("PK\u0003\u0004 not a zip") },
+      "cv.docx looks damaged",
+    ],
   ] as const) {
     const dialog = await chooseFile(page, file);
     await expect(dialog.getByText(message)).toBeVisible();

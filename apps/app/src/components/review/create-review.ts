@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal } from "solid-js";
 
-import { possessive, reviewers } from "../../lib/review";
+import { plural, possessive, reviewers } from "../../lib/review";
 import { toast } from "../../lib/toast";
 import type { ChangeTarget } from "../../server/data";
 import type { WriteResult } from "../../server/pages";
@@ -46,7 +46,7 @@ const staying = (names: readonly string[]) => {
 
 /**
  * Reviewing what agents changed, for any page: what still waits, whose popover is open, and Keep
- * and Undo for one change or all of them. Each answer covers what the page showed and no more, and
+ * and Undo for some changes or all of them. Each answer covers what the page showed and no more, and
  * can be taken back.
  */
 export function createReview<Item extends ReviewItem>(page: Page<Item>) {
@@ -68,9 +68,11 @@ export function createReview<Item extends ReviewItem>(page: Page<Item>) {
     return at && left.length > 0 ? { ...at, items: left } : null;
   });
 
-  const answer = async (verdict: "keep" | "undo", chosen: readonly Item[], all: boolean) => {
-    if (all) focus.fromBar();
-    if (all || open()?.items.length === 1) setOpened(null);
+  const answer = async (verdict: "keep" | "undo", chosen: readonly Item[], bar = false) => {
+    if (bar) focus.fromBar();
+    if (bar || open()?.items.length === chosen.length) setOpened(null);
+    const many = bar || chosen.length > 1;
+    const every = chosen.length === items().length;
     setSettling(new Set(chosen.map((item) => item.key)));
     const send = verdict === "keep" ? keepChanges : undoChanges;
     const shown = chosen.map(({ path, version }) => ({ path, version }));
@@ -85,17 +87,17 @@ export function createReview<Item extends ReviewItem>(page: Page<Item>) {
     }
     const { changeId, changedSince, stays, removed } = done;
     const one = verdict === "keep" ? "Kept" : "Undone";
-    const whole = `${verdict === "keep" ? "Kept" : "Undid"} ${possessive(reviewers(chosen))} changes`;
+    const whole = `${verdict === "keep" ? "Kept" : "Undid"} ${every ? `${possessive(reviewers(chosen))} changes` : plural(chosen.length, "change")}`;
     const said = [
-      ...(changeId ? [all ? whole : one] : []),
+      ...(changeId ? [many ? whole : one] : []),
       ...(changedSince > 0
-        ? [`${all ? "Some" : "It"} changed again since you opened this page`]
+        ? [`${many ? "Some" : "It"} changed again since you opened this page`]
         : []),
       ...(verdict === "undo" ? staying(stays) : []),
     ];
     // Another tab, or another click, got there first.
     if (said.length === 0)
-      said.push(all ? "Those were already reviewed" : "That was already reviewed");
+      said.push(many ? "Those were already reviewed" : "That was already reviewed");
     toast(said.length > 1 ? `${said.join(". ")}.` : (said[0] as string), {
       leaves: removed,
       action: changeId
@@ -125,8 +127,8 @@ export function createReview<Item extends ReviewItem>(page: Page<Item>) {
       const shown = document.querySelector(".change-pop:popover-open") !== null;
       setOpened(shown && open()?.items[0]?.key === next.items[0]?.key ? null : next);
     },
-    keep: (item: Item) => answer("keep", [item], false),
-    undo: (item: Item) => answer("undo", [item], false),
+    keep: (chosen: readonly Item[]) => answer("keep", chosen),
+    undo: (chosen: readonly Item[]) => answer("undo", chosen),
     keepAll: () => answer("keep", items(), true),
     undoAll: () => answer("undo", items(), true),
   };

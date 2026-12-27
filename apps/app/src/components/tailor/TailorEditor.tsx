@@ -24,6 +24,7 @@ import { createEditQueue } from "../../lib/edit-queue";
 import { sameJson } from "../../lib/edits";
 import { stopped, wrote } from "../../lib/live";
 import { play, prefersReducedMotion } from "../../lib/motion";
+import { plural } from "../../lib/review";
 import { createSeen } from "../../lib/seen";
 import { failedSaveToast, toast } from "../../lib/toast";
 import { keepUnsaved } from "../../lib/unsaved";
@@ -41,7 +42,7 @@ import type { SectionMoves } from "../profile/ProfilePanes";
 import { isProfileSection, OPTIONAL_SECTIONS, sectionSpec } from "../profile/sections";
 import { Segmented } from "../Segmented";
 import { Switch } from "../Switch";
-import { countdown, fitsText, overText, previewButtonText, readout } from "./fit";
+import { countdown, fitsReadout, fitsText, overReadout, previewButtonText, readout } from "./fit";
 import {
   JobPane,
   JobPeek,
@@ -55,7 +56,6 @@ import {
   hasContent,
   include,
   moveSection,
-  placeText,
   reword,
   SUMMARY_KEY,
   type Tailoring,
@@ -125,7 +125,7 @@ const isWebAddress = (value: string) => !value.trim() || /^https?:\/\/\S+\.\S+/i
  * One application in the section editor. Ticks keep or leave out entries, lines and contact
  * details; a line rewords in place; sections move up and down; the bar over the preview fits it
  * to a page count. Every edit shows at once and saves in the background, logged as yours, with a
- * red toast and Retry when a save fails.
+ * red toast when a save fails.
  */
 export function TailorEditor(props: { state: TailorState }) {
   const first = untrack(() => props.state);
@@ -249,7 +249,9 @@ export function TailorEditor(props: { state: TailorState }) {
     const text = conflict.settle()?.clashes[0]?.theirs ?? "";
     const save = clashed;
     if (!save) return;
-    texts.add(keyOf(save), text);
+    // A save to the profile too can clash with the words in either place, so it needs both.
+    if (save.kind === "wording" && save.toProfile) texts.add(keyOf(save), text);
+    else texts.settle(keyOf(save), text);
     if (keep === "theirs") {
       queue.drop(keyOf(save));
       update((draft) => {
@@ -315,7 +317,7 @@ export function TailorEditor(props: { state: TailorState }) {
       (field === "company" || field === "role") && !value.trim()
         ? `${field === "company" ? "Company" : "Role"} is needed`
         : field === "postingUrl" && !isWebAddress(value)
-          ? "Enter a web address"
+          ? "Enter a web address."
           : "";
     setJobErrors((errors) => {
       const next = { ...errors };
@@ -379,7 +381,7 @@ export function TailorEditor(props: { state: TailorState }) {
       return {
         key,
         label: sectionSpec(key)?.title ?? key,
-        count: total === 0 ? 0 : `${kept}/${total}`,
+        count: total === 0 ? undefined : `${kept}/${total}`,
       };
     }),
   ]);
@@ -425,13 +427,9 @@ export function TailorEditor(props: { state: TailorState }) {
     return { label, up: go(-1), down: go(1) };
   };
 
-  /** "3 of 4 kept · First section on the page". */
   const subOf = (key: ResumeSectionKey) => {
-    const place = tailoring.sectionOrder.filter(printable).indexOf(key) + 1;
-    const where = place > 0 ? placeText(place) : "";
-    if (key === "summary") return where;
     const { kept, total } = keptOf(key);
-    return total > 0 ? `${kept} of ${total} kept · ${where}` : "";
+    return total > 0 ? `${kept} of ${total} on this resume` : "";
   };
 
   // ── Fitting ──────────────────────────────────────────────────────────────────────────────
@@ -557,22 +555,18 @@ export function TailorEditor(props: { state: TailorState }) {
     else edited();
   };
 
-  const page = () => printed()?.page;
+  /** How it falls on its pages, when there is something to print. */
+  const page = () => (printed()?.preview ? printed()?.page : undefined);
   const shownReadout = () => {
     const count = counting();
     const target = tailoring.pageTarget;
     if (count !== null && target !== null) {
-      return count > 0
-        ? { tone: "over" as const, text: overText(count, target) }
-        : { tone: "fits" as const, text: fitsText(target) };
+      return count > 0 ? overReadout(count, target) : fitsReadout(target);
     }
     const result = page();
     return result ? readout(result) : null;
   };
-  const canFit = () => {
-    const result = page();
-    return Boolean(result && !result.fits && !tailoring.autoFit && tailoring.pageTarget);
-  };
+  const canFit = () => Boolean(printed()?.canTighten && !tailoring.autoFit);
 
   // ── Download ─────────────────────────────────────────────────────────────────────────────
   const download = async () => {
@@ -583,21 +577,11 @@ export function TailorEditor(props: { state: TailorState }) {
       if (reason) toast(reason, { tone: "error" });
       return;
     }
-    const go = async () => {
-      try {
-        window.location.assign(await getDownloadUrl(id, "pdf"));
-      } catch {
-        toast("Couldn’t start the download. Try again.", { tone: "error" });
-      }
-    };
-    const result = page();
-    if (result && !result.fits && result.pageTarget) {
-      toast(`It runs ${overText(result.linesOver, result.pageTarget)}. Download anyway?`, {
-        action: { label: "Download", run: () => void go() },
-      });
-      return;
+    try {
+      window.location.assign(await getDownloadUrl(id, "pdf"));
+    } catch {
+      toast("Couldn’t start the download. Try again.", { tone: "error" });
     }
-    await go();
   };
 
   // ── Keeping up ───────────────────────────────────────────────────────────────────────────
@@ -671,7 +655,12 @@ export function TailorEditor(props: { state: TailorState }) {
           </a>
         }
         foot={
-          <Button class="tailor-download" onClick={() => void download()} aria-label="Download PDF">
+          <Button
+            class="tailor-download"
+            disabled={printed()?.preview === null}
+            onClick={() => void download()}
+            aria-label="Download PDF"
+          >
             <Icon name="download" />
             <span class="tailor-download__label">Download PDF</span>
           </Button>
@@ -685,7 +674,7 @@ export function TailorEditor(props: { state: TailorState }) {
             preview={printed() === undefined ? undefined : (printed() as TailorPreview).preview}
             label="This application’s resume as it prints"
             target={target()}
-            emptyText="Nothing to print yet. Keep something, or fill in your profile."
+            emptyText="Nothing to print yet."
             bar={
               <div class="fit-bar">
                 <span class="fit-bar__label" aria-hidden="true">
@@ -712,16 +701,9 @@ export function TailorEditor(props: { state: TailorState }) {
                   aria-busy={fitting() ? "true" : "false"}
                 >
                   <span class="fit-readout__page" aria-hidden="true" />
+                  {/* Only one of the two shows. */}
                   <span class="fit-readout__text">{shownReadout()?.text ?? ""}</span>
-                  <Show
-                    when={
-                      !fitting() &&
-                      page() &&
-                      readout(page() as NonNullable<ReturnType<typeof page>>).hint
-                    }
-                  >
-                    {(hint) => <span class="fit-readout__hint"> {hint()}</span>}
-                  </Show>
+                  <span class="fit-readout__short">{shownReadout()?.short ?? ""}</span>
                 </span>
                 <Show when={canFit()}>
                   <Button
@@ -737,7 +719,8 @@ export function TailorEditor(props: { state: TailorState }) {
                       );
                     }}
                   >
-                    Fit to {tailoring.pageTarget} {tailoring.pageTarget === 1 ? "page" : "pages"}
+                    Fit
+                    <span class="fit-bar__more">{` to ${plural(tailoring.pageTarget ?? 1, "page")}`}</span>
                   </Button>
                 </Show>
               </div>
@@ -747,9 +730,8 @@ export function TailorEditor(props: { state: TailorState }) {
                 page={number}
                 printed={drawn}
                 target={tailoring.pageTarget}
-                over={Boolean(page() && !(page() as NonNullable<ReturnType<typeof page>>).fits)}
+                over={page()?.fits === false}
                 fits={seam()}
-                text={shownReadout()?.text ?? ""}
               />
             )}
           />
@@ -767,7 +749,6 @@ export function TailorEditor(props: { state: TailorState }) {
             tailoring={tailoring}
             actions={actions}
             moves={moves("summary", "Summary")}
-            sub={subOf("summary")}
             peek={peek()}
           />
         </Show>
@@ -803,7 +784,6 @@ function CutMark(props: {
   target: number | null;
   over: boolean;
   fits: boolean;
-  text: string;
 }) {
   const at = () => {
     const [, height] = props.printed.pageSize;
@@ -819,12 +799,12 @@ function CutMark(props: {
           style={{ top: at() }}
           aria-hidden="true"
         >
-          <span class="tailor-cut__label">
-            <Show when={props.fits} fallback={<Icon name="scissors" />}>
-              <Icon name="check" />
-            </Show>
-            {props.text}
-          </span>
+          <Show when={!props.fits}>
+            <span class="tailor-cut__label">
+              <Icon name="scissors" />
+              Page {props.target} ends here
+            </span>
+          </Show>
         </div>
       </Show>
       <Show when={props.target !== null && props.over && props.page > (props.target ?? 0)}>

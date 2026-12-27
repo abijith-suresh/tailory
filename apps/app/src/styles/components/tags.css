@@ -10,7 +10,7 @@
     color: var(--color-fg);
     font-size: var(--text-xs);
     line-height: var(--text-xs--lh);
-    font-weight: 560;
+    font-weight: var(--weight-semibold);
     white-space: nowrap;
   }
 
@@ -52,7 +52,7 @@
     color: var(--pill-fg);
     font-size: var(--text-2xs);
     line-height: var(--text-2xs--lh);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
     white-space: nowrap;
   }
 
@@ -83,7 +83,7 @@
     color: var(--color-fg-muted);
     font-size: var(--text-2xs);
     line-height: var(--text-2xs--lh);
-    font-weight: 500;
+    font-weight: var(--weight-medium);
     white-space: nowrap;
   }
 }

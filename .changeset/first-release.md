@@ -13,13 +13,13 @@ The first release. Tailory keeps one profile of your career and makes a tailored
 **Applications**
 
 - A board from drafting to applied, interviewing and closed, with outcomes, offers, notes and the job posting.
-- Each application has its own resume: leave out or reword lines, reorder sections, and pick a template and a page target. Tailory tightens the spacing to fit and says how far over the resume runs.
+- Each application has its own resume: leave out entries and bullets or reword them, reorder sections, and pick a template and a page target. Tailory tightens the spacing to fit and says how far over the resume runs.
 - Download a PDF with clickable links, or a JSON Resume file.
 
 **Coding agents**
 
 - An agent on your computer uses the `tailory` command line. `tailory guide` says how, `tailory help` lists the commands, and each answers with one JSON object. A field it doesn't know is refused.
-- Every change an agent makes, to your profile or an application, waits for review. Keep or undo it, one at a time or all at once. Open pages follow while it works.
+- Every change an agent makes, to your profile or an application, waits for review on the printed page. Keep or undo one change, everything in an entry, or all at once. Open pages follow while it works.
 
 **Your data**
 

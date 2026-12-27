@@ -490,7 +490,7 @@ export const tailoringChanges = (
           "input",
           `"${field}" of ${itemId} can't be reworded to nothing.`,
           item.kind === "highlight" || item.kind === "list"
-            ? `To leave the line out, give "${itemId}" in exclude.`
+            ? `To leave it out, give "${itemId}" in exclude.`
             : "Give it some text."
         );
       }

@@ -26,14 +26,14 @@
     color: var(--color-fg-muted);
     font-size: var(--text-xs);
     line-height: 1.25rem;
-    font-weight: 560;
+    font-weight: var(--weight-semibold);
     white-space: nowrap;
     text-overflow: ellipsis;
   }
 
   .field__optional {
     color: var(--color-fg-subtle);
-    font-weight: 450;
+    font-weight: var(--weight-medium);
   }
 
   /* Under the control, wrapping, so a long message reads in full. */
@@ -41,7 +41,7 @@
     color: var(--color-danger);
     font-size: var(--text-xs);
     line-height: var(--text-xs--lh);
-    font-weight: 560;
+    font-weight: var(--weight-semibold);
     overflow-wrap: anywhere;
   }
 

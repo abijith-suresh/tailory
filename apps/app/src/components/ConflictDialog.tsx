@@ -28,7 +28,7 @@ export const createConflict = <C extends Conflict>() => {
   /** Says again that the question waits, once the toast that said so is gone. */
   const remind = () => {
     if (!current?.aside || (note !== undefined && isShown(note))) return;
-    note = toast(`${conflictTitle(current.conflict)}. Your edits aren’t saved.`, {
+    note = toast(`${conflictTitle(current.conflict)}. What you wrote isn’t saved.`, {
       tone: "error",
       action: { label: "Choose", run: open },
     });

@@ -25,11 +25,9 @@
 @import "./components/review.css";
 @import "./components/skeleton.css";
 @import "./screens/board.css";
-@import "./screens/applications.css";
 @import "./screens/application.css";
 @import "./screens/editor.css";
 @import "./screens/profile.css";
 @import "./screens/tailor.css";
 @import "./screens/settings.css";
 @import "./screens/first-run.css";
-@import "./screens/dev-components.css";

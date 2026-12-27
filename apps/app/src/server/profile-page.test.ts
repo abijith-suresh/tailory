@@ -188,7 +188,7 @@ describe("the Profile page's server side", () => {
     it("replaces the profile as one logged change, which Undo reverses", () => {
       const before = ok(saveProfile(you, json(loadProfile(you).resume), resume("Ada")));
 
-      const imported = ok(importProfile(you, json(resume("Grace", ["COBOL"])), "grace.pdf"));
+      const imported = ok(importProfile(you, json(resume("Grace", ["COBOL"])), "grace.pdf", true));
       expect(imported.resume.basics.name).toBe("Grace");
       expect(summaries()[0]).toBe("Imported grace.pdf");
 
@@ -197,8 +197,21 @@ describe("the Profile page's server side", () => {
       expect(summaries()[0]).toBe("Undid: Imported grace.pdf");
     });
 
+    it("goes into an empty profile, and not over one filled in since it was offered", () => {
+      const contact = { ...resume(""), basics: { email: "ada@example.com" } };
+      ok(saveProfile(you, json(loadProfile(you).resume), contact));
+      const before = getProfile(you).resume;
+      const grace = json(resume("Grace"));
+      expect(importProfile(you, grace, "grace.pdf", false)).toEqual({ ok: false, reason: "taken" });
+      expect(getProfile(you).resume).toEqual(before);
+      expect(summaries()).toHaveLength(1);
+
+      ok(importProfile(you, grace, "grace.pdf", true));
+      expect(getProfile(you).resume.basics).toMatchObject({ name: "Grace" });
+    });
+
     it("keeps file names short and on one line in the log", () => {
-      importProfile(you, resume("Ada"), `cv\n${"x".repeat(200)}.pdf`);
+      importProfile(you, resume("Ada"), `cv\n${"x".repeat(200)}.pdf`, true);
       const summary = summaries()[0] ?? "";
       expect(summary).not.toContain("\n");
       expect(summary.length).toBeLessThanOrEqual("Imported ".length + 80);

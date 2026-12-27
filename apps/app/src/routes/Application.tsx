@@ -11,6 +11,7 @@ import { Dialog } from "../components/Dialog";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
 import { Menu, type MenuEntry } from "../components/Menu";
+import { Missing } from "../components/Missing";
 import { ChangePopover, type LineEdit } from "../components/review/ChangePopover";
 import { createReview, type Run } from "../components/review/create-review";
 import { ReviewBar } from "../components/review/ReviewBar";
@@ -23,6 +24,7 @@ import {
   OutcomeTag,
   StatusTag,
 } from "../components/StatusTag";
+import { fitsText, overText } from "../components/tailor/fit";
 import { inPlace } from "../lib/focus";
 import { check, live, wrote } from "../lib/live";
 import { indexRuns, placeSpot, textLeft } from "../lib/pdf-marks";
@@ -41,24 +43,7 @@ export default function Application() {
     <Loading fallback={<ApplicationSkeleton />}>
       <Show
         when={screen()}
-        fallback={
-          <>
-            <Title>Not found · Tailory</Title>
-            <div class="page-head">
-              <h1 class="page-title">Application not found</h1>
-            </div>
-            <EmptyState
-              title="This application isn’t here"
-              actions={
-                <LinkButton variant="primary" href="/">
-                  Go to applications
-                </LinkButton>
-              }
-            >
-              <p>It may have been deleted.</p>
-            </EmptyState>
-          </>
-        }
+        fallback={<Missing title="Application not found" reason="It may have been deleted." />}
       >
         {(view) => (
           // A new id is a new screen: nothing from the last application carries over.
@@ -70,8 +55,6 @@ export default function Application() {
     </Loading>
   );
 }
-
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise<unknown> }) {
   const navigate = useNavigate();
@@ -199,12 +182,9 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
 
   const tighten = async () => {
     const done = await setFit({ autoFit: true });
-    if (done === null) return;
     const page = props.view.page;
-    const said = page?.fits
-      ? `Fits on ${plural(page.pageTarget ?? 1, "page")}`
-      : `Still ${plural(page?.linesOver ?? 0, "line")} over at the tightest`;
-    toast(said, { action: undoOf(done.changeId) });
+    if (done === null || !page?.fits || page.pageTarget === null) return;
+    toast(fitsText(page.pageTarget), { action: undoOf(done.changeId) });
   };
 
   const archive = async () => {
@@ -235,21 +215,11 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
   };
 
   const download = async (format: "pdf" | "json") => {
-    const go = async () => {
-      try {
-        window.location.assign(await getDownloadUrl(id(), format));
-      } catch {
-        toast("Couldn’t start the download. Try again.", { tone: "error" });
-      }
-    };
-    const page = props.view.page;
-    if (format === "pdf" && page && !page.fits && page.pageTarget !== null) {
-      toast(`This prints ${plural(page.linesOver, "line")} onto page ${page.pageTarget + 1}.`, {
-        action: { label: "Download anyway", run: () => void go() },
-      });
-      return;
+    try {
+      window.location.assign(await getDownloadUrl(id(), format));
+    } catch {
+      toast("Couldn’t start the download. Try again.", { tone: "error" });
     }
-    await go();
   };
 
   const statusItems = (): MenuEntry[] => [
@@ -263,6 +233,16 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
         },
       })
     ),
+    ...(app().status === "interviewing"
+      ? [
+          {
+            kind: "checkbox",
+            label: "Offer",
+            checked: app().offer,
+            onChange: (offer: boolean) => void move({ status: app().status, offer }),
+          } as const,
+        ]
+      : []),
     { kind: "separator" },
     { kind: "label", label: "Closed" },
     ...OUTCOMES.map(
@@ -276,23 +256,16 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
         },
       })
     ),
-    ...(app().status !== "interviewing"
-      ? []
-      : ([
-          { kind: "separator" },
-          {
-            kind: "checkbox",
-            label: "Offer",
-            checked: app().offer,
-            onChange: (offer: boolean) => void move({ status: app().status, offer }),
-          },
-        ] as MenuEntry[])),
   ];
 
   const tailorHref = () => `/applications/${id()}/tailor`;
   // Tightening is offered only when it would fit; past that, only leaving things out helps.
   const canTighten = () => !app().autoFit && props.view.tightenFits === true;
-  const over = () => (props.view.page && !props.view.page.fits ? props.view.page : null);
+  const over = () => {
+    const page = props.view.page;
+    return page && !page.fits ? overText(page.linesOver, page.pageTarget ?? 0) : null;
+  };
+  const reviewing = () => review.items().length > 0;
 
   return (
     <>
@@ -326,13 +299,13 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
               </>
             }
           />
-          <LinkButton href={tailorHref()} class="app-head__tailor" aria-label="Tailor">
+          <LinkButton href={tailorHref()}>
             <Icon name="scissors" class="app-head__icon" />
-            <span class="app-head__tailor-label">Tailor</span>
+            Tailor
           </LinkButton>
           <Button
-            variant="primary"
-            class="app-head__download"
+            // The one main button is in the bar while there is a bar.
+            variant={reviewing() || over() ? "secondary" : "primary"}
             disabled={!props.view.pdf}
             onClick={() => void download("pdf")}
           >
@@ -342,9 +315,17 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
           <Menu
             align="end"
             triggerLabel="More actions"
-            triggerClass="button button--secondary button--icon"
+            triggerClass="button button--secondary button--icon app-head__more"
             trigger={<Icon name="more" />}
             items={[
+              ...(review.items().some((item) => item.spot)
+                ? [
+                    {
+                      label: marksHidden() ? "Show marks" : "Hide marks",
+                      onSelect: () => setMarksHidden(!marksHidden()),
+                    },
+                  ]
+                : []),
               { label: "Download JSON", onSelect: () => void download("json") },
               { label: app().archived ? "Unarchive" : "Archive", onSelect: () => void archive() },
               { kind: "separator" },
@@ -357,19 +338,21 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
       <div class="app-grid">
         <section class="stage" aria-label="Resume as it prints">
           <div class="stage__bars">
-            <Show when={over()}>
-              {(page) => (
+            <Show when={!reviewing() && over()}>
+              {(words) => (
                 <div class="stage-bar stage-bar--over">
-                  <span class="stage-bar__text">
-                    <span class="stage-bar__swatch stage-bar__swatch--over" aria-hidden="true" />
-                    <span>
-                      <b>{`${plural(page().linesOver, "line")} over ${plural(page().pageTarget ?? 0, "page")}.`}</b>{" "}
-                      {canTighten()
-                        ? "Tighter spacing would fit it."
-                        : "Even the tightest spacing won’t fit it."}
-                    </span>
-                  </span>
-                  <Show when={canTighten()}>
+                  <p class="stage-bar__text">
+                    <b>{words()}.</b>
+                    <Show when={!canTighten()}> Tightening won’t fit it.</Show>
+                  </p>
+                  <Show
+                    when={canTighten()}
+                    fallback={
+                      <LinkButton size="small" variant="primary" href={tailorHref()}>
+                        Choose what to leave out
+                      </LinkButton>
+                    }
+                  >
                     <Button
                       size="small"
                       variant="primary"
@@ -379,29 +362,17 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
                       Tighten to fit
                     </Button>
                   </Show>
-                  <LinkButton
-                    size="small"
-                    variant={canTighten() ? "secondary" : "primary"}
-                    href={tailorHref()}
-                  >
-                    Choose what to leave out
-                  </LinkButton>
                 </div>
               )}
             </Show>
             <ReviewBar review={review} chips={placed().chips}>
-              <Show when={review.items().some((item) => item.spot)}>
-                <Button
-                  size="small"
-                  variant="quiet"
-                  aria-pressed={marksHidden() ? "true" : "false"}
-                  onClick={() => {
-                    review.close();
-                    setMarksHidden(!marksHidden());
-                  }}
-                >
-                  {marksHidden() ? "Show marks" : "Hide marks"}
-                </Button>
+              <Show when={over()}>
+                {(words) => (
+                  <>
+                    {" · "}
+                    <span class="stage-bar__over">{words()}</span>
+                  </>
+                )}
               </Show>
             </ReviewBar>
           </div>
@@ -412,13 +383,13 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
               <EmptyState
                 title="Nothing to print yet"
                 level={2}
-                actions={<LinkButton href="/profile">Go to your profile</LinkButton>}
+                actions={
+                  props.view.allLeftOut ? undefined : (
+                    <LinkButton href="/profile">Go to your profile</LinkButton>
+                  )
+                }
               >
-                <p>
-                  {props.view.profileEmpty
-                    ? "Your profile is empty. Add your career history, or ask your agent to, and it shows here."
-                    : (props.view.printError ?? "This application leaves everything out.")}
-                </p>
+                <p>{props.view.printError}</p>
               </EmptyState>
             }
           >
@@ -427,7 +398,6 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
               label={`Resume for ${name()}, as it will print`}
               pageTarget={props.view.page?.pageTarget ?? null}
               fits={props.view.page?.fits ?? true}
-              linesOver={props.view.page?.linesOver ?? 0}
               placeholder={
                 drawError()
                   ? "The pages couldn’t be drawn. Download the PDF to see them."
@@ -479,7 +449,7 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
           </>
         }
       >
-        <p>Its tailored resume, notes and dates go. Your profile stays as it is.</p>
+        <p>This deletes its resume, notes and dates. You can’t undo it. Your profile stays.</p>
       </Dialog>
     </>
   );

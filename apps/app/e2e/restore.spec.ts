@@ -166,7 +166,7 @@ test("the copy Undo holds goes only when the person has been told", async ({
   );
   await restoreDialog(page).getByRole("button", { name: "Cancel" }).click();
 
-  await page.getByRole("button", { name: "Erase…" }).click();
+  await page.getByRole("button", { name: "Erase all data…" }).click();
   const erase = page.getByRole("dialog", { name: "Erase all data?" });
   await expect(erase).toContainText(
     "The copy Undo holds goes too, and an export doesn’t include it: My Name, 0 applications"
@@ -333,7 +333,7 @@ test("text half typed in another tab isn't saved over what a restore brought", a
   const line = tailor.locator(".tailor-line").first();
   await expect(line).toContainText(NEWER.line);
   await line.getByRole("button").click();
-  const box = tailor.getByRole("textbox", { name: "Line for this application" });
+  const box = tailor.getByRole("textbox", { name: "Bullet for this application" });
   await box.fill("Half typed line.");
 
   await pick(page, file);

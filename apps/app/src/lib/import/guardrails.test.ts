@@ -31,7 +31,7 @@ describe("validateUploadFile", () => {
       })
     ).toEqual({
       ok: false,
-      error: "File is too large. Please upload a PDF, DOCX, or JSON file under 10 MB.",
+      error: "resume.docx is over 10 MB. Choose a smaller file.",
     });
   });
 
@@ -45,7 +45,7 @@ describe("validateUploadFile", () => {
     ).toEqual({
       ok: false,
       error:
-        "Legacy .doc files are not supported. Please save the document as .docx or PDF and try again.",
+        "Tailory can’t read resume.doc: it’s an old .doc file. Save it as .docx or PDF, then try again.",
     });
   });
 
@@ -59,7 +59,7 @@ describe("validateUploadFile", () => {
     ).toEqual({
       ok: false,
       error:
-        "Legacy .doc files are not supported. Please save the document as .docx or PDF and try again.",
+        "Tailory can’t read resume.docx: it’s an old .doc file. Save it as .docx or PDF, then try again.",
     });
   });
 
@@ -72,7 +72,7 @@ describe("validateUploadFile", () => {
       })
     ).toEqual({
       ok: false,
-      error: "Unsupported file type. Please upload a PDF, DOCX, or JSON file.",
+      error: "Tailory can’t read resume.txt. Choose a PDF, Word (.docx) or JSON Resume file.",
     });
   });
 });
@@ -81,7 +81,10 @@ describe("validateUploadFileContent", () => {
   it("accepts a PDF signature", async () => {
     await expect(
       validateUploadFileContent(
-        { arrayBuffer: async () => new TextEncoder().encode("%PDF-1.7").buffer },
+        {
+          name: "resume.pdf",
+          arrayBuffer: async () => new TextEncoder().encode("%PDF-1.7").buffer,
+        },
         "pdf"
       )
     ).resolves.toEqual({ ok: true, extension: "pdf" });
@@ -90,19 +93,25 @@ describe("validateUploadFileContent", () => {
   it("rejects a PDF with a mismatched signature", async () => {
     await expect(
       validateUploadFileContent(
-        { arrayBuffer: async () => new TextEncoder().encode("not a pdf").buffer },
+        {
+          name: "resume.pdf",
+          arrayBuffer: async () => new TextEncoder().encode("not a pdf").buffer,
+        },
         "pdf"
       )
     ).resolves.toEqual({
       ok: false,
-      error: "This file does not look like a valid PDF. Please choose another PDF file.",
+      error: "resume.pdf isn’t a readable PDF. Export it again, or use Word.",
     });
   });
 
   it("accepts ZIP signatures used by DOCX files", async () => {
     await expect(
       validateUploadFileContent(
-        { arrayBuffer: async () => new Uint8Array([0x50, 0x4b, 0x03, 0x04]).buffer },
+        {
+          name: "resume.pdf",
+          arrayBuffer: async () => new Uint8Array([0x50, 0x4b, 0x03, 0x04]).buffer,
+        },
         "docx"
       )
     ).resolves.toEqual({ ok: true, extension: "docx" });
@@ -111,7 +120,7 @@ describe("validateUploadFileContent", () => {
   it("does not pre-parse JSON content", async () => {
     await expect(
       validateUploadFileContent(
-        { arrayBuffer: async () => new TextEncoder().encode("{}").buffer },
+        { name: "resume.pdf", arrayBuffer: async () => new TextEncoder().encode("{}").buffer },
         "json"
       )
     ).resolves.toEqual({ ok: true, extension: "json" });

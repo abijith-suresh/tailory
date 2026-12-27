@@ -41,6 +41,7 @@
 
     --color-danger: light-dark(#b42318, #f87171);
     --color-danger-hover: light-dark(#931c13, #fb9a9a);
+    --color-on-danger: light-dark(#ffffff, #1b1c20);
     --color-over: light-dark(#ba3e0b, #fb923c);
     --color-fits: light-dark(#1c7842, #4ade80);
 
@@ -59,6 +60,13 @@
     --color-status-applied: light-dark(#3d6aa8, #84aee6);
     --color-status-interviewing: light-dark(#a16207, #f5b94a);
     --color-status-closed: light-dark(#8a8c94, #6f717a);
+
+    /* The printed page: white in both themes, and what is drawn on it in one colour each. */
+    --paper: #ffffff;
+    --paper-fg-muted: #6f717a;
+    --paper-cut: #c2410c;
+    --paper-fits: #1d7a43;
+    --paper-mark: #2b3fd1;
 
     /* Tinted pills (outcomes, the offer tag, page results): ink 4.5:1 or more on its tint. */
     --color-status-neutral-bg: light-dark(#ebeae5, #2a2c32);
@@ -87,6 +95,21 @@
     --text-xs--lh: 1.125rem;
     --text-2xs: 0.75rem;
     --text-2xs--lh: 1rem;
+    --text-3xs: 0.6875rem;
+
+    --weight-medium: 500;
+    --weight-semibold: 580;
+    --weight-bold: 640;
+
+    /* What covers what, from the page up. */
+    --layer-raised: 1;
+    --layer-stuck: 10;
+    --layer-header: 20;
+    --layer-float: 30;
+    --layer-scrim: 40;
+    --layer-drawer: 50;
+    --layer-toast: 60;
+    --layer-top: 70;
 
     /* Spacing on a 4px grid. */
     --space-1: 0.25rem;
@@ -110,6 +133,7 @@
     --button-height: 2.25rem;
     --button-height-small: 1.875rem;
 
+    --radius-xs: 2px;
     --radius-sm: 5px;
     --radius-md: 6px;
     --radius-lg: 8px;
@@ -180,7 +204,7 @@
     :root {
       --control-height: 2.75rem;
       --button-height: 2.75rem;
-      --button-height-small: 2.25rem;
+      --button-height-small: 2.75rem;
     }
   }
 

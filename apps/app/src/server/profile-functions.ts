@@ -27,9 +27,18 @@ export async function saveProfileEdit(base: unknown, next: unknown): Promise<Sav
   return saveProfile(asUser(), base, next);
 }
 
-/** Replaces the profile with a resume read from a file. */
-export async function importProfileFile(resume: unknown, fileName: string): Promise<ImportResult> {
-  return importProfile(asUser(), resume, typeof fileName === "string" ? fileName : "");
+/** Puts a resume read from a file in an empty profile or, with `replaces`, in place of any. */
+export async function importProfileFile(
+  resume: unknown,
+  fileName: string,
+  replaces: boolean
+): Promise<ImportResult> {
+  return importProfile(
+    asUser(),
+    resume,
+    typeof fileName === "string" ? fileName : "",
+    replaces === true
+  );
 }
 
 /**

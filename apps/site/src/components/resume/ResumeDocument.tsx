@@ -11,7 +11,7 @@ import { type Component, For, omit, Show } from "solid-js";
 /** What an agent did to a bullet, drawn the way the app marks a change waiting for review. */
 export interface LineMark {
   reworded?: boolean;
-  /** How many lines were left out under this one. */
+  /** How many bullets were left out under this one. */
   leftOutAfter?: number;
 }
 

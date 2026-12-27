@@ -36,18 +36,19 @@ Status: dev builds only (`<next version>-dev.<date>.<run number>` on npm `dev`).
 
 One word for each idea, the same as in the commands.
 
-| Say                | For                                                 | Not                             |
-| ------------------ | --------------------------------------------------- | ------------------------------- |
-| profile            | the person's whole career                           | master resume, career history   |
-| application        | the record for one job, with its resume             | version, variant                |
-| tailor             | choosing and wording what an application prints     | customise, optimise             |
-| leave out          | taking a line or entry off one application's resume | hide, cut, remove               |
-| put back           | undoing a leave out                                 | include again                   |
-| reword             | new words for one application                       | rewrite, rephrase               |
-| change             | anything an agent writes                            | edit, suggestion                |
-| waiting for review | a change not yet kept or undone                     | pending, unapproved             |
-| keep               | approving a change, never "on the resume"           | accept, approve                 |
-| undo               | putting back what was there                         | revert, reject, discard changes |
+| Say                | For                                             | Not                             |
+| ------------------ | ----------------------------------------------- | ------------------------------- |
+| profile            | the person's whole career                       | master resume, career history   |
+| application        | the record for one job, with its resume         | version, variant                |
+| tailor             | choosing and wording what an application prints | customise, optimise             |
+| bullet             | a point under an entry                          | line, which is a page's length  |
+| leave out          | taking a bullet or entry off one resume         | hide, cut, remove               |
+| put back           | undoing a leave out                             | include again                   |
+| reword             | new words for one application                   | rewrite, rephrase               |
+| change             | anything an agent writes                        | edit, suggestion                |
+| waiting for review | a change not yet kept or undone                 | pending, unapproved             |
+| keep               | approving a change, never "on the resume"       | accept, approve                 |
+| undo               | putting back what was there                     | revert, reject, discard changes |
 
 `exclude`, `include` and `pendingChanges` are names in the commands' JSON, not words for prose.
 "Remove" deletes from the profile, "delete" an application, "erase" all data.

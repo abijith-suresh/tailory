@@ -1,16 +1,15 @@
-import { normalizeResume, profileSectionOrder, type ResumeSchema } from "@tailory/core";
+import {
+  normalizeResume,
+  profileSectionOrder,
+  type ResumeSchema,
+  replaceResume,
+} from "@tailory/core";
 
 import { type Edit, merge, type Path, sameJson, type Tree, valueAt } from "../lib/edits";
+import { isEmptyProfile } from "../lib/profile";
 import { listWords } from "../lib/review";
 import { type Clash, Clashed, type Conflict, conflictOf } from "./conflicts";
-import {
-  type DataContext,
-  DataError,
-  getProfile,
-  listChanges,
-  replaceProfile,
-  updateProfile,
-} from "./data";
+import { type DataContext, DataError, getProfile, listChanges, updateProfile } from "./data";
 import { SECTION_NAMES } from "./resume-words";
 import { describeProfileEdit as describeEdit, type ReviewItem, reviewProfile } from "./review";
 
@@ -53,9 +52,13 @@ export type SaveResult =
   | { ok: false; reason: "invalid"; message: string }
   | ({ ok: false; reason: "conflict"; latest: ProfileState } & Conflict<ProfileClash>);
 
-/** An import's result, and the change to undo. Null when the profile was the same already. */
+/**
+ * An import's result, and the change to undo. Null when the profile was the same already. `taken`
+ * when it was for an empty profile and this one isn't empty any more.
+ */
 export type ImportResult =
-  | { ok: false; message: string }
+  | { ok: false; reason: "invalid"; message: string }
+  | { ok: false; reason: "taken" }
   | ({ ok: true; changeId: string | null } & ProfileState);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -159,23 +162,35 @@ const fileLabel = (fileName: string) => {
   return name.length > 80 ? `${name.slice(0, 77)}...` : name || "a file";
 };
 
-/** Replaces the whole profile with an imported resume, as one change that can be undone. */
+class Taken extends Error {}
+
+/**
+ * Replaces the whole profile with an imported resume, as one change that can be undone. Without
+ * `replaces`, the person was told the profile is empty: then it goes only into one that still is.
+ */
 export const importProfile = (
   ctx: DataContext,
   resume: unknown,
-  fileName: string
+  fileName: string,
+  replaces: boolean
 ): ImportResult => {
   try {
-    const { changed } = replaceProfile(
+    const imported = toResumeInput(resume);
+    const { changed } = updateProfile(
       ctx,
-      toResumeInput(resume),
-      `Imported ${fileLabel(fileName)}`
+      (current) => {
+        if (!replaces && !isEmptyProfile(current)) throw new Taken();
+        return replaceResume(current, imported);
+      },
+      `Imported ${fileLabel(fileName)}`,
+      true
     );
     const [latest] = listChanges(ctx, { kind: "profile" }, { limit: 1 });
     return { ok: true, changeId: changed ? (latest?.id ?? null) : null, ...loadProfile(ctx) };
   } catch (error) {
+    if (error instanceof Taken) return { ok: false, reason: "taken" };
     if (error instanceof DataError && error.code === "invalid") {
-      return { ok: false, message: error.message };
+      return { ok: false, reason: "invalid", message: error.message };
     }
     throw error;
   }

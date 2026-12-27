@@ -87,10 +87,4 @@ export function moveSection(
   return next;
 }
 
-const ORDINALS = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth"];
-
-/** "First section on the page". */
-export const placeText = (place: number) =>
-  `${ORDINALS[place - 1] ?? `Number ${place}`} section on the page`;
-
 export { SUMMARY_KEY };

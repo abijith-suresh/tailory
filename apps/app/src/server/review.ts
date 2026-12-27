@@ -57,7 +57,7 @@ type Words = {
   name: string;
   /** What the agent did, after its name: "changed the notes", "reworded this". */
   title: string;
-  /** The same where the page doesn't show the line beside it: "reworded: Led the…". */
+  /** The same with what it is about: "reworded: Led the…", "changed the role of Engineer, Acme". */
   label: string;
   /** What it said before and says now. Null for a side with nothing to say, as in an order. */
   before: string | null;
@@ -146,7 +146,11 @@ const describeStanding = (was: Standing, now: Standing): Words => {
 
 export const APPLICATION_FIELDS: Record<
   string,
-  { name: string; text?: (value: unknown) => string }
+  {
+    name: string;
+    /** A value short enough to show where the change is named, as the page says it. */
+    text?: (value: unknown) => string;
+  }
 > = {
   company: { name: "the company" },
   role: { name: "the role" },
@@ -155,7 +159,7 @@ export const APPLICATION_FIELDS: Record<
   notes: { name: "the notes" },
   templateId: {
     name: "the template",
-    text: (id) => TEMPLATE_OPTIONS.find((template) => template.id === id)?.label ?? String(id),
+    text: (id) => TEMPLATE_OPTIONS.find((template) => template.id === id)?.label ?? str(id),
   },
   pageTarget: {
     name: "the page target",
@@ -198,7 +202,9 @@ const describeApplicationEdit = (
       return aboutLine(now as string, "reworded this", "reworded", {
         before: was as string,
         after: now as string,
-        group: "reworded",
+        ...(field === "text"
+          ? { group: "reworded" }
+          : { part: itemId === "basics" ? BASICS_NAMES[field] : "an entry" }),
         wording: { itemId, field },
       });
     }
@@ -209,8 +215,14 @@ const describeApplicationEdit = (
         after: after ? orderText(after, profile) : null,
       });
     default: {
-      const { name, text = str } = APPLICATION_FIELDS[key] ?? { name: key };
-      return aboutField(name, text(before), text(after), { part: name });
+      const { name, text } = APPLICATION_FIELDS[key] ?? { name: key };
+      if (!text) return aboutField(name, str(before), str(after), { part: name });
+      const [was, now] = [text(before), text(after)];
+      return aboutField(name, was, now, {
+        part: name,
+        title: `${was ? verbFor(was, now) : "set"} ${name}`,
+        label: `${name.replace(/^the /, "")}: ${now || "none"}${was && `, was ${was}`}`,
+      });
     }
   }
 };
@@ -342,11 +354,13 @@ export const describeProfileEdit = (change: Change, resume: ResumeSchema): Words
   if (field !== "highlights") {
     const label = sectionSpec(section)?.fields.find((spec) => spec.key === field)?.label ?? field;
     const name = `the ${label.toLowerCase()} of ${entryName}`;
-    return aboutField(name, fieldText(before), fieldText(after), more);
+    const title = `${verbFor(before, after)} the ${label.toLowerCase()}`;
+    return { ...aboutField(name, fieldText(before), fieldText(after), more), title };
   }
   if (lineId === ORDER) {
     const lines = orders(entry.highlights ?? []);
-    return words(`the order of the lines in ${entryName}`, { ...more, ...lines });
+    const title = "changed the order of the bullets";
+    return words(`the order of the bullets in ${entryName}`, { ...more, ...lines, title });
   }
   // A whole line that came or went, or new words for one.
   const text = (side: unknown) => (side ? str((side as { text?: string }).text ?? side) : null);
@@ -354,7 +368,7 @@ export const describeProfileEdit = (change: Change, resume: ResumeSchema): Words
   const line = now ?? was ?? entry.highlights?.find((other) => other.id === lineId)?.text;
   if (line === undefined) return null;
   const verb = path.length > 4 ? "reworded" : verbFor(before, after);
-  return aboutLine(line, `${verb} this line`, verb, { ...more, before: was, after: now });
+  return aboutLine(line, `${verb} this bullet`, verb, { ...more, before: was, after: now });
 };
 
 // ── What waits ───────────────────────────────────────────────────────────────────────────────

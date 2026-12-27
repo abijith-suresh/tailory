@@ -1,7 +1,7 @@
 import type { ResumeSectionKey } from "@tailory/core";
 import { describe, expect, it } from "vitest";
 
-import { include, isStale, moveSection, placeText, reword } from "./tailoring";
+import { include, isStale, moveSection, reword } from "./tailoring";
 
 describe("include", () => {
   it("adds and removes an id once", () => {
@@ -71,10 +71,5 @@ describe("moveSection", () => {
   it("can't move past either end", () => {
     expect(moveSection(order, "summary", -1, printed)).toBeNull();
     expect(moveSection(order, "education", 1, printed)).toBeNull();
-  });
-
-  it("names the place", () => {
-    expect(placeText(1)).toBe("First section on the page");
-    expect(placeText(12)).toBe("Number 12 section on the page");
   });
 });

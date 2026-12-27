@@ -12,7 +12,7 @@ type ConfirmDialogProps = {
   children: JSX.Element;
   /** The word to type before the button works: "erase". */
   word: string;
-  /** The button's label: "Erase everything". */
+  /** The button's label: "Erase all data". */
   action: string;
   /** Does the thing. Resolves once it's done, or throws with what went wrong. */
   onConfirm: () => Promise<void>;

@@ -42,6 +42,30 @@ describe("what waits, in words", () => {
     expect(reviewApplication(you, id)).toEqual([]);
   });
 
+  it("shows what the page target and the template were set to, and what they were", () => {
+    const { id } = createApplication(you, { company: "Stripe", role: "Engineer" });
+    updateApplication(agent, id, { pageTarget: 1, templateId: "minimal" });
+    const labels = () => reviewApplication(you, id).map(({ title, label }) => ({ title, label }));
+    expect(labels()).toEqual(
+      expect.arrayContaining([
+        { title: "set the page target", label: "page target: 1 page" },
+        { title: "changed the template", label: "template: Minimal, was Modern" },
+      ])
+    );
+
+    updateApplication(you, id, { pageTarget: 2 });
+    updateApplication(agent, id, { pageTarget: 1 });
+    expect(labels()).toContainEqual({
+      title: "changed the page target",
+      label: "page target: 1 page, was 2 pages",
+    });
+    updateApplication(agent, id, { pageTarget: null });
+    expect(labels()).toContainEqual({
+      title: "removed the page target",
+      label: "page target: none, was 2 pages",
+    });
+  });
+
   it("shows nothing for the same wording sent again after the profile's line changed", () => {
     const { id } = createApplication(you, { company: "Stripe", role: "Engineer" });
     const line = getProfile(you).resume.work?.[0]?.highlights?.[0];
@@ -152,8 +176,8 @@ describe("what waits, in words", () => {
       return resume;
     });
     expect(reviewProfile(you)).toMatchObject([
-      { title: "added the name of Tidepool", who: ["Claude"], entry },
-      { title: "added the link of Tidepool", who: ["Claude"], entry },
+      { title: "added the name", who: ["Claude"], entry },
+      { title: "added the link", who: ["Claude"], entry },
     ]);
   });
 });
@@ -239,11 +263,11 @@ describe("an entry's lists and the fields beside them, in words", () => {
     expect(said(reviewProfile(you))).toEqual(
       expect.arrayContaining([
         { title: "changed the region", before: "Yorkshire", after: "West Yorkshire" },
-        { title: "added the link of Leeds", before: "", after: "https://leeds.example" },
-        { title: "changed the courses of Leeds", before: "Logic, Databases", after: "Logic" },
-        { title: "changed the type of Ledger", before: "library", after: "application" },
-        { title: "changed the roles of Ledger", before: "Lead", after: "Lead, Author" },
-        { title: "changed the keywords of Ledger", before: "Rust, Kafka", after: "Rust" },
+        { title: "added the link", before: "", after: "https://leeds.example" },
+        { title: "changed the courses", before: "Logic, Databases", after: "Logic" },
+        { title: "changed the type", before: "library", after: "application" },
+        { title: "changed the roles", before: "Lead", after: "Lead, Author" },
+        { title: "changed the keywords", before: "Rust, Kafka", after: "Rust" },
       ])
     );
     expect(reviewProfile(you)).toHaveLength(6);

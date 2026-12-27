@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { connectAgent, ensureProfile } from "./agent";
 import { expect, type Page, test } from "./test";
 
 /**
@@ -58,6 +59,8 @@ const sectionStartInView = (page: Page) =>
 const saved = (page: Page) =>
   page.waitForResponse((response) => response.url().includes("saveProfileEdit"));
 
+test.beforeAll(async ({ baseURL }) => ensureProfile(await connectAgent(baseURL as string)));
+
 test.beforeEach(async ({ page }) => {
   await page.goto("/profile");
   await importFile(page, "maya.json");
@@ -78,7 +81,7 @@ test("import shows what it found, replaces the profile, and Undo puts it back", 
   await expect(rows(page).first()).toHaveText("Senior frontend engineer");
 });
 
-test("sections list every part with counts, and the preview follows the selection", async ({
+test("sections list every part, with a count where there is something, and the preview follows the selection", async ({
   page,
 }) => {
   test.skip(isPhone(page), "The preview is beside the editor on wide screens");
@@ -90,7 +93,7 @@ test("sections list every part with counts, and the preview follows the selectio
     "Education2",
     "Volunteering1",
     "Awards1",
-    "Certificates0",
+    "Certificates",
     "Skills3",
     "Languages3",
   ]);
@@ -120,7 +123,7 @@ test("sections list every part with counts, and the preview follows the selectio
       .evaluate((el) => el.clientWidth);
   await expect(page.locator(".preview__veil")).not.toHaveCount(0);
   const close = await pageWidth();
-  await page.getByText("Whole page", { exact: true }).click();
+  await page.getByRole("button", { name: "Whole page" }).click();
   await expect(page.locator(".preview__veil")).toHaveCount(0);
   expect(await pageWidth()).toBeLessThan(close * 0.9);
 
@@ -214,9 +217,9 @@ test("removing a link or a line has Undo, which puts it back where it was", asyn
   const lines = page.locator(".entry-row--open .entry-lines__text");
   await expect(lines).toHaveCount(6);
   const second = await lines.nth(1).inputValue();
-  await page.getByRole("button", { name: "Remove line 2" }).click();
+  await page.getByRole("button", { name: "Remove bullet 2" }).click();
   await expect(lines).toHaveCount(5);
-  await expect(toast).toContainText("Removed line 2");
+  await expect(toast).toContainText("Removed bullet 2");
   const save = saved(page);
   await toast.getByRole("button", { name: "Undo" }).click();
   await expect(lines).toHaveCount(6);
@@ -280,7 +283,7 @@ test("saving says nothing when it works and is loud when it fails", async ({
   expect(pageErrors.splice(0)).toEqual(["Failed to load resource: net::ERR_FAILED"]);
   await page.unroute("**/saveProfileEdit*");
   const save = saved(page);
-  await toast.getByRole("button", { name: "Retry" }).click();
+  await toast.getByRole("button", { name: "Try again" }).click();
   await save;
   await expect(toast).toHaveCount(0);
   await expect(page.getByText(/saved/i)).toHaveCount(0);

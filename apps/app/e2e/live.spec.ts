@@ -109,7 +109,7 @@ test("tailoring shows on the open application, which stays where it was and keep
     ],
   });
   await notes.pressSequentially("on Monday");
-  await expect(bar(page)).toContainText("Claude Code reworded 1 line");
+  await expect(bar(page)).toContainText("Claude Code reworded 1 bullet");
   await expect(page.locator("button[data-mark]")).toHaveCount(1);
   await expect(notes).toBeFocused();
   await expect(notes).toHaveValue("Call Maria on Monday");
@@ -117,7 +117,7 @@ test("tailoring shows on the open application, which stays where it was and keep
 
   await page.reload();
   await expect(notes).toHaveValue("Call Maria on Monday");
-  await expect(bar(page)).toContainText("Claude Code reworded 1 line");
+  await expect(bar(page)).toContainText("Claude Code reworded 1 bullet");
 });
 
 /** Where the first `selector` is in every frame from here on. */
@@ -187,7 +187,7 @@ test("what the agent does waits while a change is being reviewed", async ({ page
 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tidewater Group");
-  await expect(bar(page)).toContainText("changed the company and the role");
+  await expect(bar(page)).toContainText("Changed the company");
 });
 
 test("saving the notes doesn't change the change that is open", async ({ page }) => {
@@ -217,7 +217,7 @@ test("saving the notes doesn't change the change that is open", async ({ page })
 test("a profile edit comes in around the row and the field that are open", async ({ page }) => {
   await openProfile(page, "work");
   await page.getByRole("button", { name: /^Senior frontend engineer/ }).click();
-  const line = page.getByLabel("Line 1", { exact: true });
+  const line = page.getByLabel("Bullet 1", { exact: true });
   await line.click();
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type(" Every day");
@@ -234,7 +234,7 @@ test("a profile edit comes in around the row and the field that are open", async
     ],
   });
   await page.keyboard.type(".");
-  await expect(page.getByLabel("Line 2", { exact: true })).toHaveValue(
+  await expect(page.getByLabel("Bullet 2", { exact: true })).toHaveValue(
     "Cut the checkout bundle in half."
   );
   await expect(line).toBeFocused();
@@ -310,7 +310,7 @@ for (const leave of ["the field", "the window"]) {
       notes: "Sam: 555 0100",
       status: "interviewing",
     });
-    await expect(bar(page)).toContainText("changed the notes");
+    await expect(bar(page)).toContainText(/(Added|Changed) the notes/);
     await expect(page.getByRole("button", { name: /^Claude Code reworded:/ })).toBeVisible();
     await expect(page.locator(".app-head")).toContainText("Interviewing");
     await expect(notes).toHaveValue("Call Maria on Monday");
@@ -419,7 +419,7 @@ for (const [choice, headline] of [
     // Escape puts it aside, with nothing lost, and the next edit says again that it waits.
     await page.keyboard.press("Escape");
     await expect(field).toHaveValue("Principal engineer");
-    const aside = page.locator(".toast--error", { hasText: "Your edits aren’t saved." });
+    const aside = page.locator(".toast--error", { hasText: "What you wrote isn’t saved." });
     await aside.getByRole("button", { name: "Dismiss" }).click();
     await expect(aside).toHaveCount(0);
     await page.getByLabel("Region").fill("Norte");
@@ -479,7 +479,7 @@ for (const choice of ["Use yours", "Use theirs"] as const) {
     await expect(dialog).toContainText("Sam: 555 0100");
     // Put aside, it is said again as long as someone types into it.
     await page.keyboard.press("Escape");
-    const aside = page.locator(".toast--error", { hasText: "Your edits aren’t saved." });
+    const aside = page.locator(".toast--error", { hasText: "What you wrote isn’t saved." });
     await aside.getByRole("button", { name: "Dismiss" }).click();
     await expect(aside).toHaveCount(0);
     await notes.press("ControlOrMeta+End");
@@ -525,6 +525,35 @@ test("text an agent cleared isn't written over without asking, and theirs is gon
   await expect(notes).toHaveValue("Sam: 555 0100 today");
 });
 
+for (const [where, path, name, field] of [
+  ["the notes", "", "Notes", "notes"],
+  ["the job", "/tailor?sec=job", "Role", "role"],
+] as const) {
+  test(`older text put back after a choice isn't written over without asking: ${where}`, async ({
+    page,
+  }) => {
+    const id = await firstPass(claude, { company: `Kelp ${field}`, role: "Engineer" });
+    await claude.call("application update", { id, [field]: "First" });
+    await page.goto(`/applications/${id}${path}`);
+    const box = page.getByRole("textbox", { name });
+    const dialog = page.getByRole("dialog", { name: `Claude Code changed the ${field} too` });
+    await expect(box).toHaveValue("First");
+    // The page doesn't hear by itself of what comes next.
+    await page.route("**/presence", () => {});
+    const release = await holdSaves(page);
+    await box.fill("Mine");
+    await claude.call("application update", { id, [field]: "Theirs" });
+    release();
+    await dialog.getByRole("button", { name: "Use theirs" }).click();
+    await expect(box).toHaveValue("Theirs");
+
+    await claude.call("application update", { id, [field]: "First" });
+    await box.fill("Mine again");
+    await expect(dialog).toContainText("First");
+    expect(await claude.call("application get", { id })).toMatchObject({ [field]: "First" });
+  });
+}
+
 test("a line an agent put back to the profile's words isn't reworded without asking", async ({
   page,
 }) => {
@@ -542,11 +571,11 @@ test("a line an agent put back to the profile's words isn't reworded without ask
   const line = page.locator(".tailor-line").first();
   await expect(line).toContainText("Led the platform.");
   await line.getByRole("button").click();
-  const box = page.getByRole("textbox", { name: "Line for this application" });
+  const box = page.getByRole("textbox", { name: "Bullet for this application" });
   await box.fill("Led six people.");
   await reword(words);
   await box.press("Enter");
-  const dialog = page.getByRole("dialog", { name: "Claude Code changed this line too" });
+  const dialog = page.getByRole("dialog", { name: "Claude Code changed this bullet too" });
   await expect(dialog).toContainText(words);
   await dialog.getByRole("button", { name: "Use theirs" }).click();
   await expect(line).toContainText(words);
@@ -574,7 +603,7 @@ test("when both change the job or a line in Tailor, a dialog has both versions",
   await page.unrouteAll();
   release = await holdSaves(page);
   await line.getByRole("button").click();
-  const box = page.getByRole("textbox", { name: "Line for this application" });
+  const box = page.getByRole("textbox", { name: "Bullet for this application" });
   await box.fill("Led six people.");
   await box.press("Enter");
   await claude.call("application tailor", {
@@ -588,7 +617,7 @@ test("when both change the job or a line in Tailor, a dialog has both versions",
     ],
   });
   release();
-  await expect(dialog).toContainText("Claude Code changed this line too");
+  await expect(dialog).toContainText("Claude Code changed this bullet too");
   await expect(dialog).toContainText("Led the platform.");
   await dialog.getByRole("button", { name: "Use yours" }).click();
   await expect(line).toContainText("Led six people.");
@@ -616,7 +645,7 @@ test("wording typed in a change isn't saved over newer wording unseen", async ({
   await popover.getByRole("textbox").fill("Led six people.");
   await reword("Led the platform team.");
   await popover.getByRole("button", { name: "Save" }).click();
-  await expect(page.locator(".toast--error")).toContainText("Claude Code changed this line too.");
+  await expect(page.locator(".toast--error")).toContainText("Claude Code changed this bullet too.");
   await expect(popover.getByRole("textbox")).toHaveValue("Led six people.");
   await popover.getByRole("button", { name: "Save" }).click();
   await expect
@@ -635,13 +664,13 @@ test("wording of a line that is gone stays on the page, which can be left withou
   const { work, bullet } = await profileIds(claude);
   const line = page.locator(".tailor-line").first();
   await line.getByRole("button").click();
-  const box = page.getByRole("textbox", { name: "Line for this application" });
+  const box = page.getByRole("textbox", { name: "Bullet for this application" });
   await box.fill("Led six people.");
   await claude.call("profile update", { remove: [bullet(work("Cartwheel"), "Lead the web")] });
   await box.press("Enter");
   const refused = page.locator(".toast--error");
-  await expect(refused).toContainText("That line isn't in your profile any more.");
-  await expect(refused.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expect(refused).toContainText("That bullet isn't in your profile any more.");
+  await expect(refused.getByRole("button", { name: "Try again" })).toHaveCount(0);
   await checksIn(page);
   await expect(line).toContainText("Led six people.");
 
@@ -706,7 +735,7 @@ test("a section moves once, also when the answer is lost and the page sends it a
   await page.getByRole("button", { name: "Move Skills up the page" }).click();
   const titles = page.locator(".section-editor__sections a");
   const moved = await titles.allTextContents();
-  await page.locator(".toast--error").getByRole("button", { name: "Retry" }).click();
+  await page.locator(".toast--error").getByRole("button", { name: "Try again" }).click();
   await expect(page.locator(".toast--error")).toHaveCount(0);
   await page.reload();
   await expect(titles).toHaveText(moved);
@@ -745,7 +774,7 @@ test("tailoring from the terminal shows in Tailor, around the line that is open"
   const cartwheel = work("Cartwheel");
   const lines = page.locator(".tailor-line");
   await lines.first().getByRole("button").click();
-  const box = page.getByRole("textbox", { name: "Line for this application" });
+  const box = page.getByRole("textbox", { name: "Bullet for this application" });
   await box.fill("Lead the web platform team");
   await claude.call("application tailor", {
     id,

@@ -4,7 +4,8 @@ import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack }
 import { prefersReducedMotion } from "../../lib/motion";
 import { decodeBase64, loadPdfJs } from "../../lib/pdf";
 import type { PrintedPreview } from "../../server/render";
-import { Segmented } from "../Segmented";
+import { Button } from "../Button";
+import { Icon } from "../Icon";
 import { DrawingPage } from "../Skeleton";
 import { type PreviewTarget, type Region, regionsFor, type TextLine } from "./regions";
 import { PreviewClose } from "./SectionEditor";
@@ -15,11 +16,6 @@ import { PreviewClose } from "./SectionEditor";
 // lines fall on each page.
 
 type Zoom = "whole" | "close";
-
-const ZOOMS = [
-  { value: "whole", label: "Whole page" },
-  { value: "close", label: "Close up" },
-] as const;
 
 /** A4 at 96 CSS px per inch: the page at its real size. Close up never goes past it. */
 const REAL_WIDTH = 794;
@@ -217,12 +213,10 @@ export function ResumePreview(props: ResumePreviewProps) {
   );
 
   // A new section or entry, or a new zoom: bring it into view.
-  createEffect(
-    () => `${props.target.section}/${props.target.item ?? ""}/${zoom()}`,
-    () => {
-      requestAnimationFrame(() => scrollToTarget(false));
-    }
-  );
+  const shows = createMemo(() => `${props.target.section}/${props.target.item ?? ""}/${zoom()}`);
+  createEffect(shows, () => {
+    requestAnimationFrame(() => scrollToTarget(false));
+  });
 
   // Follows the scroll area's size, for the zoom.
   const observer =
@@ -252,13 +246,18 @@ export function ResumePreview(props: ResumePreviewProps) {
         <span class="preview__status">{props.status}</span>
         {props.bar}
         <span class="preview__grow" />
-        <Segmented
-          label="Zoom"
+        <Button
+          variant="quiet"
+          size="small"
+          icon
           class="preview__zoom"
-          options={ZOOMS}
-          value={zoom()}
-          onChange={(value) => setZoom(value)}
-        />
+          aria-label="Whole page"
+          title="Whole page"
+          aria-pressed={zoom() === "whole" ? "true" : "false"}
+          onClick={() => setZoom(zoom() === "whole" ? "close" : "whole")}
+        >
+          <Icon name="page" />
+        </Button>
         <PreviewClose />
       </div>
       <div

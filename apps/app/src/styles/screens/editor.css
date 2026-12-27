@@ -33,7 +33,7 @@
     font-size: var(--text-heading-6);
     line-height: 1.75rem;
     letter-spacing: -0.02em;
-    font-weight: 650;
+    font-weight: var(--weight-bold);
   }
 
   .section-editor__nav {
@@ -92,7 +92,7 @@
 
     .section-editor__preview {
       position: fixed;
-      z-index: 60;
+      z-index: var(--layer-drawer);
       top: calc(var(--header-height) + 1px);
       right: 0;
       bottom: 0;
@@ -114,7 +114,7 @@
     .section-editor__scrim {
       display: block;
       position: fixed;
-      z-index: 59;
+      z-index: var(--layer-scrim);
       inset: calc(var(--header-height) + 1px) 0 0;
       background: var(--color-scrim);
       opacity: 0;
@@ -139,7 +139,7 @@
       align-items: center;
       gap: var(--space-2);
       position: fixed;
-      z-index: 55;
+      z-index: var(--layer-float);
       right: var(--space-5);
       bottom: var(--space-5);
       height: 2.75rem;
@@ -150,7 +150,7 @@
       background: var(--color-surface);
       color: var(--color-fg);
       font-size: var(--text-sm);
-      font-weight: 600;
+      font-weight: var(--weight-semibold);
       box-shadow: var(--shadow-popover);
       cursor: pointer;
       transition:
@@ -187,7 +187,7 @@
     .section-editor__side {
       position: sticky;
       top: calc(var(--header-height) + 1px);
-      z-index: 30;
+      z-index: var(--layer-stuck);
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
       grid-template-areas:
@@ -224,7 +224,7 @@
 
     .section-editor__preview {
       top: 0;
-      z-index: 95;
+      z-index: var(--layer-top);
       width: 100vw;
       box-shadow: none;
       translate: 0 100%;
@@ -264,7 +264,7 @@
     font-size: var(--text-heading-5);
     line-height: var(--text-heading-5--lh);
     letter-spacing: -0.025em;
-    font-weight: 650;
+    font-weight: var(--weight-bold);
   }
 
   .pane-head__title:focus {
@@ -342,7 +342,7 @@
     color: var(--color-fg-muted);
     font-size: var(--text-xs);
     line-height: 1.25rem;
-    font-weight: 560;
+    font-weight: var(--weight-semibold);
   }
 
   .entry-lines__list {
@@ -449,7 +449,7 @@
   .entry-row__title {
     font-size: var(--text-md);
     line-height: 1.25rem;
-    font-weight: 620;
+    font-weight: var(--weight-bold);
   }
 
   .entry-row__sub {
@@ -466,6 +466,7 @@
   }
 
   .entry-row__chevron {
+    grid-column: 3;
     width: 0.875rem;
     height: 0.875rem;
     color: var(--color-fg-subtle);
@@ -537,9 +538,8 @@
 
   .preview__bar {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2) var(--space-3);
+    gap: var(--space-2);
     min-height: 3.25rem;
     padding: var(--space-2) var(--space-4);
     border-bottom: 1px solid var(--color-line);
@@ -553,7 +553,7 @@
   .preview__title {
     color: var(--color-fg-muted);
     font-size: var(--text-xs);
-    font-weight: 620;
+    font-weight: var(--weight-bold);
   }
 
   .preview__status {
@@ -562,9 +562,9 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .preview__zoom .segmented__option {
-    height: 1.625rem;
-    padding-inline: 0.625rem;
+  .preview__zoom[aria-pressed="true"] {
+    --button-bg: var(--color-selected);
+    --button-fg: var(--color-primary);
   }
 
   .preview__scroll {
@@ -598,7 +598,7 @@
   .preview__veil {
     position: absolute;
     inset-inline: 0;
-    background: rgb(255 255 255 / 0.72);
+    background: color-mix(in srgb, var(--paper) 72%, transparent);
     pointer-events: none;
   }
 
@@ -608,7 +608,7 @@
     flex: none;
     width: var(--page-width, 100%);
     aspect-ratio: 595.28 / 841.89;
-    background: #fff;
+    background: var(--paper);
     box-shadow:
       0 1px 2px rgb(0 0 0 / 0.08),
       0 8px 24px -12px rgb(0 0 0 / 0.25);
@@ -624,7 +624,7 @@
     display: grid;
     place-items: center;
     padding: var(--space-8);
-    color: #6f717a;
+    color: var(--paper-fg-muted);
     font-size: var(--text-sm);
     text-align: center;
   }
@@ -645,8 +645,8 @@
   /* The entry being edited: a cobalt tint with a bar in the margin. */
   .preview__mark {
     position: absolute;
-    border-radius: 2px;
-    background: rgb(43 63 209 / 0.08);
+    border-radius: var(--radius-xs);
+    background: color-mix(in srgb, var(--paper-mark) 8%, transparent);
     pointer-events: none;
     transition: opacity var(--duration-enter) var(--ease-out);
   }
@@ -664,8 +664,8 @@
     top: 0;
     bottom: 0;
     width: 3px;
-    border-radius: 2px;
-    background: #2b3fd1;
+    border-radius: var(--radius-xs);
+    background: var(--paper-mark);
   }
 
   @media (max-width: 45rem) {

@@ -8,6 +8,7 @@ import {
 } from "@tailory/core";
 
 import type { ApplicationRow } from "../server/pages";
+import { plural } from "./review";
 
 /** The columns, left to right: the way an application moves. */
 export const COLUMNS: readonly ApplicationStatus[] = APPLICATION_STATUSES;
@@ -67,8 +68,6 @@ export const moveTo = (
   status === "closed"
     ? { status, outcome: outcome ?? from.outcome, offer: false }
     : { status, outcome: null, offer: status === "interviewing" && from.offer };
-
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 /** What a card shows of its page result. */
 export type CardPage = {

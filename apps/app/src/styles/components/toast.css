@@ -2,7 +2,7 @@
 @layer components {
   .toaster {
     position: fixed;
-    z-index: 90;
+    z-index: var(--layer-toast);
     left: 50%;
     bottom: max(var(--space-6), env(safe-area-inset-bottom));
     display: grid;
@@ -27,7 +27,7 @@
     box-shadow: var(--shadow-lift);
     font-size: var(--text-sm);
     line-height: var(--text-sm--lh);
-    font-weight: 520;
+    font-weight: var(--weight-medium);
     pointer-events: auto;
     transition:
       opacity var(--duration-enter) var(--ease-out),
@@ -57,7 +57,7 @@
 
   .toast--error {
     background: var(--color-danger);
-    color: light-dark(#ffffff, #1b1c20);
+    color: var(--color-on-danger);
   }
 
   .toast__message {
@@ -73,7 +73,7 @@
     background: transparent;
     color: var(--color-toast-action);
     font-size: var(--text-sm);
-    font-weight: 650;
+    font-weight: var(--weight-bold);
     cursor: pointer;
     transition:
       background-color var(--duration-hover) var(--ease-out),
@@ -133,8 +133,7 @@
 
   /* Lift the toaster clear of fixed bottom actions on phones. */
   @media (max-width: 45rem) {
-    body:has(.app-head__download, .section-editor:not([data-preview-open]) .section-editor__fab)
-      .toaster {
+    body:has(.section-editor:not([data-preview-open]) .section-editor__fab) .toaster {
       bottom: calc(max(var(--space-4), env(safe-area-inset-bottom)) + 3rem + var(--space-3));
     }
   }

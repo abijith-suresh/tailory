@@ -3,7 +3,7 @@
 @layer components {
   .copy-button {
     flex: none;
-    height: 2rem;
+    height: var(--button-height-small);
     padding-inline: var(--space-3);
   }
 

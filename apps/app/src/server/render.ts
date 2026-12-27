@@ -30,6 +30,7 @@ import {
   validateResumeForExport,
 } from "@tailory/core";
 import type { TDocumentDefinitions } from "pdfmake/interfaces";
+import { plural } from "../lib/review";
 
 interface PdfMake extends PdfLayoutRuntime {
   createPdf: (doc: TDocumentDefinitions) => { getBuffer: () => Promise<Uint8Array> };
@@ -103,8 +104,6 @@ export interface ProfileRenderOptions {
   pageTarget?: number | null;
   autoFit?: boolean;
 }
-
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 /** The page result in words: short, factual, and saying what the agent can change. */
 export function describeFit(fit: FitResult, autoFit: boolean): string {
@@ -287,6 +286,8 @@ export interface TailoredPreview {
   /** Null when there is nothing to print. */
   preview: PrintedPreview | null;
   page: PageResult;
+  /** It runs over with tightening off, and tightening would fit it. */
+  canTighten: boolean;
 }
 
 /**
@@ -298,12 +299,19 @@ export async function printApplicationPreview(
   application: Application
 ): Promise<TailoredPreview> {
   const fitted = await fitApplicationResult(profile, application);
-  if (!validateResumeForExport(fitted.resume).ok) return { preview: null, page: fitted.page };
+  const { page } = fitted;
+  if (!validateResumeForExport(fitted.resume).ok) {
+    return { preview: null, page, canTighten: false };
+  }
+  const canTighten =
+    !page.fits &&
+    !application.autoFit &&
+    (await fitApplicationResult(profile, { ...application, autoFit: true })).page.fits;
   const doc = buildPdfDocument(fitted.resume, fitted.template, {
     fitStep: fitted.fit.step,
     sectionOrder: application.sectionOrder,
   });
-  return { preview: await printPreview(doc), page: fitted.page };
+  return { preview: await printPreview(doc), page, canTighten };
 }
 
 /**

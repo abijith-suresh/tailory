@@ -15,6 +15,7 @@ import {
   readProfileText,
   resolveResumeDesignSettings,
   SUMMARY_KEY,
+  validateResumeForExport,
 } from "@tailory/core";
 
 import {
@@ -56,9 +57,9 @@ export type ApplicationPage = {
   page: PageResult | null;
   /** The resume as it prints, base64, or null when there is nothing to print. */
   pdf: string | null;
-  /** Why there is no PDF, in words. */
+  /** Why there is no PDF, in words, and whether that is because everything is left out. */
   printError: string | null;
-  profileEmpty: boolean;
+  allLeftOut: boolean;
   /** Over the target with tightening off: whether tightening would fit it. */
   tightenFits: boolean | null;
   /** What agents changed that waits for the person. */
@@ -156,7 +157,7 @@ const gapFor = (order: Placed[], id: string): Spot => {
 };
 
 const spotFor = (item: ReviewItem, order: Placed[], profile: ResumeSchema): Spot | null => {
-  if (item.group === "reworded") {
+  if (item.wording) {
     const line = order.find((placed) => placed.id === item.wording?.itemId);
     // Only a list line has `after`.
     if (line?.after !== undefined) return spotAt(line, "on");
@@ -189,6 +190,7 @@ export const getApplicationPage = async (
 
   const { resume, page, pdf, problem } = await printed(profile, application);
 
+  const allLeftOut = problem !== null && validateResumeForExport(profile).ok;
   let tightenFits: boolean | null = null;
   if (pdf && !page.fits && !application.autoFit) {
     tightenFits = (await printed(profile, { ...application, autoFit: true })).page.fits;
@@ -204,8 +206,12 @@ export const getApplicationPage = async (
     application,
     page: pdf ? page : null,
     pdf,
-    printError: problem,
-    profileEmpty: updatedAt === null,
+    printError: allLeftOut
+      ? "Everything is left out."
+      : updatedAt === null
+        ? "Your profile is empty."
+        : problem,
+    allLeftOut,
     tightenFits,
     review,
   };

@@ -811,7 +811,7 @@
     "text": ["At sea", "first crossing to Sardinia", "Class rules", "Italian"]
   },
   "scanned.pdf": {
-    "message": "No selectable text was found in this PDF. It may be a scanned PDF, so try a text-based PDF or DOCX file."
+    "message": "scanned.pdf has no text to read, as if it were scanned. Export it as a PDF with text, or use Word."
   },
   "google-docs-sidebar.pdf": {
     "basics": {

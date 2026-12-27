@@ -131,7 +131,7 @@ export const rewordInProfile = (
   const line = parsed.data;
   const { itemId, field, seen } = line;
   const text = line.text.trim();
-  if (!text) return { ok: false, error: "A line can't be empty in the profile." };
+  if (!text) return { ok: false, error: "A bullet can't be empty in the profile." };
 
   const state = loadTailor(ctx, applicationId);
   if (!state) return { ok: false, error: "This application no longer exists." };

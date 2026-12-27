@@ -29,7 +29,7 @@ function ensureArray(value: unknown, fieldName: string): unknown[] {
     return value;
   }
 
-  throw new Error(`Invalid JSON Resume: '${fieldName}' must be an array.`);
+  throw new Error(`'${fieldName}' must be an array.`);
 }
 
 function parseString(value: unknown): string | undefined {
@@ -95,7 +95,7 @@ function parseBasics(input: unknown): Record<string, unknown> {
   }
 
   if (!isRecord(input)) {
-    throw new Error("Invalid JSON Resume: 'basics' must be an object.");
+    throw new Error("'basics' must be an object.");
   }
 
   const location = isRecord(input.location)
@@ -137,7 +137,7 @@ function parseObjectArray<T>(
 ): (Partial<T> & { id: string })[] {
   return ensureArray(value, fieldName).map((entry) => {
     if (!isRecord(entry)) {
-      throw new Error(`Invalid JSON Resume: each '${fieldName}' entry must be an object.`);
+      throw new Error(`Each '${fieldName}' entry must be an object.`);
     }
 
     return { ...mapEntry(entry), id: parseId(entry.id) };
@@ -152,7 +152,7 @@ function parseJsonSource(source: string): unknown {
   try {
     return JSON.parse(source);
   } catch {
-    throw new Error("Invalid JSON file. Please upload a valid JSON Resume document.");
+    throw new Error("This isn't valid JSON.");
   }
 }
 
@@ -178,17 +178,13 @@ export interface JsonResumeImport {
   ignoredFields: string[];
 }
 
-export function parseJsonResumeImport(source: string): JsonResumeImport {
-  return importJsonResumeDocument(parseJsonSource(source));
-}
-
 export function parseJsonResumeDocument(document: unknown): ResumeSchema {
   return importJsonResumeDocument(document).resume;
 }
 
 export function importJsonResumeDocument(document: unknown): JsonResumeImport {
   if (!isRecord(document)) {
-    throw new Error("Invalid JSON Resume: top-level document must be an object.");
+    throw new Error("A JSON Resume must be an object.");
   }
 
   const read = {
@@ -290,9 +286,7 @@ export function importJsonResumeDocument(document: unknown): JsonResumeImport {
   const normalized = normalizeResume(read as unknown as ResumeSchema);
 
   if (!normalized.basics.name && !normalized.basics.email && !normalized.basics.label) {
-    throw new Error(
-      "Invalid JSON Resume: add at least basic identity fields like name, email, or label."
-    );
+    throw new Error("The resume has no name, email or headline (basics.label).");
   }
 
   return { resume: normalized, ignoredFields: findIgnoredFields(document, read) };

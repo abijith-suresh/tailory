@@ -15,7 +15,7 @@
     font-size: var(--text-md);
     line-height: var(--text-md--lh);
     letter-spacing: -0.01em;
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
   }
 
   .empty-state__text {

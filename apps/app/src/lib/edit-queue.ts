@@ -1,6 +1,6 @@
 // Saves a page's edits one at a time, in order. No Solid here, so it tests with fake timers.
 //
-// Tailor saves each edit as it happens (a tick, a reworded line, a moved section), each logged as
+// Tailor saves each edit as it happens (a tick, a reworded bullet, a moved section), each logged as
 // its own change. The page shows an edit at once; this sends it in the background. When Tailory
 // doesn't answer, or someone else changed the same thing, the queue stops with the edit still at
 // its head, so nothing is lost or sent out of order. An edit that is refused can't be saved however

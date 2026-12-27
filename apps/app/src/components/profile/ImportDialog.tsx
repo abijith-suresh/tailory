@@ -9,16 +9,20 @@ import {
 } from "../../lib/import/import-file";
 import { Button } from "../Button";
 import { Dialog } from "../Dialog";
-import { Icon } from "../Icon";
-
-export const IMPORT_ACCEPT =
-  ".pdf,.docx,.json,application/pdf,application/json,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+import { FileDrop, ReadingFile, readFile } from "./FileDrop";
 
 type ImportDialogProps = {
   open: boolean;
+  /** There is a profile to replace. */
+  replaces: boolean;
+  /** A file read for an empty profile that isn't empty any more: asks about that one. */
+  taken?: ImportPreview | null;
   onClose: () => void;
-  /** Replaces the profile with what the file held. Resolves true once it has. */
-  onConfirm: (preview: ImportPreview) => Promise<boolean>;
+  /**
+   * Puts what the file held in the profile, or in its place when the dialog said it `replaces` it.
+   * Resolves true once it has.
+   */
+  onConfirm: (preview: ImportPreview, replaces: boolean) => Promise<boolean>;
 };
 
 const GAP_LABELS: Record<ImportGap, string> = {
@@ -34,33 +38,18 @@ type Step =
   | { kind: "reading"; name: string }
   | { kind: "found"; preview: ImportPreview };
 
-const readFile = async (file: File) => {
-  try {
-    const { readResumeFile } = await import("../../lib/import/import-file");
-    return await readResumeFile(file);
-  } catch {
-    // What reads files loads on first use, from the server.
-    return {
-      ok: false as const,
-      error: "Couldn’t open that file. Reload the page, then try again.",
-    };
-  }
-};
-
 /**
  * Import a resume: pick or drop a PDF, DOCX or JSON Resume file, see what was found in it, then
  * replace the profile. The file is read in the browser; only what you confirm is saved.
  */
 export function ImportDialog(props: ImportDialogProps) {
   const [step, setStep] = createSignal<Step>({ kind: "pick" });
-  const [over, setOver] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   // Counts reads, so a read that finishes after the dialog closed or another file was picked
   // drops its result instead of showing an old file's preview.
   let latest = 0;
 
-  const read = async (file: File | undefined) => {
-    if (!file) return;
+  const read = async (file: File) => {
     const attempt = ++latest;
     setSwapped("");
     setStep({ kind: "reading", name: file.name });
@@ -84,15 +73,25 @@ export function ImportDialog(props: ImportDialogProps) {
     if (current.kind !== "found") return;
     setBusy(true);
     try {
-      if (await props.onConfirm(current.preview)) close();
+      if (await props.onConfirm(current.preview, props.replaces)) close();
     } finally {
       setBusy(false);
     }
   };
 
   // Each step's control goes away with the last one, so focus moves to the new step's: the file
-  // picker, the reading line, or Replace my profile.
-  const openStep = createMemo(() => props.open && step().kind);
+  // picker, the reading line, or the button that imports.
+  // When the question changed under the button, focus goes to what it says now.
+  createEffect(
+    () => props.taken,
+    (preview) => {
+      if (preview) setStep({ kind: "found", preview });
+    }
+  );
+  const openStep = createMemo(() => {
+    const { kind } = step();
+    return props.open && (kind === "found" && props.taken ? "taken" : kind);
+  });
   createEffect(openStep, (kind) => {
     if (!kind) return;
     document
@@ -141,7 +140,7 @@ export function ImportDialog(props: ImportDialogProps) {
             data-step-focus="found"
             onClick={() => void confirm()}
           >
-            Replace my profile
+            {props.replaces ? "Replace my profile" : "Import"}
           </Button>
         </Show>
       }
@@ -151,38 +150,7 @@ export function ImportDialog(props: ImportDialogProps) {
       </p>
       <Switch>
         <Match when={step().kind === "pick"}>
-          <label
-            class={["import-drop", { "import-drop--over": over() }]}
-            onDragEnter={(event) => {
-              event.preventDefault();
-              setOver(true);
-            }}
-            onDragOver={(event) => {
-              event.preventDefault();
-              setOver(true);
-            }}
-            onDragLeave={() => setOver(false)}
-            onDrop={(event) => {
-              event.preventDefault();
-              setOver(false);
-              void read(event.dataTransfer?.files[0]);
-            }}
-          >
-            <Icon name="upload" class="import-drop__icon" />
-            <span class="import-drop__title">Drop your resume here, or choose a file</span>
-            <span class="import-drop__text">PDF, Word (.docx) or JSON Resume</span>
-            <input
-              type="file"
-              class="visually-hidden"
-              accept={IMPORT_ACCEPT}
-              data-step-focus="pick"
-              onChange={(event) => {
-                const file = event.currentTarget.files?.[0];
-                event.currentTarget.value = "";
-                void read(file);
-              }}
-            />
-          </label>
+          <FileDrop onFile={(file) => void read(file)} />
           <Show when={(step() as { error?: string }).error}>
             {(error) => (
               <p class="form-error" role="alert">
@@ -192,13 +160,7 @@ export function ImportDialog(props: ImportDialogProps) {
           </Show>
         </Match>
         <Match when={step().kind === "reading"}>
-          {/* Focus lands here while reading; the always-mounted status above announces it. */}
-          <p class="import-reading" tabindex="-1" data-step-focus="reading">
-            Reading <b>{(step() as { name: string }).name}</b>
-          </p>
-          <div class="import-progress" aria-hidden="true">
-            <span />
-          </div>
+          <ReadingFile name={(step() as { name: string }).name} />
         </Match>
         <Match when={found()}>
           {(preview) => (
@@ -261,7 +223,12 @@ export function ImportDialog(props: ImportDialogProps) {
                   each section afterwards.
                 </p>
               </Show>
-              <p class="import-found__note">This replaces your profile. You can undo it.</p>
+              <Show when={props.replaces}>
+                <p class="import-found__note" tabindex="-1" data-step-focus="taken">
+                  {props.taken && "Your profile isn’t empty any more. "}
+                  This replaces your profile. You can undo it.
+                </p>
+              </Show>
             </div>
           )}
         </Match>

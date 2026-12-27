@@ -10,7 +10,6 @@ type ResumeSheetsProps = {
   label: string;
   pageTarget: number | null;
   fits: boolean;
-  linesOver: number;
   /** Shown while the first drawing is under way, or when it failed. */
   placeholder?: string;
   /** Drawn over each page: the agent's marks. */
@@ -28,8 +27,6 @@ const textSpan = (page: DrawnPage) => {
   }
   return bottom > top ? { top, bottom } : { top: 0, bottom: 1 };
 };
-
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 /**
  * The resume as it prints, page by page: each page the canvas pdf.js drew, with whatever the
@@ -55,9 +52,7 @@ export function ResumeSheets(props: ResumeSheetsProps) {
             <>
               <Show when={props.pageTarget !== null && !props.fits && index() === props.pageTarget}>
                 <div class="cut-line" role="note">
-                  <span class="cut-line__label">
-                    {`Page ${props.pageTarget} ends here · ${plural(props.linesOver, "line")} over`}
-                  </span>
+                  Page {props.pageTarget} ends here
                 </div>
               </Show>
               <div
@@ -87,9 +82,7 @@ export function ResumeSheets(props: ResumeSheetsProps) {
           )}
         </For>
         <Show when={props.pageTarget !== null && props.fits}>
-          <p class="seam">
-            <span>{`Fits on ${plural(props.pageTarget ?? 0, "page")}`}</span>
-          </p>
+          <div class="seam" aria-hidden="true" />
         </Show>
       </Show>
     </div>
