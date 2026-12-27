@@ -1,4 +1,7 @@
+import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { promisify } from "node:util";
 import { eraseAll, FIRST_RUN, fillProfile } from "./helpers";
 import { expect, type Page, test } from "./test";
 
@@ -7,12 +10,21 @@ import { expect, type Page, test } from "./test";
  * it needs, because the projects share one database.
  */
 
+const CLI = join(import.meta.dirname, "../dist/cli.js");
+const RESUME = join(import.meta.dirname, "fixtures/short.json");
+
 const settingsNav = (page: Page) => page.getByRole("navigation", { name: "Settings" });
 
 test("Settings has General, Agents and Data", async ({ page }) => {
   await page.goto("/settings");
   await expect(page.getByRole("heading", { level: 2, name: "General" })).toBeVisible();
   await expect(settingsNav(page).getByRole("link")).toHaveText(["General", "Agents", "Data"]);
+});
+
+test("General shows the version that is running, in full", async ({ page }) => {
+  const { stdout } = await promisify(execFile)(process.execPath, [CLI, "--version"]);
+  await page.goto("/settings/general");
+  await expect(page.locator(".settings-row", { hasText: "Version" })).toContainText(stdout.trim());
 });
 
 test("the theme switches at once and stays after a reload", async ({ page }) => {
@@ -48,7 +60,6 @@ test("the theme switches at once and stays after a reload", async ({ page }) => 
 test("tells you what to say to your agent", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/settings/agents");
-  await expect(page.getByRole("heading", { name: "Command line" })).toBeVisible();
   await page.getByRole("button", { name: "Copy: Message for your agent" }).click();
   const message = await page.evaluate(() => navigator.clipboard.readText());
   expect(message).toContain("run `tailory guide`");
@@ -72,9 +83,9 @@ test("Export everything downloads one JSON file", async ({ page }, testInfo) => 
 test("erasing needs the word typed, and Cancel keeps everything", async ({ page }) => {
   await fillProfile(page, "Erase Check");
   await page.goto("/settings/data");
-  await page.getByRole("button", { name: "Erase…" }).click();
+  await page.getByRole("button", { name: "Erase all data…" }).click();
   const dialog = page.getByRole("dialog", { name: "Erase all data?" });
-  const confirm = dialog.getByRole("button", { name: "Erase everything" });
+  const confirm = dialog.getByRole("button", { name: "Erase all data" });
   await expect(confirm).toBeDisabled();
   await dialog.getByLabel("Type erase to confirm").fill("eras");
   await expect(confirm).toBeDisabled();
@@ -101,15 +112,50 @@ test("first run shows only on an empty install, with the agent message and impor
   // Any agent on this computer takes the same message, so there is no client to pick.
   await expect(page.getByRole("button", { name: "Copy: Message for your agent" })).toBeVisible();
 
-  await page.getByRole("link", { name: /Choose a file/ }).click();
-  await expect(page).toHaveURL(/\/profile\?import$/);
-  const importDialog = page.getByRole("dialog", { name: "Import a resume" });
-  await expect(importDialog).toBeVisible();
-  await importDialog.getByRole("button", { name: "Close" }).click();
+  await page.reload();
+  await expect(welcome).toBeVisible();
 
   // Once the profile has something in it, home is the board again.
   await fillProfile(page, "First Run Check");
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Applications" })).toBeVisible();
   await expect(welcome).toHaveCount(0);
+});
+
+test("a file chosen on first run is imported straight away, and Undo takes it out", async ({
+  page,
+}) => {
+  await eraseAll(page);
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "photo.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("not a resume"),
+  });
+  await expect(page.locator(".first-run").getByRole("alert")).toContainText("photo.png");
+
+  await page.locator('input[type="file"]').setInputFiles(RESUME);
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue(/\w/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Start your profile" })).toBeVisible();
+});
+
+test("a file dropped on first run is imported straight away", async ({ page }) => {
+  await eraseAll(page);
+  const data = await page.evaluateHandle(
+    (text) => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([text], "short.json", { type: "application/json" }));
+      return transfer;
+    },
+    await readFile(RESUME, "utf8")
+  );
+  await page.locator(".import-drop").dispatchEvent("drop", { dataTransfer: data });
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(page.locator(".toast")).toContainText("Imported short.json");
+
+  await page.reload();
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue(/\w/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });

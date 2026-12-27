@@ -15,6 +15,11 @@ export async function getAgentPrompt(): Promise<string> {
   return agentPrompt(localCommand(process.env, version));
 }
 
+/** The version that is running, in full. */
+export async function getVersion(): Promise<string> {
+  return version;
+}
+
 export type DataInfo = {
   folder: string;
   applications: number;

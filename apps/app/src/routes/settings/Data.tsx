@@ -112,7 +112,7 @@ export default function Data() {
     } catch {
       toast("Couldn’t export. Try again.", {
         tone: "error",
-        action: { label: "Retry", run: () => void exportEverything() },
+        action: { label: "Try again", run: () => void exportEverything() },
       });
     } finally {
       setExporting(false);
@@ -221,7 +221,7 @@ export default function Data() {
               </span>
             </div>
             <Button variant="danger" onClick={() => setErasing(true)}>
-              Erase…
+              Erase all data…
             </Button>
           </div>
         </div>
@@ -231,7 +231,7 @@ export default function Data() {
           onClose={() => setErasing(false)}
           title="Erase all data?"
           word="erase"
-          action="Erase everything"
+          action="Erase all data"
           onConfirm={erase}
         >
           <p>This deletes {what()} for good. Export first if you might want them back.</p>
