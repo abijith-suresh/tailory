@@ -1,3 +1,6 @@
+import { isSectionHeading } from "@tailory/core/parser";
+
+import { findHeadings, type StyledLine } from "./headings";
 import { MAX_EXTRACTED_TEXT_LENGTH } from "./limits";
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" };
@@ -10,29 +13,38 @@ const LINK_NAME_RE = /^(e-?mail|linkedin|github|gitlab|portfolio|website|blog)$/
 
 /**
  * Writes the HTML mammoth makes of a Word file as the text the resume parser reads: a line for
- * each paragraph, "• " before a list item, and a blank line before a heading and for an empty
- * paragraph. A tab, which sets two things apart on one line, becomes " | ".
+ * each paragraph, "# " before a section heading, "• " before a list item, a blank line above a
+ * heading and for an empty paragraph, and "\f" where a cell of a table starts a column with
+ * headings of its own. A tab, which sets two things apart on one line, becomes " | ".
  */
 function htmlToText(html: string): string {
-  const lines: string[] = [];
+  const lines: StyledLine[] = [];
+  /** Where the open table cells start. */
+  const cells: number[] = [];
   let line = "";
   let href = "";
   let linkStart = 0;
-  let inHeading = false;
+  let tagStyle = "";
+  let bold = "";
+  let isBold = false;
+  let isHeading = false;
   let afterHeading = false;
 
   const end = () => {
     const text = line.trim().replace(/:\t+/g, ": ").replace(/\t+/g, " | ");
     if (text && text !== "•") {
-      lines.push(text);
-      afterHeading = inHeading;
+      const isAllBold = bold.replace(/\s/g, "") === line.replace(/\s/g, "");
+      lines.push({ text, style: `${tagStyle} ${isAllBold ? "bold" : ""}` });
+      afterHeading = isHeading;
     }
     line = "";
+    bold = "";
   };
 
   for (const [token] of html.matchAll(/<[^>]*>|[^<]+/g)) {
     if (!token.startsWith("<")) {
       line += decode(token);
+      if (isBold) bold += decode(token);
       continue;
     }
 
@@ -47,23 +59,34 @@ function htmlToText(html: string): string {
       if (/^(https?:|mailto:)/i.test(href) && LINK_NAME_RE.test(name)) {
         line = `${line.slice(0, linkStart)}${name} ${href.replace(/^mailto:/i, "")}`;
       }
+    } else if (tag === "strong") {
+      isBold = !closing;
     } else if (tag === "br") {
       end();
+    } else if (tag === "td" && !closing) {
+      cells.push(lines.length);
+    } else if (tag === "td") {
+      const start = cells.pop() ?? 0;
+      const isColumn = lines.slice(start).some(({ text }) => isSectionHeading(text));
+      if (isColumn) lines.splice(start, 0, { text: "\f", style: "" });
     } else if (tag === "p" || tag === "li" || heading) {
       // An empty paragraph is the space someone left between two entries.
-      if (closing && tag === "p" && !line.trim()) lines.push("");
+      if (closing && tag === "p" && !line.trim()) lines.push({ text: "", style: "" });
       end();
+      tagStyle = closing ? "" : tag;
       if (heading) {
-        inHeading = !closing;
+        isHeading = !closing;
         // A heading under a heading, such as a company under a role, stays with it.
-        if (!closing && !afterHeading) lines.push("");
+        if (!closing && !afterHeading) lines.push({ text: "", style: "" });
       }
       if (tag === "li" && !closing) line = "• ";
     }
   }
   end();
 
+  const headings = findHeadings(lines.filter(({ text }) => text));
   return lines
+    .map((line) => (headings.has(line) ? `# ${line.text}` : line.text))
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
