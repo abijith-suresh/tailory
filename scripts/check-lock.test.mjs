@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 
@@ -51,4 +51,73 @@ test("local checks wait across checkouts while CI and nested scripts can run", {
   db.exec("ROLLBACK");
   assert.deepEqual(await done, [7, null]);
   db.exec("BEGIN IMMEDIATE");
+});
+
+test("cancelling a real npm check holds the lock through nested worker cleanup", {
+  skip: process.platform === "win32",
+  timeout: 15000,
+}, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "tailory-cancel-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const runner = resolve("scripts/check-lock.mjs");
+  writeFileSync(
+    join(dir, "package.json"),
+    JSON.stringify({
+      scripts: {
+        locate: "node -p process.env.npm_execpath",
+        outer: 'node "$CHECK_RUNNER" inner',
+        inner: "node worker.mjs",
+      },
+    })
+  );
+  writeFileSync(
+    join(dir, "worker.mjs"),
+    `
+    import assert from "node:assert/strict";
+    import { writeFileSync } from "node:fs";
+    import { DatabaseSync } from "node:sqlite";
+    process.once("SIGTERM", () => setTimeout(() => {
+      const db = new DatabaseSync(process.env.CHECK_DATABASE);
+      assert.throws(() => db.exec("BEGIN IMMEDIATE"), { errcode: 5 });
+      db.close();
+      writeFileSync("stopped", "yes");
+      process.exit(0);
+    }, 250));
+    process.stdout.write("ready " + process.pid + "\\n");
+    setInterval(() => {}, 1000);
+  `
+  );
+  const child = spawn(process.execPath, [runner, "outer"], {
+    cwd: dir,
+    env: {
+      ...process.env,
+      TMPDIR: dir,
+      CHECK_RUNNER: runner,
+      CHECK_DATABASE: join(dir, `tailory-check-${process.getuid()}.sqlite`),
+      CI: "",
+      TAILORY_NO_TEST_LOCK: "",
+      npm_execpath:
+        process.env.npm_execpath ??
+        execFileSync("npm", ["run", "--silent", "locate"], { cwd: dir, encoding: "utf8" }).trim(),
+      npm_config_loglevel: "silent",
+    },
+  });
+  t.after(() => child.kill("SIGKILL"));
+  const done = once(child, "exit");
+  const [line] = await Promise.race([
+    once(child.stdout, "data"),
+    done.then(() => assert.fail("worker did not start")),
+  ]);
+  assert.match(line.toString(), /^ready [1-9]\d*\n$/);
+  const pid = Number(line.toString().split(" ")[1]);
+  t.after(() => {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch (error) {
+      if (error.code !== "ESRCH") throw error;
+    }
+  });
+  child.kill("SIGTERM");
+  assert.deepEqual(await done, [143, null]);
+  assert.equal(readFileSync(join(dir, "stopped"), "utf8"), "yes");
 });

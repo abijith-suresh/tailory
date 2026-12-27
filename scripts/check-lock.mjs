@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { constants, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,15 +26,61 @@ async function acquire() {
   }
 }
 
-const lock = enabled(CI) || enabled(TAILORY_NO_TEST_LOCK) ? undefined : await acquire();
-// Nested npm commands share the outer check's lock.
-const child = spawn(process.execPath, [npm_execpath, "run", ...process.argv.slice(2)], {
+const windows = process.platform === "win32";
+const args = [npm_execpath, "run", ...process.argv.slice(2)];
+const skip = enabled(CI) || enabled(TAILORY_NO_TEST_LOCK);
+// Keep nested npm scripts in the outer check's process group.
+process.env.TAILORY_NO_TEST_LOCK = "1";
+if (skip && !windows) process.execve(process.execPath, [process.execPath, ...args], process.env);
+
+// npm can kill just the shell that launched us, even while we're waiting for the lock.
+const parent = process.ppid;
+if (!windows) {
+  setInterval(() => {
+    if (process.ppid !== parent) process.kill(process.pid, "SIGTERM");
+  }, 500).unref();
+}
+
+const lock = skip ? undefined : await acquire();
+const child = spawn(process.execPath, args, {
   stdio: "inherit",
-  env: { ...process.env, TAILORY_NO_TEST_LOCK: "1" },
+  detached: !windows,
 });
+
+function signalGroup(signal) {
+  try {
+    return process.kill(-child.pid, signal);
+  } catch (error) {
+    if (error.code !== "ESRCH") throw error;
+    return false;
+  }
+}
+
+async function stopTree(signal) {
+  if (windows) {
+    spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"], { stdio: "ignore" });
+    return;
+  }
+  // npm can exit before its workers have finished cleaning up.
+  if (!signalGroup(signal)) return;
+  for (let i = 0; i < 40; i++) {
+    await delay(50);
+    if (!signalGroup(0)) return;
+  }
+  signalGroup("SIGKILL");
+}
+
+let interrupted;
+let stopping;
 for (const signal of ["SIGINT", "SIGTERM"]) {
-  process.on(signal, () => child.kill(signal));
+  process.on(signal, () => {
+    if (interrupted || !child.pid) return;
+    interrupted = signal;
+    stopping = stopTree(signal);
+  });
 }
 const [code, signal] = await once(child, "exit");
+await stopping;
 lock?.close();
-process.exitCode = code ?? 128 + constants.signals[signal];
+const cause = interrupted ?? signal;
+process.exitCode = cause ? 128 + constants.signals[cause] : code;
