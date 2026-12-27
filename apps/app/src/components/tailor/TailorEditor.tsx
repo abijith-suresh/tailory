@@ -344,7 +344,7 @@ export function TailorEditor(props: { state: TailorState }) {
   };
 
   // ── Sections ─────────────────────────────────────────────────────────────────────────────
-  /** Sections with something to print from the profile, as the server counts them for moves. */
+  /** Sections with something to print from the profile. A move steps over the others. */
   const printable = (key: ResumeSectionKey) =>
     key === "summary"
       ? Boolean(profile.basics.summary?.trim() || profile.basics.label?.trim())
@@ -417,7 +417,11 @@ export function TailorEditor(props: { state: TailorState }) {
             );
             save(`move:${key}:${Date.now()}`, {
               kind: "app",
-              edit: { type: "move-section", section: key, order: next },
+              edit: {
+                type: "move-section",
+                section: key,
+                above: next[next.indexOf(key) + 1] ?? null,
+              },
             });
             edited();
           }

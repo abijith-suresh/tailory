@@ -615,3 +615,24 @@ test("the next page waits until this one is saved", async ({ page }) => {
     basics: { label: "Principal engineer" },
   });
 });
+test("moving a section keeps the order an agent gave the others", async ({ page }) => {
+  const id = await firstPass(claude, { company: "Turnstone", role: "Engineer" });
+  type Got = { tailoring: { sectionOrder: string[] } };
+  const order = async () =>
+    ((await claude.call("application get", { id })) as Got).tailoring.sectionOrder;
+  await claude.call("application tailor", {
+    id,
+    sectionOrder: ["summary", "work", "projects", "education", "skills"],
+  });
+  await page.goto(`/applications/${id}/tailor?sec=skills`);
+  const release = await holdSaves(page);
+  await page.getByRole("button", { name: "Move Skills up the page" }).click();
+  await claude.call("application tailor", {
+    id,
+    sectionOrder: ["projects", "summary", "work", "education", "skills"],
+  });
+  release();
+  await expect
+    .poll(async () => (await order()).slice(0, 5))
+    .toEqual(["projects", "summary", "work", "skills", "education"]);
+});

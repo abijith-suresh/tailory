@@ -278,17 +278,18 @@ describe("the Applications screens' server side", () => {
 
     it("moves a section, and sets the template and page target", async () => {
       const id = await make("Stripe", "Engineer");
-      const order = getApplication(ada, id).sectionOrder.flatMap((key) =>
-        key === "work" ? (["skills", "work"] as const) : key === "skills" ? [] : key
-      );
+      // An agent moved another section since the page was loaded.
+      const { sectionOrder } = getApplication(ada, id);
+      const rest = sectionOrder.filter((key) => key !== "education");
+      updateApplication(ada, id, { sectionOrder: ["education", ...rest] });
       // The page sends an edit again when it got no answer.
       for (let times = 0; times < 2; times++) {
-        editApplication(ada, id, { type: "move-section", section: "skills", order });
+        editApplication(ada, id, { type: "move-section", section: "skills", above: "work" });
       }
       const printed = getApplication(ada, id).sectionOrder.filter((key) =>
-        ["summary", "skills", "work"].includes(key)
+        ["education", "summary", "skills", "work"].includes(key)
       );
-      expect(printed).toEqual(["summary", "skills", "work"]);
+      expect(printed).toEqual(["education", "summary", "skills", "work"]);
       expect(listChanges(ada)[0]?.summary).toBe("Moved Skills up");
 
       editApplication(ada, id, { type: "template", templateId: "minimal" });

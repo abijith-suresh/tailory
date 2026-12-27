@@ -69,7 +69,7 @@ export const hasContent = (profile: ResumeSchema, key: ResumeSectionKey) =>
 
 /**
  * The order with `key` moved one place up (-1) or down (1) among the sections that print,
- * stepping over empty ones as the server does, or null when it can't move that way.
+ * stepping over empty ones, or null when it can't move that way.
  */
 export function moveSection(
   order: readonly ResumeSectionKey[],

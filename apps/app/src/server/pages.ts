@@ -197,8 +197,8 @@ export const applicationEditInput = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("move-section"),
     section: z.enum(RESUME_SECTION_KEYS),
-    /** The whole order with the section where it goes, so that sending it twice moves it once. */
-    order: z.array(z.enum(RESUME_SECTION_KEYS)),
+    /** The section it goes above, or null for the end. Sending it twice moves it once. */
+    above: z.enum(RESUME_SECTION_KEYS).nullable(),
   }),
   z.object({ type: z.literal("template"), templateId: z.enum(TEMPLATE_IDS) }),
   z.object({
@@ -305,7 +305,9 @@ export const editToChanges =
         };
       }
       case "move-section": {
-        const { section, order } = edit;
+        const { section, above } = edit;
+        const order = current.sectionOrder.filter((key) => key !== section);
+        order.splice(above ? order.indexOf(above) : order.length, 0, section);
         const isUp = order.indexOf(section) < current.sectionOrder.indexOf(section);
         return {
           changes: { sectionOrder: order },
