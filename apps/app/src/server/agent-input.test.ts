@@ -386,7 +386,7 @@ describe("replacing the profile", () => {
   it("keeps what applications print when the person imports the profile's own export", async () => {
     const before = await tailored();
     const file = exportJsonResumeString(getProfile(you).resume);
-    const imported = importProfile(you, parseJsonResumeString(file), "maya.json");
+    const imported = importProfile(you, parseJsonResumeString(file), "maya.json", true);
     expect(imported).toMatchObject({ ok: true, changeId: null });
     expect(await printed()).toEqual(before);
   });

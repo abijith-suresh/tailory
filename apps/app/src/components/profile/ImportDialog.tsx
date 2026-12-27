@@ -15,9 +15,14 @@ type ImportDialogProps = {
   open: boolean;
   /** There is a profile to replace. */
   replaces: boolean;
+  /** A file read for an empty profile that isn't empty any more: asks about that one. */
+  taken?: ImportPreview | null;
   onClose: () => void;
-  /** Replaces the profile with what the file held. Resolves true once it has. */
-  onConfirm: (preview: ImportPreview) => Promise<boolean>;
+  /**
+   * Puts what the file held in the profile, or in its place when the dialog said it `replaces` it.
+   * Resolves true once it has.
+   */
+  onConfirm: (preview: ImportPreview, replaces: boolean) => Promise<boolean>;
 };
 
 const GAP_LABELS: Record<ImportGap, string> = {
@@ -68,7 +73,7 @@ export function ImportDialog(props: ImportDialogProps) {
     if (current.kind !== "found") return;
     setBusy(true);
     try {
-      if (await props.onConfirm(current.preview)) close();
+      if (await props.onConfirm(current.preview, props.replaces)) close();
     } finally {
       setBusy(false);
     }
@@ -76,7 +81,17 @@ export function ImportDialog(props: ImportDialogProps) {
 
   // Each step's control goes away with the last one, so focus moves to the new step's: the file
   // picker, the reading line, or the button that imports.
-  const openStep = createMemo(() => props.open && step().kind);
+  // When the question changed under the button, focus goes to what it says now.
+  createEffect(
+    () => props.taken,
+    (preview) => {
+      if (preview) setStep({ kind: "found", preview });
+    }
+  );
+  const openStep = createMemo(() => {
+    const { kind } = step();
+    return props.open && (kind === "found" && props.taken ? "taken" : kind);
+  });
   createEffect(openStep, (kind) => {
     if (!kind) return;
     document
@@ -209,7 +224,10 @@ export function ImportDialog(props: ImportDialogProps) {
                 </p>
               </Show>
               <Show when={props.replaces}>
-                <p class="import-found__note">This replaces your profile. You can undo it.</p>
+                <p class="import-found__note" tabindex="-1" data-step-focus="taken">
+                  {props.taken && "Your profile isn’t empty any more. "}
+                  This replaces your profile. You can undo it.
+                </p>
               </Show>
             </div>
           )}

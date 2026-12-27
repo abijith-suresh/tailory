@@ -59,7 +59,7 @@ export function FileDrop(props: { onFile: (file: File) => void }) {
   );
 }
 
-/** Takes the place of FileDrop while the file is read. It takes focus; a status announces it. */
+/** Takes the place of FileDrop while the file is read. The page gives it focus and a status. */
 export function ReadingFile(props: { name: string }) {
   return (
     <>

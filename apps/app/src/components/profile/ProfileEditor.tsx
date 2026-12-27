@@ -18,9 +18,11 @@ import {
 
 import { type AutosaveStatus, createAutosave, type SaveOutcome } from "../../lib/autosave";
 import { carry, merge, sameJson, type Tree, valueAt } from "../../lib/edits";
-import { inPlace, keepField } from "../../lib/focus";
+import { focusIsAdrift, inPlace, keepField } from "../../lib/focus";
 import type { ImportPreview } from "../../lib/import/import-file";
+import { type SentImport, sentImport, setSentImport } from "../../lib/import/sent";
 import { check, stopped, wrote } from "../../lib/live";
+import { isEmptyProfile } from "../../lib/profile";
 import { plural } from "../../lib/review";
 import { failedSaveToast, toast, UNREACHABLE } from "../../lib/toast";
 import { keepUnsaved } from "../../lib/unsaved";
@@ -30,7 +32,7 @@ import {
   previewProfile,
   saveProfileEdit,
 } from "../../server/profile-functions";
-import type { ProfileState, SaveResult } from "../../server/profile-page";
+import type { ImportResult, ProfileState, SaveResult } from "../../server/profile-page";
 import type { PrintedPreview } from "../../server/render";
 import { undoLoggedChange } from "../../server/review-functions";
 import { AgentMessage } from "../AgentMessage";
@@ -44,7 +46,7 @@ import { createReview, type Run } from "../review/create-review";
 import { ReviewBar } from "../review/ReviewBar";
 import { ImportDialog } from "./ImportDialog";
 import { BasicsPane, type Edit, ListPane, type SectionMoves, SummaryPane } from "./ProfilePanes";
-import { isProfileSection, OPTIONAL_SECTIONS, SECTIONS, sectionSpec } from "./sections";
+import { isProfileSection, OPTIONAL_SECTIONS, sectionSpec } from "./sections";
 
 /** A JSON copy: server function arguments must be plain JSON, and resumes hold undefined fields. */
 const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -55,6 +57,13 @@ export const SAVE_DELAY_MS = 800;
 export const PREVIEW_DELAY_MS = 300;
 /** How long the preview points at an entry that just landed. */
 const LANDED_MS = 1600;
+
+const whatToCheck = ({ kind, rolesUnsure }: ImportPreview) => {
+  if (kind === "json") return "";
+  return rolesUnsure
+    ? ". Check which names are roles and which companies."
+    : ". Check each section.";
+};
 
 /** `typed`, an edit of `base`, on top of `latest`. */
 const onTop = (base: ResumeSchema, typed: ResumeSchema, latest: ResumeSchema) => {
@@ -74,12 +83,6 @@ const isOwn = ({ latest, clashes }: ProfileConflict, lost: ResumeSchema[]) => {
     sent.some((resume) => sameJson(valueAt(resume, path), valueAt(latest.resume, path)))
   );
 };
-
-/** A profile with nothing in it yet: no name, no summary, no entries. */
-export const isEmptyProfile = (resume: ResumeSchema) =>
-  !resume.basics.name?.trim() &&
-  !resume.basics.summary?.trim() &&
-  SECTIONS.every((spec) => (resume[spec.key]?.length ?? 0) === 0);
 
 /**
  * The sections the sidebar lists, in the order they print: Basics first, then the profile's
@@ -307,31 +310,61 @@ export function ProfileEditor(props: { state: ProfileState }) {
   });
 
   // ── Import ───────────────────────────────────────────────────────────────────────────────
-  const confirmImport = async (preview: ImportPreview) => {
+  /** What the last read file held, when it was for an empty profile that isn't empty any more. */
+  const [taken, setTaken] = createSignal<ImportPreview | null>(null);
+
+  /** Says what an import came to, or asks again. True once the profile is what the file holds. */
+  const finishImport = (preview: ImportPreview, result: ImportResult, replaced = false) => {
+    if (!result.ok) {
+      if (result.reason === "taken") setTaken(preview);
+      else toast(result.message, { tone: "error" });
+      return false;
+    }
+    setByHand(false);
+    const { changeId } = result;
+    if (!changeId) {
+      toast(`Your profile already matches ${preview.fileName}`);
+      return true;
+    }
+    toast(
+      replaced
+        ? `Replaced your profile with ${preview.fileName}`
+        : `Imported ${preview.fileName}${whatToCheck(preview)}`,
+      {
+        duration: replaced ? undefined : 12_000,
+        action: { label: "Undo", run: () => void run(() => undoLoggedChange(changeId)) },
+      }
+    );
+    return true;
+  };
+
+  const confirmImport = async (preview: ImportPreview, replaces: boolean) => {
     try {
       await saver.flush();
-      const result = await importProfileFile(plain(preview.resume), preview.fileName);
-      if (!result.ok) {
-        toast(result.message, { tone: "error" });
-        return false;
-      }
+      const result = await importProfileFile(plain(preview.resume), preview.fileName, replaces);
       wrote();
-      show(result);
-      setByHand(false);
-      const { changeId } = result;
-      if (!changeId) {
-        toast(`Your profile already matches ${preview.fileName}`);
-        return true;
-      }
-      toast(`Replaced your profile with ${preview.fileName}`, {
-        action: { label: "Undo", run: () => void run(() => undoLoggedChange(changeId)) },
-      });
-      return true;
+      if (result.ok) show(result);
+      else if (result.reason === "taken") showUnder(await getProfileState());
+      return finishImport(preview, result, replaces);
     } catch {
       toast("Couldn’t import that file. Try again.", { tone: "error" });
       return false;
     }
   };
+
+  /** Finishes the first-run screen's import. The person may have been typing here since. */
+  const land = async ({ preview, result }: SentImport) => {
+    setSentImport(null);
+    wrote();
+    await getProfileState().then(showUnder, () => {});
+    if (!finishImport(preview, result)) return;
+    requestAnimationFrame(() => {
+      if (focusIsAdrift()) document.getElementById("pane-title")?.focus();
+    });
+  };
+  createEffect(sentImport, (sent) => {
+    if (sent) void land(sent);
+  });
 
   // ── Sections ─────────────────────────────────────────────────────────────────────────────
   const order = createMemo(() => sidebarSections(resume));
@@ -493,9 +526,13 @@ export function ProfileEditor(props: { state: ProfileState }) {
       <ChangePopover review={review} />
 
       <ImportDialog
-        open={importing()}
-        replaces={!isEmptyProfile(resume)}
-        onClose={() => setImporting(false)}
+        open={importing() || taken() !== null}
+        replaces={taken() !== null || !isEmptyProfile(resume)}
+        taken={taken()}
+        onClose={() => {
+          setImporting(false);
+          setTaken(null);
+        }}
         onConfirm={confirmImport}
       />
 

@@ -1,35 +1,15 @@
 import { Title } from "@solidjs/meta";
 import { useNavigate } from "@solidjs/router";
-import { createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 
-import type { ImportPreview } from "../lib/import/import-file";
-import { check, wrote } from "../lib/live";
-import { toast, UNREACHABLE } from "../lib/toast";
+import { setSentImport } from "../lib/import/sent";
+import { UNREACHABLE } from "../lib/toast";
 import { importProfileFile } from "../server/profile-functions";
-import { undoLoggedChange } from "../server/review-functions";
 import { AgentMessage } from "./AgentMessage";
 import { FileDrop, ReadingFile, readFile } from "./profile/FileDrop";
 
 /** The board's columns, faint behind the cards, so you can see where applications will land. */
 const COLUMNS = ["Drafting", "Applied", "Interviewing", "Closed"] as const;
-
-const undoImport = async (changeId: string) => {
-  try {
-    const undone = await undoLoggedChange(changeId);
-    wrote();
-    if (!undone.ok) toast(undone.error, { tone: "error" });
-    await check();
-  } catch {
-    toast(UNREACHABLE, { tone: "error" });
-  }
-};
-
-const whatToCheck = ({ kind, rolesUnsure }: ImportPreview) => {
-  if (kind === "json") return "";
-  return rolesUnsure
-    ? ". Check which names are roles and which companies."
-    : ". Check each section.";
-};
 
 /**
  * The home screen of a fresh install: no profile and no applications. Two ways in: ask an agent,
@@ -44,17 +24,12 @@ export function FirstRun() {
   const importFile = async (file: File) => {
     const read = await readFile(file);
     if (!read.ok) return read.error;
-    const resume = JSON.parse(JSON.stringify(read.preview.resume));
-    const saved = await importProfileFile(resume, file.name).catch(() => null);
-    if (!saved) return UNREACHABLE;
-    if (!saved.ok) return saved.message;
-    const { changeId } = saved;
-    wrote();
-    toast(`Imported ${file.name}${whatToCheck(read.preview)}`, {
-      leaves: true,
-      duration: 12_000,
-      action: changeId ? { label: "Undo", run: () => void undoImport(changeId) } : undefined,
-    });
+    const { preview } = read;
+    const resume = JSON.parse(JSON.stringify(preview.resume));
+    const result = await importProfileFile(resume, file.name, false).catch(() => null);
+    if (!result) return UNREACHABLE;
+    if (!result.ok && result.reason === "invalid") return result.message;
+    setSentImport({ preview, result });
     navigate("/profile");
     return "";
   };
@@ -65,13 +40,15 @@ export function FirstRun() {
     const problem = await importFile(file);
     setReading("");
     setError(problem);
-    // The file picker is new on the page, and what had focus is gone.
-    if (problem) {
-      requestAnimationFrame(() =>
-        document.querySelector<HTMLElement>(".import-drop input")?.focus()
-      );
-    }
   };
+
+  // The file picker and the reading line take each other's place, and focus with them.
+  createEffect(
+    () => (reading() ? "reading" : error() && "pick"),
+    (step) => {
+      if (step) document.querySelector<HTMLElement>(`[data-step-focus="${step}"]`)?.focus();
+    }
+  );
 
   return (
     <div class="first-run">
