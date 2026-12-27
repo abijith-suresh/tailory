@@ -53,6 +53,21 @@ describe("what waits, in words", () => {
     expect(reviewApplication(you, id)).toEqual([]);
   });
 
+  it("shows a new username in a link without an address", () => {
+    const link = (username: string) => (resume: ResumeSchema) => ({
+      ...resume,
+      basics: {
+        ...resume.basics,
+        profiles: [{ id: "chat", network: "Skype", username, url: "" }],
+      },
+    });
+    updateProfile(you, link("maya.f"));
+    updateProfile(agent, link("maya"));
+    expect(reviewProfile(you)).toMatchObject([
+      { title: "changed the Skype link", before: "Skype: maya.f", after: "Skype: maya" },
+    ]);
+  });
+
   it("says what an order was and is", () => {
     updateProfile(agent, (resume) => ({ ...resume, work: resume.work?.toReversed() }));
     expect(reviewProfile(you)).toMatchObject([
