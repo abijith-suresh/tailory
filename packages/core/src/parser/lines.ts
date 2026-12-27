@@ -1,5 +1,7 @@
 /** Reads what one line of a resume holds: its dates, its links, and whether it can name anything. */
 
+import { isNameLabel } from "./names.ts";
+
 // The look behind keeps a long word from being tried again from each of its letters.
 export const EMAIL_RE = /(?<![\w.+-])[\w.+-]+@(?:[\w-]+\.)+[a-z]{2,}/i;
 export const PHONE_RE =
@@ -180,7 +182,7 @@ export function readLines(text: string): Line[] {
         !bullet && /\p{L}|\d{4}/u.test(line) && !urlsOnly(line).length && !isProse(line);
       const dates = isShort ? takeDates(line) : null;
       // "Tools: SQL" describes an entry. "Role: Analyst, 2019 – 2021" names one.
-      const names = isShort && (!isAside(line) || Boolean(dates?.endDate));
+      const names = isShort && (!isAside(line) || isNameLabel(line) || Boolean(dates?.endDate));
       lines.push({ text: line, bullet, gap, names, dates });
     }
     gap = !value;

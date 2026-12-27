@@ -1,7 +1,7 @@
 /** Tells a job's company from its role, by the order that all the jobs of a section share. */
 
 import type { Entry } from "./entries.ts";
-import { kindOf } from "./names.ts";
+import { kindOf, stripNameLabel } from "./names.ts";
 import { isKnownPlace, isPlace, splitPlace } from "./places.ts";
 
 /** What a job's heading says, before anyone knows which name is which. */
@@ -124,7 +124,11 @@ function readHeading(entry: Entry, cities: Set<string>, shape: Shape): Heading {
       return { entry, names, isOneLine: true, isPlain: false, location, rest: [...rest, ...below] };
     }
   }
-  const [name = "", other = "", ...rest] = left.flat();
+  const [name = "", ...below] = left.flat();
+  // A line about the company may stand between the names: "A logistics software firm".
+  const isOther = (line: string) => kindOf(line) * (kindOf(name) || -1) < 0;
+  const other = below.find(isOther) ?? below[0] ?? "";
+  const rest = below.filter((line) => line !== other);
   const names: Heading["names"] = other ? [named(name), named(other)] : [name, ""];
   return { entry, names, isOneLine: false, isPlain: false, location, rest };
 }
@@ -264,7 +268,7 @@ export function readJobs(entries: readonly Entry[], context: Context, orders: Na
     const isFollowed = Boolean(
       second && order && (!order.isMixed || (own > 0 === order.roleFirst && own !== 0))
     );
-    const [name, position] = roleFirst ? [second, first] : [first, second];
+    const [name = "", position = ""] = (roleFirst ? [second, first] : names).map(stripNameLabel);
     return { entry, name, position, location, rest, unsure: !isCertain && !isFollowed };
   });
   return { jobs: shareCompanies(jobs), orders: found };

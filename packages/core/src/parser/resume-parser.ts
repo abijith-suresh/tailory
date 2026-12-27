@@ -225,7 +225,7 @@ const BARE_URL_RE =
 const NUMBER_RE = /^\+?\(?\+?\d[\d\s().-]{5,}\d$/;
 /** Words that say which contact stands beside them. */
 const LABEL =
-  "(?:e-?mail|phone(?: number)?|mobile(?: number)?|mob|tel|cell|contact|whatsapp|linkedin|github|website|portfolio|address|location|web|home|work|office)";
+  "(?:e-?mail|phone(?: number)?|mobile(?: number)?|mob|tel|cell|contact|whatsapp|linkedin|github|website|portfolio|address|location|web|home|work|office|(?:full )?name)";
 /** A label on its own: "T:", "Phone", "(mobile)". */
 const LABEL_RE = new RegExp(`^(?:${LABEL}|\\(${LABEL}\\)|\\p{L})?[.:]*$`, "iu");
 const LABELLED_CONTACT_RE = new RegExp(`^${LABEL}[.:]+\\s*|\\s*\\(${LABEL}\\)$`, "gi");

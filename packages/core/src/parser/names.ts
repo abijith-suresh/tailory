@@ -41,8 +41,16 @@ const HEAD_END_RE = /[,(|]|\s(?:of|for|in|to|at|and)\s|\s[&–—-]\s/;
 /** "Engineer II", "Analyst 3" */
 const LEVEL_RE = /\s+(?:[IVX]+|\d+|jr\.?|sr\.?)$/i;
 
+/** "Role: Analyst" and "Client: Northwind" say it themselves. */
+const LABEL_RE = /^(?:(role|(?:job )?title|position|designation)|client|company|employer)\s*:\s*/i;
+
+export const isNameLabel = (line: string) => LABEL_RE.test(line);
+export const stripNameLabel = (line: string) => line.replace(LABEL_RE, "");
+
 /** 1 for the name of a role, -1 for that of a company, and 0 when no word in it says. */
 export function kindOf(name: string): number {
+  const label = LABEL_RE.exec(name);
+  if (label) return label[1] ? 1 : -1;
   const read = (text: string) => text.toLowerCase().match(/[\p{L}\d-]+/gu) ?? [];
   const [front = ""] = name.split(HEAD_END_RE);
   // The last word before "of" or a comma says what it is: "Bank Teller", "Bank of Leeds".
