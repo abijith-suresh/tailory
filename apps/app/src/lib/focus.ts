@@ -97,7 +97,8 @@ export const keepField = <T>(data: T): T | undefined => {
   const field = textField();
   const path = field?.dataset.path?.split("/");
   const key = path?.pop();
-  if (!field || !path || !key) return data;
+  // Without data, what the page is about is gone, and the page says so.
+  if (!data || !field || !path || !key) return data;
   const kept = structuredClone(data);
   const holder = valueAt(kept, path) as Tree | null | undefined;
   if (!holder) return undefined;
