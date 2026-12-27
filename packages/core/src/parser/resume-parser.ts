@@ -126,11 +126,12 @@ interface Heading {
   text: string;
 }
 
-function readHeading(line: string, current: string): Heading | null {
+function readHeading(line: string, current: string, hasMarks: boolean): Heading | null {
   // "• Research" is a bullet; "*** Skills ***" is a decorated heading.
   if (/^[•‣◦▪●○■\uf0a7\uf0b7·*-]\s/.test(line)) return null;
   const isMarked = line.startsWith("# ");
-  const whole = isMarked ? headingSection(line) : namedSection(line);
+  // Once headings are marked, "Achievements:" without a mark belongs to a job.
+  const whole = isMarked ? headingSection(line) : hasMarks ? undefined : namedSection(line);
   if (whole) return { section: whole, text: "" };
   if (isMarked) return { section: null, text: line.slice(2) };
 
@@ -153,10 +154,11 @@ function splitIntoSections(text: string) {
   let lines: string[] = [];
   sections.header = lines;
   let current = "header";
+  const hasMarks = /^# /m.test(text);
   for (const line of text.split("\n")) {
     // What stands above the first heading of a column belongs to the header.
     const heading =
-      line === "\f" ? { section: "header", text: "" } : readHeading(line.trim(), current);
+      line === "\f" ? { section: "header", text: "" } : readHeading(line.trim(), current, hasMarks);
     if (!heading) {
       lines.push(line);
       continue;
@@ -519,7 +521,9 @@ function parseEducation(text: string): ResumeEducation[] {
       institution: both?.school ?? (degreeFirst ? second : first) ?? "",
       studyType: both?.degree ?? (degreeFirst ? first : second),
       // Education has no field for running text, so it follows the subject, where it prints.
-      area: [...rest, ...notes, ...entry.bullets, ...entry.urls.slice(1)].join("; "),
+      area: [...rest, entry.place, ...notes, ...entry.bullets, ...entry.urls.slice(1)]
+        .filter(Boolean)
+        .join("; "),
       url: entry.urls[0] ?? "",
       startDate: entry.startDate,
       endDate: entry.endDate,

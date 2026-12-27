@@ -13,6 +13,7 @@ import {
   takeDates,
   urlsOnly,
 } from "./lines.ts";
+import { isOnlyPlace } from "./places.ts";
 
 /** What each thing a layout doesn't explain costs a reading. */
 const COST = {
@@ -75,12 +76,14 @@ function cut(lines: readonly Line[], layout: Layout, paired: boolean) {
       if ((line.starts && end > start) || short > MAX_NAMES) break;
       if (datesAt < 0 && isDateLine(line) && (inBody || !line.names)) datesAt = headings;
       else if (!line.names) inBody ||= !isAside(line.text);
-      else if (inBody) cost += COST.stray * (line.dates?.endDate && datesAt >= 0 ? 2 : 1);
+      else if (inBody && !(end === start + 2 && isBesideAbout(lines, end)))
+        cost += COST.stray * (line.dates?.endDate && datesAt >= 0 ? 2 : 1);
       else {
         if (line.gap && headings > 0) cost += COST.gap;
         if (line.dates && datesAt >= 0) cost += COST.stray;
         else if (line.dates) datesAt = headings;
         headings += 1;
+        inBody = false;
         names += countNames(line);
       }
 
@@ -112,12 +115,24 @@ export interface Entry {
   headings: string[];
   /** How many of them stand above its dates, when those have a line of their own, or -1. */
   datesAt: number;
+  /** The place beside dates that open an entry: "2018 – 2020 Leeds, United Kingdom". */
+  place: string;
   /** Paragraphs, and anything else that is neither a name nor a bullet. */
   notes: string[];
   bullets: string[];
   urls: string[];
   startDate: string;
   endDate: string;
+}
+
+/**
+ * Whether a line gives the role and its dates under a sentence about the company above it:
+ * "Northwind", "A software firm of 300 people.", "Analyst (2019 – 2021)".
+ */
+function isBesideAbout(lines: readonly Line[], index: number): boolean {
+  const [company, about, role, next] = lines.slice(index - 2);
+  const isNamed = company?.names && !company.dates && about && !about.names && !about.bullet;
+  return Boolean(isNamed && role?.names && (role.dates || (next && isDateLine(next))));
 }
 
 function readEntry(lines: readonly Line[]): Entry {
@@ -129,16 +144,22 @@ function readEntry(lines: readonly Line[]): Entry {
   const urls: string[] = [];
   let dates: Dates | null = null;
   let datesAt = -1;
+  let place = "";
 
-  for (const line of lines) {
+  for (const [index, line] of lines.entries()) {
     const links = urlsOnly(line.text);
-    const aboveBody = !notes.length && !bullets.length && !urls.length;
+    const isAbout = index === 2 && isBesideAbout(lines, index);
+    const aboveBody = (!notes.length || isAbout) && !bullets.length && !urls.length;
+    const beside = line.dates?.rest ?? "";
     if (line.bullet) bullets.push(line.text);
     else if (links.length) urls.push(...links);
     else if (!dates && isDateLine(line)) {
       dates = line.dates;
       datesAt = headings.length;
       if (dates?.rest) labels.push(dates.rest);
+    } else if (!index && lines[1]?.names && isOnlyPlace(beside) && line.text.endsWith(beside)) {
+      dates = line.dates;
+      place = beside;
     } else if (aboveBody && line.names) {
       headings.push((!dates && line.dates?.rest) || line.text);
       dates ??= line.dates;
@@ -150,6 +171,7 @@ function readEntry(lines: readonly Line[]): Entry {
   return {
     headings,
     datesAt,
+    place,
     notes: [...labels, ...notes],
     bullets,
     urls,

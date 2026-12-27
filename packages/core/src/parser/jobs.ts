@@ -71,9 +71,9 @@ function readShape(entries: readonly Entry[]): Shape {
 }
 
 function readHeading(entry: Entry, cities: Set<string>, shape: Shape): Heading {
-  const { headings, datesAt } = entry;
+  const { datesAt } = entry;
   const datesUnderName = datesAt === 1;
-  const [first = "", ...others] = headings;
+  const [first = "", ...others] = entry.headings;
   if (shape.isPair && COMMA_RE.test(first) && !APART_RE.test(first)) {
     const names: Heading["names"] = [first, ""];
     const place = others.find((line) => isPlace(line)) ?? "";
@@ -109,7 +109,8 @@ function readHeading(entry: Entry, cities: Set<string>, shape: Shape): Heading {
     town && place === town && !placed && rows.length > 1 && kindOf(pair[0] ?? "") > 0
   );
   // "The Copper Pan, Bristol, UK" beside a role is no place, but a name with one.
-  let location = alone || (place && (cells.length > 2 || !splitPlace(place).place) ? place : "");
+  let location =
+    entry.place || alone || (place && (cells.length > 2 || !splitPlace(place).place) ? place : "");
   const left = rows.map((row) => row.filter((cell) => cell !== location)).filter((r) => r.length);
 
   /** Takes the place a name ends with, when the job has none yet. */
@@ -180,6 +181,11 @@ export interface Context {
  */
 function splitCommas(headings: Heading[], { headline, cities }: Context, known?: NameOrder) {
   const isStacked = headings.some(({ names, isOneLine }) => names[1] && !isOneLine);
+  // "Nurse, Harborview Hospital, Tring": one company in the middle, and the last parts are towns.
+  const middle = headings
+    .map(({ names }) => (names[1] ? [] : names[0].split(COMMA_RE)))
+    .filter((parts) => parts.length > 2)
+    .reduce((sum, parts) => sum + kindOf(parts.at(-1) ?? "") - kindOf(parts.at(-2) ?? ""), 0);
   const single = headings
     .filter(({ names }) => !names[1] && names[0].includes(", "))
     .map((heading) => {
@@ -187,8 +193,10 @@ function splitCommas(headings: Heading[], { headline, cities }: Context, known?:
         ? { name: heading.names[0], place: heading.location }
         : splitPlace(heading.names[0]);
       const parts = name.split(COMMA_RE);
-      const isCity = !place && parts.length > 1 && cities.has(parts.at(-1) ?? "");
-      const location = isCity ? (parts.pop() ?? "") : place;
+      const last = parts.at(-1) ?? "";
+      const isTown =
+        cities.has(last) || (middle > 0 && parts.length > 2 && isCity(last) && !kindOf(last));
+      const location = !place && parts.length > 1 && isTown ? (parts.pop() ?? "") : place;
       const ends: Heading["names"] = [parts[0] ?? "", parts.at(-1) ?? ""];
       const isPair = parts.length > 1 && !(isStacked && roleScore(ends[1], headline) >= 0);
       return { heading, parts, isPair, ends, location };

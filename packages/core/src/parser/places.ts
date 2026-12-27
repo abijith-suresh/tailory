@@ -62,6 +62,9 @@ export function isKnownPlace(text: string): boolean {
   return COUNTRIES.has(last.toLowerCase()) || REGIONS.has(last.replace(/ [\d-]+$/, ""));
 }
 
+/** Whether text is a place and nothing else: "Leeds, United Kingdom", not "Acme, Austin, TX". */
+export const isOnlyPlace = (text: string) => isKnownPlace(text) && !splitPlace(text).place;
+
 /** "Acme Corp, Austin, TX" as a name and the place it ends with. */
 export function splitPlace(text: string): { name: string; place: string } {
   const parts = text.split(/,\s+/);
@@ -72,11 +75,15 @@ export function splitPlace(text: string): { name: string; place: string } {
   return { name: parts.slice(0, -2).join(", "), place };
 }
 
+/** A town before its postcode: "Swindon SN3 2PZ". */
+const POSTCODE_RE = /(\p{Lu}\p{L}+(?:[ -]\p{L}+){0,2}),? [A-Z]{1,2}\d[A-Z\d]? \d[A-Z]{2}\b/gu;
+
 /** Cities that need no country beside them: those the clock is named after, and those `text` places. */
 export function findCities(text: string): Set<string> {
   const zones = Intl.supportedValuesOf("timeZone").map((zone) => zone.split("/").at(-1) ?? "");
   const placed = [...text.matchAll(/(\p{Lu}[\p{L}.'’ -]{1,30}), (\p{Lu}[\p{L} ]+)/gu)]
     .filter(([, city = "", region = ""]) => isPlace(`${city}, ${region.trim()}`))
     .map(([, city = ""]) => city);
-  return new Set([...zones.map((zone) => zone.replaceAll("_", " ")), ...placed]);
+  const posted = [...text.matchAll(POSTCODE_RE)].map(([, town = ""]) => town);
+  return new Set([...zones.map((zone) => zone.replaceAll("_", " ")), ...placed, ...posted]);
 }

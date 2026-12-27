@@ -38,7 +38,7 @@ const DATE = `(?:${[
   // "03/2021", "03.2021", "15/03/2021"
   `\\b(?:\\d{1,2}[/.])?(?:0?[1-9]|1[0-2])[/.]${FULL_YEAR}`,
   `${FULL_YEAR}(?:-(?:0[1-9]|1[0-2])(?:-\\d{2})?\\b)?`,
-  "\\b(?:Present|Current|Now|Ongoing|(?:Till|To) (?:date|now))\\b",
+  "\\b(?:Present|Current|Now|Today|Ongoing|(?:Till|To) (?:date|now))\\b",
 ].join("|")})`;
 /** The "14" of "2012-14" or "2012/14". "2012-10" is October. */
 const SHORT_END = `(?:(?:(?<=${FULL_YEAR}\\s?[-–—]\\s?)(?!0|1[0-2])|(?<=${FULL_YEAR}/))\\d{2}(?=\\s*(?:$|[|,;)])))`;
@@ -46,7 +46,7 @@ const SHORT_END = `(?:(?:(?<=${FULL_YEAR}\\s?[-–—]\\s?)(?!0|1[0-2])|(?<=${FU
 const YEAR_RE = new RegExp(YEAR);
 /** "03/18 – 06/21" and "03/18 – Present": a short year counts only in a range. */
 const SHORT_RANGE_RE =
-  /(?<![\d/])((?:0?[1-9]|1[0-2])\/\d{2})\s*[-–—]\s*((?:0?[1-9]|1[0-2])\/\d{2}(?![\d/])|Present|Current|Now)\b/i;
+  /(?<![\d/])((?:0?[1-9]|1[0-2])\/\d{2})\s*[-–—]\s*((?:0?[1-9]|1[0-2])\/\d{2}(?![\d/])|Present|Current|Now|Today)\b/i;
 /** Words that say a date is still to come. They stay with it. */
 const PLANNED_RE = /\b(expected|anticipated)(?:\s+graduation)?(?::|\s+in)?\s*$/i;
 const RANGE_RE = new RegExp(`(${DATE})\\s*([-–—/]|\\bto\\b)\\s*(${DATE}|${SHORT_END})`, "i");

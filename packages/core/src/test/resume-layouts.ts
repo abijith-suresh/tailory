@@ -750,6 +750,36 @@ const SECTION_CASES: [heading: string, body: string, expected: Sample["expected"
     },
   ],
   [
+    "Experience",
+    "Analyst, Harborview Hospital, Tring\n2019 – Present\n• Ran a\nClerk, Contoso, Tring\n2015 – 2019\n• Ran b",
+    {
+      work: [
+        "Harborview Hospital / Analyst @ Tring, 2019 – Present, 1 bullet",
+        "Contoso / Clerk @ Tring, 2015 – 2019, 1 bullet",
+      ],
+    },
+  ],
+  [
+    "Experience",
+    "03/2018 – Present Ledbury, United Kingdom\nAnalyst – Northwind\n• Ran a\n02/2014 – 02/2018 Tring, United Kingdom\nClerk – Contoso\n• Ran b",
+    {
+      work: [
+        "Northwind / Analyst @ Ledbury, United Kingdom, 03/2018 – Present, 1 bullet",
+        "Contoso / Clerk @ Tring, United Kingdom, 02/2014 – 02/2018, 1 bullet",
+      ],
+    },
+  ],
+  [
+    "Experience",
+    "Northwind, Boston, MA\nForecasting software for retailers, 300 people.\nAnalyst (Jan 2021 – Present)\n• Ran a\n\nContoso, New York, NY\nPayments company that went public in 2019.\nClerk (Apr 2016 – Dec 2020)\n• Ran b",
+    {
+      work: [
+        "Northwind / Analyst @ Boston, MA, Jan 2021 – Present, 1 bullet",
+        "Contoso / Clerk @ New York, NY, Apr 2016 – Dec 2020, 1 bullet",
+      ],
+    },
+  ],
+  [
     "Education",
     "Master of Music, Violin Performance, University of Redlands\t2008",
     { education: ["University of Redlands / Master of Music, Violin Performance, 2008"] },
@@ -770,7 +800,7 @@ const single = (form: Form): Sample[] => [
   })),
   ...SECTION_CASES.map(([heading, body, expected]) => ({
     layout: `${heading.toLowerCase()}: ${quoted(body)}`,
-    text: as(form, `${TOP}${heading}\n${body}`),
+    text: as(form, `${TOP}${body.includes("\n# ") ? "# " : ""}${heading}\n${body}`),
     expected,
   })),
 ];
