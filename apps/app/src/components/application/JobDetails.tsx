@@ -1,7 +1,7 @@
 import type { ApplicationOutcome, ApplicationStatus } from "@tailory/core";
 import { createEffect, createSignal, onSettled, Show } from "solid-js";
 
-import { fullTime, timeAgo } from "../../lib/applications";
+import { fullTime } from "../../lib/applications";
 import { createAutosave } from "../../lib/autosave";
 import { createSeen } from "../../lib/seen";
 import { failedSaveToast } from "../../lib/toast";
@@ -13,6 +13,7 @@ import { ConflictDialog, createConflict } from "../ConflictDialog";
 import { Icon } from "../Icon";
 import { Segmented } from "../Segmented";
 import { Switch } from "../Switch";
+import { readout } from "../tailor/fit";
 
 export type StatusMove = {
   status: ApplicationStatus;
@@ -106,6 +107,21 @@ export function JobDetails(props: JobDetailsProps) {
     };
   });
 
+  /** When it last moved, unless a date above says so. */
+  const moved = () => {
+    const { createdAt, appliedAt, closedAt, statusChangedAt } = app();
+    const said = [createdAt, appliedAt, closedAt].map((at) => at && shortDate(at));
+    return said.includes(shortDate(statusChangedAt)) ? null : statusChangedAt;
+  };
+  let description: HTMLElement | undefined;
+  const [cut, setCut] = createSignal(false);
+  createEffect(
+    () => app().jobDescription,
+    () => {
+      if (description && !jdOpen()) setCut(description.scrollHeight > description.clientHeight + 1);
+    }
+  );
+
   const targets = () => {
     const values = ["1", "2", "3"];
     const current = app().pageTarget;
@@ -135,12 +151,7 @@ export function JobDetails(props: JobDetailsProps) {
         </div>
         {/* Over the target, the bar above the resume says so; this says only what fits. */}
         <Show when={props.page?.fits ? props.page : null}>
-          {(page) => (
-            <p class="job__fit-result">
-              {page().message[0]?.toUpperCase()}
-              {page().message.slice(1)}
-            </p>
-          )}
+          {(page) => <p class="job__fit-result">{readout(page()).text}</p>}
         </Show>
       </section>
 
@@ -161,24 +172,34 @@ export function JobDetails(props: JobDetailsProps) {
           when={app().jobDescription}
           fallback={
             <Show when={!app().postingUrl}>
-              <p class="job__empty">No posting saved.</p>
+              <a class="job__more" href={`/applications/${app().id}/tailor?sec=job`}>
+                Add job posting
+              </a>
             </Show>
           }
         >
           {(text) => (
             <>
-              <p id="job-description" class={["job__jd", { "job__jd--open": jdOpen() }]}>
+              <p
+                ref={(element) => {
+                  description = element;
+                }}
+                id="job-description"
+                class={["job__jd", { "job__jd--open": jdOpen() }]}
+              >
                 {text()}
               </p>
-              <button
-                type="button"
-                class="job__more"
-                aria-expanded={jdOpen() ? "true" : "false"}
-                aria-controls="job-description"
-                onClick={() => setJdOpen(!jdOpen())}
-              >
-                {jdOpen() ? "Show less" : "Show all"}
-              </button>
+              <Show when={cut()}>
+                <button
+                  type="button"
+                  class="job__more"
+                  aria-expanded={jdOpen() ? "true" : "false"}
+                  aria-controls="job-description"
+                  onClick={() => setJdOpen(!jdOpen())}
+                >
+                  {jdOpen() ? "Show less" : "Show all"}
+                </button>
+              </Show>
             </>
           )}
         </Show>
@@ -211,32 +232,29 @@ export function JobDetails(props: JobDetailsProps) {
           Timeline
         </h2>
         <dl class="job__dates">
-          <dt>Created</dt>
-          <dd>
-            <time datetime={app().createdAt} title={fullTime(app().createdAt)}>
-              {shortDate(app().createdAt)}
-            </time>
-          </dd>
-          <Show when={app().appliedAt}>
-            {(at) => (
-              <>
-                <dt>Applied</dt>
-                <dd>
-                  <time datetime={at()} title={fullTime(at())}>
-                    {shortDate(at())}
-                  </time>
-                </dd>
-              </>
-            )}
-          </Show>
-          <dt>Last moved</dt>
-          <dd>
-            <time datetime={app().statusChangedAt} title={fullTime(app().statusChangedAt)}>
-              {timeAgo(app().statusChangedAt)}
-            </time>
-          </dd>
+          <Moment label="Created" at={app().createdAt} />
+          <Moment label="Applied" at={app().appliedAt} />
+          <Moment label="Closed" at={app().closedAt} />
+          <Moment label="Last moved" at={moved()} />
         </dl>
       </section>
     </aside>
+  );
+}
+
+function Moment(props: { label: string; at: string | null }) {
+  return (
+    <Show when={props.at}>
+      {(at) => (
+        <>
+          <dt>{props.label}</dt>
+          <dd>
+            <time datetime={at()} title={fullTime(at())}>
+              {shortDate(at())}
+            </time>
+          </dd>
+        </>
+      )}
+    </Show>
   );
 }

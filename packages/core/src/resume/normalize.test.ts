@@ -222,9 +222,7 @@ describe("validateResumeForExport", () => {
     );
 
     expect(result.ok).toBe(false);
-    expect(result.message).toBe(
-      "Add a summary or at least one section like experience, volunteer work, education, awards, publications, skills, languages, interests, projects, references, or certifications before exporting."
-    );
+    expect(result.message).toBe("Add a summary or at least one entry before exporting.");
   });
 
   it("accepts a resume once normalization leaves exportable content", () => {

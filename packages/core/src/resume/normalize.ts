@@ -634,8 +634,7 @@ export function validateResumeForExport(data: ResumeSchema): ResumeExportValidat
     return {
       ok: false,
       normalizedResume,
-      message:
-        "Add a summary or at least one section like experience, volunteer work, education, awards, publications, skills, languages, interests, projects, references, or certifications before exporting.",
+      message: "Add a summary or at least one entry before exporting.",
     };
   }
 
