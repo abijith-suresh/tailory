@@ -294,6 +294,15 @@ describe("what a write says it changed", () => {
     expect(profile.work).toHaveLength(1);
   });
 
+  it("says whether the page fits only when there is a page target", async () => {
+    const { page } = await works("profile update", { basics: { label: "Lead" } });
+    expect(page).toMatchObject({ message: "1 page", pagesNeeded: 1 });
+    expect(page).not.toHaveProperty("fits");
+    expect((await works("application get", { id: app })).page).not.toHaveProperty("fits");
+    const aimed = await works("application tailor", { id: app, pageTarget: 1 });
+    expect(aimed.page).toMatchObject({ message: "1 page, fits", fits: true });
+  });
+
   it("says what a new application holds, so a mistyped value shows", async () => {
     const { saved } = await works("application create", {
       company: " Lumen ",

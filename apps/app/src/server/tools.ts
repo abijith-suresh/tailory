@@ -184,7 +184,8 @@ const summary = ({
 
 const pageOf = ({ page }: FittedResume) => ({
   message: page.message,
-  fits: page.fits,
+  // Without a page target there is nothing to fit.
+  ...(page.pageTarget !== null && { fits: page.fits }),
   pagesNeeded: page.pagesNeeded,
   ...(page.linesOver && { linesOver: page.linesOver }),
   lastPageFill: page.lastPageFill,
