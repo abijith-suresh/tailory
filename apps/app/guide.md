@@ -70,10 +70,10 @@ system's, so it goes when the process does, even after a crash. A saved change i
 Tailory confirms it. A `tailory.db-journal` file beside it holds a save under way, and is empty
 otherwise.
 
-The schema (`src/server/db.ts`) is one profile row, the applications, and the change log. The database
-records its schema version, and a Tailory older than the data refuses to open it. Earlier dev builds
-kept their data in `database/` or `pglite/`. This one can't read those: it starts empty beside them,
-leaves them alone, and says once where they are.
+The schema (`src/server/db.ts`) is one profile row, the applications, the change log, and what the
+last restore replaced. The database records its schema version, and a Tailory older than the data
+refuses to open it. Earlier dev builds kept their data in `database/` or `pglite/`. This one can't
+read those: it starts empty beside them, leaves them alone, and says once where they are.
 
 Every write goes through the data layer (`src/server/data`) and logs a change, with what was there
 before it, in the same transaction. The log keeps the last 30 changes; any of them can be undone, a
@@ -87,7 +87,12 @@ beside it: fix one line of an entry an agent added, and the rest of the entry st
 an agent's change never takes yours back. Nothing in an application changes the profile unless you
 ask.
 
-Settings › Data has separate controls to export everything as JSON or erase the data.
+Settings › Data exports everything as one JSON file: the profile, the applications, what waits for
+review and the change log. Restore takes such a file back. The whole file is checked first, with
+core's normalizers as the rules, then replaces everything in one transaction, or nothing. What it
+replaced stays in the database so that you can undo it, until the next restore; a second restore
+with nothing changed in between keeps the older copy. Erase deletes that copy too. Restoring is done
+in the app, and there is no command for it.
 
 ## The command line
 
