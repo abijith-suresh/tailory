@@ -119,10 +119,14 @@ type Write = {
   /** What it takes to get there, kept before the write under test. */
   first?: (ids: Ids) => Record<string, unknown>;
   input: (ids: Ids) => Record<string, unknown>;
-  /** What the bar says the agent did. */
-  says: string | RegExp;
+  /** What the bar says the agent did, with its chips. */
+  says: string | RegExp | string[];
   /** What the profile has afterwards. */
   gives?: Record<string, unknown>;
+};
+
+const barSays = async (page: Page, says: Write["says"]) => {
+  for (const words of [says].flat()) await expect(bar(page)).toContainText(words);
 };
 
 const lead = ({ work, bullet }: Ids) => bullet(work("Cartwheel"), "Lead the web platform");
@@ -278,25 +282,30 @@ const TAILOR_WRITES: Record<string, Write> = {
       pageTarget: 1,
       autoFit: false,
     }),
-    says: "turned tightening off and changed the section order, the template and the page target",
+    says: [
+      "Turned tightening off",
+      "Changed the section order",
+      "Template: Minimal, was Modern",
+      "Page target: 1 page",
+    ],
   },
 };
 
 const UPDATE_WRITES: Record<string, Write> = {
   "moves the status": {
     input: () => ({ status: "applied", appliedAt: "2026-11-02" }),
-    says: "moved it to Applied",
+    says: "Moved it to Applied",
   },
   "closes it": {
     input: () => ({ status: "closed", outcome: "rejected", closedAt: "2026-11-20" }),
-    says: "moved it to Closed, rejected",
+    says: "Moved it to Closed, rejected",
   },
   "marks an offer": {
     first: () => ({ status: "interviewing" }),
     input: () => ({ offer: true }),
-    says: "marked an offer",
+    says: "Marked an offer",
   },
-  "archives it": { input: () => ({ archived: true }), says: "archived it" },
+  "archives it": { input: () => ({ archived: true }), says: "Archived it" },
   "changes the job": {
     input: () => ({
       company: "Renamed",
@@ -305,7 +314,13 @@ const UPDATE_WRITES: Record<string, Write> = {
       jobDescription: "Build things.",
       notes: "Ask about the team.",
     }),
-    says: "changed 5 details",
+    says: [
+      "Changed the company",
+      "Changed the role",
+      "Added the posting link",
+      "Added the job description",
+      "Added the notes",
+    ],
   },
 };
 
@@ -384,7 +399,7 @@ test.describe("undoing what profile update did", () => {
 
       await openProfile(page);
       await expect(bar(page)).toContainText(AGENT);
-      await expect(bar(page)).toContainText(says);
+      await barSays(page, says);
       await bar(page).getByRole("button", { name: "Undo all" }).click();
       await holdToast(page, "Undid Claude Code’s changes");
       expect(await profile()).toEqual(before);
@@ -420,7 +435,7 @@ for (const [command, writes] of [
         expect(after).not.toEqual(before);
 
         await openApplication(page, id);
-        await expect(bar(page)).toContainText(says);
+        await barSays(page, says);
         await bar(page).getByRole("button", { name: "Undo all" }).click();
         await holdToast(page, "Undid Claude Code’s changes");
         expect(await application(id)).toEqual(before);
@@ -439,7 +454,7 @@ test("undoing what application create did", async ({ page }) => {
   const made = await claude("application create", CREATE_INPUT);
   const { id } = made as { id: string };
   await openApplication(page, id);
-  await expect(bar(page)).toContainText("added this application");
+  await expect(bar(page)).toContainText("Added this application");
   const before = await application(id);
   await bar(page).getByRole("button", { name: "Undo all" }).click();
   await expect(page).toHaveURL(/\/$/);
@@ -448,7 +463,7 @@ test("undoing what application create did", async ({ page }) => {
 
   await toast(page).getByRole("button", { name: "Redo" }).click();
   await expect(page).toHaveURL(new RegExp(id));
-  await expect(bar(page)).toContainText("added this application");
+  await expect(bar(page)).toContainText("Added this application");
   expect(await application(id)).toEqual(before);
 });
 
@@ -462,10 +477,10 @@ test("keeps only what the page showed, and Keep can be undone", async ({ page })
   await bar(page).getByRole("button", { name: "Keep all" }).click();
   await holdToast(page, "Kept Claude Code’s changes");
   // The page now shows the change made after it loaded.
-  await expect(bar(page)).toContainText("moved it to Applied");
+  await expect(bar(page)).toContainText("Moved it to Applied");
   await expect(bar(page)).not.toContainText("notes");
   await toast(page).getByRole("button", { name: "Undo" }).click();
-  await expect(bar(page)).toContainText("changed the notes");
+  await expect(bar(page)).toContainText("Added the notes");
 });
 
 test("the board says an application waits only while its page has something to review", async ({
@@ -484,13 +499,12 @@ test("the board says an application waits only while its page has something to r
   await page.goto("/");
   await expect(waiting).toContainText("Changes from 2 agents");
   await openApplication(page, id);
-  await expect(bar(page)).toContainText(
-    "Claude Code and Codex changed the notes and the page target"
-  );
+  await expect(bar(page)).toContainText(/^Claude Code and Codex\s+· /);
+  await expect(marks(page)).toHaveText(["Added the notes", "Page target: 2 pages"]);
 
   // Writing over one of them answers it, and undoing the other leaves nothing.
   await page.getByRole("textbox", { name: "Notes" }).fill("Mine");
-  await expect(bar(page)).toContainText("Codex changed the page target");
+  await expect(bar(page)).toContainText(/^Codex\s+· /);
   await undoOneByOne(page);
   await expect(page.getByRole("textbox", { name: "Notes" })).toHaveValue("Mine");
   await page.goto("/");
@@ -576,9 +590,8 @@ test("marks at one spot share a tab, and every mark is in reach", async ({ page 
     pageTarget: 3,
   });
   await openApplication(page, id);
-  await expect(bar(page)).toContainText(
-    "changed the page target, reworded 3 bullets and left out 3"
-  );
+  await expect(bar(page)).toContainText("Claude Code reworded 3 bullets and left out 3");
+  await expect(bar(page).getByRole("button", { name: "Page target: 3 pages" })).toBeVisible();
   const count = await marks(page).count();
   // The cuts are apart or joined, never on top of one another.
   expect(count).toBeGreaterThanOrEqual(5);
@@ -722,13 +735,15 @@ test("writing in an agent's new application keeps that, and the rest still waits
   const { id } = made as { id: string };
   await openApplication(page, id);
   await page.getByRole("textbox", { name: "Notes" }).fill("Met them in May");
-  await expect(bar(page)).toContainText(
-    "Claude Code changed the posting link, the job description, the template and the page target"
-  );
+  const rest = [
+    /^Added the posting link$/,
+    /^Added the job description$/,
+    /^Template: /,
+    /^Page target: 1 page$/,
+  ];
+  await expect(marks(page)).toHaveText(rest);
   await openApplication(page, id);
-  await expect(bar(page)).toContainText(
-    "Claude Code changed the posting link, the job description, the template and the page target"
-  );
+  await expect(marks(page)).toHaveText(rest);
   await undoOneByOne(page);
   await expect(page.getByRole("textbox", { name: "Notes" })).toHaveValue("Met them in May");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tidewater");

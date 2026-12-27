@@ -187,7 +187,7 @@ test("what the agent does waits while a change is being reviewed", async ({ page
 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tidewater Group");
-  await expect(bar(page)).toContainText("changed the company and the role");
+  await expect(bar(page)).toContainText("Changed the company");
 });
 
 test("saving the notes doesn't change the change that is open", async ({ page }) => {
@@ -310,7 +310,7 @@ for (const leave of ["the field", "the window"]) {
       notes: "Sam: 555 0100",
       status: "interviewing",
     });
-    await expect(bar(page)).toContainText("changed the notes");
+    await expect(bar(page)).toContainText(/(Added|Changed) the notes/);
     await expect(page.getByRole("button", { name: /^Claude Code reworded:/ })).toBeVisible();
     await expect(page.locator(".app-head")).toContainText("Interviewing");
     await expect(notes).toHaveValue("Call Maria on Monday");

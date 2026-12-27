@@ -21,6 +21,9 @@ export function ReviewBar<Item extends ReviewItem>(props: {
 }) {
   const items = () => props.review.items();
   const opened = () => props.review.open()?.items[0]?.key;
+  /** What the text says: not what an application's chips say already, only how much is on the page. */
+  const told = () =>
+    items().filter((item) => item.section || item.group || !props.chips.includes(item));
   const groups = createMemo(() =>
     [...Map.groupBy(props.chips, (item) => item.entry?.id ?? item.key)].map(([key, items]) => ({
       key,
@@ -32,7 +35,7 @@ export function ReviewBar<Item extends ReviewItem>(props: {
     <Show when={items().length > 0}>
       <div class="stage-bar" role="group" aria-label="Changes to review">
         <p class="stage-bar__text">
-          <b>{reviewers(items())}</b> {describeReview(items())}
+          <b>{reviewers(items())}</b> {describeReview(told())}
           {" · "}
           <time datetime={latestOf(items())}>{timeAgo(latestOf(items()))}</time>
           {props.children}

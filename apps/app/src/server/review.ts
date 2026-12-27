@@ -146,7 +146,11 @@ const describeStanding = (was: Standing, now: Standing): Words => {
 
 export const APPLICATION_FIELDS: Record<
   string,
-  { name: string; text?: (value: unknown) => string }
+  {
+    name: string;
+    /** A value short enough to show where the change is named, as the page says it. */
+    text?: (value: unknown) => string;
+  }
 > = {
   company: { name: "the company" },
   role: { name: "the role" },
@@ -155,7 +159,7 @@ export const APPLICATION_FIELDS: Record<
   notes: { name: "the notes" },
   templateId: {
     name: "the template",
-    text: (id) => TEMPLATE_OPTIONS.find((template) => template.id === id)?.label ?? String(id),
+    text: (id) => TEMPLATE_OPTIONS.find((template) => template.id === id)?.label ?? str(id),
   },
   pageTarget: {
     name: "the page target",
@@ -211,8 +215,14 @@ const describeApplicationEdit = (
         after: after ? orderText(after, profile) : null,
       });
     default: {
-      const { name, text = str } = APPLICATION_FIELDS[key] ?? { name: key };
-      return aboutField(name, text(before), text(after), { part: name });
+      const { name, text } = APPLICATION_FIELDS[key] ?? { name: key };
+      if (!text) return aboutField(name, str(before), str(after), { part: name });
+      const [was, now] = [text(before), text(after)];
+      return aboutField(name, was, now, {
+        part: name,
+        title: `${was ? verbFor(was, now) : "set"} ${name}`,
+        label: `${name.replace(/^the /, "")}: ${now || "none"}${was && `, was ${was}`}`,
+      });
     }
   }
 };
