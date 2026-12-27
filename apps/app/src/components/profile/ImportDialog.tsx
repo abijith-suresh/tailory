@@ -25,6 +25,7 @@ const GAP_LABELS: Record<ImportGap, string> = {
   name: "your name",
   contact: "an email, phone or link",
   sections: "any experience, education or skills",
+  work: "any work experience",
 };
 
 type Step =
@@ -104,11 +105,14 @@ export function ImportDialog(props: ImportDialogProps) {
     return current.kind === "found" ? current.preview : null;
   };
   const [swapped, setSwapped] = createSignal("");
-  const swap = (preview: ImportPreview) => {
-    const resume = swapRoles(preview.resume);
-    setStep({ kind: "found", preview: { ...preview, resume } });
-    const [job] = resume.work ?? [];
-    setSwapped(`Swapped. First job: ${job?.position} at ${job?.name}`);
+  const unsureJobs = ({ resume, rolesUnsure }: ImportPreview) =>
+    resume.work?.filter((job) => rolesUnsure?.includes(job.id)) ?? [];
+  const swap = (current: ImportPreview) => {
+    const resume = swapRoles(current.resume, current.rolesUnsure ?? []);
+    const preview = { ...current, resume };
+    setStep({ kind: "found", preview });
+    const [job] = unsureJobs(preview);
+    setSwapped(`Swapped. First job: ${[job?.position, job?.name].filter(Boolean).join(" at ")}`);
   };
   const gapNote = () => {
     const preview = found();
@@ -217,7 +221,7 @@ export function ImportDialog(props: ImportDialogProps) {
                     </tr>
                   </thead>
                   <tbody>
-                    <For each={preview().resume.work}>
+                    <For each={unsureJobs(preview())}>
                       {(job) => (
                         <tr>
                           <td>{job.position}</td>
@@ -234,6 +238,13 @@ export function ImportDialog(props: ImportDialogProps) {
                 >
                   Swap roles and companies
                 </Button>
+              </Show>
+              <Show when={preview().unplaced}>
+                {(headings) => (
+                  <p class="import-found__note">
+                    Added to your summary, as no section fits: {headings().join(", ")}.
+                  </p>
+                )}
               </Show>
               <Show when={gapNote()}>
                 <p class="import-found__note">{gapNote()}</p>

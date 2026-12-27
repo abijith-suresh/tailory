@@ -43,6 +43,8 @@ export interface ParseResult {
   confidence: number;
   /** The jobs whose company and role nothing tells apart, so they may be the wrong way round. */
   rolesUnsure?: string[];
+  /** The headings of sections that no field fits. The summary holds them, with their text. */
+  unplaced?: string[];
   rawSections: Record<string, string>;
 }
 
@@ -176,6 +178,7 @@ function splitIntoSections(text: string) {
         .filter(([, content]) => content)
     ),
     other: other.map(joined),
+    unplaced: other.map(([heading = ""]) => heading),
   };
 }
 
@@ -697,7 +700,7 @@ function calcConfidence({ basics, ...sections }: ResumeSchema): number {
 
 export async function parseResume(rawText: string): Promise<ParseResult> {
   const text = normalize(rawText);
-  const { sections: rawSections, other } = splitIntoSections(text);
+  const { sections: rawSections, other, unplaced } = splitIntoSections(text);
   const section = (type: SectionType) => rawSections[type] ?? "";
   const cities = findCities(text);
   // The name stands above the contact details, whichever column comes first.
@@ -728,6 +731,7 @@ export async function parseResume(rawText: string): Promise<ParseResult> {
     data,
     confidence: calcConfidence(data),
     ...(unsure.length ? { rolesUnsure: unsure } : {}),
+    ...(unplaced.length ? { unplaced } : {}),
     rawSections,
   };
 }
