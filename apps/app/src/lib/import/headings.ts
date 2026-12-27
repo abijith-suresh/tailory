@@ -16,16 +16,20 @@ export interface StyledLine {
 /** Sections made of entries, each of which has names that may be set as the headings are. */
 const ENTRY_SECTIONS = new Set(["work", "volunteer", "education", "projects"]);
 
-/** Whether a line says all there is to an entry: "BA History, University of Tartu, 2009". */
-const isWholeEntry = ({ text }: StyledLine) => {
-  const names = takeDates(text)?.rest.split(/\s*[|,]\s*|\s[·—–-]\s/) ?? [];
-  return names.length > 1 && names.some(namesEntry);
+/** Whether lines say all there is to an entry: "University of Tartu, 2009" and "BA History". */
+const isWholeEntry = (lines: StyledLine[]) => {
+  const names = lines.flatMap(({ text }) =>
+    (takeDates(text)?.rest ?? text).split(/\s*[|,]\s*|\s[·—–-]\s/).filter(Boolean)
+  );
+  const isDated = lines.some(({ text }) => takeDates(text));
+  return isDated && names.length > 1 && names.some(namesEntry);
 };
 
 /**
  * Which lines of one section, set in the look of a heading, name its entries: the bold job titles
  * of a resume whose headings are bold too. The first of them stands in an entry that has begun
- * and isn't whole, or most of them read as names. The others have their dates in the same place.
+ * and isn't whole, or most of them read as names with dates. The others have their dates in the
+ * same place.
  */
 function findNames<Line extends StyledLine>(lines: Line[], alike: number[], section: string) {
   const [first] = alike;
@@ -33,13 +37,17 @@ function findNames<Line extends StyledLine>(lines: Line[], alike: number[], sect
   const above = lines.slice(0, first);
   const hasBegun =
     above.length <= 2 &&
-    !above.some((line) => line.item || isProse(line.text) || isWholeEntry(line));
+    !above.some((line) => line.item || isProse(line.text)) &&
+    !isWholeEntry(above);
+  const isDated = (line?: Line) => Boolean(line && !line.item && takeDates(line.text));
+  const datesAt = (at: number) => [-2, -1, 0, 1, 2].filter((offset) => isDated(lines[at + offset]));
   const names = alike.filter((at) => namesEntry(lines[at]?.text ?? ""));
   const isList = section === "projects" && alike.length > 1;
-  if (!hasBegun && !isList && names.length * 2 <= alike.length) return [];
+  // A name that starts an entry has dates near it, and "Systems" under a school has none.
+  const starting = names.filter((at) => datesAt(at).some((offset) => offset > -2));
+  if (!hasBegun && !isList && starting.length * 2 <= alike.length) return [];
 
-  const isDated = (line?: Line) => Boolean(line && !line.item && takeDates(line.text));
-  const places = [-2, -1, 0, 1, 2].filter((offset) => isDated(lines[first + offset]));
+  const places = datesAt(first);
   return alike.filter(
     (at) =>
       names.includes(at) || !places.length || places.some((offset) => isDated(lines[at + offset]))
@@ -83,7 +91,6 @@ export function findHeadings<Line extends StyledLine>(all: readonly Line[]): Set
   const first = lines.findIndex((line) => named.has(line));
   const contact = lines.findIndex(({ text }) => text.includes("@"));
   const rest = lines.slice(contact < 0 ? first : Math.min(first, contact + 1));
-  const starts = all.flatMap((line, index) => (named.has(line) ? [index] : []));
 
   for (const look of new Set([...named].map(lookOf))) {
     const alike = rest.filter((line) => lookOf(line) === look);
@@ -99,6 +106,9 @@ export function findHeadings<Line extends StyledLine>(all: readonly Line[]): Set
     });
     if (count < 2 || count * 2 < alike.length || isShared) continue;
     const others = new Set(alike.filter((line) => !named.has(line) && /\p{L}{3}/u.test(line.text)));
+    const starts = all.flatMap((line, index) =>
+      headings.has(line) || (named.has(line) && lookOf(line) === look) ? [index] : []
+    );
     const names = new Set(
       starts.flatMap((start, index) => {
         const inside = all.slice(start + 1, starts[index + 1]);

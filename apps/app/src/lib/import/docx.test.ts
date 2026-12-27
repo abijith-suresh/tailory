@@ -144,6 +144,33 @@ Night Lookout, Port of Hull, 2012 – 2014
       ["Copper Pan / Sous Chef, 2015 – Present, 1"],
       ["Harbour Watch"],
     ],
+    [
+      "a heading nobody knows under a school on two lines",
+      `**Experience**
+Sous Chef, Copper Pan, 2015 – Present
+• Ran the grill
+**Education**
+University of Tartu\t2006 – 2009
+BA History
+**Harbour Watch**
+Night Lookout, Port of Hull, 2012 – 2014
+• Logged ships`,
+      ["Copper Pan / Sous Chef, 2015 – Present, 1"],
+      ["Harbour Watch"],
+    ],
+    [
+      "a heading that could name a company, with no dates near it",
+      `**Experience**
+Sous Chef, Copper Pan, 2015 – Present
+• Ran the grill
+**Education**
+University of Tartu\t2006 – 2009
+BA History
+**Press**
+Interviewed on Harbour Radio`,
+      ["Copper Pan / Sous Chef, 2015 – Present, 1"],
+      ["Press"],
+    ],
   ])("reads %s", async (_, text, jobs, unplaced = []) => {
     const found = await read(text.includes("Education") ? text : text + EDUCATION);
     expect({ jobs: found.jobs, unplaced: found.unplaced }).toEqual({ jobs, unplaced });
