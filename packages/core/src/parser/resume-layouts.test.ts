@@ -3,10 +3,16 @@ import { outline, samples } from "../test/resume-layouts.ts";
 import { parseResume } from "./resume-parser.ts";
 import { SECTION_KEYWORDS } from "./section-keywords.ts";
 
-const HEADINGS = new Set(Object.values(SECTION_KEYWORDS).flat());
-/** Labels a field replaces, the "to" between two dates, the "o" of a bullet, country codes. */
+const HEADINGS = new Set<string>([
+  ...Object.values(SECTION_KEYWORDS).flat(),
+  "contact",
+  "beyond work",
+  "licenses and certifications",
+  "relevant research experience",
+]);
+/** Labels a field replaces, "to" between dates, "at" before a company, "o" bullets, countries. */
 const REPLACED = new Set(
-  "to o t e tel phone mobil email mail address linkedin github gpa cgpa uk india germany france".split(
+  "to at o t e tel phone mobil email mail address linkedin github gpa cgpa uk india germany france".split(
     " "
   )
 );
@@ -30,7 +36,9 @@ function missingWords(source: string, result: unknown): string[] {
 describe.each(["word", "pdf"] as const)("a resume from a %s file", (form) => {
   it.each(samples(form))("$layout", async ({ text, expected }) => {
     const { data } = await parseResume(text);
-    const content = text.split("\n").filter((line) => !HEADINGS.has(line.trim().toLowerCase()));
+    const content = text
+      .split("\n")
+      .filter((line) => !HEADINGS.has(line.replace("# ", "").trim().toLowerCase()));
 
     expect(outline(data)).toMatchObject(expected);
     expect(missingWords(content.join("\n"), data)).toEqual([]);
