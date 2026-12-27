@@ -112,6 +112,8 @@ export const live = <K, T>(key: () => K, ask: (key: K) => Promise<T>) => {
   let latest = 0;
   /** The answer that the field the person is in keeps from showing as it is. */
   let held: { key: K; answer: T } | null = null;
+  /** How many answers this page has asked for after its own writes. */
+  let asking = 0;
 
   const show = (answer: T) => {
     const next = keepField(answer);
@@ -134,7 +136,8 @@ export const live = <K, T>(key: () => K, ask: (key: K) => Promise<T>) => {
 
   onSettled(() => {
     const source: Source = {
-      reload: () => load(true),
+      // An answer to a check would come after the page's own and wait, and neither would show.
+      reload: async () => asking === 0 && load(true),
       release: () => {
         if (held && held.key === untrack(key)) show(held.answer);
       },
@@ -145,5 +148,12 @@ export const live = <K, T>(key: () => K, ask: (key: K) => Promise<T>) => {
     };
   });
 
-  return [value, () => load(false)] as const;
+  const askAgain = () => {
+    asking++;
+    return load(false).finally(() => {
+      asking--;
+    });
+  };
+
+  return [value, askAgain] as const;
 };

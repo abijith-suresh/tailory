@@ -1,6 +1,8 @@
+import { flush, Loading } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { keepUp } from "./live";
+import { mount } from "../testing/dom";
+import { check, keepUp, live } from "./live";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -32,4 +34,49 @@ it("checks in while the tab is visible, not while it is hidden, and at once when
   stop();
   await vi.advanceTimersByTimeAsync(60_000);
   expect(checkIn).toHaveBeenCalledTimes(4);
+});
+
+it("shows what the page wrote, also when a check asks too and something is opened meanwhile", async () => {
+  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  vi.stubGlobal("fetch", async () =>
+    Response.json({ build: "test", data: "2", start: "tailory ui" })
+  );
+  let data = "Before";
+  let answers = Promise.resolve();
+  let askAgain = async () => false;
+  let dialog: HTMLDialogElement | undefined;
+  mount(() => {
+    const [value, again] = live(
+      () => "",
+      () => answers.then(() => data)
+    );
+    askAgain = again;
+    return (
+      <Loading>
+        <p>{value()}</p>
+        <dialog
+          ref={(element) => {
+            dialog = element;
+          }}
+        />
+      </Loading>
+    );
+  });
+  const text = () => {
+    flush();
+    return document.querySelector("p")?.textContent;
+  };
+  await vi.waitFor(() => expect(text()).toBe("Before"));
+
+  const { promise, resolve } = Promise.withResolvers<void>();
+  answers = promise;
+  data = "After";
+  const own = askAgain();
+  const checked = check();
+  setTimeout(() => {
+    dialog?.showModal();
+    resolve();
+  }, 20);
+  await Promise.all([own, checked]);
+  expect(text()).toBe("After");
 });
