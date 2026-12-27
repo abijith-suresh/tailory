@@ -58,6 +58,8 @@ interface Column {
 }
 
 const BULLET_RE = /^[•‣◦▪●○■\uf0a7\uf0b7]\s*|^[-–*·]\s+/;
+/** What a page's header calls the file: "Curriculum Vitae", "Resume – 2". */
+const TITLE_RE = /curriculum vitae|\bcv\b|r[eé]sum[eé]|\bpage\b|\bof\b|[^\p{L}]+/giu;
 const PAGE_NUMBER_RE = /^(?:page\s*)?\d{1,2}(?:\s*(?:of|\/)\s*\d{1,2})?$/i;
 /** The end of an address. */
 const CONTACT_RE = /(?:@|:\/\/|www\.)\S*$/;
@@ -95,7 +97,9 @@ function findIconFonts(pages: PdfPage[]): Set<string> {
       const next = pieces[index + 1];
       const isSpelled =
         next?.font === font && Math.abs(next.y - y) < 1 && next.x - x < height * 1.2;
-      if (isSpelled || !/^[\p{L}\p{Co}\p{So}]$/u.test(text.trim())) others.add(font);
+      // A rating repeats one sign: five dots of five.
+      const isSign = /^([\p{L}\p{Co}\p{So}])\1*$/u.test(text.trim());
+      if ((isSpelled && next.text !== text) || !isSign) others.add(font);
     }
   }
   return new Set([...fonts].filter((font) => !others.has(font)));
@@ -132,12 +136,11 @@ function toSegments({ pieces }: PdfPage, page: number, icons: Set<string>): Segm
       const isOverlong = [CONTACT_RE, DATE_END_RE, OPEN_DATE_RE].some((end) =>
         end.test(segment?.text ?? "")
       );
-      const isDate = DATE_START_RE.test(piece.text) && segment?.endStyle !== styleOf(piece);
       const isApart =
         gap >= height * 1.8 ||
         icons.has(piece.font) ||
-        (isDate && gap > height * 0.15) ||
         ((gap >= height * 0.4 || isOverlong) && isEdge(piece.x));
+      if (segment && isMark) segment.textX = piece.x;
       if (segment && (isMark || !isApart)) {
         const space = gap > Math.max(1, height * 0.15) || isMark ? " " : "";
         segment.text += space + piece.text;
@@ -188,15 +191,34 @@ function joinDates(segments: Segment[]): Segment[] {
   return segments.filter((segment) => !joined.has(segment));
 }
 
+/** The lines at one end of a page that a wide space sets apart from the text, if any are. */
+function findMargin(segments: readonly Segment[]): Set<Segment> {
+  const end = segments.findIndex((segment, index) => {
+    const next = segments[index + 1];
+    return !next || Math.abs(segment.y - next.y) > segment.height * 2.2;
+  });
+  const margin = segments.slice(0, end + 1);
+  const isShort = new Set(margin.map(({ y }) => Math.round(y))).size <= 3;
+  return new Set(isShort && margin.length < segments.length ? margin : []);
+}
+
 /** Drops page numbers, and all but the first of a header or footer that each page repeats. */
 function dropRepeats(pages: Segment[][]): Segment[][] {
   const seen = new Set<string>();
+  // The name is the largest text on the first page. The lines at its ends may only repeat it.
+  const [title] = (pages[0] ?? []).toSorted((a, b) => b.height - a.height);
+  const isName = (text: string) => {
+    const name = title?.text.toLowerCase().match(/\p{L}+/gu) ?? [];
+    const words = text.toLowerCase().replace(TITLE_RE, " ").split(" ").filter(Boolean);
+    return /\p{L}/u.test(text) && words.every((word) => name.includes(word));
+  };
   return pages.map((segments) => {
-    const ys = segments.map((segment) => segment.y);
-    const [top, bottom] = [Math.max(...ys), Math.min(...ys)];
+    const margins = [segments, segments.toReversed()].map(findMargin);
     return segments.filter((segment) => {
-      if (pages.length < 2 || (segment.y < top - 2 && segment.y > bottom + 2)) return true;
-      if (PAGE_NUMBER_RE.test(segment.text)) return false;
+      if (segment === title || !margins.some((margin) => margin.has(segment))) return true;
+      if (PAGE_NUMBER_RE.test(segment.text) && (pages.length > 1 || /\D/.test(segment.text)))
+        return false;
+      if (isName(segment.text)) return false;
       const text = segment.text.replace(/\b\d{1,2}(?:\s*(?:of|\/)\s*\d{1,2})?$/, "");
       const key = `${text} ${Math.round(segment.y)}`;
       const isRepeat = seen.has(key);
@@ -211,10 +233,13 @@ const share = <Item>(items: readonly Item[], test: (item: Item) => boolean) =>
 
 /**
  * Whether the narrower side is a column of its own, and not the dates or places that belong to
- * the lines beside them: it has several lines under one left edge, few of them dates, and either
- * a heading or lines that match none on the other side.
+ * the lines beside them: it has several lines under one left edge, few of them dates. Both sides
+ * have headings, or neither has and lines of one match none on the other.
  */
-function isColumn(side: Segment[], other: Segment[]): boolean {
+function isColumn(side: Segment[], other: Segment[], headings: Set<Segment>): boolean {
+  const [isHeaded, isOtherHeaded] = [side, other].map((lines) =>
+    lines.some((segment) => headings.has(segment))
+  );
   const left = Math.min(...side.map((segment) => segment.x));
   return (
     side.length >= 4 &&
@@ -222,13 +247,18 @@ function isColumn(side: Segment[], other: Segment[]): boolean {
     share(side, (segment) => segment.x < left + 3 || segment.x < left + segment.height * 2.5) >
       0.6 &&
     share(side, (segment) => YEAR_RE.test(segment.text)) < 0.5 &&
-    (side.some((segment) => isSectionHeading(segment.text)) ||
-      share(side, (a) => other.every((b) => Math.abs(a.y - b.y) > 2)) > 0.3)
+    (isHeaded
+      ? isOtherHeaded
+      : share(side, (a) => other.every((b) => Math.abs(a.y - b.y) > 2)) > 0.3)
   );
 }
 
-/** Where a page splits into two columns, and the rows from top to bottom that it splits. */
-function findGutter(segments: Segment[]) {
+/**
+ * Where a page splits into two columns, and the rows from top to bottom that it splits. A page
+ * splits where the one before it did (`known`), whether or not a heading stands on it.
+ */
+function findGutter(segments: Segment[], known?: number) {
+  const headings = findHeadings(segments);
   const starts = new Map<number, number>();
   for (const { x } of segments) starts.set(Math.round(x), (starts.get(Math.round(x)) ?? 0) + 1);
   let best: { x: number; top: number; bottom: number; lines: number } | undefined;
@@ -249,7 +279,9 @@ function findGutter(segments: Segment[]) {
         inside.filter((segment) => segment.x >= x - 1),
       ];
       const [side, other] = a.length < b.length ? [a, b] : [b, a];
-      if (side.length <= (best?.lines ?? 0) || !isColumn(side, other)) continue;
+      const isKnown = known !== undefined && Math.abs(known - x) < 3;
+      if (side.length <= (best?.lines ?? 0)) continue;
+      if (!isKnown && !isColumn(side, other, headings)) continue;
       best = { x, top, bottom, lines: side.length };
     }
   }
@@ -277,8 +309,10 @@ function toColumns(pages: Segment[][], width: number): Column[] {
   const wider = () =>
     columns ? columns.reduce((a, b) => (widthOf(b.segments) >= widthOf(a.segments) ? b : a)) : top;
 
+  let known: number | undefined;
   for (const page of pages) {
-    const gutter = findGutter(page);
+    const gutter = findGutter(page, known);
+    known = gutter?.x ?? known;
     if (!gutter) {
       wider().segments.push(...page);
       continue;
@@ -304,25 +338,31 @@ function toColumns(pages: Segment[][], width: number): Column[] {
 }
 
 /** A column's segments, in order, as the lines they stand on. */
-function toLines({ segments }: Column, dots: PdfPage["dots"][]): Line[] {
+function toLines({ segments }: Column, dots: PdfPage["dots"][], headings: Set<Segment>): Line[] {
   const lines: Line[] = [];
+  const isBeside = (a: Segment | Line, b: Segment) =>
+    a.page === b.page && Math.abs(a.y - b.y) <= b.height * 0.45;
+  // What stands beside a heading in the margin is the first line of its section. "Volunteer" with
+  // only dates beside it is a role.
+  const inMargin = new Set(
+    [...headings].filter((heading) =>
+      segments.some((s) => s !== heading && isBeside(heading, s) && !DATE_START_RE.test(s.text))
+    )
+  );
   for (const segment of segments) {
     const line = lines.at(-1);
-    if (
-      line &&
-      line.page === segment.page &&
-      Math.abs(line.y - segment.y) <= segment.height * 0.45
-    ) {
+    if (line && !inMargin.has(line.cells[0] as Segment) && isBeside(line, segment)) {
       line.cells.push(segment);
       line.end = segment.end;
       continue;
     }
     const { x, end, y, height, page } = segment;
-    const isMarked = dots[page]?.some(
+    const mark = dots[page]?.find(
       (dot) =>
         dot.x < x && dot.x > x - height * 2.5 && dot.y > y - height * 0.2 && dot.y < y + height
     );
-    const item = Boolean(isMarked) || BULLET_RE.test(segment.text);
+    if (mark) segment.x = mark.x;
+    const item = Boolean(mark) || BULLET_RE.test(segment.text);
     lines.push({ cells: [segment], x, end, y, height, page, item });
   }
   return lines;
@@ -355,24 +395,6 @@ function findLeading(lines: Line[]): number {
   return Math.min(...pitches);
 }
 
-/** The lines of plain lists: three or more in a row, few of them full, as a paragraph's are. */
-function findListed(lines: Line[], leading: number, edge: number): Set<Segment> {
-  const runs: Segment[][] = [];
-  for (const { item, cells } of lines) {
-    const [cell] = cells as [Segment];
-    const above = runs.at(-1)?.at(-1);
-    const isPlain = !item && cells.length === 1;
-    const goesOn = above?.style === cell.style && above.y - cell.y <= leading * 1.5;
-    if (isPlain && goesOn) runs.at(-1)?.push(cell);
-    else runs.push(isPlain ? [cell] : []);
-  }
-  const isList = (run: Segment[]) => {
-    const full = run.slice(1).filter((cell, index) => fills(run[index] as Segment, cell, edge));
-    return run.length >= 3 && full.length * 2 < run.length - 1;
-  };
-  return new Set(runs.filter(isList).flat());
-}
-
 /** Without marks, list items show by an indent they share under the lines that head them. */
 function findItemIndent(lines: Line[], headings: Line[]): number | undefined {
   const [first] = headings;
@@ -389,21 +411,26 @@ function findItemIndent(lines: Line[], headings: Line[]): number | undefined {
 /** Writes one column as text. */
 function writeColumn(column: Column, dots: PdfPage["dots"][], hyphenates: boolean): string[] {
   const headings = findHeadings(column.segments);
-  const lines = toLines(column, dots);
+  const lines = toLines(column, dots, headings);
   const headingLines = lines.filter(
     ({ cells }) => cells.length === 1 && headings.has(cells[0] as Segment)
   );
   const bodyStyle = mostCommon(lines.flatMap((line) => line.cells.map((cell) => cell.style)));
+  const bodyHeight = mostCommon(lines.map((line) => line.height)) ?? 0;
   const furthest = furthestEnd(column.segments);
   const leading = findLeading(lines);
-  const listed = findListed(lines, leading, column.edge);
   const itemIndent = findItemIndent(lines, headingLines);
 
   /** Whether `to` carries on the text of `from`, which stopped only at the edge it wraps at. */
   const wraps = (from: Segment, to: Segment, edge: number) => {
-    if (from.endStyle !== to.style && from.style !== to.style) return false;
     if (from.page === to.page && from.y - to.y > to.height * 1.9) return false;
     if (headings.has(from) !== headings.has(to)) return false;
+    // A first name in large type, with the last name under it.
+    if (from === lines[0]?.cells[0] && !from.text.includes(" ") && from.height > bodyHeight * 1.5)
+      return from.style === to.style;
+    // Under the first word of an item, past its mark, stands the rest of it.
+    if (from.textX > from.x + 2 && Math.abs(from.textX - to.x) < 2) return true;
+    if (from.endStyle !== to.style && from.style !== to.style) return false;
     if (isSectionHeading(from.text) && !/(?:and|&)$/i.test(from.text)) return false;
     if (CONTACT_RE.test(from.text)) return isTorn(from.text, to.text);
     if (headings.has(to)) return fills(from, to, edge);
@@ -412,8 +439,8 @@ function writeColumn(column: Column, dots: PdfPage["dots"][], hyphenates: boolea
     const known = Math.min(edge, furthest);
     const goesOn = /^[\p{Ll}(&]/u.test(to.text) || /[,&–-]$/.test(from.text);
     if (goesOn) return fills(from, to, known - to.height * 1.5);
-    // A line that ends as "2023" or "(Fluent)" does is whole, and so is each line of a list.
-    if (/(?:\b\d{4}|\))$/.test(from.text) || listed.has(to)) return false;
+    // A line that ends as "2023" or "(Fluent)" does is whole.
+    if (/(?:\b\d{4}|\))$/.test(from.text)) return false;
     if (from.page === to.page && from.y - to.y > leading + to.height * 0.08) return false;
     if (to.style !== bodyStyle) return fills(from, to, known - to.height * 1.5);
     return fills(from, to, from.text.length > 40 ? known : edge);
@@ -443,12 +470,19 @@ function writeColumn(column: Column, dots: PdfPage["dots"][], hyphenates: boolea
 
   return rows.flatMap((line, index) => {
     const above = rows[index - 1]?.cells[0];
-    const text = line.cells.map((cell) => cell.text).join(" | ");
+    const text = line.cells
+      .map((cell, at) => (at ? cell.text.replace(BULLET_RE, "") : cell.text))
+      .filter(Boolean)
+      .join(" | ");
     const isHeading = headingLines.includes(line);
     const isApart =
       above && (above.page === line.page ? above.y - line.y > line.height * 2.2 : isHeading);
-    const isItem = line.item || (Math.round(line.x) === itemIndent && !line.cells[1]);
-    const marked = isHeading ? `# ${text}` : isItem ? `• ${text.replace(BULLET_RE, "")}` : text;
+    const plain = line.item ? text.replace(BULLET_RE, "") : text;
+    // An icon stands in front of a date.
+    const isItem = line.item
+      ? !DATE_START_RE.test(plain)
+      : Math.round(line.x) === itemIndent && !line.cells[1];
+    const marked = isHeading ? `# ${text}` : isItem ? `• ${plain}` : plain;
     return isApart ? ["", marked] : [marked];
   });
 }
