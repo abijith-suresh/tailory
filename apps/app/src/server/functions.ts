@@ -3,7 +3,7 @@
 // Server functions the pages call.
 
 import { eraseData, exportFile } from "./actions";
-import { createDownloadLink } from "./downloads";
+import { createDownloadPath } from "./downloads";
 import {
   createApplicationFromForm,
   editApplication,
@@ -48,10 +48,10 @@ export async function changeApplication(id: string, edit: unknown) {
  * relative, so it works on whatever loopback address the page was opened at.
  */
 export async function getDownloadUrl(id: string, format: "pdf" | "json") {
-  return createDownloadLink("", {
+  return createDownloadPath({
     applicationId: String(id),
     format: format === "json" ? "json" : "pdf",
-  }).url;
+  });
 }
 
 // ── Settings › Data ──────────────────────────────────────────────────────────────────────────

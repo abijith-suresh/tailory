@@ -1,7 +1,7 @@
 import { describe, expect, it, onTestFinished } from "vitest";
 
 import {
-  createDownloadLink,
+  createDownloadPath,
   createDownloadToken,
   DOWNLOAD_TTL_SECONDS,
   handleDownload,
@@ -14,9 +14,7 @@ const claims = { applicationId: "a1", format: "pdf" as const };
 describe("download tokens", () => {
   it("round-trips its claims until it expires", () => {
     const now = Date.parse("2026-11-26T12:00:00Z");
-    const link = createDownloadLink("http://127.0.0.1:4413", claims, now);
-    expect(link.expiresAt).toBe(new Date(now + DOWNLOAD_TTL_SECONDS * 1000).toISOString());
-    const token = link.url.split("/download/")[1] ?? "";
+    const token = createDownloadPath(claims, now).split("/download/")[1] ?? "";
     expect(readDownloadToken(token, now)).toMatchObject(claims);
     expect(readDownloadToken(token, now + DOWNLOAD_TTL_SECONDS * 1000)).toBeNull();
   });
@@ -42,7 +40,7 @@ it("downloads the profile and an application, named after what they are", async 
   const server = await startTestServer();
   onTestFinished(() => server.close());
   const download = (applicationId: string | null, format: "pdf" | "json") =>
-    fetch(createDownloadLink(server.url, { applicationId, format }).url);
+    fetch(server.url + createDownloadPath({ applicationId, format }));
   expect((await download(null, "pdf")).status).toBe(422);
   expect((await download("no-such-id", "pdf")).status).toBe(404);
 

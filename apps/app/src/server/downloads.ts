@@ -64,18 +64,13 @@ export const readDownloadToken = (token: string, now = Date.now()): DownloadClai
   return { applicationId: raw.a, format: raw.f, expiresAt: raw.e };
 };
 
-/** A download link for `origin`, good for DOWNLOAD_TTL_SECONDS. */
-export const createDownloadLink = (
-  origin: string,
+/** The path of a download, good for DOWNLOAD_TTL_SECONDS. */
+export const createDownloadPath = (
   claims: Omit<DownloadClaims, "expiresAt">,
   now = Date.now()
-) => {
+): string => {
   const expiresAt = Math.floor(now / 1000) + DOWNLOAD_TTL_SECONDS;
-  const token = createDownloadToken({ ...claims, expiresAt });
-  return {
-    url: `${origin}${DOWNLOAD_PATH}${token}`,
-    expiresAt: new Date(expiresAt * 1000).toISOString(),
-  };
+  return `${DOWNLOAD_PATH}${createDownloadToken({ ...claims, expiresAt })}`;
 };
 
 const slug = (...parts: (string | undefined)[]) =>
