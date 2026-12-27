@@ -307,8 +307,9 @@ describe("a refused file", () => {
       DAMAGED,
     ],
     [
-      "JSON nested without end",
-      (file) => file.replace('"changes": [', `"changes": [${"[".repeat(2_000_000)}`),
+      "JSON nested deeper than it can be walked",
+      (file) =>
+        file.replace('"basics"', `"deep": ${"[".repeat(100_000)}${"]".repeat(100_000)}, "basics"`),
       DAMAGED,
     ],
   ];
