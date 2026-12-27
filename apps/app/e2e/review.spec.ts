@@ -460,6 +460,40 @@ test("undoing a profile change keeps what the person edited since", async ({ pag
   await expect(page.getByLabel("Phone")).toHaveValue(PROFILE.basics.phone);
 });
 
+test("the popover stays where it is while an answer draws the page again", async ({ page }) => {
+  const id = await newApplication(page, "Tidewater");
+  const { work, bullet } = await profileIds(agent);
+  await claude("tailor-application", {
+    id,
+    exclude: ["Mentored", "Partnered"].map((start) => bullet(work("Cartwheel"), start)),
+  });
+  await openApplication(page, id);
+  const both = await marks(page).getAttribute("data-mark");
+  await marks(page).click();
+  const undo = popover(page).getByRole("button", { name: "Undo" });
+  // Pressing it waits until the popover has opened in full.
+  await undo.first().click({ trial: true });
+  await page.evaluate(() => {
+    const popover = document.querySelector(".change-pop") as HTMLElement;
+    const tops = new Set<number>();
+    const look = () => {
+      tops.add(Math.round(popover.getBoundingClientRect().top));
+      requestAnimationFrame(look);
+    };
+    look();
+    Object.assign(window, { popoverTops: () => [...tops] });
+  });
+  await undo.first().click();
+  await expect(undo).toHaveCount(1);
+  await expect(marks(page)).not.toHaveAttribute("data-mark", both as string);
+  await expect(page.locator(".sheet canvas").first()).toBeVisible();
+  const tops = () =>
+    page.evaluate(() => (window as unknown as { popoverTops: () => number[] }).popoverTops());
+  expect(await tops()).toHaveLength(1);
+  await undo.click();
+  await expect(bar(page)).toHaveCount(0);
+});
+
 test("marks at one spot share a tab, and every mark is in reach", async ({ page }) => {
   const id = await newApplication(page, "Tidewater");
   const ids = await profileIds(agent);

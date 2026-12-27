@@ -27,21 +27,21 @@ export function ChangePopover<Item extends ReviewItem>(props: {
   let next = 0;
 
   const place = () => {
-    const open = props.review.open();
-    // The page draws its marks anew after an answer, which may take the one this opened from.
-    const anchor = open?.anchor.isConnected
-      ? open.anchor
-      : props.review.focus.find(open?.items[0]?.key ?? "");
+    const anchor = props.review.open()?.anchor;
     if (!element || !anchor) return;
-    const box = anchor.getBoundingClientRect();
-    const width = element.offsetWidth;
     const height = element.offsetHeight;
-    let left = box.left + Math.min(40, box.width / 4);
-    left = Math.max(EDGE, Math.min(left, window.innerWidth - width - EDGE));
-    let top = box.bottom + GAP;
-    if (top + height > window.innerHeight - EDGE && box.top - GAP - height > EDGE) {
-      top = box.top - GAP - height;
+    // An answer draws the marks anew. The popover then stays where it is, so that the next answer
+    // is under the pointer and not wherever its mark is while the page is drawn.
+    let { left, top } = element.getBoundingClientRect();
+    if (anchor.isConnected) {
+      const box = anchor.getBoundingClientRect();
+      left = box.left + Math.min(40, box.width / 4);
+      top = box.bottom + GAP;
+      if (top + height > window.innerHeight - EDGE && box.top - GAP - height > EDGE) {
+        top = box.top - GAP - height;
+      }
     }
+    left = Math.max(EDGE, Math.min(left, window.innerWidth - element.offsetWidth - EDGE));
     top = Math.max(EDGE, Math.min(top, window.innerHeight - height - EDGE));
     element.style.left = `${left}px`;
     element.style.top = `${top}px`;

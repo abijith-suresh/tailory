@@ -34,7 +34,6 @@ export function createMarkFocus(home: () => HTMLElement | null) {
   }
 
   return {
-    find,
     /** A popover opened from this mark. */
     from(anchor: HTMLElement) {
       const order = marks();
