@@ -1230,6 +1230,26 @@ Engineer
       { basics: { label: "Translator, Editor", location: {} } },
     ],
     [
+      "a job under Appointments",
+      "Maya Fernandes\nmaya@example.com\n\nAppointments\nCurator, Tern Museum, 2016 – 2019\n",
+      { work: [{ name: "Tern Museum", position: "Curator" }] },
+    ],
+    [
+      "a job under Positions Held",
+      "Maya Fernandes\nmaya@example.com\n\nPositions Held\nCurator, Tern Museum, 2016 – 2019\n",
+      { work: [{ name: "Tern Museum", position: "Curator" }] },
+    ],
+    [
+      "a degree under Educational Qualification",
+      "Maya Fernandes\nmaya@example.com\n\nEducational Qualification\nBA History, University of Tartu, 2009\n",
+      { education: [{ institution: "University of Tartu", studyType: "BA History" }] },
+    ],
+    [
+      "a certificate under Certification",
+      "Maya Fernandes\nmaya@example.com\n\nCertification\nFirst Aid, Red Cross, 2021\n",
+      { certificates: [{ name: "First Aid", issuer: "Red Cross", date: "2021" }] },
+    ],
+    [
       "numbered headings",
       "Maya Fernandes\nmaya@example.com\n\n# 4. Prizes\nMooting Prize, Gray's Inn, 2018\n",
       { awards: [{ title: "Mooting Prize", awarder: "Gray's Inn", date: "2018" }] },
