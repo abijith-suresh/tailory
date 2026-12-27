@@ -1,4 +1,4 @@
-import { isSectionHeading } from "@tailory/core/parser";
+import { isSectionHeading, MARKS } from "@tailory/core/parser";
 
 import { findHeadings } from "./headings";
 
@@ -57,7 +57,7 @@ interface Column {
   edge: number;
 }
 
-const BULLET_RE = /^[•‣◦▪●○■\uf0a7\uf0b7]\s*|^[-–*·]\s+/;
+const BULLET_RE = new RegExp(`^[${MARKS}]\\s*|^[-–*·]\\s+`);
 /** What a page's header calls the file: "Curriculum Vitae", "Resume – 2". */
 const TITLE_RE = /curriculum vitae|\bcv\b|r[eé]sum[eé]|\bpage\b|\bof\b|[^\p{L}]+/giu;
 const PAGE_NUMBER_RE = /^(?:page\s*)?\d{1,2}(?:\s*(?:of|\/)\s*\d{1,2})?$/i;
@@ -137,10 +137,12 @@ function toSegments({ pieces }: PdfPage, page: number, icons: Set<string>): Segm
       const isOverlong = [CONTACT_RE, DATE_END_RE, OPEN_DATE_RE].some((end) =>
         end.test(segment?.text ?? "")
       );
+      // In type of one width a space is as wide as a letter.
+      const letter = piece.width / piece.text.length;
       const isApart =
         gap >= height * 1.8 ||
         icons.has(piece.font) ||
-        ((gap >= height * 0.4 || isOverlong) && isEdge(piece.x));
+        ((gap >= Math.max(height * 0.4, letter * 1.1) || isOverlong) && isEdge(piece.x));
       if (segment && isMark) segment.textX = piece.x;
       if (segment && (isMark || !isApart)) {
         const space = gap > Math.max(1, height * 0.15) || isMark ? " " : "";

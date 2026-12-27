@@ -40,6 +40,20 @@ describe("layOutText", () => {
     );
   });
 
+  it("keeps words together in type of one width, where a space is as wide as a letter", () => {
+    const lines = ["Made and fitted stairs", "Kept the log", "Sold old saws", "Shut the shop"];
+    const pieces = lines.flatMap((line, row) => {
+      const [first = "", ...rest] = line.split(" ");
+      const at = 40 + (first.length + 1) * 6;
+      const mono = (text: string, x: number) => ({
+        ...piece(text, x, 700 - row * 14),
+        width: text.length * 6,
+      });
+      return [mono(first, 40), mono(rest.join(" "), at)];
+    });
+    expect(layOutText([page(...pieces)], false)).toBe(lines.join("\n"));
+  });
+
   it("parts an address that fills its column from the text of the next one", () => {
     const jobs = ["Experience", "Northwind", "Analyst", "Leeds", "Contoso", "Clerk"];
     const contact = ["Contact", "a.long.address@mail.example.com", "Skills", "Audit", "Payroll"];
