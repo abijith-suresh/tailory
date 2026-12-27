@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { carry, diff, type Edit, overlaps, type Path, sameJson, takeBack } from "../../lib/edits";
 import { type Db, transaction } from "../db";
 import { type DataContext, DataError, notFound } from "./context";
-import { type ChangeTarget, readChange } from "./log";
+import { type ChangeTarget, lastWriterIn, readChange, type Source } from "./log";
 import {
   distinct,
   EXISTS,
@@ -152,3 +152,7 @@ export const undoChange = (ctx: DataContext, id: string): ChangeTarget =>
     writeVersion(ctx, target, now, { current, pending }, summary);
     return target;
   });
+
+/** Who last wrote what is at any of `sources`, if the change log still says. */
+export const lastWriter = ({ db }: Pick<DataContext, "db">, sources: readonly Source[]) =>
+  lastWriterIn(db, sources, (target) => readVersion(db, target));

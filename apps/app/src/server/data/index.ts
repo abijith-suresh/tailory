@@ -4,7 +4,7 @@
 export * from "./applications";
 export * from "./context";
 export * from "./everything";
-export { type ChangeRow, type ChangeTarget, KEPT, listChanges } from "./log";
+export { type ChangeRow, type ChangeTarget, KEPT, listChanges, type Source } from "./log";
 export * from "./profile";
 export * from "./review";
 export {

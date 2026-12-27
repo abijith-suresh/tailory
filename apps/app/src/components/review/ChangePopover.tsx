@@ -147,7 +147,7 @@ function ChangeCard<Item extends ReviewItem>(props: {
   const save = async () => {
     const { wording, after } = props.item;
     if (!wording || !draft().trim()) return;
-    const line = { ...wording, text: draft(), seen: after === null ? [] : [after] };
+    const line = { ...wording, text: draft(), seen: [after ?? ""] };
     if (await props.onEdit?.(line)) stopEdit();
   };
 

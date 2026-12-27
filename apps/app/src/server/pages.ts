@@ -8,6 +8,7 @@ import {
   indexProfileItems,
   isExcludable,
   RESUME_SECTION_KEYS,
+  type ResumeSchema,
   type Rewording,
   readProfileText,
   sameText,
@@ -16,6 +17,7 @@ import {
   tidyWording,
 } from "@tailory/core";
 import { z } from "zod";
+import { type Tree, valueAt } from "../lib/edits";
 import { agentsOf, conflictTitle, latestOf, quote } from "../lib/review";
 import { Clashed, type Conflict, conflictOf } from "./conflicts";
 import {
@@ -30,6 +32,7 @@ import {
   getProfile,
   listApplications,
   listChanges,
+  type Source,
   updateApplication,
 } from "./data";
 import { printedInTurn, printKey } from "./prints";
@@ -141,11 +144,11 @@ export const LINE_GONE = "That line isn't in your profile any more.";
 const versions = z.array(z.string()).max(10);
 
 /**
- * What the page has shown of a text it writes over: as it was loaded, saved or typed. Text that
- * isn't among them is someone else's, and the person chooses.
+ * Whether `now` isn't among the versions of a text that the page has seen: someone else wrote it,
+ * or cleared it, and the person chooses.
  */
-const isUnseen = (now: string | null, next: string, seen: readonly string[] = []) =>
-  Boolean(now) && ![next, ...seen].some((version) => sameText(version, now ?? ""));
+const isUnseen = (now: string, next: string, seen: readonly string[] = []) =>
+  ![next, ...seen].some((version) => sameText(version, now));
 
 /** The job, as it is typed. */
 const detailsInput = {
@@ -180,7 +183,7 @@ export const applicationEditInput = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("details"),
     ...z.object({ ...detailsInput, notes: text(20_000, "Notes") }).partial().shape,
-    seen: z.partialRecord(z.enum(DETAILS), versions).default({}),
+    seen: z.partialRecord(z.enum(DETAILS), versions),
   }),
   z.object({
     type: z.literal("status"),
@@ -218,16 +221,28 @@ export type WriteResult<T = undefined> =
   | { ok: true; value: T }
   | { ok: false; error: string; field?: string; conflict?: Conflict };
 
-/** Refuses wording of a line that would replace `now`, which the person hasn't seen. */
-export const checkSeen = (
-  target: ChangeTarget,
-  { itemId, field, text: next, seen }: z.infer<z.ZodObject<typeof wordingInput>>,
-  now: string
-) => {
-  if (!isUnseen(now, next, seen)) return;
+type LineInput = z.infer<z.ZodObject<typeof wordingInput>>;
+
+/** Where the profile has a line. */
+export const inProfile = ({ itemId, field }: LineInput): Source => ({
+  target: { kind: "profile" },
+  read: (resume) =>
+    readProfileText(indexProfileItems(resume as unknown as ResumeSchema), itemId, field),
+});
+
+/** Where application `id` has its own wording of a line. */
+export const inApplication = (id: string, { itemId, field }: LineInput): Source => ({
+  target: { kind: "application", id },
+  read: (application) => valueAt(application, ["rewordings", `${itemId}/${field}`, "text"]),
+});
+
+/** Refuses wording of a line that would replace `now`, from `sources`, unseen. */
+export const checkSeen = (line: LineInput, now: string, sources: Source[]) => {
+  const { itemId, field, text: yours, seen } = line;
+  if (!isUnseen(now, yours, seen)) return;
   const name =
     itemId !== "basics" ? "this line" : field === "label" ? "the headline" : "the summary";
-  throw new Clashed(target, [{ name, yours: next, theirs: now }]);
+  throw new Clashed([{ clash: { name, yours, theirs: now }, sources }]);
 };
 
 /**
@@ -241,14 +256,15 @@ export const editToChanges =
       case "details": {
         const { type: _, seen, ...fields } = edit;
         const clashes = DETAILS.flatMap((field) => {
-          const [now, next] = [current[field], fields[field]];
-          return next !== undefined && isUnseen(now, next, seen[field])
-            ? [{ name: APPLICATION_FIELDS[field]?.name ?? field, yours: next, theirs: now }]
-            : [];
+          const [theirs, yours] = [current[field] ?? "", fields[field]];
+          if (yours === undefined || !isUnseen(theirs, yours, seen[field])) return [];
+          const target: ChangeTarget = { kind: "application", id: current.id };
+          return {
+            clash: { name: APPLICATION_FIELDS[field]?.name ?? field, yours, theirs },
+            sources: [{ target, read: (application: Tree) => application[field] }],
+          };
         });
-        if (clashes.length > 0) {
-          throw new Clashed({ kind: "application", id: current.id }, clashes);
-        }
+        if (clashes.length > 0) throw new Clashed(clashes);
         const changes: ApplicationChanges = { ...fields };
         if (fields.postingUrl === "") changes.postingUrl = null;
         return { changes };
@@ -278,8 +294,10 @@ export const editToChanges =
           itemId === edit.itemId && field === edit.field;
         const own = current.rewordings.find(isThis);
         const others = current.rewordings.filter((rewording) => !isThis(rewording));
-        if (own) checkSeen({ kind: "application", id: current.id }, edit, own.text);
-        else checkSeen({ kind: "profile" }, edit, profileText);
+        // Without wording of its own it prints the profile's: either may have been changed.
+        const here = inApplication(current.id, edit);
+        if (own) checkSeen(edit, own.text, [here]);
+        else checkSeen(edit, profileText, [here, inProfile(edit)]);
         const text = tidyWording(items.get(edit.itemId), edit.text);
         if (own && sameText(own.text, text)) return { changes: {} };
         // Empty, or the profile's own words: go back to the profile.

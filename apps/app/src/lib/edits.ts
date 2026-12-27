@@ -80,6 +80,13 @@ export const diff = (before: unknown, after: unknown, path: Path = []): Edit[] =
   return [{ path, before, after }];
 };
 
+/** What `document` has at `path`. */
+export const valueAt = (document: unknown, path: Path): unknown =>
+  path.reduce<unknown>((value, key) => {
+    if (!Array.isArray(value)) return (value as Tree | null | undefined)?.[key];
+    return key === ORDER ? value.map(({ id }) => id) : value.find(({ id }) => id === key);
+  }, document);
+
 /** Whether one path is the other, or is inside it. */
 export const overlaps = (a: Path, b: Path) =>
   a.slice(0, b.length).every((key, index) => key === b[index]);

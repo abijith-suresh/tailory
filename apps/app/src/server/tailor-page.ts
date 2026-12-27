@@ -29,6 +29,8 @@ import {
   checkSeen,
   editApplication,
   failure,
+  inApplication,
+  inProfile,
   LINE_GONE,
   NOT_VALID,
   type WriteResult,
@@ -126,8 +128,9 @@ export const rewordInProfile = (
 ): WriteResult => {
   const parsed = z.object(wordingInput).safeParse(input, { error: () => NOT_VALID });
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? NOT_VALID };
-  const { itemId, field, seen } = parsed.data;
-  const text = parsed.data.text.trim();
+  const line = parsed.data;
+  const { itemId, field, seen } = line;
+  const text = line.text.trim();
   if (!text) return { ok: false, error: "A line can't be empty in the profile." };
 
   const state = loadTailor(ctx, applicationId);
@@ -144,8 +147,8 @@ export const rewordInProfile = (
     (rewording) => rewording.itemId === itemId && rewording.field === field
   );
   try {
-    if (typeof before === "string") checkSeen({ kind: "profile" }, parsed.data, before);
-    if (own) checkSeen({ kind: "application", id: applicationId }, parsed.data, own.text);
+    checkSeen(line, String(before ?? ""), [inProfile(line)]);
+    if (own) checkSeen(line, own.text, [inApplication(applicationId, line)]);
   } catch (error) {
     return failure(ctx, error);
   }

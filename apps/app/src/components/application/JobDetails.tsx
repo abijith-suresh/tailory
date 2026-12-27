@@ -3,6 +3,7 @@ import { createEffect, createSignal, onSettled, Show } from "solid-js";
 
 import { fullTime, timeAgo } from "../../lib/applications";
 import { createAutosave } from "../../lib/autosave";
+import { createSeen } from "../../lib/seen";
 import { failedSaveToast } from "../../lib/toast";
 import { keepUnsaved } from "../../lib/unsaved";
 import type { ApplicationRecord } from "../../server/data";
@@ -27,9 +28,6 @@ type JobDetailsProps = {
   saveNotes: (notes: string, seen: string[]) => Promise<WriteResult<unknown>>;
 };
 
-/** How many of the versions it sent, besides the latest, it remembers. */
-const KEPT = 4;
-
 const shortDate = (iso: string) =>
   new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
@@ -51,18 +49,19 @@ export function JobDetails(props: JobDetailsProps) {
   const [jdOpen, setJdOpen] = createSignal(false);
   const [notes, setNotes] = createSignal(props.application.notes);
 
-  // The notes the person has seen, which a save may write over: as loaded, and as sent since.
-  let loaded = props.application.notes;
-  let sent: string[] = [];
+  const first = props.application.notes;
+  const texts = createSeen();
   const conflict = createConflict();
   const autosave = createAutosave({
     save: async () => {
       const typed = notes();
-      const seen = [loaded, ...sent];
-      // They may be saved even when no answer comes.
-      sent = [...sent.slice(-KEPT), typed];
+      const seen = texts.of("notes", first);
+      texts.add("notes", typed);
       const result = await props.saveNotes(typed, seen);
-      if (result.ok) return "saved";
+      if (result.ok) {
+        texts.settle("notes", typed);
+        return "saved";
+      }
       if (!result.conflict) return { refused: result.error };
       conflict.ask(result.conflict);
       return "conflict";
@@ -74,18 +73,17 @@ export function JobDetails(props: JobDetailsProps) {
   });
   // The notes can change under this field. What is being typed stays.
   createEffect(
-    () => props.application.notes,
-    (saved) => {
+    () => props.application,
+    ({ notes: saved }) => {
       if (autosave.pending()) return;
-      loaded = saved;
-      sent = [];
+      texts.settle("notes", saved);
       setNotes(saved);
     }
   );
 
   const settle = (keep: "yours" | "theirs") => {
     const theirs = conflict.settle()?.clashes[0]?.theirs ?? "";
-    sent = [...sent.slice(-KEPT), theirs];
+    texts.add("notes", theirs);
     if (keep === "yours") void autosave.retry();
     else {
       setNotes(theirs);

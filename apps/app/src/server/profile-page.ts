@@ -1,6 +1,6 @@
 import { profileSectionOrder, type ResumeSchema } from "@tailory/core";
 
-import { type Edit, merge, type Path, sameJson, type Tree } from "../lib/edits";
+import { type Edit, merge, type Path, sameJson, type Tree, valueAt } from "../lib/edits";
 import { listWords } from "../lib/review";
 import { type Clash, Clashed, type Conflict, conflictOf } from "./conflicts";
 import {
@@ -124,8 +124,10 @@ export const saveProfile = (ctx: DataContext, base: unknown, next: unknown): Sav
         const resume = result.merged as unknown as ResumeSchema;
         if (result.clashes.length > 0) {
           throw new Clashed<ProfileClash>(
-            { kind: "profile" },
-            result.clashes.map((edit) => describeClash(edit, resume))
+            result.clashes.map((edit) => ({
+              clash: describeClash(edit, resume),
+              sources: [{ target: { kind: "profile" }, read: (all) => valueAt(all, edit.path) }],
+            }))
           );
         }
         merged = !sameJson(before, current);

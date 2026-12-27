@@ -381,7 +381,7 @@ describe("replacing the profile", () => {
     const before = await tailored();
     await works("profile update", { remove: [built, ran] });
     const [removal] = listChanges(you, { kind: "profile" }, { limit: 1 });
-    editApplication(you, app, { type: "details", notes: "Called back" });
+    editApplication(you, app, { type: "details", notes: "Called back", seen: { notes: [""] } });
     const without = await works("application get", { id: app, resume: true });
     expect(without.resume.work[0]).not.toHaveProperty("highlights");
     expect(without.tailoring).toMatchObject({

@@ -500,6 +500,64 @@ test("notes for an application that was deleted don't hold the person on its pag
   page,
   context,
 }) => {
+  test("text an agent cleared isn't written over without asking, and theirs is gone on from", async ({
+    page,
+  }) => {
+    const id = await firstPass(claude, { company: "Samphire", role: "Engineer" });
+    await claude.call("application update", { id, notes: "Sam: 555 0100" });
+    await openApplication(page, id);
+    const notes = page.getByRole("textbox", { name: "Notes" });
+    const dialog = page.getByRole("dialog", { name: "Claude Code changed the notes too" });
+    const clash = async (typed: string, theirs: string) => {
+      const release = await holdSaves(page);
+      await notes.fill(typed);
+      await claude.call("application update", { id, notes: theirs });
+      release();
+      await expect(dialog).toContainText(typed);
+    };
+    await clash("Call Sam", "");
+    await expect(dialog).toContainText("Nothing");
+    expect(await claude.call("application get", { id })).not.toHaveProperty("notes");
+    await dialog.getByRole("button", { name: "Use yours" }).click();
+    await expect
+      .poll(() => claude.call("application get", { id }))
+      .toMatchObject({ notes: "Call Sam" });
+
+    await page.unrouteAll();
+    await clash("Call Maria", "Sam: 555 0100");
+    await dialog.getByRole("button", { name: "Use theirs" }).click();
+    await expect(notes).toBeFocused();
+    await page.keyboard.type(" today");
+    await expect(notes).toHaveValue("Sam: 555 0100 today");
+  });
+
+  test("a line an agent put back to the profile's words isn't reworded without asking", async ({
+    page,
+  }) => {
+    const id = await firstPass(claude, { company: "Dulse", role: "Engineer" });
+    const { profile, work, bullet } = await profileIds(claude);
+    const itemId = bullet(work("Cartwheel"), "Lead the web");
+    const words = profile.work
+      .flatMap(({ highlights }) => highlights ?? [])
+      .find((line) => line.id === itemId)?.text as string;
+    const reword = (text: string) =>
+      claude.call("application tailor", { id, reword: [{ itemId, field: "text", text }] });
+    await reword("Led the platform.");
+    await page.goto(`/applications/${id}/tailor?sec=work`);
+    await page.getByRole("button", { name: /^Senior frontend engineer/ }).click();
+    const line = page.locator(".tailor-line").first();
+    await expect(line).toContainText("Led the platform.");
+    await line.getByRole("button").click();
+    const box = page.getByRole("textbox", { name: "Line for this application" });
+    await box.fill("Led six people.");
+    await reword(words);
+    await box.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Claude Code changed this line too" });
+    await expect(dialog).toContainText(words);
+    await dialog.getByRole("button", { name: "Use theirs" }).click();
+    await expect(line).toContainText(words);
+  });
+
   const id = await firstPass(claude, { company: "Wrack", role: "Engineer" });
   await openApplication(page, id);
   const release = await holdSaves(page);

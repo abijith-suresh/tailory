@@ -1,5 +1,6 @@
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, flush, Show } from "solid-js";
 
+import { textField } from "../lib/focus";
 import { conflictTitle, sentence } from "../lib/review";
 import { dismissToast, isShown, toast } from "../lib/toast";
 import type { Conflict } from "../server/conflicts";
@@ -74,6 +75,15 @@ export function ConflictDialog(props: {
     const now = conflict();
     return now ? conflictTitle(now) : "";
   };
+  const useTheirs = () => {
+    props.onSettle("theirs");
+    flush();
+    // The dialog gave focus back to the field, which has their text now: go on after it.
+    const field = textField();
+    const end = field?.value.length ?? 0;
+    // Not every field has a caret to put somewhere: one for an email address doesn't.
+    if (field && field.selectionStart !== null) field.setSelectionRange(end, end);
+  };
   return (
     <Dialog
       open={props.conflict.asked()?.aside === false}
@@ -82,7 +92,7 @@ export function ConflictDialog(props: {
       size="small"
       footer={
         <>
-          <Button onClick={() => props.onSettle("theirs")}>Use theirs</Button>
+          <Button onClick={useTheirs}>Use theirs</Button>
           <Button variant="primary" onClick={() => props.onSettle("yours")}>
             Use yours
           </Button>

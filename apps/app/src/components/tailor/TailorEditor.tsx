@@ -24,6 +24,7 @@ import { createEditQueue } from "../../lib/edit-queue";
 import { sameJson } from "../../lib/edits";
 import { stopped } from "../../lib/live";
 import { play, prefersReducedMotion } from "../../lib/motion";
+import { createSeen } from "../../lib/seen";
 import { failedSaveToast, toast } from "../../lib/toast";
 import { keepUnsaved } from "../../lib/unsaved";
 import { changeApplication, getDownloadUrl } from "../../server/functions";
@@ -88,9 +89,6 @@ type SaveEdit = TextEdit | { kind: "app"; edit: ApplicationEditInput };
 
 const keyOf = (save: TextEdit) =>
   save.kind === "details" ? save.field : `${save.itemId}:${save.field}`;
-
-/** How many of the versions of a text it sent, besides the latest, the page remembers. */
-const KEPT = 4;
 
 const fromState = (state: TailorState): Tailoring => {
   const app = state.application;
@@ -174,23 +172,18 @@ export function TailorEditor(props: { state: TailorState }) {
   };
 
   // ── Saving ───────────────────────────────────────────────────────────────────────────────
-  // The texts the person has seen, which a save may write over: as loaded, and as sent since.
   let loaded = first;
-  const sent = new Map<string, string[]>();
+  const texts = createSeen();
+  /** The versions of a text that the person has seen, which saving `save` may write over. */
   const seenOf = (save: TextEdit) => {
     const { application } = loaded;
-    const own =
-      save.kind === "details"
-        ? [application[save.field] ?? ""]
-        : [
-            findWording(application.rewordings, save.itemId, save.field)?.text ?? "",
-            profileTextOf(loaded.profile, save.itemId, save.field),
-          ];
-    return [...own, ...(sent.get(keyOf(save)) ?? [])];
-  };
-  const saw = (save: TextEdit, text: string) => {
-    const before = sent.get(keyOf(save)) ?? [];
-    sent.set(keyOf(save), [...before.slice(-KEPT), text]);
+    if (save.kind === "details") return texts.of(save.field, application[save.field] ?? "");
+    const { itemId, field } = save;
+    const profileText = profileTextOf(profile, itemId, field);
+    const own = findWording(application.rewordings, itemId, field);
+    const seen = texts.of(keyOf(save), own?.text ?? profileText);
+    // Saving to the profile writes over the words there too, which show under the box.
+    return save.toProfile ? [profileText, ...seen] : seen;
   };
   /** The line whose words are being typed. They are sent when its box closes. */
   let typing: { itemId: string; field: string } | null = null;
@@ -198,8 +191,7 @@ export function TailorEditor(props: { state: TailorState }) {
   const sendEdit = (save: SaveEdit): Promise<WriteResult<unknown>> => {
     if (save.kind === "app") return changeApplication(id, save.edit);
     const seen = seenOf(save);
-    // It may be saved even when no answer comes.
-    saw(save, save.text);
+    texts.add(keyOf(save), save.text);
     const { field, text } = save;
     if (save.kind === "details") {
       return changeApplication(id, { type: "details", [field]: text, seen: { [field]: seen } });
@@ -228,7 +220,9 @@ export function TailorEditor(props: { state: TailorState }) {
       () => queue.retry()
     ),
     onSaved: (save) => {
-      if (save.kind !== "wording" || !save.toProfile) return;
+      if (save.kind === "app") return;
+      texts.settle(keyOf(save), save.text);
+      if (save.kind === "details" || !save.toProfile) return;
       // The profile has the words now; the application no longer needs its own.
       setProfile((draft) => {
         writeProfileText(draft, save.itemId, save.field, save.text);
@@ -254,7 +248,7 @@ export function TailorEditor(props: { state: TailorState }) {
     const text = conflict.settle()?.clashes[0]?.theirs ?? "";
     const save = clashed;
     if (!save) return;
-    saw(save, text);
+    texts.add(keyOf(save), text);
     if (keep === "theirs") {
       queue.drop(keyOf(save));
       update((draft) => {
@@ -612,10 +606,14 @@ export function TailorEditor(props: { state: TailorState }) {
     () => props.state,
     (state) => {
       const before = { profile: snapshot(profile), draft: draftOf(snapshot(tailoring)) };
-      const kept = Object.keys(jobErrors()).map((field) => [field, tailoring[field as JobField]]);
+      const unsent = Object.keys(jobErrors()) as JobField[];
+      const kept = unsent.map((field) => [field, tailoring[field]]);
       const next: Tailoring = { ...fromState(state), ...Object.fromEntries(kept) };
+      // What is there instead of a detail that stays, the person hasn't seen.
+      const known = unsent.map((field) => [field, seenOf({ kind: "details", field, text: "" })[0]]);
       loaded = state;
-      sent.clear();
+      texts.clear();
+      for (const [field, text] of known) texts.settle(field as JobField, text as string);
       if (state === first) return;
       setProfile(() => structuredClone(state.profile));
       setTailoring(() => next);

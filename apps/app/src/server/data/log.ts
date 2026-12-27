@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { sameJson, type Tree } from "../../lib/edits";
 import type { Db } from "../db";
 import type { Actor, DataContext } from "./context";
 import type { Version } from "./store";
@@ -101,6 +102,25 @@ export const readLog = (db: Db): LoggedChange[] =>
     .prepare("SELECT * FROM change ORDER BY seq")
     .all()
     .map((row) => ({ ...toRow(row), before: parse(row) }));
+
+/** Where a text is stored: what `read` finds in the document a target is. */
+export type Source = { target: ChangeTarget; read: (document: Tree) => unknown };
+
+/** Who last wrote what is at any of `sources`. Null when that is longer ago than the log goes. */
+export const lastWriterIn = (
+  db: Db,
+  sources: readonly Source[],
+  now: (target: ChangeTarget) => Version | null
+): Actor | null => {
+  const read = (source: Source, version: Version | null) => version && source.read(version.current);
+  const found = sources.map((source) => ({ source, value: read(source, now(source.target)) }));
+  for (const { target, actor, before } of readLog(db).toReversed()) {
+    for (const { source, value } of found) {
+      if (sameJson(source.target, target) && !sameJson(read(source, before), value)) return actor;
+    }
+  }
+  return null;
+};
 
 /** Adds a change as given, after the ones there. */
 export const appendChange = (

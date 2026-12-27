@@ -21,13 +21,14 @@ export const quote = (text: string) => `“${preview(text, 48)}”`;
 /** "Changed the notes", from "changed the notes". */
 export const sentence = (text: string) => `${text[0]?.toUpperCase() ?? ""}${text.slice(1)}`;
 
-/** "Claude Code changed the headline too". */
-export const conflictTitle = ({ who, clashes }: Conflict) =>
-  `${who} changed ${
+/** "Claude Code changed the headline too", or "The headline changed too". */
+export const conflictTitle = ({ who, clashes }: Conflict) => {
+  const what =
     clashes.length > 2
       ? `${clashes.length} of the same things`
-      : listWords(clashes.map(({ name }) => name))
-  } too`;
+      : listWords(clashes.map(({ name }) => name));
+  return who ? `${who} changed ${what} too` : `${sentence(what)} changed too`;
+};
 
 /** The agents that made `items`, each once. */
 export const agentsOf = (items: readonly Pick<ReviewItem, "who">[]) => [

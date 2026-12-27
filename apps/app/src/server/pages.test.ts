@@ -340,6 +340,52 @@ describe("the Applications screens' server side", () => {
       });
       expect(getApplication(ada, id).rewordings).toMatchObject([{ text: "Theirs" }]);
       expect(reword("Mine", ["Theirs"])).toMatchObject({ ok: true });
+
+      // Text they cleared, and a line they put back to the profile's words, are changes too.
+      updateApplication(agent, id, { notes: "", rewordings: [] });
+      expect(save(["Call Maria soon"])).toMatchObject({
+        conflict: { clashes: [{ yours: "Call Maria", theirs: "" }] },
+      });
+      expect(reword("Mine again", ["Mine"])).toMatchObject({
+        conflict: {
+          who: "Claude Code",
+          clashes: [{ yours: "Mine again", theirs: "Wrote the first program" }],
+        },
+      });
+      expect(getApplication(ada, id)).toMatchObject({ notes: "", rewordings: [] });
+    });
+
+    it("says who wrote the other version, whatever was changed since", async () => {
+      const id = await make("Stripe", "Engineer");
+      const agent = (client: string): DataContext => ({ ...ada, actor: { kind: "agent", client } });
+      const save = (fields: Record<string, string>) =>
+        editApplication(ada, id, {
+          type: "details",
+          ...fields,
+          seen: Object.fromEntries(Object.keys(fields).map((field) => [field, ["As it was"]])),
+        });
+      updateApplication(agent("Claude Code"), id, { notes: "Theirs" });
+      updateApplication(agent("Codex"), id, { jobDescription: "Theirs" });
+      updateApplication(ada, id, { status: "applied" });
+      const whoChanged = (fields: Record<string, string>) => {
+        const result = save(fields);
+        return !result.ok && result.conflict?.who;
+      };
+      expect(whoChanged({ notes: "Mine" })).toBe("Claude Code");
+      expect(whoChanged({ jobDescription: "Mine" })).toBe("Codex");
+      expect(whoChanged({ notes: "Mine", jobDescription: "Mine" })).toBeNull();
+
+      // A line without wording of its own prints the profile's.
+      const line = { itemId: bullets[1]?.id ?? "", field: "text" };
+      updateProfile(agent("Codex"), (resume) => {
+        const [, second] = resume.work?.[0]?.highlights ?? [];
+        if (second) second.text = "Theirs";
+        return resume;
+      });
+      updateApplication(agent("Claude Code"), id, { pageTarget: 1 });
+      expect(
+        editApplication(ada, id, { type: "reword", ...line, text: "Mine", seen: ["As it was"] })
+      ).toMatchObject({ conflict: { who: "Codex" } });
     });
 
     it("says why it doesn't take an edit", async () => {
@@ -351,7 +397,8 @@ describe("the Applications screens' server side", () => {
           error: "That line isn't in your profile any more.",
         });
       }
-      expect(editApplication(ada, id, { type: "details", notes: "x".repeat(20_001) })).toEqual({
+      const notes = "x".repeat(20_001);
+      expect(editApplication(ada, id, { type: "details", notes, seen: {} })).toEqual({
         ok: false,
         error: "Notes can be up to 20,000 characters.",
       });
@@ -364,7 +411,12 @@ describe("the Applications screens' server side", () => {
     it("changes status, notes and archive", async () => {
       const id = await make("Stripe", "Engineer");
       editApplication(ada, id, { type: "status", status: "applied" });
-      editApplication(ada, id, { type: "details", notes: "Recruiter: Sam", postingUrl: "" });
+      editApplication(ada, id, {
+        type: "details",
+        notes: "Recruiter: Sam",
+        postingUrl: "",
+        seen: { notes: [""], postingUrl: [""] },
+      });
       editApplication(ada, id, { type: "archive", archived: true });
       expect(getApplication(ada, id)).toMatchObject({
         status: "applied",
