@@ -16,7 +16,7 @@ export type ProfileUpdate = (current: ResumeSchema) => ResumeSchema;
  * Changes the profile with `update`, which gets the current profile and returns the new one.
  * The result is normalized (entries, bullets and links get ids; a link's network is read from
  * its URL) and the change is logged. Nothing is written or logged when the profile comes out
- * the same. `whole` when the caller chose all of it, so none of it is left to review.
+ * the same. `whole` when the caller chose all of it, so only a section order is left to review.
  */
 export const updateProfile = (
   ctx: DataContext,
