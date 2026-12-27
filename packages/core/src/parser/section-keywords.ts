@@ -141,7 +141,7 @@ export const QUALIFIERS = new Set([
 export const HEADING_WORDS: Partial<Record<keyof typeof SECTION_KEYWORDS, string[]>> = {
   // First, as "Volunteer Experience" and "Community Work" are no jobs.
   volunteer: ["volunteer", "volunteering", "voluntary", "leadership", "community", "board", "bono"],
-  work: ["experience", "work", "employment", "career", "internship", "internships"],
+  work: ["experience", "work", "employment", "career", "internship", "internships", "teaching"],
   education: ["education", "academics", "schooling", "studies", "qualifications", "training"],
   skills: [
     "skills",

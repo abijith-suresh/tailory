@@ -719,6 +719,42 @@ const SECTION_CASES: [heading: string, body: string, expected: Sample["expected"
     },
   ],
   [
+    "Experience",
+    "Dates | 01/2022 – Present\nPosition held | Analyst\nEmployer | Northwind\nMain activities | Plan shifts for 40 pickers\nHit 99.6% accuracy\nDates | 06/2020 – 12/2021\nPosition held | Clerk\nEmployer | Contoso\nMain activities | Picked orders",
+    {
+      work: [
+        "Northwind / Analyst, 01/2022 – Present, 2 bullets",
+        "Contoso / Clerk, 06/2020 – 12/2021, 1 bullet",
+      ],
+    },
+  ],
+  [
+    "Experience",
+    "Northwind\nMar 2017 – Present | Analyst\n➢ Ran a\n➢ Ran b\nJan 2012 – Feb 2017 | Clerk\n➢ Did c\n\nContoso\nApr 2006 – Dec 2011 | Intern\n➢ Did d",
+    {
+      work: [
+        "Northwind / Analyst, Mar 2017 – Present, 2 bullets",
+        "Northwind / Clerk, Jan 2012 – Feb 2017, 1 bullet",
+        "Contoso / Intern, Apr 2006 – Dec 2011, 1 bullet",
+      ],
+    },
+  ],
+  [
+    "Experience",
+    "Northwind | Tring\nAnalyst | 2019 – Present\n• Ran a\nContoso | Wem\nClerk | 2015 – 2019\n• Ran b",
+    {
+      work: [
+        "Northwind / Analyst @ Tring, 2019 – Present, 1 bullet",
+        "Contoso / Clerk @ Wem, 2015 – 2019, 1 bullet",
+      ],
+    },
+  ],
+  [
+    "Education",
+    "Master of Music, Violin Performance, University of Redlands\t2008",
+    { education: ["University of Redlands / Master of Music, Violin Performance, 2008"] },
+  ],
+  [
     "Education",
     "University of Bath\nMaster of Engineering\nGraduated: June 2015",
     { education: ["University of Bath / Master of Engineering, June 2015"] },

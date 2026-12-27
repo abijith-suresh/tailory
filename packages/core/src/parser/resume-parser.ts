@@ -33,7 +33,7 @@ import {
   urlsOnly,
   wordCount,
 } from "./lines.ts";
-import { kindOf } from "./names.ts";
+import { isNameLabel, kindOf, stripNameLabel } from "./names.ts";
 import { findCities, isCity, isPlace, mayBePlace, readPlace, splitPlace } from "./places.ts";
 import type { SectionType } from "./section-keywords.ts";
 import { HEADING_WORDS, QUALIFIERS, SECTION_KEYWORDS } from "./section-keywords.ts";
@@ -47,6 +47,8 @@ export interface ParseResult {
   unplaced?: string[];
   rawSections: Record<string, string>;
 }
+
+export { MARKS } from "./lines.ts";
 
 // ─── Sections ──────────────────────────────────────────────────────────────
 
@@ -465,11 +467,12 @@ function findScore(line: string): { score: string; rest: string } | null {
 const DEGREE_RE =
   /\b(?:bachelors?|masters?|doctor(?:ate)?|diploma|associate|ph\.?d|[bm]\.?(?:a|s|sc|eng|ed|com|tech|phil|arch|res|b\.?a|f\.?a|p\.?h|s\.?n|s\.?w)|ll\.?[bm]|j\.?d|a\.?a\.?s?|pgce|a-levels?)\b/i;
 
-const SCHOOL_RE = /universi|college|school|institut/i;
+const SCHOOL_RE = /universi|college|school|institut|academ(?:y|ia)|polytechnic|conservator/i;
 
 function parseEducation(text: string): ResumeEducation[] {
   const entries = readEntries(text, { paired: true });
-  const reads = (line = "") => Number(DEGREE_RE.test(line)) - Number(SCHOOL_RE.test(line));
+  const reads = (line = "") =>
+    isNameLabel(line) ? kindOf(line) : Number(DEGREE_RE.test(line)) - Number(SCHOOL_RE.test(line));
   const lean = entries
     .filter(({ headings }) => headings[1])
     .reduce((sum, { headings }) => sum + reads(headings[0]) - reads(headings[1]), 0);
@@ -479,7 +482,11 @@ function parseEducation(text: string): ResumeEducation[] {
   const split = (line: string) => {
     const { name, place } = splitPlace(line);
     const dashed = line.split(/\s(?:[|—–-])\s/);
-    const parts = dashed.length === 2 ? dashed : name.split(", ");
+    const cells = name.split(", ");
+    const last = cells.at(-1) ?? "";
+    // "Master of Music, Violin, University of Redlands"
+    const named = SCHOOL_RE.test(last) && cells[1] ? [cells.slice(0, -1).join(", "), last] : cells;
+    const parts = dashed.length === 2 ? dashed : named;
     const degree = parts.findIndex((part) => DEGREE_RE.test(part));
     const at = degree < 0 && SCHOOL_RE.test(parts[1] ?? "") ? 0 : degree;
     if (parts.length !== 2 || at < 0) return null;
@@ -499,7 +506,7 @@ function parseEducation(text: string): ResumeEducation[] {
         })
         .filter(Boolean)
     ) as [string[], string[]];
-    const [line = "", next = "", ...others] = headings;
+    const [line = "", next = "", ...others] = headings.map(stripNameLabel);
     const pair = split(line);
     // "MSc Physics, University of Oslo" says it all, and a department may stand under it.
     const both =

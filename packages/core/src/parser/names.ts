@@ -41,8 +41,12 @@ const HEAD_END_RE = /[,(|]|\s(?:of|for|in|to|at|and)\s|\s[&–—-]\s/;
 /** "Engineer II", "Analyst 3" */
 const LEVEL_RE = /\s+(?:[IVX]+|\d+|jr\.?|sr\.?)$/i;
 
-/** "Role: Analyst" and "Client: Northwind" say it themselves. */
-const LABEL_RE = /^(?:(role|(?:job )?title|position|designation)|client|company|employer)\s*:\s*/i;
+const ROLE_LABEL =
+  "role|(?:job )?title|designation|occupation|(?:occupation or )?position(?: held)?|degree|qualification|title of qualification(?: awarded)?";
+const COMPANY_LABEL =
+  "client|company|employer|name (?:and address )?of (?:the )?employer|school|institution|name and type of organi[sz]ation(?: providing education and training)?";
+/** "Role: Analyst" and "Client: Northwind" say it themselves. A form may set the label apart. */
+const LABEL_RE = new RegExp(`^(?:(${ROLE_LABEL})|${COMPANY_LABEL})\\s*[:|]\\s*`, "i");
 
 export const isNameLabel = (line: string) => LABEL_RE.test(line);
 export const stripNameLabel = (line: string) => line.replace(LABEL_RE, "");

@@ -120,8 +120,11 @@ export function takeDates(value: string): Dates | null {
 
 // ─── Lines ─────────────────────────────────────────────────────────────────
 
+/** Signs that only ever stand in front of a list item: dots, squares, arrows and ticks. */
+export const MARKS =
+  "•‣◦⁃∙❖✓✔✦✧\u2190-\u21ff\u25a0-\u25ff\u2794-\u27be\u2b00-\u2bff\uf076\uf0a7\uf0a8\uf0b7\uf0d8\uf0fc";
 // Word draws a second-level bullet as the letter "o".
-const BULLET_RE = /^(?:[•‣◦▪●○■\uf0a7\uf0b7*-]\s*|[–·]\s+|o\s+(?=[A-ZÀ-Þ\d]))/;
+const BULLET_RE = new RegExp(`^(?:[${MARKS}*-]\\s*|[–·]\\s+|o\\s+(?=[A-ZÀ-Þ\\d]))`);
 /** A line that says what it lists, such as "Stack: …". */
 const LABELLED_RE = /^[A-Za-z][A-Za-z /&'’]{1,24}:(?:\s|$)/;
 /** Full stops that end a name: "Acme Inc.", "Washington, D.C." */
@@ -172,10 +175,23 @@ export const isDateLine = ({ text, dates }: Line) =>
     dates && (!dates.rest || DURATION_RE.test(dates.rest) || text.startsWith(`${dates.rest}:`))
   );
 
+/** "Dates: 2018 – 2020" */
+const DATE_LABEL_RE = /^(?:dates?|duration|period)(?: \(.*?\))?\s*[:|]\s*(?=.*\d{4})/i;
+/** The part of a form, such as a Europass CV, that lists what someone did. */
+const DUTIES_RE =
+  /^(?:main )?(?:activities|duties|responsibilities)(?: and responsibilities)?\s*\|\s*/i;
+
 export function readLines(text: string): Line[] {
   const lines: Line[] = [];
   let gap = false;
-  for (const value of text.split("\n").map((line) => line.trim())) {
+  let inDuties = false;
+  for (const row of text.split("\n").map((line) => line.trim())) {
+    const isDuty = DUTIES_RE.test(row);
+    inDuties =
+      isDuty || (inDuties && Boolean(row) && !isNameLabel(row) && !DATE_LABEL_RE.test(row));
+    const cell = isNameLabel(row) ? row.replace(/^([^:|]+?)\s*\|/, "$1:") : row;
+    const plain = cell.replace(isDuty ? DUTIES_RE : DATE_LABEL_RE, "");
+    const value = inDuties && !BULLET_RE.test(plain) ? `• ${plain}` : plain;
     if (value) {
       const bullet = BULLET_RE.exec(value)?.[0].trim() ?? "";
       const line = stripBullet(value);

@@ -18,7 +18,7 @@ import {
 const COST = {
   /** An entry that names nothing. */
   nameless: 5,
-  /** A name under the text of an entry, or a second set of dates in one. */
+  /** A name under the text of an entry, or a second set of dates in one, and each of the two. */
   stray: 3,
   /** An entry with no dates among dated ones. */
   undated: 1.5,
@@ -75,7 +75,7 @@ function cut(lines: readonly Line[], layout: Layout, paired: boolean) {
       if ((line.starts && end > start) || short > MAX_NAMES) break;
       if (datesAt < 0 && isDateLine(line) && (inBody || !line.names)) datesAt = headings;
       else if (!line.names) inBody ||= !isAside(line.text);
-      else if (inBody) cost += COST.stray;
+      else if (inBody) cost += COST.stray * (line.dates?.endDate && datesAt >= 0 ? 2 : 1);
       else {
         if (line.gap && headings > 0) cost += COST.gap;
         if (line.dates && datesAt >= 0) cost += COST.stray;
