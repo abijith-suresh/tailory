@@ -71,6 +71,17 @@ function Harness() {
           review.toggle({ items: review.items(), anchor: event.currentTarget, marked: false })
         }
       />
+      <button
+        type="button"
+        id="pair"
+        onClick={(event) =>
+          review.toggle({
+            items: review.items().slice(0, 2),
+            anchor: event.currentTarget,
+            marked: false,
+          })
+        }
+      />
       <For each={review.items()}>
         {(item) => (
           <button
@@ -154,6 +165,14 @@ describe("reviewing", () => {
     ]);
     expect(said()).toBe("Kept Claude and Codex’s changes");
     expect(popover().matches(":popover-open")).toBe(false);
+  });
+
+  it("says how many it kept while others wait", async () => {
+    mount(() => <Harness />);
+    click(document.getElementById("pair"));
+    click(button("Keep all 2"));
+    await settle();
+    expect(said()).toBe("Kept 2 changes");
   });
 
   it("goes back to Edit when editing is cancelled, by Cancel or Escape", async () => {
