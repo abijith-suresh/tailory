@@ -3,7 +3,7 @@
 // The look behind keeps a long word from being tried again from each of its letters.
 export const EMAIL_RE = /(?<![\w.+-])[\w.+-]+@(?:[\w-]+\.)+[a-z]{2,}/i;
 export const PHONE_RE =
-  /(?:\+\d{1,3}[\s.-]?(?:\(\d{1,4}\)[\s.-]?)?(?:\d[\s().-]?){6,13}\d|\(?\d{2,4}\)?[\s.-]\d{2,4}[\s.-]\d{2,4}|\b\d{5}[\s-]?\d{5,6}\b)(?:\s*(?:ext\.?|x)\s*\d{1,6}\b)?/i;
+  /(?:\+\d{1,3}[\s.-]?(?:\(\d{1,4}\)[\s.-]?)?(?:\d[\s().-]?){6,13}\d|\(?\d{2,4}\)?(?:[\s.-]\d{2,4}){2,4}|\b\d{5}[\s-]?\d{5,6}\b)(?:\s*(?:ext\.?|x)\s*\d{1,6}\b)?/i;
 export const URL_RE = /https?:\/\/[^\s,)]+|(?:www|linkedin|github)\.[^\s,)]+/i;
 
 const all = (pattern: RegExp) => new RegExp(pattern.source, "gi");
@@ -103,10 +103,12 @@ export function takeDates(value: string): Dates | null {
   const startDate = range?.[1] ?? match[0];
   const before = line.slice(0, match.index);
   const planned = range ? null : PLANNED_RE.exec(before);
+  const isSince = !range && /^since\s+$/i.test(before);
+  const endDate = isSince ? "Present" : fullEndYear(startDate, range?.[3] ?? "");
   return {
     startDate: planned ? "" : startDate,
-    endDate: planned ? `${planned[1]} ${startDate}` : fullEndYear(startDate, range?.[3] ?? ""),
-    rest: `${planned ? before.slice(0, planned.index) : before} ${line.slice(match.index + match[0].length)}`
+    endDate: planned ? `${planned[1]} ${startDate}` : endDate,
+    rest: `${isSince ? "" : planned ? before.slice(0, planned.index) : before} ${line.slice(match.index + match[0].length)}`
       .replace(/\(\s*\)\.?/g, " ")
       .replace(/\s+/g, " ")
       .replace(/^[\s|,;:·–—-]+|[\s|,;:·–—-]+\.?$/g, ""),
@@ -145,8 +147,6 @@ export interface Line {
   bullet: string;
   /** Whether a blank line stands above. */
   gap: boolean;
-  /** Whether the line above may run on into this one, as a paragraph does in a PDF. */
-  wraps: boolean;
   /** Short and shaped like a company, a role, a title or a date, not a sentence or list item. */
   names: boolean;
   dates: Dates | null;
@@ -156,11 +156,17 @@ export interface Line {
 
 export const isLabelled = (line: string) => LABELLED_RE.test(line);
 
+/** "2 years 11 months", which says no more than the dates near it. */
+const DURATION = "\\(?\\d+ (?:y(?:ea)?rs?|mo(?:nth)?s?)\\b[\\w ]*\\)?";
+const DURATION_RE = new RegExp(`^${DURATION}$`);
+
+/** Whether a line only adds to an entry's names: a label or a length of time. */
+export const isAside = (line: string) => isLabelled(line) || DURATION_RE.test(line);
+
 /** Whether a line gives only dates: "2015 – 2019", "Graduated: June 2015", "2018 – Present · 6 yrs". */
 export const isDateLine = ({ text, dates }: Line) =>
   Boolean(
-    dates &&
-      (/^(?:\(?\d+ (?:y|mo)[\w ]*\)?)?$/.test(dates.rest) || text.startsWith(`${dates.rest}:`))
+    dates && (!dates.rest || DURATION_RE.test(dates.rest) || text.startsWith(`${dates.rest}:`))
   );
 
 export function readLines(text: string): Line[] {
@@ -168,16 +174,14 @@ export function readLines(text: string): Line[] {
   let gap = false;
   for (const value of text.split("\n").map((line) => line.trim())) {
     if (value) {
-      const above = lines.at(-1);
       const bullet = BULLET_RE.exec(value)?.[0].trim() ?? "";
       const line = stripBullet(value);
       const isShort =
         !bullet && /\p{L}|\d{4}/u.test(line) && !urlsOnly(line).length && !isProse(line);
       const dates = isShort ? takeDates(line) : null;
       // "Tools: SQL" describes an entry. "Role: Analyst, 2019 – 2021" names one.
-      const names = isShort && (!isLabelled(line) || Boolean(dates?.endDate));
-      const wraps = Boolean(above && !gap && above.text.length >= 40 && isUnfinished(above.text));
-      lines.push({ text: line, bullet, gap, wraps, names, dates });
+      const names = isShort && (!isAside(line) || Boolean(dates?.endDate));
+      lines.push({ text: line, bullet, gap, names, dates });
     }
     gap = !value;
   }

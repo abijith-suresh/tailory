@@ -6,8 +6,8 @@
 
 import {
   type Dates,
+  isAside,
   isDateLine,
-  isLabelled,
   type Line,
   readLines,
   takeDates,
@@ -20,8 +20,6 @@ const COST = {
   nameless: 5,
   /** A name under the text of an entry, or a second set of dates in one. */
   stray: 3,
-  /** The same name where it can be the end of the line above. */
-  wrapped: 1,
   /** An entry with no dates among dated ones. */
   undated: 1.5,
   /** Dates on another line than in the other entries. */
@@ -76,8 +74,8 @@ function cut(lines: readonly Line[], layout: Layout, paired: boolean) {
       if (line.names) short += 1;
       if ((line.starts && end > start) || short > MAX_NAMES) break;
       if (datesAt < 0 && isDateLine(line) && (inBody || !line.names)) datesAt = headings;
-      else if (!line.names) inBody ||= !isLabelled(line.text);
-      else if (inBody) cost += line.wraps && !line.dates?.endDate ? COST.wrapped : COST.stray;
+      else if (!line.names) inBody ||= !isAside(line.text);
+      else if (inBody) cost += COST.stray;
       else {
         if (line.gap && headings > 0) cost += COST.gap;
         if (line.dates && datesAt >= 0) cost += COST.stray;
@@ -112,8 +110,8 @@ function cut(lines: readonly Line[], layout: Layout, paired: boolean) {
 export interface Entry {
   /** The lines that name it, with its dates taken out. */
   headings: string[];
-  /** Whether its dates stand on a line of their own right under the first name. */
-  datesUnderName: boolean;
+  /** How many of them stand above its dates, when those have a line of their own, or -1. */
+  datesAt: number;
   /** Paragraphs, and anything else that is neither a name nor a bullet. */
   notes: string[];
   bullets: string[];
@@ -130,8 +128,7 @@ function readEntry(lines: readonly Line[]): Entry {
   const bullets: string[] = [];
   const urls: string[] = [];
   let dates: Dates | null = null;
-  let datesUnderName = false;
-  let inBullet = false;
+  let datesAt = -1;
 
   for (const line of lines) {
     const links = urlsOnly(line.text);
@@ -140,23 +137,19 @@ function readEntry(lines: readonly Line[]): Entry {
     else if (links.length) urls.push(...links);
     else if (!dates && isDateLine(line)) {
       dates = line.dates;
-      datesUnderName = headings.length === 1;
+      datesAt = headings.length;
       if (dates?.rest) labels.push(dates.rest);
     } else if (aboveBody && line.names) {
       headings.push((!dates && line.dates?.rest) || line.text);
       dates ??= line.dates;
-    } else if (aboveBody && isLabelled(line.text)) labels.push(line.text);
-    else if (inBullet && line.wraps && !isLabelled(line.text)) {
-      bullets[bullets.length - 1] += ` ${line.text}`;
-      continue;
-    } else notes.push(line.text);
-    inBullet = Boolean(line.bullet);
+    } else if (aboveBody && isAside(line.text)) labels.push(line.text);
+    else notes.push(line.text);
   }
 
   const { startDate = "", endDate = "" } = dates ?? {};
   return {
     headings,
-    datesUnderName,
+    datesAt,
     notes: [...labels, ...notes],
     bullets,
     urls,
@@ -178,8 +171,7 @@ export function readEntries(text: string, { paired = false } = {}): Entry[] {
   // labels: "Role: Analyst", "Company: Northwind".
   if (!lines.some((line) => line.names && !isDateLine(line))) {
     lines = lines.map((line) => {
-      const isText =
-        line.bullet || urlsOnly(line.text).length || (paired && !isLabelled(line.text));
+      const isText = line.bullet || urlsOnly(line.text).length || (paired && !isAside(line.text));
       return isText ? line : asName(line);
     });
   }

@@ -6,6 +6,7 @@ export const SECTION_KEYWORDS = {
     "contact details",
     "contact information",
     "personal details",
+    "personal information",
     "get in touch",
   ],
   work: [
@@ -28,6 +29,7 @@ export const SECTION_KEYWORDS = {
     "educational background",
     "academic credentials",
     "academic qualifications",
+    "academic profile",
   ],
   skills: [
     "skills",
@@ -50,6 +52,7 @@ export const SECTION_KEYWORDS = {
     "personal projects",
     "notable projects",
     "portfolio",
+    "selected work",
     "open source",
     "open source projects",
   ],
@@ -65,6 +68,8 @@ export const SECTION_KEYWORDS = {
     "licences certifications",
     "licences",
     "courses certifications",
+    "training certifications",
+    "professional development",
   ],
   summary: [
     "summary",
@@ -77,6 +82,10 @@ export const SECTION_KEYWORDS = {
     "overview",
     "executive summary",
     "about me",
+    "career summary",
+    "research interests",
+    "summary of qualifications",
+    "qualifications summary",
   ],
   volunteer: [
     "volunteer",
@@ -124,5 +133,44 @@ export const QUALIFIERS = new Set([
   "teaching",
   "technical",
 ]);
+
+/**
+ * Words that say what a section holds, whatever stands beside them: "Career Experience", "Skill
+ * Set". They count only in a line that looks like a heading, as a name or a skill may hold them.
+ */
+export const HEADING_WORDS: Partial<Record<keyof typeof SECTION_KEYWORDS, string[]>> = {
+  // First, as "Volunteer Experience" and "Community Work" are no jobs.
+  volunteer: ["volunteer", "volunteering", "voluntary", "leadership", "community", "board"],
+  work: ["experience", "work", "employment", "career", "internship", "internships"],
+  education: ["education", "academics", "schooling", "studies", "qualifications", "training"],
+  skills: [
+    "skills",
+    "skill",
+    "competencies",
+    "proficiencies",
+    "expertise",
+    "strengths",
+    "abilities",
+    "technologies",
+    "tools",
+    "stack",
+  ],
+  certificates: [
+    "certifications",
+    "certificates",
+    "licenses",
+    "licences",
+    "licensure",
+    "credentials",
+    "courses",
+  ],
+  awards: ["awards", "honors", "honours", "achievements", "accomplishments", "scholarships"],
+  publications: ["publications", "papers", "presentations"],
+  projects: ["projects"],
+  languages: ["languages"],
+  interests: ["interests", "hobbies"],
+  references: ["references", "referees"],
+  summary: ["summary", "profile", "objective"],
+};
 
 export type SectionType = keyof typeof SECTION_KEYWORDS;

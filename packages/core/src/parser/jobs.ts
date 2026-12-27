@@ -1,6 +1,7 @@
 /** Tells a job's company from its role, by the order that all the jobs of a section share. */
 
 import type { Entry } from "./entries.ts";
+import { kindOf } from "./names.ts";
 import { isKnownPlace, isPlace, splitPlace } from "./places.ts";
 
 /** What a job's heading says, before anyone knows which name is which. */
@@ -21,42 +22,83 @@ export interface Job {
   position: string;
   location: string;
   rest: string[];
+  /** Whether nothing says which of its names is the company. */
+  unsure: boolean;
 }
 
 /** The order of names on one line, and that of a name above another. */
 export interface NameOrder {
   isOneLine: boolean;
   roleFirst: boolean;
+  /** Whether some job says the opposite. */
+  isMixed: boolean;
 }
 
-function readHeading(entry: Entry, cities: Set<string>): Heading {
-  const { headings, datesUnderName } = entry;
+/** A comma between two names, and not one in brackets or before "Inc". */
+const COMMA_RE = /, (?!(?:Inc|Ltd|LLC|LLP)\b|[^()]*\))/;
+/** What else stands between two names on one line. */
+const APART_RE = /\s(?:at|@|[|—–-])\s/;
+
+/** What the headings of a section have in common. */
+interface Shape {
+  /** The first line holds both names, and a department or a course stands under it. */
+  isPair: boolean;
+  /** The line under the dates is the place. */
+  isPlaceLast: boolean;
+}
+
+/** The two ends of "Lecturer, University of Bergen, Norway", without the place. */
+function endsOf(line: string): Heading["names"] {
+  const parts = splitPlace(line).name.split(COMMA_RE);
+  return [parts[0] ?? "", parts.length > 1 ? (parts.at(-1) ?? "") : ""];
+}
+
+function readShape(entries: readonly Entry[]): Shape {
+  const firsts = entries
+    .map(({ headings }) => headings[0] ?? "")
+    .filter((first) => COMMA_RE.test(first) && !APART_RE.test(first));
+  const pairs = firsts.filter((first) => {
+    const [a, b] = endsOf(first).map(kindOf) as [number, number];
+    return a * b < 0;
+  });
+  const under = entries.flatMap(({ headings, datesAt }) => headings[datesAt] ?? []);
+  return {
+    isPair: pairs.length > 0 && pairs.length * 2 >= firsts.length,
+    isPlaceLast: under.length > 0 && under.filter(isPlace).length * 2 > under.length,
+  };
+}
+
+function readHeading(entry: Entry, cities: Set<string>, shape: Shape): Heading {
+  const { headings, datesAt } = entry;
+  const datesUnderName = datesAt === 1;
   const [first = "", ...others] = headings;
+  if (shape.isPair && COMMA_RE.test(first) && !APART_RE.test(first)) {
+    const names: Heading["names"] = [first, ""];
+    const place = others.find((line) => isPlace(line)) ?? "";
+    const rest = others.filter((line) => line !== place);
+    return { entry, names, isOneLine: true, isPlain: false, location: place, rest };
+  }
   const rows = [first, ...others].map((line) => line.split(/\s+\|\s+/));
   // A place on its own under a line with both names: "Analyst, Northwind" and "Portland, OR".
-  const isPair = /\s(?:at|@|[|—–-])\s/.test(first);
+  const isPair = APART_RE.test(first);
   const at = rows.findIndex(([cell = "", ...more], index) => {
-    if (!index || more.length || !(isPair || first.includes(", "))) return false;
+    if (!index || more.length) return false;
+    if (shape.isPlaceLast && index === datesAt && isPlace(cell)) return true;
+    if (!(isPair || first.includes(", "))) return false;
     // "Harborview Hospital, Portland, OR" under "Nurse, Intensive Care" names the company too.
     const { name, place } = splitPlace(cell);
     return cities.has(cell) || (isKnownPlace(cell) && (!place || isPair || cities.has(name)));
   });
   const [alone] = at > 0 ? rows.splice(at, 1).flat() : [];
-  const [top = [], second = []] = rows;
   // "Zalando SE — Berlin, Germany"
   const dashed = first.split(/\s+[—–-]\s+/);
   if (dashed.length === 2 && isPlace(dashed[1] ?? "")) rows[0] = dashed;
 
-  // Beside the one name on the other line stands the place. Elsewhere it has to name its region.
   const cells = rows.flat();
-  const two = top.length === 2 ? top : second;
-  const isBeside = second.length > 0 && top.length + second.length === 3 && !datesUnderName;
-  const beside = (isBeside && /^\p{Lu}/u.test(two[1] ?? "") && two[1]) || "";
   const hasNames = rows.length === 1 || cells.length > 2 || dashed.length === 2;
-  const known = hasNames ? cells.slice(1).findLast(isPlace) : "";
-  let location = alone || (isPlace(beside) ? beside : known || beside) || "";
+  const place = hasNames && cells.slice(1).findLast((cell) => isPlace(cell) || cities.has(cell));
   // "The Copper Pan, Bristol, UK" beside a role is no place, but a name with one.
-  if (!alone && cells.length < 3 && splitPlace(location).place) location = "";
+  let location = alone || (place && (cells.length > 2 || !splitPlace(place).place) ? place : "");
   const left = rows.map((row) => row.filter((cell) => cell !== location)).filter((r) => r.length);
 
   /** Takes the place a name ends with, when the job has none yet. */
@@ -87,25 +129,19 @@ function readHeading(entry: Entry, cities: Set<string>): Heading {
   return { entry, names, isOneLine: false, isPlain: false, location, rest };
 }
 
-const COMPANY_RE = /\b(?:Inc|Ltd|LLC|LLP|GmbH|AG|PLC|Corp|Limited)\b/;
+/** How much more the first name reads as a role than the second. */
+const lean = ([first, second]: Heading["names"], headline: string) =>
+  roleScore(first, headline) - roleScore(second, headline);
 
-/**
- * How much a name reads as a role: it shares a word with the headline, or it says who does
- * something, as "Analyst" and "Teacher" do.
- */
+/** What the words of a name say, or else whether the headline is made of them. */
 function roleScore(name: string, headline: string): number {
-  if (COMPANY_RE.test(name)) return 0;
-  const words = (text: string) => text.toLowerCase().match(/\p{L}{4,}/gu) ?? [];
-  const known = new Set(words(headline));
-  if (words(name).some((word) => known.has(word))) return 2;
-  // The word that says what it is comes before "of", a comma or a level: "Director of Sales".
-  const [head = ""] = name.split(/,|\s(?:of|for|in|to)\s|\s+[–—(|-]|\s+(?:[IVX]+|\d+)$/);
-  return Number(/\p{L}{2}(?:er|or|ist|yst|ant|ian|ern|ee)$/iu.test(head.trim()));
+  const words = (text: string): string[] => text.toLowerCase().match(/\p{L}{3,}/gu) ?? [];
+  // The headline may name the company too: "Data Scientist at Orchard Bank".
+  const known = words(headline.replace(/\s(?:at|@)\s.*/, ""));
+  const own = words(name);
+  const isInHeadline = own.length > 0 && own.every((word) => known.includes(word));
+  return kindOf(name) || Number(isInHeadline);
 }
-
-/** How much more the first names read as roles than the second. */
-const lean = (names: Heading["names"][], headline: string) =>
-  names.reduce((sum, [a, b]) => sum + roleScore(a, headline) - roleScore(b, headline), 0);
 
 /** What the rest of the resume says that helps to read a job. */
 export interface Context {
@@ -114,69 +150,122 @@ export interface Context {
 }
 
 /**
- * "Analyst, Northwind" as two names, when most headings like it have two parts and an order is
- * known. A third part belongs to the role: "Nurse, Intensive Care, Harborview".
+ * "Analyst, Northwind" as two names, when the words say which is which. Under "Northwind" on a
+ * line above, "Director, Claims" is one. A third part belongs to the role: "Nurse, Intensive
+ * Care, Harborview".
  */
-function splitCommas(headings: Heading[], { headline, cities }: Context, isKnown: boolean) {
+function splitCommas(headings: Heading[], { headline, cities }: Context, known?: NameOrder) {
+  const isStacked = headings.some(({ names, isOneLine }) => names[1] && !isOneLine);
   const single = headings
     .filter(({ names }) => !names[1] && names[0].includes(", "))
     .map((heading) => {
-      const { name, place } = splitPlace(heading.names[0]);
-      const parts = name.split(/, (?!(?:Inc|Ltd|LLC|LLP)\b)/);
-      const city = parts.length > 2 && cities.has(parts.at(-1) ?? "") ? parts.pop() : "";
-      return { heading, parts, location: heading.location || place || city || "" };
+      const { name, place } = heading.location
+        ? { name: heading.names[0], place: heading.location }
+        : splitPlace(heading.names[0]);
+      const parts = name.split(COMMA_RE);
+      const isCity = !place && parts.length > 1 && cities.has(parts.at(-1) ?? "");
+      const location = isCity ? (parts.pop() ?? "") : place;
+      const ends: Heading["names"] = [parts[0] ?? "", parts.at(-1) ?? ""];
+      const isPair = parts.length > 1 && !(isStacked && roleScore(ends[1], headline) >= 0);
+      return { heading, parts, isPair, ends, location };
     });
-  if (single.filter(({ parts }) => parts.length === 2).length * 2 < single.length) return headings;
-  const order = lean(
-    single.map(({ parts }) => [parts[0] ?? "", parts.at(-1) ?? ""]),
-    headline
-  );
-  if (Math.abs(order) * 2 < single.length && !isKnown) return headings;
+  const order =
+    single.reduce((sum, { isPair, ends }) => sum + (isPair ? lean(ends, headline) : 0), 0) ||
+    (known ? (known.roleFirst ? 1 : -1) : 0);
   return headings.map((heading): Heading => {
-    const { parts = [], location = "" } = single.find((one) => one.heading === heading) ?? {};
-    if (parts.length < 2) return heading;
+    const { parts = [], isPair, location = "" } = single.find((s) => s.heading === heading) ?? {};
+    if (!parts.length) return heading;
+    if (!order || !isPair) return { ...heading, names: [parts.join(", "), ""], location };
     const cut = order < 0 ? 1 : parts.length - 1;
     const names: Heading["names"] = [parts.slice(0, cut).join(", "), parts.slice(cut).join(", ")];
     return { ...heading, names, isOneLine: true, location };
   });
 }
 
+/** Work done for nobody else, which no company above it takes in. */
+const FREELANCE_RE = /\b(?:freelance|self-employed|independent|contract)/i;
+
+/**
+ * Gives a role that stands under another at one company that company's name, and leaves out the
+ * line above them that only names it.
+ */
+function shareCompanies(jobs: Job[]): Job[] {
+  const shared: Job[] = [];
+  let isGroup = false;
+  for (const job of jobs) {
+    const above = shared.at(-1);
+    const isTitle = Boolean(
+      above && !above.position && !above.entry.bullets.length && covers(above.entry, job.entry)
+    );
+    // Among roles at one company, a name on its own is a role, if no word in it says so.
+    const role: string = job.name
+      ? job.unsure && !job.position && (isTitle || isGroup)
+        ? job.name
+        : ""
+      : job.position;
+    isGroup = Boolean(above?.name && role && !FREELANCE_RE.test(role));
+    if (!above || !isGroup) {
+      shared.push(job);
+      continue;
+    }
+    if (isTitle) shared.pop();
+    const { notes, urls } = isTitle ? above.entry : { notes: [], urls: [] };
+    shared.push({
+      ...job,
+      name: above.name,
+      position: role,
+      location: job.location || above.location,
+      rest: [...(isTitle ? above.rest : []), ...notes, ...job.rest],
+      entry: { ...job.entry, urls: [...urls, ...job.entry.urls] },
+    });
+  }
+  return shared;
+}
+
+const yearOf = (date: string) => Number(/\d{4}/.exec(date)?.[0] ?? Number.POSITIVE_INFINITY);
+
+/** Whether the time at a company takes in that in a role, so that nothing is lost without it. */
+const covers = (company: Entry, role: Entry) =>
+  !company.startDate ||
+  (yearOf(company.startDate) <= yearOf(role.startDate) &&
+    yearOf(company.endDate) >= yearOf(role.endDate));
+
 /**
  * Names the company and the role of each job. A line usually puts the role first, and two lines
- * the company. `orders` is what another section showed, for one that shows nothing itself.
+ * the company. `orders` is what another section showed, for one that shows nothing itself. A job
+ * is `unsure` when nothing tells its company from its role.
  */
-export function readJobs(entries: readonly Entry[], context: Context, orders?: NameOrder[]) {
-  const isKnown = Boolean(orders?.some((order) => order.isOneLine));
+export function readJobs(entries: readonly Entry[], context: Context, orders: NameOrder[] = []) {
   const headings = splitCommas(
-    entries.map((entry) => readHeading(entry, context.cities)),
+    entries.map((entry) => readHeading(entry, context.cities, readShape(entries))),
     context,
-    isKnown
+    orders.find((order) => order.isOneLine)
   );
   const found: NameOrder[] = [];
-  let isUnsure = false;
-
   for (const isOneLine of [true, false]) {
-    const alike = headings.filter(
-      (heading) => heading.isOneLine === isOneLine && heading.names[1] && !heading.isPlain
-    );
-    if (!alike.length) continue;
-    const names = alike.map((heading) => heading.names);
-    // How much speaks for the usual order, or against it when negative.
-    const order = lean(names, context.headline) * (isOneLine ? 1 : -1);
-    const known = orders?.find((other) => other.isOneLine === isOneLine)?.roleFirst;
-    const isOther = -order * 3 >= alike.length && order < 0;
-    if (order <= 0 && -order < Math.max(2, alike.length / 2) && known === undefined)
-      isUnsure = true;
-    const roleFirst = isOther ? !isOneLine : order > 0 ? isOneLine : (known ?? isOneLine);
-    found.push({ isOneLine, roleFirst });
+    const leans = headings
+      .filter((h) => h.isOneLine === isOneLine && h.names[1] && !h.isPlain)
+      .map((heading) => lean(heading.names, context.headline));
+    const order = leans.reduce((sum, each) => sum + each, 0);
+    const known = orders.find((other) => other.isOneLine === isOneLine);
+    if (order) {
+      const isMixed = leans.some((each) => each * order < 0);
+      found.push({ isOneLine, roleFirst: order > 0, isMixed });
+    } else if (known) found.push(known);
   }
 
   const jobs = headings.map(({ entry, names, isOneLine, isPlain, location, rest }): Job => {
     const [first, second] = names;
     const order = found.find((other) => other.isOneLine === isOneLine);
-    const roleFirst = isPlain || (Boolean(second) && Boolean(order?.roleFirst));
+    const own = lean(names, context.headline);
+    const isCertain = isPlain || Math.abs(own) === 2 || (own !== 0 && (!second || !order));
+    const roleFirst =
+      isPlain || (isCertain ? own > 0 : (order?.roleFirst ?? (isOneLine && Boolean(second))));
+    const isFollowed = Boolean(
+      second && order && (!order.isMixed || (own > 0 === order.roleFirst && own !== 0))
+    );
     const [name, position] = roleFirst ? [second, first] : [first, second];
-    return { entry, name, position, location, rest };
+    return { entry, name, position, location, rest, unsure: !isCertain && !isFollowed };
   });
-  return { jobs, orders: found, isUnsure };
+  return { jobs: shareCompanies(jobs), orders: found };
 }

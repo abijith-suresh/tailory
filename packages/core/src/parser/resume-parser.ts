@@ -33,15 +33,16 @@ import {
   urlsOnly,
   wordCount,
 } from "./lines.ts";
+import { kindOf } from "./names.ts";
 import { findCities, isCity, isPlace, mayBePlace, readPlace, splitPlace } from "./places.ts";
 import type { SectionType } from "./section-keywords.ts";
-import { QUALIFIERS, SECTION_KEYWORDS } from "./section-keywords.ts";
+import { HEADING_WORDS, QUALIFIERS, SECTION_KEYWORDS } from "./section-keywords.ts";
 
 export interface ParseResult {
   data: ResumeSchema;
   confidence: number;
-  /** Whether nothing in the text tells the companies from the roles, so they may be swapped. */
-  rolesUnsure: boolean;
+  /** The jobs whose company and role nothing tells apart, so they may be the wrong way round. */
+  rolesUnsure?: string[];
   rawSections: Record<string, string>;
 }
 
@@ -74,9 +75,12 @@ const INLINE_HEADING_RE = new RegExp(
 /** Sections made of entries, where a "Tools: …" line belongs to the entry it sits in. */
 const ENTRY_SECTIONS = new Set(["work", "volunteer", "education", "projects"]);
 
+const wordsOf = (text: string) =>
+  (text.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((word) => word !== "and");
+
 /** The section a heading names, whatever stands in front: "Relevant Research Experience". */
 function namedSection(heading: string): SectionType | undefined {
-  const words = (heading.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((word) => word !== "and");
+  const words = wordsOf(heading);
   while (words.length) {
     // Letters set apart lose the space between words: "WORKEXPERIENCE".
     const section = SECTION_OF.get(words.join(" ")) ?? CLOSED_UP.get(words.join(""));
@@ -89,6 +93,28 @@ function namedSection(heading: string): SectionType | undefined {
 export const isSectionHeading = (line: string) =>
   !/[.,;]$/.test(line) && Boolean(namedSection(line));
 
+/**
+ * The section that a line set as a heading is about: "Career Experience" and "Experience
+ * Highlights" hold jobs, and "Education & Training" goes by its first part.
+ */
+export function headingSection(heading: string): SectionType | undefined {
+  const line = heading.replace(/\(.*?\)/g, "");
+  // "Beyond Work" holds none.
+  if (wordCount(line) > 6 || /[.,;]$|^(?:# )?(?:beyond|outside|besides)\b/i.test(line))
+    return undefined;
+  const parts = line.split(/\s*(?:&|\/|,|\band\b)\s*/i).map(wordsOf);
+  const topics = Object.entries(HEADING_WORDS) as [SectionType, string[]][];
+  const topicOf = (word = "") => topics.find(([, words]) => words.includes(word))?.[0];
+  const named = parts.map((words) =>
+    words.some((word) => topicOf(word) === "volunteer")
+      ? "volunteer"
+      : // "Skills Summary" sums up skills.
+        ([words.at(-1), words[0]].map(topicOf).find((topic) => topic && topic !== "summary") ??
+        topicOf(words.at(-1)))
+  );
+  return namedSection(line) ?? named.find(Boolean);
+}
+
 interface Heading {
   /** The section, or null for one Tailory has no place for. */
   section: SectionType | null;
@@ -99,9 +125,10 @@ interface Heading {
 function readHeading(line: string, current: string): Heading | null {
   // "• Research" is a bullet; "*** Skills ***" is a decorated heading.
   if (/^[•‣◦▪●○■\uf0a7\uf0b7·*-]\s/.test(line)) return null;
-  const whole = namedSection(line);
+  const isMarked = line.startsWith("# ");
+  const whole = isMarked ? headingSection(line) : namedSection(line);
   if (whole) return { section: whole, text: "" };
-  if (line.startsWith("# ")) return { section: null, text: line.slice(2) };
+  if (isMarked) return { section: null, text: line.slice(2) };
 
   const [, heading = "", text = ""] = INLINE_HEADING_RE.exec(line) ?? [];
   const section = SECTION_OF.get(heading.toLowerCase());
@@ -273,10 +300,15 @@ function parseHeader(text: string, cities: Set<string>): { basics: ResumeBasics;
     row.words.some(isTitle)
   );
   const alone = lines.filter((row) => !row.contact);
+  // "Leeds" beside a phone number is where the person lives.
+  const isHeadline = (row: HeaderRow) =>
+    row.words.some(
+      (word) => isTitle(word) && !(row.contact && wordCount(word) === 1 && kindOf(word) <= 0)
+    );
   const headline =
-    beside?.words.some(isTitle) && beside
+    beside && isHeadline(beside)
       ? beside
-      : (alone.find((row) => !row.words.every(mayBePlace)) ?? alone[0] ?? lines[0]);
+      : (alone.find((row) => !row.words.every(mayBePlace)) ?? alone[0] ?? lines.find(isHeadline));
   // Beside contact details only the first words are the headline: a city may follow.
   const label = headline?.words.filter(isTitle).slice(0, headline.contact ? 1 : undefined) ?? [];
   if (headline) headline.words = headline.words.filter((word) => !label.includes(word));
@@ -387,14 +419,18 @@ const id = () => crypto.randomUUID();
 /** Jobs, and what the section says about whether the company or the role comes first. */
 function parseWork(text: string, context: Context, orders?: NameOrder[]) {
   const read = readJobs(readEntries(text, { paired: true }), context, orders);
-  const work = read.jobs.map(({ entry, name, position, location, rest }): ResumeWork => {
+  const unsure: string[] = [];
+  const work = read.jobs.map((job): ResumeWork => {
+    const { entry, name, position, location, rest } = job;
     const { startDate, endDate, notes, bullets } = entry;
     const [url = "", ...urls] = entry.urls;
     const summary = joinLines([...rest, ...notes, ...urls]);
     const highlights = toHighlights(bullets);
-    return { id: id(), name, position, location, url, startDate, endDate, summary, highlights };
+    const key = id();
+    if (job.unsure) unsure.push(key);
+    return { id: key, name, position, location, url, startDate, endDate, summary, highlights };
   });
-  return { ...read, work };
+  return { work, unsure, orders: read.orders };
 }
 
 /** A post is a job whose place has no field of its own. It names things in the order jobs do. */
@@ -424,24 +460,29 @@ function findScore(line: string): { score: string; rest: string } | null {
 }
 
 const DEGREE_RE =
-  /\b(?:bachelors?|masters?|doctor(?:ate)?|diploma|associate|ph\.?d|mba|[bm]\.?(?:a|s|sc|eng|ed|com|tech|phil)|a-levels?)\b/i;
+  /\b(?:bachelors?|masters?|doctor(?:ate)?|diploma|associate|ph\.?d|[bm]\.?(?:a|s|sc|eng|ed|com|tech|phil|arch|res|b\.?a|f\.?a|p\.?h|s\.?n|s\.?w)|ll\.?[bm]|j\.?d|a\.?a\.?s?|pgce|a-levels?)\b/i;
 
 const SCHOOL_RE = /universi|college|school|institut/i;
 
 function parseEducation(text: string): ResumeEducation[] {
   const entries = readEntries(text, { paired: true });
-  const names = (at: number) =>
-    entries.filter(({ headings }) => headings[1] && DEGREE_RE.test(headings[at] ?? "")).length;
+  const reads = (line = "") => Number(DEGREE_RE.test(line)) - Number(SCHOOL_RE.test(line));
+  const lean = entries
+    .filter(({ headings }) => headings[1])
+    .reduce((sum, { headings }) => sum + reads(headings[0]) - reads(headings[1]), 0);
   // In some layouts a bullet names the degree and the school follows it.
-  const degreeFirst = isBullet(text) || names(0) > names(1);
+  const degreeFirst = isBullet(text) || lean > 0;
   /** "BSc Geology, University of Lagos" as a school and its degree. */
   const split = (line: string) => {
     const { name, place } = splitPlace(line);
-    const parts = name.split(", ");
+    const dashed = line.split(/\s(?:[|—–-])\s/);
+    const parts = dashed.length === 2 ? dashed : name.split(", ");
     const degree = parts.findIndex((part) => DEGREE_RE.test(part));
     const at = degree < 0 && SCHOOL_RE.test(parts[1] ?? "") ? 0 : degree;
     if (parts.length !== 2 || at < 0) return null;
-    return { school: [parts[1 - at], place].filter(Boolean).join(", "), degree: parts[at] ?? "" };
+    const school =
+      dashed.length === 2 ? parts[1 - at] : [parts[1 - at], place].filter(Boolean).join(", ");
+    return { school: school ?? "", degree: parts[at] ?? "" };
   };
 
   return entries.map((entry) => {
@@ -455,12 +496,17 @@ function parseEducation(text: string): ResumeEducation[] {
         })
         .filter(Boolean)
     ) as [string[], string[]];
-    const [first = "", second = "", ...rest] = headings.map((line) => line.replaceAll(" | ", ", "));
-    const both = second ? null : split(first);
+    const [line = "", next = "", ...others] = headings;
+    const pair = split(line);
+    // "MSc Physics, University of Oslo" says it all, and a department may stand under it.
+    const both =
+      pair && (!next || (SCHOOL_RE.test(pair.school) && !SCHOOL_RE.test(next))) ? pair : null;
+    const [first, second] = [line, next].map((heading) => heading.replaceAll(" | ", ", "));
+    const rest = both && next ? [next, ...others] : others;
 
     return {
       id: id(),
-      institution: both?.school ?? (degreeFirst ? second : first),
+      institution: both?.school ?? (degreeFirst ? second : first) ?? "",
       studyType: both?.degree ?? (degreeFirst ? first : second),
       // Education has no field for running text, so it follows the subject, where it prints.
       area: [...rest, ...notes, ...entry.bullets, ...entry.urls.slice(1)].join("; "),
@@ -480,8 +526,21 @@ function parseAwards(text: string): ResumeAward[] {
   });
 }
 
+/** "1. Rossi, E. …" and "[2] …": each number starts a citation, however many lines it takes. */
+const CITATION_NUMBER_RE = /^(?:\d{1,3}[.)]|\[\d{1,3}\])\s+/;
+
 function parsePublications(text: string): ResumePublication[] {
-  return readEntries(text).map((entry) => {
+  const lines = text.split("\n");
+  const joined = CITATION_NUMBER_RE.test(text)
+    ? lines
+        .reduce(
+          (all, line) =>
+            `${all}${CITATION_NUMBER_RE.test(line) ? "\n" : " "}${line.replace(CITATION_NUMBER_RE, "")}`,
+          ""
+        )
+        .trim()
+    : text;
+  return readEntries(joined).map((entry) => {
     const { title, by, summary, date } = readCredit(entry);
     const [url = "", ...urls] = entry.urls;
     const more = [summary, ...urls].filter(Boolean).join(" ");
@@ -520,7 +579,9 @@ const splitList = (text: string) =>
 function parseSkills(text: string): ResumeSkill[] {
   const seen = new Set<string>();
   return text.split("\n").flatMap((line) => {
-    const [, label, list] = /^([^:]{1,40}):\s+(.+)$/.exec(stripBullet(line)) ?? [];
+    // "Tools: SQL, Python", or a column of labels: "Tools | SQL, Python".
+    const [, label, list] =
+      /^([^:|,]{1,40})(?::\s+(.+)| \| ([^|]+,[^|]+))$/.exec(stripBullet(line)) ?? [];
     if (label && list) return [{ id: id(), name: label.trim(), keywords: splitList(list) }];
 
     const names = splitList(line).filter((name) => !seen.has(name.toLowerCase()));
@@ -643,22 +704,16 @@ export async function parseResume(rawText: string): Promise<ParseResult> {
   const header = [rawSections.header, rawSections.contact].filter(Boolean).join("\n");
   const { basics, rest } = parseHeader(header, cities);
   const context = { headline: basics.label ?? "", cities };
-  const { work, orders, isUnsure } = parseWork(section("work"), context);
+  const { work, orders, unsure } = parseWork(section("work"), context);
 
-  // A section Tailory has no name for holds posts when it has dates. Otherwise it is text.
-  const hasPosts = (content: string) =>
-    readEntries(content.replace(/^.*\n?/, "")).some((entry) => entry.startDate || entry.endDate);
-  const posts = other.filter(hasPosts).map((content) => content.replace(/^.*\n?/, ""));
-  const texts = other.filter((content) => !hasPosts(content));
-  basics.summary = [joinLines(rest), section("summary"), ...texts].filter(Boolean).join("\n");
+  // A section Tailory has no place for is kept whole, with its heading, where people see it.
+  basics.summary = [joinLines(rest), section("summary"), ...other].filter(Boolean).join("\n");
 
   const data: ResumeSchema = {
     ...structuredClone(EMPTY_RESUME),
     basics,
     work,
-    volunteer: [section("volunteer"), ...posts].flatMap((content) =>
-      parseVolunteer(content, context, orders)
-    ),
+    volunteer: parseVolunteer(section("volunteer"), context, orders),
     education: parseEducation(section("education")),
     awards: parseAwards(section("awards")),
     certificates: parseCertificates(section("certificates")),
@@ -669,5 +724,10 @@ export async function parseResume(rawText: string): Promise<ParseResult> {
     references: parseReferences(section("references")),
     projects: parseProjects(section("projects")),
   };
-  return { data, confidence: calcConfidence(data), rolesUnsure: isUnsure, rawSections };
+  return {
+    data,
+    confidence: calcConfidence(data),
+    ...(unsure.length ? { rolesUnsure: unsure } : {}),
+    rawSections,
+  };
 }
