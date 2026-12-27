@@ -40,6 +40,23 @@ interface PdfMake extends PdfLayoutRuntime {
 
 let pdfMake: Promise<PdfMake> | null = null;
 
+/**
+ * A font file, as base64, without its ligatures: some PDF readers drop letters of a joined "fi"
+ * ("fnance"). pdfmake can turn them off for a text, but then shapes each word again every time.
+ */
+const withoutLigatures = (base64: string) => {
+  const file = Buffer.from(base64, "base64");
+  // The feature list is in the GSUB table, whose place is in the directory after the file's header.
+  const record = file.indexOf("GSUB");
+  const table = file.readUInt32BE(record + 8);
+  const features = table + file.readUInt16BE(table + 6);
+  for (let index = 0; index < file.readUInt16BE(features); index++) {
+    const tag = features + 2 + index * 6;
+    if (file.toString("latin1", tag, tag + 4) === "liga") file.write("none", tag);
+  }
+  return file.toString("base64");
+};
+
 /** pdfmake with the fonts the templates use, loaded once per process. */
 export function loadPdfMake(): Promise<PdfMake> {
   pdfMake ??= (async () => {
@@ -48,8 +65,11 @@ export function loadPdfMake(): Promise<PdfMake> {
       import("pdfmake/build/vfs_fonts"),
     ]);
     const runtime = (pdfMakeModule.default ?? pdfMakeModule) as unknown as PdfMake;
+    const files = (vfsModule.default ?? vfsModule) as unknown as Record<string, string>;
     runtime.addVirtualFileSystem(
-      (vfsModule.default ?? vfsModule) as unknown as Record<string, string>
+      Object.fromEntries(
+        Object.entries(files).map(([name, file]) => [name, withoutLigatures(file)])
+      )
     );
     runtime.addFonts({
       [PDF_FONT_FAMILY]: {
