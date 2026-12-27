@@ -53,19 +53,23 @@ export const test = base.extend<{ tailory: Tailory; newerBuild: string }>({
       },
       start: async (dist = DIST) => {
         const port = tailory.url ? new URL(tailory.url).port : "0";
-        const server = spawn(process.execPath, [join(dist, "cli.js"), "--port", port], {
-          stdio: ["ignore", "pipe", "inherit"],
-        });
+        const server = spawn(
+          process.execPath,
+          [join(dist, "cli.js"), "server", "run", "--port", port],
+          {
+            stdio: ["ignore", "pipe", "inherit"],
+          }
+        );
         running = server;
         let said = "";
         await new Promise<void>((ready, failed) => {
           server.once("exit", () => failed(new Error(`Tailory didn't start: ${said}`)));
           server.stdout.on("data", (text) => {
             said += text;
-            if (said.includes("Ready in")) ready();
+            if (said.endsWith("\n")) ready();
           });
         });
-        tailory.url = said.match(/running at (\S+)/)?.[1] as string;
+        tailory.url = JSON.parse(said).data.url;
       },
     };
     await tailory.start();
