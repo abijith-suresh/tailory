@@ -338,7 +338,9 @@ test("offers only leaving things out when even the tightest spacing won't fit", 
   await expect(leaveOut).toHaveAttribute("href", `/applications/${id}/tailor`);
 });
 
-test("keeps the page from showing through the bars as it scrolls", async ({ page }) => {
+test("the bars stay under the header without a gap, and scroll away on a phone", async ({
+  page,
+}) => {
   const id = await firstPass(
     agent,
     { company: "Halcyon", role: "Frontend engineer" },
@@ -350,6 +352,10 @@ test("keeps the page from showing through the bars as it scrolls", async ({ page
   await page.locator(".cut-line").scrollIntoViewIfNeeded();
   const stack = await page.locator(".stage__bars").boundingBox();
   const header = await page.locator(".app-header").boundingBox();
+  if ((page.viewportSize()?.width ?? 0) < 720) {
+    expect((stack?.y ?? 0) + (stack?.height ?? 0)).toBeLessThan(0);
+    return;
+  }
   // Stuck right under the header, with no gap for the page to show through.
   expect(Math.abs((stack?.y ?? 0) - ((header?.y ?? 0) + (header?.height ?? 0)))).toBeLessThan(2);
   const backing = await page
