@@ -11,4 +11,5 @@ The screens show less, and what is left helps you decide.
 - On first run, a file you choose or drop is imported straight away. Import errors name the file and say what to do.
 - Settings › General shows the version that is running.
 - On a phone, nothing covers the resume and controls are large enough to tap.
-- Text you put back to an older version is no longer written over without asking.
+- When an agent puts older text back just after you chose between two versions, typing over it asks first.
+- The preview stays where it is when fresh data comes in.
