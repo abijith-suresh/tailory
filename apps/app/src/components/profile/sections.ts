@@ -3,7 +3,6 @@ import {
   monthRank,
   type ResumeSchema,
   type ResumeSectionKey,
-  splitList,
 } from "@tailory/core";
 
 import type { ProfileSection } from "../../server/profile-page";
@@ -347,4 +346,3 @@ export const isProfileSection = (key: ResumeSectionKey | string): key is Profile
   SECTIONS.some((spec) => spec.key === key);
 
 /** A comma-separated line as a list, blanks dropped. */
-export { splitList as parseList };
