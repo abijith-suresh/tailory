@@ -20,6 +20,24 @@ const options = () =>
   [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent?.slice(2));
 const active = () => document.getElementById(input().getAttribute("aria-activedescendant") ?? "");
 
+describe("a country typed by name", () => {
+  it.each([
+    ["India", "IN"],
+    ["Guinea", "GN"],
+    ["Sudan", "SD"],
+    ["Samoa", "WS"],
+  ])("takes %s itself on Enter, not a longer name with it in", (name, code) => {
+    const { dispose, container } = mount(() => <Picker />);
+    input().focus();
+    type(input(), name);
+    press("Enter");
+
+    expect(value()).toBe(code);
+    dispose();
+    container.remove();
+  });
+});
+
 describe("filterOptions", () => {
   const list = [
     { value: "DE", label: "Germany", badge: "DE" },

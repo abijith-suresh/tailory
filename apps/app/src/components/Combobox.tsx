@@ -11,26 +11,34 @@ const fold = (text: string) =>
   text
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
+    .replace(/[\u2018\u2019\u02bc]/g, "'")
     .toLowerCase();
 
 /**
- * Options that match what was typed, best first: an exact badge (a country code), then names
- * whose words start with it, then names that contain it. Accents don't matter.
+ * Options that match what was typed, best first: an exact badge (a country code), the exact name,
+ * names that start with it, names with a word that does, then names that contain it. Accents and
+ * the shape of an apostrophe don't matter.
  */
 export function filterOptions<T extends ComboboxOption>(options: readonly T[], query: string): T[] {
   const q = fold(query.trim());
   if (q === "") return [...options];
-  const exact: T[] = [];
-  const starts: T[] = [];
-  const contains: T[] = [];
-  for (const option of options) {
+  const ranks = [
+    (name: string) => name === q,
+    (name: string) => name.startsWith(q),
+    (name: string) => name.split(/[\s,()-]+/).some((word) => word.startsWith(q)),
+    (name: string) => name.includes(q),
+  ];
+  const rank = (option: T) => {
+    if (option.badge && fold(option.badge) === q) return 0;
     const names = [fold(option.label), fold(option.also ?? "")];
-    if (option.badge && fold(option.badge) === q) exact.push(option);
-    else if (names.some((name) => name.split(/[\s,()-]+/).some((word) => word.startsWith(q))))
-      starts.push(option);
-    else if (names.some((name) => name.includes(q))) contains.push(option);
-  }
-  return [...exact, ...starts, ...contains];
+    const at = ranks.findIndex((matches) => names.some(matches));
+    return at < 0 ? -1 : at + 1;
+  };
+  return options
+    .map((option) => ({ option, rank: rank(option) }))
+    .filter((match) => match.rank >= 0)
+    .sort((a, b) => a.rank - b.rank)
+    .map((match) => match.option);
 }
 
 type ComboboxProps = {
