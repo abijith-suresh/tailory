@@ -20,24 +20,13 @@ describe("the fit bar's words", () => {
     expect(readout(page({ fits: false, pagesNeeded: 2, linesOver: 6 }))).toEqual({
       tone: "over",
       text: "6 lines over 1 page",
-      hint: undefined,
+      short: "6 over",
     });
     expect(readout(page({ pageTarget: 2, pagesNeeded: 2 })).text).toBe("Fits on 2 pages");
     expect(readout(page({ pageTarget: null, pagesNeeded: 3 }))).toEqual({
       tone: "none",
       text: "3 pages",
-    });
-  });
-
-  it("says to leave something out once it is at the tightest", () => {
-    const tightest = page({
-      fits: false,
-      linesOver: 1,
-      density: { level: 1, bodyPt: 9.5, marginMm: 10 },
-    });
-    expect(readout(tightest)).toMatchObject({
-      text: "1 line over 1 page",
-      hint: "at the tightest. Leave some lines out.",
+      short: "3 pages",
     });
   });
 

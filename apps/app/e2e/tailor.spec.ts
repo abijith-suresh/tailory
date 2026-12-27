@@ -5,7 +5,7 @@ import { expect, type Page, test } from "./test";
 /**
  * Tailor (/applications/:id/tailor): one application in the section editor. Keep or leave out
  * entries, lines and contact details; reword a line for this application or the profile too;
- * move sections; fit to a page count; saving that fails loudly with Retry; the phone preview.
+ * move sections; fit to a page count; saving that fails loudly with a way to try again; the phone preview.
  * Every test starts from the same imported profile and a new application.
  */
 
@@ -91,13 +91,11 @@ test("the header links back, and the sidebar counts what each section keeps", as
     "Education2/2",
     "Volunteering1/1",
     "Awards1/1",
-    "Certificates0",
+    "Certificates",
     "Skills3/3",
     "Languages3/3",
   ]);
-  await expect(page.locator(".pane-head__sub")).toHaveText(
-    "4 of 4 kept · Second section on the page"
-  );
+  await expect(page.locator(".pane-head__sub")).toHaveText("4 of 4 on this resume");
 
   // The job description is a panel on every section, and its own item.
   await page.locator(".jd-peek__summary").click();
@@ -112,7 +110,7 @@ test("the header links back, and the sidebar counts what each section keeps", as
   await expect(back).toContainText("Principal frontend engineer");
 });
 
-test("entries, lines and contact details are kept or left out, and stay visible", async ({
+test("entries, bullets and contact details are left out and put back, and stay visible", async ({
   page,
 }) => {
   const intern = page.locator(".tailor-row", { hasText: "Software engineering intern" });
@@ -130,7 +128,7 @@ test("entries, lines and contact details are kept or left out, and stay visible"
   await line.getByRole("checkbox").uncheck();
   await save;
   await expect(line).toHaveClass(/tailor-line--out/);
-  await expect(senior).toContainText("7 of 8 lines");
+  await expect(senior).toContainText("7 of 8 bullets");
 
   await openSection(page, "Basics");
   const linkedin = page.locator(".tailor-tick", { hasText: "LinkedIn" });
@@ -148,7 +146,7 @@ test("entries, lines and contact details are kept or left out, and stay visible"
     page.locator(".tailor-row", { hasText: "Software engineering intern" })
   ).toContainText("Left out");
   await expect(page.locator(".tailor-row", { hasText: "Senior frontend engineer" })).toContainText(
-    "7 of 8 lines"
+    "7 of 8 bullets"
   );
 });
 
@@ -159,7 +157,7 @@ async function rewordLine(page: Page, start: string, add: string, toProfile: boo
     await senior.getByRole("button", { name: /Senior frontend engineer/ }).click();
   }
   await senior.locator(".tailor-line__reword", { hasText: start }).click();
-  const box = page.getByRole("textbox", { name: "Line for this application" });
+  const box = page.getByRole("textbox", { name: "Bullet for this application" });
   await expect(box).toBeFocused();
   await box.press("End");
   await box.pressSequentially(add);
@@ -249,9 +247,6 @@ test("sections move up and down for this application", async ({ page }) => {
   const save = saved(page);
   await page.getByRole("button", { name: "Move Work down the page" }).click();
   await save;
-  await expect(page.locator(".pane-head__sub")).toHaveText(
-    "4 of 4 kept · Third section on the page"
-  );
   const links = sidebar(page).getByRole("link");
   await expect(links.nth(3)).toHaveText(/^Projects/);
   await expect(links.nth(4)).toHaveText(/^Work/);
@@ -288,7 +283,6 @@ test("fitting counts down to a green seam, and reports what's over at the tighte
   await page.getByRole("button", { name: "Fit to 2 pages" }).click();
   await expect(readout(page)).toHaveText("Fits on 2 pages");
   clearInterval(watcher);
-  await expect(page.locator(".tailor-cut--fits")).toContainText("Fits on 2 pages");
   await expect(page.locator(".tailor-cut--fits")).toBeInViewport();
   await expect(page.locator(".toast")).toContainText("Fits on 2 pages");
   await expect(page.getByRole("switch", { name: "Tighten" })).toBeChecked();
@@ -309,14 +303,15 @@ test("fitting counts down to a green seam, and reports what's over at the tighte
   await page.getByRole("switch", { name: "Tighten" }).check();
   await expect(readout(page)).toHaveText("Fits on 2 pages");
   await pages.getByText("1", { exact: true }).click();
-  await expect(page.locator(".fit-readout__hint")).toHaveText(
-    /at the tightest\. Leave some lines out\./
-  );
   await expect(readout(page)).toHaveText(/lines? over 1 page$/);
+  // Without it, Fit isn't offered: it wouldn't.
+  await page.getByRole("switch", { name: "Tighten" }).uncheck();
+  await expect(readout(page)).toHaveText(/^\d\d lines over 1 page$/);
+  await expect(page.locator(".fit-bar__fit")).toHaveCount(0);
   await expect(page.locator(".tailor-cut--fits")).toHaveCount(0);
 });
 
-test("a save that fails says so, and Retry sends it", async ({ page, pageErrors }) => {
+test("a save that fails says so, and Try again sends it", async ({ page, pageErrors }) => {
   await page.route("**/*changeApplication*", (route) => route.abort());
   const intern = page.locator(".tailor-row", { hasText: "Software engineering intern" });
   await intern.getByRole("checkbox").uncheck();
@@ -325,7 +320,7 @@ test("a save that fails says so, and Retry sends it", async ({ page, pageErrors 
   expect(pageErrors.splice(0)).toEqual(["Failed to load resource: net::ERR_FAILED"]);
   await page.unroute("**/*changeApplication*");
   const save = saved(page);
-  await toast.getByRole("button", { name: "Retry" }).click();
+  await toast.getByRole("button", { name: "Try again" }).click();
   await save;
   await expect(toast).toHaveCount(0);
   await page.reload();

@@ -2,6 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { contactItems, listLines, type ResumeSchema } from "@tailory/core";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 
+import { plural } from "../../lib/review";
 import { Checkbox } from "../Checkbox";
 import { Field, TextArea } from "../Field";
 import { Icon } from "../Icon";
@@ -16,7 +17,7 @@ import { findWording, isStale, SUMMARY_KEY, type Tailoring } from "./tailoring";
 
 /** What the panes can do to the application. */
 export type TailorActions = {
-  /** Keep (true) or leave out an entry, line, contact detail or the summary. */
+  /** Put back (true) or leave out an entry, bullet, contact detail or the summary. */
   setIncluded: (id: string, included: boolean) => void;
   /** The wording of a line as it is typed: the preview follows, nothing is saved yet. */
   setWording: (itemId: string, field: string, text: string) => void;
@@ -81,7 +82,7 @@ export function JobPane(props: {
         </div>
         <div class="entry-form__cell entry-form__cell--wide">
           <LinkField
-            label="Job posting link"
+            label="Posting link"
             data-path="application/postingUrl"
             placeholder="https://"
             value={props.tailoring.postingUrl}
@@ -262,7 +263,7 @@ export function TailorBasicsPane(props: PaneProps) {
   const items = () => contactItems(props.profile.basics);
   return (
     <div class="pane">
-      <PaneHead title="Basics" sub="Your name and contact details come from your profile." />
+      <PaneHead title="Basics" />
       <div class="tailor-basics">
         <BasicsWording {...props} field="label" label="Headline" rows={1} />
         <fieldset class="tailor-ticks">
@@ -310,13 +311,11 @@ export function TailorBasicsPane(props: PaneProps) {
 }
 
 /** Whether the summary prints, and its wording for this application. */
-export function TailorSummaryPane(
-  props: PaneProps & { moves: SectionMoves; sub?: string; peek: JSX.Element }
-) {
+export function TailorSummaryPane(props: PaneProps & { moves: SectionMoves; peek: JSX.Element }) {
   const included = () => !isOut(props.tailoring, SUMMARY_KEY);
   return (
     <div class="pane">
-      <PaneHead title="Summary" sub={props.sub} moves={props.moves} />
+      <PaneHead title="Summary" moves={props.moves} />
       {props.peek}
       <Show
         when={(props.profile.basics.summary ?? "").trim()}
@@ -362,7 +361,7 @@ type ListProps = PaneProps & {
 };
 
 /**
- * A section of entries: a keep tick on each, newest first. Sections with lines open a row to
+ * A section of entries: a tick on each, newest first. Sections with lines open a row to
  * show them, each with its own tick; click a line to reword it for this application.
  */
 export function TailorListPane(props: ListProps) {
@@ -406,7 +405,7 @@ export function TailorListPane(props: ListProps) {
                 if (out()) return "Left out";
                 if (lines().length === 0) return "";
                 const kept = lines().filter((line) => !isOut(props.tailoring, line.id)).length;
-                return `${kept} of ${lines().length} lines`;
+                return `${kept} of ${plural(lines().length, "bullet")}`;
               };
               const text = () => (
                 <>
@@ -435,7 +434,7 @@ export function TailorListPane(props: ListProps) {
                       type="checkbox"
                       class="checkbox__input tailor-row__tick"
                       checked={!out()}
-                      aria-label={`Keep ${title()}`}
+                      aria-label={title()}
                       onChange={(event) =>
                         props.actions.setIncluded(entry().id, event.currentTarget.checked)
                       }
@@ -468,7 +467,7 @@ export function TailorListPane(props: ListProps) {
                       when={lines().length > 0}
                       fallback={
                         <p id={`row-${entry().id}-panel`} class="tailor-lines__none">
-                          No lines.
+                          No bullets.
                         </p>
                       }
                     >
@@ -491,7 +490,7 @@ export function TailorListPane(props: ListProps) {
                                   class="checkbox__input tailor-line__tick"
                                   checked={!lineOut()}
                                   disabled={out()}
-                                  aria-label={`Keep the line “${named()}”`}
+                                  aria-label={named()}
                                   onChange={(event) =>
                                     props.actions.setIncluded(
                                       line().id,
@@ -526,7 +525,7 @@ export function TailorListPane(props: ListProps) {
                                       }
                                     >
                                       <RewordBox
-                                        label={`${line().label ?? "Line"} for this application`}
+                                        label={`${line().label ?? "Bullet"} for this application`}
                                         autofocus
                                         value={shown()}
                                         profileText={line().text}

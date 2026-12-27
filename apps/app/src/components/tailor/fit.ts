@@ -1,11 +1,10 @@
 import type { FitTrailStep } from "@tailory/core";
 
+import { plural } from "../../lib/review";
 import type { PageResult } from "../../server/render";
 
 // The words the fit bar and the preview button use, and the numbers the fit moment counts
 // through. No Solid here, so it tests on its own.
-
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 /** "6 lines over 1 page". */
 export const overText = (lines: number, target: number) =>
@@ -17,20 +16,28 @@ export const fitsText = (target: number) => `Fits on ${plural(target, "page")}`;
 export type Readout = {
   tone: "over" | "fits" | "none";
   text: string;
-  /** More, after the text: what to do when even the tightest spacing runs over. */
-  hint?: string;
+  /** The same where there is little room: "6 over". */
+  short: string;
 };
+
+export const overReadout = (lines: number, target: number): Readout => ({
+  tone: "over",
+  text: overText(lines, target),
+  short: `${lines} over`,
+});
+
+export const fitsReadout = (target: number): Readout => ({
+  tone: "fits",
+  text: fitsText(target),
+  short: "Fits",
+});
 
 /** What the fit bar says about a page result. */
 export function readout(page: PageResult): Readout {
   const target = page.pageTarget;
-  if (target === null) return { tone: "none", text: plural(page.pagesNeeded, "page") };
-  if (page.fits) return { tone: "fits", text: fitsText(target) };
-  return {
-    tone: "over",
-    text: overText(page.linesOver, target),
-    hint: page.density.level >= 1 ? "at the tightest. Leave some lines out." : undefined,
-  };
+  const pages = plural(page.pagesNeeded, "page");
+  if (target === null) return { tone: "none", text: pages, short: pages };
+  return page.fits ? fitsReadout(target) : overReadout(page.linesOver, target);
 }
 
 /** The preview button on smaller screens: "Preview · 2 over", "Preview · 1 page". */

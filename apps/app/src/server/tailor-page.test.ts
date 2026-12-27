@@ -115,7 +115,7 @@ describe("the Tailor page's server side", () => {
       const seen = [lineText(), "Shipped a faster checkout."].filter((text) => text !== theirs);
       expect(rewordInProfile(you, applicationId, { ...wording, seen })).toMatchObject({
         ok: false,
-        conflict: { clashes: [{ name: "this line", theirs }] },
+        conflict: { clashes: [{ name: "this bullet", theirs }] },
       });
     }
     const result = rewordInProfile(you, applicationId, {
@@ -145,7 +145,7 @@ describe("the Tailor page's server side", () => {
   it("refuses wording it can't put in the profile", () => {
     expect(
       rewordInProfile(you, applicationId, { itemId: "job", field: "name", text: "X", seen: [] })
-    ).toEqual({ ok: false, error: "That line isn't in your profile any more." });
+    ).toEqual({ ok: false, error: "That bullet isn't in your profile any more." });
     expect(
       rewordInProfile(you, applicationId, { itemId: "b1", field: "text", text: " ", seen: [] })
     ).toMatchObject({ ok: false });
