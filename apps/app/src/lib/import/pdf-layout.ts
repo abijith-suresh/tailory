@@ -78,6 +78,7 @@ const REST_OF_DATE_RE = new RegExp(
 /** "S K I L L S" as "SKILLS": letters set apart are still one word. */
 function closeUp(text: string): string {
   const parts = text.split(" ");
+  if (parts.length > 1 && parts.every((part) => /^\p{Lu}$/u.test(part))) return parts.join("");
   const short = parts.filter((part) => part.length <= 2 && /^[\p{Lu}&]+$/u.test(part)).length;
   return parts.length >= 4 && short >= parts.length * 0.7 ? parts.join("") : text;
 }
@@ -143,12 +144,12 @@ function toSegments({ pieces }: PdfPage, page: number, icons: Set<string>): Segm
       if (segment && isMark) segment.textX = piece.x;
       if (segment && (isMark || !isApart)) {
         const space = gap > Math.max(1, height * 0.15) || isMark ? " " : "";
-        segment.text += space + piece.text;
+        segment.text += space + closeUp(piece.text);
         segment.end = piece.x + piece.width;
         segment.endStyle = styleOf(piece);
       } else {
         segments.push({
-          text: piece.text,
+          text: closeUp(piece.text),
           x: piece.x,
           textX: piece.x,
           end: piece.x + piece.width,
