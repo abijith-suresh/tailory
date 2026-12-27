@@ -18,7 +18,7 @@ const checksIn = async (page: Page) => {
   for (let times = 0; times < 2; times++) await page.waitForResponse("**/presence");
 };
 
-/** Holds the page's saves, or its checks, back until the function this returns is called. */
+/** Holds the page's saves back until the function this returns is called. */
 const holdSaves = async (page: Page, name = "changeApplication") => {
   const { promise: released, resolve: release } = Promise.withResolvers<void>();
   await page.route(`**/*${name}*`, async (route) => {
@@ -28,23 +28,25 @@ const holdSaves = async (page: Page, name = "changeApplication") => {
   return release;
 };
 
+/** Answers what waits on the page. The bar goes at once; the toast says that the answer is in. */
+const keepAll = async (page: Page) => {
+  if ((await bar(page).count()) === 0) return;
+  await bar(page).getByRole("button", { name: "Keep all" }).click();
+  await expect(bar(page)).toHaveCount(0);
+  await expect(page.locator(".toast", { hasText: "Kept Claude Code’s changes" })).toBeVisible();
+};
+
 /** Goes to the application and answers what waits there, so that only what follows shows. */
 const openApplication = async (page: Page, id: string) => {
   await page.goto(`/applications/${id}`);
   await expect(page.locator(".sheet canvas").first()).toBeVisible();
-  if ((await bar(page).count()) > 0) {
-    await bar(page).getByRole("button", { name: "Keep all" }).click();
-    await expect(bar(page)).toHaveCount(0);
-  }
+  await keepAll(page);
 };
 
 const openProfile = async (page: Page, section = "basics") => {
   await page.goto(`/profile?sec=${section}`);
   await expect(page.locator(".preview__page canvas, .section-editor__fab").first()).toBeVisible();
-  if ((await bar(page).count()) > 0) {
-    await bar(page).getByRole("button", { name: "Keep all" }).click();
-    await expect(bar(page)).toHaveCount(0);
-  }
+  await keepAll(page);
 };
 
 test("a new application and what happens to it show on the open board, and only its card is drawn", async ({
@@ -414,11 +416,10 @@ for (const [choice, headline] of [
   }) => {
     await openProfile(page);
     const field = page.getByRole("textbox", { name: "Headline" });
-    // The page hasn't checked in since the agent wrote when the person types.
-    const release = await holdSaves(page, "presence");
-    await claude.call("profile update", { basics: { label: "Staff engineer", phone: "555 0100" } });
+    const release = await holdSaves(page, "saveProfileEdit");
     await field.fill("Principal engineer");
     await page.getByLabel("City").fill("Porto");
+    await claude.call("profile update", { basics: { label: "Staff engineer", phone: "555 0100" } });
     release();
 
     const dialog = page.getByRole("dialog", { name: "Claude Code changed the headline too" });
