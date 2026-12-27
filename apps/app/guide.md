@@ -89,10 +89,14 @@ ask.
 
 Settings › Data exports everything as one JSON file: the profile, the applications, what waits for
 review and the change log. Restore takes such a file back. The whole file is checked first, with
-core's normalizers as the rules, then replaces everything in one transaction, or nothing. What it
-replaced stays in the database so that you can undo it, until the next restore; a second restore
-with nothing changed in between keeps the older copy. Erase deletes that copy too. Restoring is done
-in the app, and there is no command for it.
+core's normalizers as the rules, then replaces everything in one transaction, or nothing. An export
+is written through the same rules, so what an earlier build stored comes back too. A change to them
+must go on taking older exports: `src/server/testing/export-v2.json` holds one.
+
+What a restore replaced stays in the database so that you can undo it. There is one such copy. A
+second restore with nothing changed in between keeps it, and otherwise the dialog names the copy it
+will delete before you agree. Erase deletes it too, and says so. Restoring is done in the app, and
+there is no command for it.
 
 ## The command line
 
