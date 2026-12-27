@@ -4,7 +4,7 @@ import { expect, type Page, test } from "./test";
 /**
  * Pages swap at once and leave nothing behind. After every navigation between the app's pages:
  * the new page's heading is the only one, no text from the last page is left, no dialog, menu or
- * toast is open, and no animation is still running a second later.
+ * toast is open, and finite animations finish within a second.
  */
 
 type Stop = { name: string; heading: RegExp };
@@ -34,17 +34,22 @@ async function expectSettled(page: Page, stop: Stop, previous?: string) {
   }));
   expect(leftovers).toEqual({ dialogs: 0, popovers: 0, toasts: 0, viewTransitions: 0 });
 
-  // A second in, every finite animation has finished.
-  await page.waitForTimeout(1000);
-  const running = await page.evaluate(() =>
-    document
-      .getAnimations()
-      .filter((animation) => {
+  // Give the browser a frame to start transitions. Stop as soon as the page settles.
+  const running = await page.evaluate(async () => {
+    const deadline = performance.now() + 1000;
+    for (;;) {
+      await new Promise(requestAnimationFrame);
+      const animations = document.getAnimations().filter((animation) => {
         const timing = animation.effect?.getComputedTiming();
         return animation.playState === "running" && timing?.iterations !== Number.POSITIVE_INFINITY;
-      })
-      .map((animation) => (animation as CSSAnimation).animationName ?? animation.id)
-  );
+      });
+      if (!animations.length || performance.now() >= deadline) {
+        return animations.map(
+          (animation) => (animation as CSSAnimation).animationName ?? animation.id
+        );
+      }
+    }
+  });
   expect(running).toEqual([]);
 }
 
