@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { PROFILE, runCommand } from "./agent";
 import { expect, type Page, test } from "./test";
 
@@ -32,7 +32,7 @@ type Profile = Record<string, Entry[]> & { basics: Record<string, unknown> };
 /** Imports a fixture and reads back the profile it saved, with all its text in one string. */
 async function importResume(page: Page, name: string) {
   const dialog = await chooseFile(page, join(fixtures, name));
-  await expect(dialog.getByText(`Found in ${name}`)).toBeVisible();
+  await expect(dialog.getByText(`Found in ${basename(name)}`)).toBeVisible();
   await dialog.getByRole("button", { name: "Replace my profile" }).click();
   await expect(dialog).toBeHidden();
 
@@ -71,29 +71,64 @@ const SENTENCES = [
   "https://github.com/maya/tidepool",
 ];
 
-const SUMMARY = "Owned the payments platform and mentored four engineers across two teams.";
-const BULLETS = [
-  "Cut checkout latency by 40 percent.",
-  "Led a team of six engineers.",
-  "Built the design system that twelve product teams now share across the web and mobile apps.",
-];
-
-for (const [name, summary, bullets] of [
-  ["libreoffice.docx", SUMMARY, BULLETS],
-  ["libreoffice.pdf", SUMMARY, BULLETS],
-  // Chromium draws list dots as shapes, so this PDF has no bullet to read: the lines stay with
-  // their job, one under the other.
-  ["chromium.pdf", [SUMMARY, ...BULLETS].join("\n"), []],
-] as const) {
+for (const name of ["libreoffice.docx", "libreoffice.pdf", "chromium.pdf"]) {
   test(`${name} comes in whole, as one job`, async ({ page }) => {
     const { profile, text } = await importResume(page, name);
 
     for (const sentence of SENTENCES) expect(text).toContain(sentence);
     expect(profile.work).toHaveLength(1);
-    expect(profile.work[0]).toMatchObject({ startDate: "Mar 2022", endDate: "Present", summary });
-    expect(profile.work[0]?.highlights?.map((line) => line.text) ?? []).toEqual(bullets);
+    expect(profile.work[0]).toMatchObject({
+      startDate: "Mar 2022",
+      endDate: "Present",
+      summary: "Owned the payments platform and mentored four engineers across two teams.",
+      highlights: [
+        { text: "Cut checkout latency by 40 percent." },
+        { text: "Led a team of six engineers." },
+        {
+          text: "Built the design system that twelve product teams now share across the web and mobile apps.",
+        },
+      ],
+    });
     expect(profile.education).toHaveLength(1);
     expect(profile.projects).toHaveLength(1);
+  });
+}
+
+const people = JSON.parse(readFileSync(join(fixtures, "layouts", "people.json"), "utf8"));
+
+/** Who each file in layouts/ is about, and the section it leaves out. */
+for (const [name, person, ...without] of [
+  ["browser-print.pdf", "nurse"],
+  ["web-app-sidebar.pdf", "developer"],
+  ["web-app-grid.pdf", "chef"],
+  ["google-docs-style.pdf", "marketer"],
+  ["latex-article.pdf", "graduate"],
+  ["latex-moderncv.pdf", "researcher", "publications"],
+  ["latex-two-column.pdf", "nurse"],
+  ["word-headings.docx", "researcher"],
+  ["word-headings.pdf", "researcher"],
+  ["word-table-columns.docx", "chef"],
+  ["word-table-columns.pdf", "chef"],
+  ["word-plain.docx", "marketer"],
+  ["word-plain.pdf", "marketer"],
+] as const) {
+  test(`layouts/${name} puts every entry and sentence where it belongs`, async ({ page }) => {
+    const { profile } = await importResume(page, join("layouts", name));
+
+    const { basics, skills, ...sections } = people[person];
+    const { location, ...header } = basics;
+    if (name === "latex-moderncv.pdf") delete header.summary;
+    expect(profile.basics).toMatchObject(header);
+    if (skills) expect(profile.skills?.map((skill) => skill.name)).toEqual(skills);
+    for (const [section, entries] of Object.entries<Entry[]>(sections)) {
+      if (without.some((left) => left === section)) continue;
+      const expected = entries.map(({ location, authors, highlights, ...entry }) => ({
+        ...entry,
+        ...(highlights ? { highlights: highlights.map((text) => ({ text })) } : {}),
+      }));
+      expect(profile[section]).toHaveLength(entries.length);
+      expect(profile[section]).toMatchObject(expected);
+    }
   });
 }
 

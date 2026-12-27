@@ -1,0 +1,416 @@
+{
+  "nurse": {
+    "basics": {
+      "name": "Ingrid Solberg",
+      "label": "Registered Nurse",
+      "email": "ingrid.solberg@example.com",
+      "phone": "(503) 555-0142",
+      "location": "Portland, OR",
+      "summary": "Critical care nurse with eleven years in busy teaching hospitals. I teach new staff and run the unit's falls programme."
+    },
+    "work": [
+      {
+        "name": "Harborview General Hospital",
+        "position": "Charge Nurse, Intensive Care",
+        "location": "Portland, OR",
+        "startDate": "Mar 2019",
+        "endDate": "Present",
+        "highlights": [
+          "Lead a shift of fourteen nurses across a 24-bed unit and assign patients by need, so that nobody covers more than two critical cases",
+          "Cut falls by 31 percent in two years with hourly rounding",
+          "Wrote the ventilator checklist that three other units now use"
+        ]
+      },
+      {
+        "name": "St. Brendan's Medical Center",
+        "position": "Staff Nurse",
+        "location": "Salem, OR",
+        "startDate": "Jun 2014",
+        "endDate": "Feb 2019",
+        "highlights": [
+          "Cared for up to six patients each shift on a surgical ward",
+          "Trained 22 new graduates in charting, medication safety and handover, and stayed their first contact for questions during the first year"
+        ]
+      },
+      {
+        "name": "Willamette Care Homes",
+        "position": "Nursing Assistant",
+        "location": "Eugene, OR",
+        "startDate": "2012",
+        "endDate": "2014",
+        "highlights": ["Helped forty residents with daily care"]
+      }
+    ],
+    "education": [
+      {
+        "institution": "Oregon State College of Nursing",
+        "studyType": "Bachelor of Science in Nursing",
+        "startDate": "2010",
+        "endDate": "2014"
+      }
+    ],
+    "certificates": [
+      {
+        "name": "Critical Care Registered Nurse",
+        "issuer": "American Association of Critical-Care Nurses",
+        "date": "2018"
+      },
+      {
+        "name": "Advanced Cardiac Life Support",
+        "issuer": "American Heart Association",
+        "date": "2023"
+      }
+    ],
+    "volunteer": [
+      {
+        "organization": "Cascade Free Clinic",
+        "position": "Board Member",
+        "startDate": "2020",
+        "endDate": "Present",
+        "highlights": ["Raised money for a second exam room"]
+      },
+      {
+        "organization": "Portland Marathon",
+        "position": "First Aid Lead",
+        "startDate": "2016",
+        "endDate": "2019",
+        "highlights": ["Ran six aid stations"]
+      }
+    ],
+    "skills": ["Patient assessment", "Ventilator care", "Epic", "Triage"]
+  },
+  "developer": {
+    "basics": {
+      "name": "Tomás Varga",
+      "label": "Backend Developer",
+      "email": "tomas@varga.example",
+      "phone": "+351 912 000 731",
+      "location": "Porto, Portugal",
+      "summary": "I build payment systems that stay up. Eight years with Java, Go and Postgres, most of it in small teams that run what they ship."
+    },
+    "work": [
+      {
+        "name": "Lanterna Pay",
+        "position": "Senior Backend Developer",
+        "location": "Porto, Portugal",
+        "startDate": "Jan 2021",
+        "endDate": "Present",
+        "highlights": [
+          "Moved the card ledger from a nightly batch to an event stream, which brought settlement time down from a day to under four minutes",
+          "Run the on-call rota for nine engineers",
+          "Halved the cloud bill by dropping idle clusters"
+        ]
+      },
+      {
+        "name": "Kestrel Logistics",
+        "position": "Backend Developer",
+        "location": "Lisbon, Portugal",
+        "startDate": "Sep 2017",
+        "endDate": "Dec 2020",
+        "highlights": [
+          "Built the parcel tracking API used by 40 carriers",
+          "Replaced hand-written SQL reports with a small service that finance could change without asking us for a release"
+        ]
+      },
+      {
+        "name": "Oficina Norte",
+        "position": "Junior Developer",
+        "location": "Braga, Portugal",
+        "startDate": "Jul 2015",
+        "endDate": "Aug 2017",
+        "highlights": [
+          "Kept twelve shop sites running",
+          "Wrote the first automated tests the company had"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution": "University of Minho",
+        "studyType": "BSc Informatics Engineering",
+        "startDate": "2012",
+        "endDate": "2015"
+      }
+    ],
+    "skills": ["Java", "Go", "PostgreSQL", "Kafka", "Kubernetes", "Terraform"],
+    "certificates": [
+      {
+        "name": "Certified Kubernetes Administrator",
+        "issuer": "The Linux Foundation",
+        "date": "2022"
+      },
+      { "name": "Java Professional Level II", "issuer": "Oracle", "date": "2019" }
+    ],
+    "languages": [
+      { "language": "Portuguese", "fluency": "Native" },
+      { "language": "English", "fluency": "Fluent" }
+    ]
+  },
+  "researcher": {
+    "basics": {
+      "name": "Amara Nwosu",
+      "label": "Postdoctoral Researcher",
+      "email": "amara.nwosu@example.edu",
+      "phone": "+44 131 496 0182",
+      "location": "Edinburgh, UK",
+      "summary": "I study how river deltas store carbon, with field stations in Nigeria and the Netherlands."
+    },
+    "work": [
+      {
+        "name": "University of Edinburgh",
+        "position": "Postdoctoral Research Associate",
+        "location": "Edinburgh, UK",
+        "startDate": "October 2021",
+        "endDate": "Present",
+        "highlights": [
+          "Lead a four-year field study of sediment cores from the Niger Delta with partners at three universities and two government agencies",
+          "Supervise two doctoral students"
+        ]
+      },
+      {
+        "name": "Deltares Institute",
+        "position": "Research Assistant",
+        "location": "Delft, Netherlands",
+        "startDate": "September 2017",
+        "endDate": "September 2021",
+        "highlights": [
+          "Built a model of peat loss that the water board uses each year",
+          "Published four papers as first author"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "institution": "Delft University of Technology",
+        "studyType": "PhD in Environmental Engineering",
+        "startDate": "2017",
+        "endDate": "2021"
+      },
+      {
+        "institution": "University of Lagos",
+        "studyType": "BSc Geology",
+        "startDate": "2011",
+        "endDate": "2015"
+      }
+    ],
+    "publications": [
+      {
+        "authors": "Nwosu, A., de Wit, H. and Bello, T.",
+        "name": "Carbon burial in the outer Niger Delta",
+        "publisher": "Journal of Coastal Research",
+        "releaseDate": "2022"
+      },
+      {
+        "authors": "Nwosu, A. and Visser, J.",
+        "name": "Peat loss under managed water tables",
+        "publisher": "Earth Surface Processes",
+        "releaseDate": "2020"
+      }
+    ],
+    "awards": [
+      {
+        "title": "Early Career Fellowship",
+        "awarder": "Royal Society of Edinburgh",
+        "date": "2023"
+      },
+      { "title": "Best Doctoral Thesis", "awarder": "Dutch Geological Society", "date": "2021" }
+    ]
+  },
+  "marketer": {
+    "basics": {
+      "name": "Lea Brandt",
+      "label": "Marketing Manager",
+      "email": "lea.brandt@example.de",
+      "phone": "+49 170 5550147",
+      "location": "Hamburg, Germany",
+      "summary": "Marketing manager for food and drink brands. I plan campaigns, write most of the copy and keep the budget."
+    },
+    "work": [
+      {
+        "name": "Nordlicht Foods",
+        "position": "Marketing Manager",
+        "location": "Hamburg, Germany",
+        "startDate": "04/2020",
+        "endDate": "Present",
+        "highlights": [
+          "Launched an oat drink in six countries and passed the first-year sales target in seven months",
+          "Manage a budget of 1.4 million euros"
+        ]
+      },
+      {
+        "name": "Weser Coffee",
+        "position": "Marketing Specialist",
+        "location": "Bremen, Germany",
+        "startDate": "08/2016",
+        "endDate": "03/2020",
+        "highlights": [
+          "Grew the newsletter from 3,000 to 48,000 readers",
+          "Ran a tasting tour through eleven cities with a crew of five and a van that broke down only once"
+        ]
+      },
+      {
+        "name": "Studio Hafen",
+        "position": "Marketing Intern",
+        "location": "Hamburg, Germany",
+        "startDate": "02/2016",
+        "endDate": "07/2016",
+        "highlights": ["Wrote posts for nine clients"]
+      }
+    ],
+    "education": [
+      {
+        "institution": "University of Bremen",
+        "studyType": "BA Communication Studies",
+        "startDate": "2012",
+        "endDate": "2015"
+      }
+    ],
+    "volunteer": [
+      {
+        "organization": "Hamburg Food Bank",
+        "position": "Shift Lead",
+        "startDate": "2019",
+        "endDate": "Present",
+        "highlights": ["Plan the Saturday round for 30 drivers"]
+      },
+      {
+        "organization": "Student Radio Bremen",
+        "position": "Programme Head",
+        "startDate": "2013",
+        "endDate": "2015",
+        "highlights": ["Put a weekly show on air with twelve volunteers"]
+      }
+    ],
+    "skills": ["Campaign planning", "Copywriting", "SEO", "Figma"]
+  },
+  "chef": {
+    "basics": {
+      "name": "Samir Haddad",
+      "label": "Head Chef",
+      "email": "samir.haddad@example.com",
+      "phone": "+44 7700 900318",
+      "location": "Bristol, UK",
+      "summary": "Head chef with a weakness for good bread. Fourteen years in kitchens, the last six in charge of one."
+    },
+    "work": [
+      {
+        "name": "The Copper Pan",
+        "position": "Head Chef",
+        "location": "Bristol, UK",
+        "startDate": "May 2018",
+        "endDate": "Present",
+        "highlights": [
+          "Run a brigade of eleven and a menu that changes every six weeks with what the farms nearby can send",
+          "Brought food cost down from 34 to 27 percent"
+        ]
+      },
+      {
+        "name": "Marlowe & Finch",
+        "position": "Sous Chef",
+        "location": "Bath, UK",
+        "startDate": "Feb 2014",
+        "endDate": "Apr 2018",
+        "highlights": [
+          "Ran the pass on the busiest nights of the week",
+          "Trained eight commis chefs, five of whom still work in the group"
+        ]
+      },
+      {
+        "name": "Quayside Hotel",
+        "position": "Commis Chef",
+        "location": "Cardiff, UK",
+        "startDate": "2010",
+        "endDate": "2014",
+        "highlights": ["Learned every section from pastry to grill"]
+      }
+    ],
+    "education": [
+      {
+        "institution": "City of Bristol College",
+        "studyType": "Diploma in Professional Cookery",
+        "startDate": "2008",
+        "endDate": "2010"
+      }
+    ],
+    "skills": ["Menu design", "Stock control", "Baking", "Food safety"],
+    "languages": [
+      { "language": "English", "fluency": "Native" },
+      { "language": "Arabic", "fluency": "Fluent" }
+    ]
+  },
+  "graduate": {
+    "basics": {
+      "name": "Priya Raman",
+      "label": "",
+      "email": "priya.raman@example.edu",
+      "phone": "512-555-0119",
+      "location": "",
+      "summary": ""
+    },
+    "education": [
+      {
+        "institution": "Texas Hill Country University, San Marcos, TX",
+        "studyType": "Bachelor of Science in Computer Science",
+        "startDate": "",
+        "endDate": "Expected May 2026"
+      }
+    ],
+    "work": [
+      {
+        "name": "Bluebonnet Robotics",
+        "position": "Software Engineering Intern",
+        "location": "Austin, TX",
+        "startDate": "May 2025",
+        "endDate": "August 2025",
+        "highlights": [
+          "Wrote a planner that keeps two warehouse robots from blocking each other in narrow aisles, tested on 300 recorded runs",
+          "Fixed a leak that crashed the simulator overnight"
+        ]
+      },
+      {
+        "name": "Hill Country Vision Lab",
+        "position": "Undergraduate Research Assistant",
+        "location": "San Marcos, TX",
+        "startDate": "August 2024",
+        "endDate": "May 2025",
+        "highlights": [
+          "Labelled and checked 12,000 images of road signs",
+          "Presented a poster at the spring research day"
+        ]
+      }
+    ],
+    "projects": [
+      {
+        "name": "Trailmix",
+        "description": "Python, Flask, PostgreSQL",
+        "startDate": "January 2025",
+        "endDate": "April 2025",
+        "highlights": ["Plans day hikes from open map data and the weather"]
+      },
+      {
+        "name": "Pocket Chess",
+        "description": "C++, SDL",
+        "startDate": "2024",
+        "endDate": "",
+        "highlights": ["Plays a fair game on a ten-year-old phone"]
+      }
+    ],
+    "volunteer": [
+      {
+        "organization": "Women in Computing",
+        "position": "President",
+        "startDate": "August 2024",
+        "endDate": "Present",
+        "highlights": ["Run weekly study groups for 60 members"]
+      },
+      {
+        "organization": "Campus Food Pantry",
+        "position": "Volunteer",
+        "startDate": "2023",
+        "endDate": "2024",
+        "highlights": ["Sorted donations on Friday evenings"]
+      }
+    ],
+    "skills": ["Python", "C++", "TypeScript", "SQL"]
+  }
+}
