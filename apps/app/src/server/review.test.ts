@@ -1,4 +1,4 @@
-import { EMPTY_RESUME, type ResumeSchema } from "@tailory/core";
+import { EMPTY_RESUME, profileSectionOrder, type ResumeSchema } from "@tailory/core";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -101,6 +101,80 @@ describe("what waits, in words", () => {
         after: "Engineer, Globex\nEngineer, Acme",
       },
     ]);
+  });
+
+  it("tells two stints in the same role apart by their dates when they swap places", () => {
+    const stints = ["2015", "2021"].map((startDate) => ({
+      id: startDate,
+      name: "Acme",
+      position: "Dev",
+      startDate,
+    }));
+    updateProfile(you, (resume) => ({ ...resume, work: stints }));
+    updateProfile(agent, (resume) => ({ ...resume, work: resume.work?.toReversed() }));
+    expect(reviewProfile(you)).toMatchObject([
+      {
+        title: "changed the order of work",
+        before: "Dev, Acme, 2015\nDev, Acme, 2021",
+        after: "Dev, Acme, 2021\nDev, Acme, 2015",
+      },
+    ]);
+  });
+
+  it("tells references without a name apart by what they say when they swap places", () => {
+    const references = ["Kind", "Quick"].map((reference) => ({
+      id: reference,
+      name: "",
+      reference,
+    }));
+    updateProfile(you, (resume) => ({ ...resume, references }));
+    updateProfile(agent, (resume) => ({ ...resume, references: resume.references?.toReversed() }));
+    expect(reviewProfile(you)).toMatchObject([{ before: "Kind\nQuick", after: "Quick\nKind" }]);
+  });
+
+  it("shows a new username in a link whose address stays", () => {
+    const link = (username: string) => (resume: ResumeSchema) => ({
+      ...resume,
+      basics: {
+        ...resume.basics,
+        profiles: [{ id: "gh", network: "GitHub", username, url: "https://github.com/maya" }],
+      },
+    });
+    updateProfile(you, link("maya"));
+    updateProfile(agent, link("someone-else"));
+    expect(reviewProfile(you)).toMatchObject([
+      {
+        title: "changed the GitHub link",
+        before: "https://github.com/maya",
+        after: "https://github.com/maya\nGitHub: someone-else",
+      },
+    ]);
+  });
+
+  it("shows a change to a field that prints the same", () => {
+    updateProfile(you, (resume) => {
+      Object.assign(resume.work?.[0] ?? {}, { startDate: "2020-03-01" });
+      return { ...resume, skills: [{ id: "s", name: "Data", keywords: ["SQL", "R"] }] };
+    });
+    updateProfile(agent, (resume) => {
+      Object.assign(resume.work?.[0] ?? {}, { startDate: "2020-03-28" });
+      return { ...resume, skills: [{ id: "s", name: "Data", keywords: ["SQL, R"] }] };
+    });
+    expect(reviewProfile(you)).toMatchObject([
+      { title: "changed the start", before: "2020-03-01", after: "2020-03-28" },
+      { title: "changed the skills", before: "SQL\nR", after: "SQL, R" },
+    ]);
+  });
+
+  it("shows a section with nothing in it that moved, and not the usual order spelled out", () => {
+    updateProfile(agent, (resume) => ({ ...resume, sectionOrder: profileSectionOrder({}) }));
+    expect(reviewProfile(you)).toEqual([]);
+
+    const moved = profileSectionOrder({}).toReversed();
+    updateProfile(agent, (resume) => ({ ...resume, sectionOrder: moved }));
+    const [item] = reviewProfile(you);
+    expect(item).toMatchObject({ title: "changed the section order" });
+    expect(item?.after).not.toBe(item?.before);
   });
 
   it("leaves nothing of an agent's entry whose line the person wrote over and then cleared", () => {
