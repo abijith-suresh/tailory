@@ -132,28 +132,27 @@ describe("reviewing", () => {
     expect(document.activeElement).toBe(mark("a"));
   });
 
-  it("stays open on the next change until each has its answer", async () => {
+  it("undoes one of several and keeps the rest together", async () => {
     mount(() => <Harness />);
     click(document.getElementById("together"));
-    const keeps = () => [...popover().querySelectorAll<HTMLElement>("[data-autofocus]")];
-    const titles = () =>
+    const texts = () =>
       [...popover().querySelectorAll(".change-pop__was")].map((side) => side.textContent);
-    expect(document.activeElement).toBe(keeps()[0]);
+    expect(document.activeElement).toBe(button("Keep all 3"));
 
-    keeps()[1]?.focus();
-    click(keeps()[1]);
+    const undo = () => popover().querySelectorAll<HTMLElement>("li button")[1];
+    undo()?.focus();
+    click(undo());
     await settle();
-    expect(titles()).toEqual(["BeforeOld a", "NowNew a", "BeforeOld c", "NowNew c"]);
-    expect(document.activeElement).toBe(keeps()[1]);
+    expect(texts()).toEqual(["BeforeOld a", "NowNew a", "BeforeOld c", "NowNew c"]);
+    expect(document.activeElement).toBe(undo());
 
-    // The last in the list: the one before it is next.
-    click(keeps()[1]);
+    click(button("Keep all 2"));
     await settle();
-    expect(titles()).toEqual(["BeforeOld a", "NowNew a"]);
-    expect(document.activeElement).toBe(keeps()[0]);
-
-    click(keeps()[0]);
-    await settle();
+    expect(server.keepChanges.mock.lastCall?.[1]).toEqual([
+      { path: ["a"], version: "1" },
+      { path: ["c"], version: "1" },
+    ]);
+    expect(said()).toBe("Kept Claude and Codex’s changes");
     expect(popover().matches(":popover-open")).toBe(false);
   });
 
@@ -192,7 +191,7 @@ describe("reviewing", () => {
   it("names every agent, and says what an Undo left alone", async () => {
     const { container } = mount(() => <Harness />);
     expect(container.querySelector(".stage-bar")?.textContent).toContain(
-      "Claude and Codex reworded 3 lines"
+      "Claude and Codex reworded 3 bullets"
     );
     server.undoChanges.mockResolvedValue(answered({ changedSince: 1, stays: ["the headline"] }));
     click(button("Undo all", container));

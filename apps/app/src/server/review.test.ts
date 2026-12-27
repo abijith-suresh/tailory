@@ -152,8 +152,8 @@ describe("what waits, in words", () => {
       return resume;
     });
     expect(reviewProfile(you)).toMatchObject([
-      { title: "added the name of Tidepool", who: ["Claude"], entry },
-      { title: "added the link of Tidepool", who: ["Claude"], entry },
+      { title: "added the name", who: ["Claude"], entry },
+      { title: "added the link", who: ["Claude"], entry },
     ]);
   });
 });
@@ -239,11 +239,11 @@ describe("an entry's lists and the fields beside them, in words", () => {
     expect(said(reviewProfile(you))).toEqual(
       expect.arrayContaining([
         { title: "changed the region", before: "Yorkshire", after: "West Yorkshire" },
-        { title: "added the link of Leeds", before: "", after: "https://leeds.example" },
-        { title: "changed the courses of Leeds", before: "Logic, Databases", after: "Logic" },
-        { title: "changed the type of Ledger", before: "library", after: "application" },
-        { title: "changed the roles of Ledger", before: "Lead", after: "Lead, Author" },
-        { title: "changed the keywords of Ledger", before: "Rust, Kafka", after: "Rust" },
+        { title: "added the link", before: "", after: "https://leeds.example" },
+        { title: "changed the courses", before: "Logic, Databases", after: "Logic" },
+        { title: "changed the type", before: "library", after: "application" },
+        { title: "changed the roles", before: "Lead", after: "Lead, Author" },
+        { title: "changed the keywords", before: "Rust, Kafka", after: "Rust" },
       ])
     );
     expect(reviewProfile(you)).toHaveLength(6);

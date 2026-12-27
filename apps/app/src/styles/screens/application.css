@@ -17,7 +17,7 @@
     color: var(--color-fg-muted);
     font-size: var(--text-xs);
     line-height: var(--text-xs--lh);
-    font-weight: 540;
+    font-weight: var(--weight-medium);
     text-decoration: none;
     transition:
       background-color var(--duration-hover),
@@ -57,7 +57,7 @@
   .app-head__role {
     margin-top: 2px;
     color: var(--color-fg-muted);
-    font-size: 1rem;
+    font-size: var(--text-md);
   }
 
   .app-head__actions {
@@ -111,7 +111,7 @@
   .stage__bars {
     position: sticky;
     top: var(--header-height);
-    z-index: 5;
+    z-index: var(--layer-stuck);
     display: grid;
     gap: var(--space-2);
     width: min(100%, var(--sheet-width));
@@ -124,19 +124,13 @@
       var(--space-4) 0 0 var(--color-canvas);
   }
 
-  .stage__bars:not(:has(.stage-bar, .stage-missing)) {
+  .stage__bars:not(:has(.stage-bar)) {
     display: none;
   }
 
   .stage-bar--over {
     border-color: color-mix(in srgb, var(--color-over) 40%, var(--color-line));
     background: color-mix(in srgb, var(--color-surface) 96%, var(--color-over));
-  }
-
-  .stage-bar__swatch--over {
-    border: 1.5px dashed var(--color-over);
-    background: color-mix(in srgb, var(--color-over) 10%, transparent);
-    box-shadow: none;
   }
 
   /* ── The pages ──────────────────────────────────────────────────── */
@@ -149,7 +143,7 @@
 
   .sheet {
     position: relative;
-    background: #ffffff;
+    background: var(--paper);
     box-shadow:
       0 1px 2px var(--color-shadow),
       0 18px 40px -28px var(--color-shadow-deep);
@@ -160,7 +154,7 @@
     place-items: center;
     aspect-ratio: 210 / 297;
     padding: var(--space-6);
-    color: #6f717a;
+    color: var(--paper-fg-muted);
     font-size: var(--text-sm);
     text-align: center;
   }
@@ -181,10 +175,14 @@
     position: absolute;
     inset-inline: 0;
     pointer-events: none;
-    background: repeating-linear-gradient(-45deg, rgb(194 65 12 / 0.1) 0 2px, transparent 2px 9px);
+    background: repeating-linear-gradient(
+      -45deg,
+      color-mix(in srgb, var(--paper-cut) 10%, transparent) 0 2px,
+      transparent 2px 9px
+    );
     box-shadow:
-      inset 0 1px 0 rgb(194 65 12 / 0.25),
-      inset 0 -1px 0 rgb(194 65 12 / 0.25);
+      inset 0 1px 0 color-mix(in srgb, var(--paper-cut) 25%, transparent),
+      inset 0 -1px 0 color-mix(in srgb, var(--paper-cut) 25%, transparent);
   }
 
   /* Where the page target ends: a dashed cut line between the pages. */
@@ -195,20 +193,13 @@
     color: var(--color-over);
     font-size: var(--text-xs);
     line-height: var(--text-xs--lh);
-    font-weight: 560;
+    font-weight: var(--weight-semibold);
   }
 
   /* On target: a quiet seam. */
   .seam {
-    display: flex;
-    justify-content: flex-end;
     margin-top: calc(var(--space-3) * -1);
-    padding-top: var(--space-2);
     border-top: 2px solid color-mix(in srgb, var(--color-fits) 70%, transparent);
-    color: var(--color-fits);
-    font-size: var(--text-xs);
-    line-height: var(--text-xs--lh);
-    font-weight: 560;
   }
 
   /* ── The agent's marks ──────────────────────────────────────────── */
@@ -224,8 +215,8 @@
     margin: 0;
     padding: 0;
     border: 0;
-    border-radius: 2px;
-    background: var(--mark-fill);
+    border-radius: var(--radius-xs);
+    background: color-mix(in srgb, var(--paper-mark) 10%, transparent);
     pointer-events: auto;
     cursor: pointer;
     mix-blend-mode: multiply;
@@ -253,7 +244,7 @@
 
   .mark-line:hover,
   .mark-line.is-active {
-    background: var(--mark-fill-strong);
+    background: color-mix(in srgb, var(--paper-mark) 22%, transparent);
   }
 
   .mark-line:focus-visible {
@@ -265,8 +256,8 @@
     position: absolute;
     left: calc(var(--text-left) - 0.625rem);
     width: 3px;
-    border-radius: 2px;
-    background: var(--mark-edge);
+    border-radius: var(--radius-xs);
+    background: var(--paper-mark);
     opacity: 0.8;
   }
 
@@ -285,13 +276,13 @@
     height: 1.25rem;
     padding: 0 0.1875rem;
     translate: 0 -50%;
-    border: 1px dashed var(--mark-edge);
+    border: 1px dashed var(--paper-mark);
     border-radius: var(--radius-sm);
-    background: #f2f3fd;
-    color: var(--mark-edge);
-    font-size: 0.6875rem;
+    background: color-mix(in srgb, var(--paper-mark) 6%, var(--paper));
+    color: var(--paper-mark);
+    font-size: var(--text-3xs);
     line-height: 1;
-    font-weight: 620;
+    font-weight: var(--weight-bold);
     font-variant-numeric: tabular-nums;
     pointer-events: auto;
     cursor: pointer;
@@ -325,7 +316,7 @@
 
   .mark-cut:hover,
   .mark-cut.is-active {
-    background: #e1e5fb;
+    background: color-mix(in srgb, var(--paper-mark) 14%, var(--paper));
   }
 
   .mark-cut:active {
@@ -355,7 +346,7 @@
     color: var(--color-fg-muted);
     font-size: var(--text-xs);
     line-height: var(--text-xs--lh);
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
   }
 
   .job__fit {
@@ -424,26 +415,31 @@
   }
 
   .job__more {
+    position: relative;
     justify-self: start;
     padding: 0;
     border: 0;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: none;
     color: var(--color-primary);
     font-size: var(--text-xs);
     line-height: var(--text-xs--lh);
-    font-weight: 580;
+    font-weight: var(--weight-semibold);
+    text-decoration: none;
     cursor: pointer;
+  }
+
+  @media (pointer: coarse) {
+    .job__more::before {
+      content: "";
+      position: absolute;
+      inset: -0.8125rem -0.5rem;
+    }
   }
 
   .job__more:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
-  }
-
-  .job__empty {
-    color: var(--color-fg-subtle);
-    font-size: var(--text-sm);
   }
 
   .job__notes {
@@ -483,45 +479,58 @@
   }
 
   @media (max-width: 45rem) {
+    .back-link {
+      height: 2.75rem;
+      margin-block: -0.5rem;
+    }
+
+    /* The name with More beside it, then what to do with it. */
     .app-head {
+      gap: var(--space-2);
       margin-bottom: var(--space-4);
+      justify-content: flex-start;
+    }
+
+    .app-head__name {
+      flex: 1 1 calc(100% - 4rem);
     }
 
     .app-head__actions {
-      width: 100%;
+      display: contents;
     }
 
-    .app-head__tailor-label {
+    .app-head__actions > :not(.app-head__more) {
+      order: 1;
+    }
+
+    .app-head__icon {
       display: none;
     }
 
-    /* Download stays in reach under the thumb. */
-    .app-head__download {
-      position: fixed;
-      z-index: 30;
-      inset: auto max(var(--space-4), env(safe-area-inset-right))
-        max(var(--space-4), env(safe-area-inset-bottom))
-        max(var(--space-4), env(safe-area-inset-left));
-      height: 3rem;
-      box-shadow: var(--shadow-lift);
+    /* The page has the screen to itself: the bar scrolls away with what is above it. */
+    .stage__bars {
+      position: static;
     }
 
-    .app-main:has(.app-head__download) {
-      padding-bottom: calc(var(--space-16) + 2rem);
+    .posting-link {
+      min-height: 2.75rem;
     }
 
     .sheets {
       gap: var(--space-3);
     }
 
-    /* The margin is narrow, so the tabs stick out over the page's edge. */
+    /* The margin is narrow: a tab fills it, and its count replaces the scissors. */
     .mark-bar {
       left: calc(var(--text-left) - 0.3125rem);
     }
 
     .mark-cut {
-      right: calc(100% - var(--text-left) + 0.375rem);
-      height: 1.75rem;
+      left: 1px;
+      right: auto;
+      width: calc(var(--text-left) - 2px);
+      min-width: 0;
+      padding: 0;
     }
 
     .mark-cut--many svg {

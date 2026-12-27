@@ -50,7 +50,7 @@ export const latestOf = (items: readonly Pick<ReviewItem, "at">[]) =>
 /** Changes to more parts than this are counted, not named. */
 const NAMED = 4;
 
-/** What agents did in `items`, after their names: "moved it to Applied, changed the notes, reworded 3 lines and left out 2". */
+/** What agents did in `items`, after their names: "moved it to Applied, changed the notes, reworded 3 bullets and left out 2". */
 export const describeReview = (items: readonly ReviewItem[]) => {
   const count = (group: NonNullable<ReviewItem["group"]>) =>
     items.filter((item) => item.group === group).length;
@@ -63,7 +63,7 @@ export const describeReview = (items: readonly ReviewItem[]) => {
       : [
           `changed ${changed.length > NAMED ? `${changed.length} ${items.some((item) => item.section) ? "sections" : "details"}` : listWords(changed)}`,
         ]),
-    ...(reworded > 0 ? [`reworded ${plural(reworded, "line")}`] : []),
+    ...(reworded > 0 ? [`reworded ${plural(reworded, "bullet")}`] : []),
     ...(leftOut > 0 ? [`left out ${leftOut}`] : []),
     ...(putBack > 0 ? [`put back ${putBack}`] : []),
   ]);
