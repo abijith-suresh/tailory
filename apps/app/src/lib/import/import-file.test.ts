@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { describeFound, findGaps, readResumeFile } from "./import-file";
+import { describeFound, findGaps, readResumeFile, swapRoles } from "./import-file";
 
 // PDF and Word files need the browser's readers: e2e/import.spec.ts reads real ones.
 
@@ -37,6 +37,19 @@ describe("readResumeFile", () => {
   });
 });
 
+describe("swapRoles", () => {
+  it("leaves a job that was read with certainty as it is", () => {
+    const work = [
+      { id: "1", name: "Northwind", position: "Analyst" },
+      { id: "2", name: "Lumen", position: "Vega" },
+    ];
+    expect(swapRoles({ basics: { name: "Ada" }, work }, ["2"]).work).toEqual([
+      work[0],
+      { id: "2", name: "Vega", position: "Lumen" },
+    ]);
+  });
+});
+
 describe("findGaps", () => {
   it("names what a resume usually has but this one lacks", () => {
     expect(findGaps({ basics: { name: "" } })).toEqual(["name", "contact", "sections"]);
@@ -48,7 +61,7 @@ describe("findGaps", () => {
         },
         skills: [{ id: "s", name: "Go" }],
       })
-    ).toEqual([]);
+    ).toEqual(["work"]);
   });
 });
 
