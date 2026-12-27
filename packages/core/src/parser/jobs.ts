@@ -2,7 +2,7 @@
 
 import type { Entry } from "./entries.ts";
 import { kindOf, stripNameLabel } from "./names.ts";
-import { isCity, isKnownPlace, isPlace, splitPlace } from "./places.ts";
+import { isCity, isKnownPlace, isPlace, mayBePlace, splitPlace } from "./places.ts";
 
 /** What a job's heading says, before anyone knows which name is which. */
 interface Heading {
@@ -114,7 +114,9 @@ function readHeading(entry: Entry, cities: Set<string>, shape: Shape): Heading {
   const hasNames = rows.length === 1 || cells.length > 2 || dashed.length === 2;
   // A name beside another, when a role and a company are there without it: "Northwind | Leeds".
   const pair = rows.find((row) => row.length > 1) ?? [];
-  const town = pair.slice(1).findLast((cell) => !kindOf(cell) && isCity(cell));
+  const town = pair
+    .slice(1)
+    .findLast((cell) => !kindOf(cell) && (isCity(cell) || mayBePlace(cell)));
   const isSpare = cells.length === 3 && cells.filter((cell) => kindOf(cell) > 0).length < 2;
   const placed = cells.slice(1).findLast((cell) => isPlace(cell) || cities.has(cell));
   const place = hasNames && (placed || (isSpare && town));
