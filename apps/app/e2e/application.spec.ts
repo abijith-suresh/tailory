@@ -130,7 +130,7 @@ test("the popover gives focus back to its mark, or the next one once it's gone",
   // Escape: back on the mark it opened from.
   await mark(page, REWORDS.lead).focus();
   await page.keyboard.press("Enter");
-  await expect(popover(page).getByRole("button", { name: /^Keep/ })).toBeFocused();
+  await expect(popover(page)).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(popover(page)).toHaveCount(0);
   await expect(mark(page, REWORDS.lead)).toBeFocused();

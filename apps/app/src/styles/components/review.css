@@ -129,6 +129,11 @@
       overlay var(--duration-exit) allow-discrete;
   }
 
+  .change-pop:focus,
+  .change-pop:focus-visible {
+    outline: none;
+  }
+
   .change-pop:popover-open {
     display: flex;
     opacity: 1;

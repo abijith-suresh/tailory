@@ -107,10 +107,10 @@ describe("reviewing", () => {
     server.undoChanges.mockResolvedValue(answered());
   });
 
-  it("opens on Keep, and gives focus back to its mark on light dismiss", async () => {
+  it("opens on no answer, and gives focus back to its mark on light dismiss", async () => {
     mount(() => <Harness />);
     openFrom("b");
-    expect(document.activeElement).toBe(button("Keep"));
+    expect(document.activeElement).toBe(popover());
     // The browser hides it on Escape or a click outside.
     popover().hidePopover();
     await settle();
@@ -137,7 +137,7 @@ describe("reviewing", () => {
     click(document.getElementById("together"));
     const texts = () =>
       [...popover().querySelectorAll(".change-pop__was")].map((side) => side.textContent);
-    expect(document.activeElement).toBe(button("Keep all 3"));
+    expect(document.activeElement).toBe(popover());
 
     const undo = () => popover().querySelectorAll<HTMLElement>("li button")[1];
     undo()?.focus();

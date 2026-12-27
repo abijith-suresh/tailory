@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal } from "solid-js";
 
-import { possessive, reviewers } from "../../lib/review";
+import { plural, possessive, reviewers } from "../../lib/review";
 import { toast } from "../../lib/toast";
 import type { ChangeTarget } from "../../server/data";
 import type { WriteResult } from "../../server/pages";
@@ -72,6 +72,7 @@ export function createReview<Item extends ReviewItem>(page: Page<Item>) {
     if (bar) focus.fromBar();
     if (bar || open()?.items.length === chosen.length) setOpened(null);
     const many = bar || chosen.length > 1;
+    const every = chosen.length === items().length;
     setSettling(new Set(chosen.map((item) => item.key)));
     const send = verdict === "keep" ? keepChanges : undoChanges;
     const shown = chosen.map(({ path, version }) => ({ path, version }));
@@ -86,7 +87,7 @@ export function createReview<Item extends ReviewItem>(page: Page<Item>) {
     }
     const { changeId, changedSince, stays, removed } = done;
     const one = verdict === "keep" ? "Kept" : "Undone";
-    const whole = `${verdict === "keep" ? "Kept" : "Undid"} ${possessive(reviewers(chosen))} changes`;
+    const whole = `${verdict === "keep" ? "Kept" : "Undid"} ${every ? `${possessive(reviewers(chosen))} changes` : plural(chosen.length, "change")}`;
     const said = [
       ...(changeId ? [many ? whole : one] : []),
       ...(changedSince > 0

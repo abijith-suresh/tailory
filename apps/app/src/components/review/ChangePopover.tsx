@@ -109,9 +109,9 @@ export function ChangePopover<Item extends ReviewItem>(props: {
       if (gone >= 0) next = gone;
       // Its buttons can't take focus while an answer is on its way.
       if (!opening && (busy || !focusIsAdrift())) return;
+      // Never on an answer nobody chose: not on Keep, and on opening on none, as Enter may be down.
       const undos = element.querySelectorAll<HTMLElement>(".change-pop__undo");
-      const keep = element.querySelector<HTMLElement>(".change-pop__keep");
-      const to = opening ? keep : (undos[Math.min(next, undos.length - 1)] ?? keep);
+      const to = opening ? element : undos[Math.min(next, undos.length - 1)];
       to?.focus({ preventScroll: opening });
     }
   );
@@ -155,7 +155,12 @@ export function ChangePopover<Item extends ReviewItem>(props: {
       class="change-pop"
       popover="auto"
       role="dialog"
+      tabindex="-1"
       aria-labelledby={labelId}
+      onKeyDown={(event) => {
+        // Held down, Enter would answer one change after another.
+        if (event.key === "Enter" && event.repeat) event.preventDefault();
+      }}
       onToggle={(event: ToggleEvent) => {
         if (event.newState === "closed") props.review.close();
       }}
@@ -249,6 +254,7 @@ export function ChangePopover<Item extends ReviewItem>(props: {
         <div class="change-pop__actions">
           <Button
             size="small"
+            class={only() ? "change-pop__undo" : undefined}
             disabled={props.review.busy()}
             onClick={() => void props.review.undo(items())}
           >
@@ -270,7 +276,6 @@ export function ChangePopover<Item extends ReviewItem>(props: {
           <Button
             size="small"
             variant="primary"
-            class="change-pop__keep"
             disabled={props.review.busy()}
             onClick={() => void props.review.keep(items())}
           >

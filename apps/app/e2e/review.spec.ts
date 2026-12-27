@@ -618,11 +618,12 @@ test("marks at one spot share a tab, and every mark is in reach", async ({ page 
     await page.keyboard.press("Escape");
     await expect(popover(page)).toHaveCount(0);
 
-    // By keyboard: Enter opens it on Keep, Tab reaches Undo, and Escape comes back to it.
+    // By keyboard: Enter opens it, Tab reaches its buttons, and Escape comes back to it.
     await expect(mark).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(popover(page).getByRole("button", { name: "Keep" }).first()).toBeFocused();
-    await page.keyboard.press("Shift+Tab");
+    await expect(popover(page)).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(popover(page).getByRole("button").first()).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(mark).toBeFocused();
   }
@@ -710,11 +711,24 @@ test("writing in an agent's new entry keeps those words, and the rest still wait
   await marks(page).click();
   const changes = popover(page).getByRole("listitem");
   await expect(changes).toContainText(["Added the name", "Added this bullet", "Added the link"]);
+  // Enter held down opens it, and answers nothing.
+  await page.keyboard.press("Escape");
+  await expect(marks(page)).toBeFocused();
+  for (let i = 0; i < 6; i++) await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(popover(page)).toBeFocused();
+  await expect(changes).toHaveCount(3);
+
   // Undo one by keyboard: the rest stay open, on the next.
   const undos = changes.getByRole("button", { name: "Undo" });
   await undos.nth(1).press("Enter");
   await expect(changes).toContainText(["Added the name", "Added the link"]);
   await expect(undos.nth(1)).toBeFocused();
+  // With one left, still on Undo.
+  await page.keyboard.press("Enter");
+  await expect(changes).toHaveCount(1);
+  await expect(popover(page).getByRole("button", { name: "Undo" })).toBeFocused();
+  await expect(toast(page)).toContainText("Undone");
   await page.keyboard.press("Escape");
   await expect(marks(page)).toBeFocused();
 
