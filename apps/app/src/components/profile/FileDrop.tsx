@@ -7,6 +7,8 @@ const IMPORT_ACCEPT =
 
 /** Reads a resume file in the browser. */
 export const readFile = async (file: File) => {
+  // Keeps the PDF and Word readers out of the server's bundle.
+  if (import.meta.env.SSR) throw new Error("Files are read in the browser only");
   try {
     const { readResumeFile } = await import("../../lib/import/import-file");
     return await readResumeFile(file);

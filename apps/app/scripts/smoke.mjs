@@ -144,6 +144,10 @@ try {
     packages.join(",") === "tailory",
     `the installed package should have no dependencies, found ${packages.join(", ")}`
   );
+  const readers = readdirSync(modules, { recursive: true }).filter((file) =>
+    /dist[\\/]server[\\/]assets[\\/](?:pdf|docx|resume-parser)-/.test(file)
+  );
+  check(readers.length === 0, `the server holds what reads files in the browser: ${readers}`);
 
   const bin = path.join(modules, "tailory", "dist", "cli.js");
   const args = ["--port", "0"];
