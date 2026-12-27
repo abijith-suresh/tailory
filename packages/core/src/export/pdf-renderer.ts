@@ -1,16 +1,18 @@
 import type { Content, Margins, TDocumentDefinitions } from "pdfmake/interfaces";
 import type {
   ResumeEntryModel,
-  ResumeHeaderModel,
   ResumeRenderModel,
   ResumeSectionModel,
 } from "../templates/render-model.ts";
 import {
+  getContentWidth,
   renderBulletLines,
   renderDivider,
   renderEntryHeader,
+  SEPARATOR,
   spacing,
 } from "./template-helpers.ts";
+import { textWidth } from "./text-width.ts";
 
 /** The font family every template renders with; the browser registers its files before export. */
 export const PDF_FONT_FAMILY = "Roboto";
@@ -31,6 +33,9 @@ function mark(nodes: Content[], anchor: string): Content[] {
 const entryAnchor = (section: ResumeSectionModel, entry: ResumeEntryModel) =>
   entry.itemId ? `${section.id}/${entry.itemId}` : section.id;
 
+const hasBody = (entry: ResumeEntryModel) =>
+  Boolean(entry.body || entry.details?.length || entry.bullets?.length || entry.address);
+
 function renderEntryBody(
   entry: ResumeEntryModel,
   bulletStyle: string,
@@ -42,9 +47,10 @@ function renderEntryBody(
       (detail) => ({ text: detail, style: bodyStyle }) satisfies Content
     ),
     ...renderBulletLines(entry.bullets, { marker: "-", style: bulletStyle }),
-    ...(entry.link ? [{ text: entry.link, style: "link" } satisfies Content] : []),
+    ...(entry.address ? [{ ...entry.address, style: "link" } satisfies Content] : []),
+    // A margin, not an empty line: at the foot of a page a line would move on and open the next one.
     ...(entry.spacerAfter
-      ? [{ text: "", margin: spacing.after(entry.spacerAfter) } satisfies Content]
+      ? [{ stack: [], margin: spacing.after(entry.spacerAfter) } satisfies Content]
       : []),
   ];
 }
@@ -57,6 +63,7 @@ function renderMinimalSection(section: ResumeSectionModel, model: ResumeRenderMo
           mark(
             [
               ...renderEntryHeader({
+                hasBody: hasBody(entry),
                 dateStyle: "date",
                 dateText: entry.meta,
                 margin: spacing.before(6),
@@ -64,6 +71,7 @@ function renderMinimalSection(section: ResumeSectionModel, model: ResumeRenderMo
                 subtitle: entry.subtitle,
                 subtitleMode: entry.subtitleMode ?? "stacked",
                 title: entry.title,
+                titleLink: entry.titleLink,
                 titleStyle: "entryTitle",
               }),
               ...renderEntryBody(entry, "body", "body"),
@@ -107,6 +115,7 @@ function renderModernSection(section: ResumeSectionModel, model: ResumeRenderMod
           mark(
             [
               ...renderEntryHeader({
+                hasBody: hasBody(entry),
                 dateStyle: "dateRange",
                 dateText: entry.meta,
                 margin: spacing.before(6),
@@ -115,6 +124,7 @@ function renderModernSection(section: ResumeSectionModel, model: ResumeRenderMod
                 subtitleMode: entry.subtitleMode ?? "stacked",
                 subtitleStyle: "entrySubtitle",
                 title: entry.title,
+                titleLink: entry.titleLink,
                 titleStyle: "entryTitle",
               }),
               ...renderEntryBody(entry, "bullet", "body"),
@@ -134,6 +144,7 @@ function renderCompactSection(section: ResumeSectionModel, model: ResumeRenderMo
           mark(
             [
               ...renderEntryHeader({
+                hasBody: hasBody(entry),
                 dateStyle: "date",
                 dateText: entry.meta,
                 margin: spacing.before(3),
@@ -142,7 +153,9 @@ function renderCompactSection(section: ResumeSectionModel, model: ResumeRenderMo
                 subtitleMode: entry.subtitleMode ?? "stacked",
                 subtitleStyle: "role",
                 title: entry.title,
-                titleStyle: entry.subtitle ? "company" : "body",
+                titleLink: entry.titleLink,
+                // A project's name stays bold with or without roles beside it.
+                titleStyle: entry.subtitle || section.id === "projects" ? "company" : "body",
               }),
               ...renderEntryBody(entry, "body", "body"),
             ],
@@ -171,35 +184,27 @@ function renderCompactSection(section: ResumeSectionModel, model: ResumeRenderMo
   );
 }
 
+/** The size the contact line prints at, in every template. */
+const CONTACT_PT = 9;
+
 function renderContactLine(
-  header: ResumeHeaderModel,
+  model: ResumeRenderModel,
   style: string,
   margin?: Margins
 ): Content | null {
-  const items = header.contactItems;
-  if (items && items.length > 0) {
-    const separator = header.contactSeparator ?? " | ";
-    const hasLinks = items.some((item) => Boolean(item.link));
-    const text: Content = hasLinks
-      ? items.flatMap((item, index) => {
-          const part: Content = item.link ? { text: item.text, link: item.link } : item.text;
-          return index === 0 ? [part] : [separator, part];
-        })
-      : (header.contactLine ?? items.map((item) => item.text).join(separator));
+  const items = model.header.contactItems;
+  if (!items?.length) return null;
 
-    return {
-      text,
-      style,
-      ...(margin ? { margin } : {}),
-    } satisfies Content;
-  }
+  const room = getContentWidth(model.pageMargins);
+  const text: Content = items.flatMap(({ text, link }, index) => {
+    // An item stays on one line, with the bar after it, unless it is too wide to have a line.
+    const after = index < items.length - 1 ? SEPARATOR.trimEnd() : "";
+    const noWrap = textWidth(text + after, CONTACT_PT) <= room;
+    const part = { text, ...(link && { link }), noWrap };
+    return index === 0 ? [part] : [SEPARATOR, part];
+  });
 
-  if (!header.contactLine) return null;
-  return {
-    text: header.contactLine,
-    style,
-    ...(margin ? { margin } : {}),
-  } satisfies Content;
+  return { text, style, ...(margin ? { margin } : {}) } satisfies Content;
 }
 
 export function renderPdfResumeModel(model: ResumeRenderModel): TDocumentDefinitions {
@@ -211,8 +216,7 @@ export function renderPdfResumeModel(model: ResumeRenderModel): TDocumentDefinit
           stack: [
             { text: model.header.name, style: "name" },
             model.header.label ? { text: model.header.label, style: "label" } : null,
-            renderContactLine(model.header, "contactLine"),
-            model.header.urlLine ? { text: model.header.urlLine, style: "contactLine" } : null,
+            renderContactLine(model, "contactLine"),
           ].filter(Boolean) as Content[],
           margin: spacing.after(16),
         } as Content,
@@ -221,7 +225,7 @@ export function renderPdfResumeModel(model: ResumeRenderModel): TDocumentDefinit
       styles: {
         name: { fontSize: 22, bold: true, color: "#111827", lineHeight: 1.2 },
         label: { fontSize: 12, color: "#6b7280", margin: [0, 2, 0, 0] },
-        contactLine: { fontSize: 9, color: "#6b7280", margin: [0, 1, 0, 0] },
+        contactLine: { fontSize: CONTACT_PT, color: "#6b7280", margin: [0, 1, 0, 0] },
         sectionTitle: {
           fontSize: 10,
           bold: true,
@@ -242,7 +246,7 @@ export function renderPdfResumeModel(model: ResumeRenderModel): TDocumentDefinit
   }
 
   if (model.template === "compact-ats") {
-    const contact = renderContactLine(model.header, "contact", spacing.y(1, 8));
+    const contact = renderContactLine(model, "contact", spacing.y(1, 8));
     return {
       content: [
         ...mark(
@@ -264,7 +268,7 @@ export function renderPdfResumeModel(model: ResumeRenderModel): TDocumentDefinit
       ],
       styles: {
         name: { fontSize: 16, bold: true, color: "#000000" },
-        contact: { fontSize: 9, color: "#374151" },
+        contact: { fontSize: CONTACT_PT, color: "#374151" },
         sectionTitle: {
           fontSize: 10,
           bold: true,
@@ -291,8 +295,7 @@ export function renderPdfResumeModel(model: ResumeRenderModel): TDocumentDefinit
         stack: [
           { text: model.header.name, style: "name" },
           model.header.label ? { text: model.header.label, style: "label" } : null,
-          renderContactLine(model.header, "contact"),
-          model.header.urlLine ? { text: model.header.urlLine, style: "contact" } : null,
+          renderContactLine(model, "contact"),
         ].filter(Boolean) as Content[],
         margin: spacing.after(20),
       } as Content,
@@ -301,7 +304,7 @@ export function renderPdfResumeModel(model: ResumeRenderModel): TDocumentDefinit
     styles: {
       name: { fontSize: 20, bold: true, color: "#111827" },
       label: { fontSize: 11, color: "#6b7280", margin: [0, 2, 0, 0] },
-      contact: { fontSize: 9, color: "#6b7280", margin: [0, 2, 0, 0] },
+      contact: { fontSize: CONTACT_PT, color: "#6b7280", margin: [0, 2, 0, 0] },
       sectionTitle: {
         fontSize: 9,
         bold: true,

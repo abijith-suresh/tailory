@@ -1,18 +1,19 @@
 import type { Content, Margins } from "pdfmake/interfaces";
-import { formatDateRange } from "../resume/dates.ts";
+import { CONTACT_KEYS, contactProfileKey } from "../applications/items.ts";
+import { countryName, isCountry } from "../resume/countries.ts";
 import type { PdfMargin } from "../resume/design.ts";
-import type { ResumeContactItem, ResumeHeaderModel } from "../templates/render-model.ts";
+import type { ResumeLink } from "../templates/render-model.ts";
 import type {
   ResumeBasics,
   ResumeInterest,
   ResumeLanguage,
   ResumeLocation,
-  ResumeProfile,
-  ResumeProject,
   ResumeSkill,
 } from "../types/resume.ts";
 
 const A4_PAGE_WIDTH = 595.28;
+/** Between items on one line. The space before the bar doesn't break, so no line starts with it. */
+export const SEPARATOR = "\u00a0| ";
 
 function getMarginValues(margin: Margins): [number, number, number, number] {
   if (typeof margin === "number") {
@@ -34,10 +35,6 @@ export function joinDefined(
   return values.length > 0 ? values.join(separator) : undefined;
 }
 
-function formatLocation(location?: ResumeLocation): string | undefined {
-  return joinDefined([location?.city, location?.region], ", ");
-}
-
 export function formatDisplayUrl(url?: string): string | undefined {
   const trimmed = url?.trim();
   if (!trimmed) return undefined;
@@ -49,7 +46,7 @@ export function formatDisplayUrl(url?: string): string | undefined {
   return formatted || undefined;
 }
 
-function toClickableHref(url?: string): string | undefined {
+export function toClickableHref(url?: string): string | undefined {
   const trimmed = url?.trim();
   if (!trimmed) return undefined;
 
@@ -68,102 +65,60 @@ function toClickableHref(url?: string): string | undefined {
   }
 }
 
-function formatProfileContactItem(profile: ResumeProfile): ResumeContactItem | undefined {
-  const url = profile.url?.trim();
-  if (url) {
-    const text = formatDisplayUrl(url);
-    if (!text) return undefined;
-    const link = toClickableHref(url);
-    return link ? { text, link } : { text };
-  }
-
-  const text = joinDefined([profile.network, profile.username], ": ");
-  return text ? { text } : undefined;
+/** "London, UK" or "Portland, OR, US". A country already written out isn't repeated. */
+function formatPlace(location: ResumeLocation = {}): string | undefined {
+  const code = location.countryCode?.trim() ?? "";
+  const place = joinDefined([location.city, location.region], ", ");
+  // Written out already, by any of its names: "Austin, TX, USA".
+  const written = code && isCountry(place?.split(",").at(-1) ?? "", code);
+  return joinDefined([place, written ? "" : countryName(code)], ", ");
 }
 
-export interface ContactLineOptions {
-  includeEmail?: boolean;
-  includeLabel?: boolean;
-  includeLocation?: boolean;
-  includePhone?: boolean;
-  includeProfiles?: boolean;
-  includeUrl?: boolean;
-  separator?: string;
+/** A contact detail as it prints, with the key an application leaves it out by. */
+export interface ContactItem extends ResumeLink {
+  key: string;
+  /** What it is, such as "Email" or "GitHub". */
+  label: string;
 }
 
-export function formatContactItems(
-  basics: ResumeBasics,
-  options: Omit<ContactLineOptions, "separator"> = {}
-): ResumeContactItem[] {
-  const {
-    includeEmail = true,
-    includeLabel = false,
-    includeLocation = false,
-    includePhone = true,
-    includeProfiles = false,
-    includeUrl = false,
-  } = options;
-
-  const items: ResumeContactItem[] = [];
-  const pushText = (value?: string) => {
-    const trimmed = value?.trim();
-    if (trimmed) items.push({ text: trimmed });
+/**
+ * The contact line: every contact detail of the basics, in the order it prints. The page, Tailor's
+ * list and the change marks all read it.
+ */
+export function contactItems(basics: ResumeBasics): ContactItem[] {
+  const items: ContactItem[] = [];
+  const add = (key: string, label: string, text?: string, href?: string) => {
+    const shown = text?.trim();
+    if (shown) items.push({ key, label, text: shown, ...(href && { link: href }) });
   };
-  const pushLink = (url?: string) => {
-    const text = formatDisplayUrl(url);
-    if (!text) return;
-    const link = toClickableHref(url);
-    items.push(link ? { text, link } : { text });
-  };
-
-  if (includeLabel) pushText(basics.label);
-  if (includeEmail) pushText(basics.email);
-  if (includePhone) pushText(basics.phone);
-  if (includeLocation) pushText(formatLocation(basics.location));
-  if (includeUrl) pushLink(basics.url);
-  if (includeProfiles) {
-    for (const profile of basics.profiles ?? []) {
-      const item = formatProfileContactItem(profile);
-      if (item) items.push(item);
-    }
+  add(CONTACT_KEYS.email, "Email", basics.email);
+  add(CONTACT_KEYS.phone, "Phone", basics.phone);
+  add(CONTACT_KEYS.location, "Location", formatPlace(basics.location));
+  add(CONTACT_KEYS.url, "Website", formatDisplayUrl(basics.url), toClickableHref(basics.url));
+  for (const { id, network, username, url } of basics.profiles ?? []) {
+    add(
+      contactProfileKey(id),
+      network || "Link",
+      url?.trim() ? formatDisplayUrl(url) : joinDefined([network, username], ": "),
+      toClickableHref(url)
+    );
   }
-
   return items;
-}
-
-export function formatContactLine(
-  basics: ResumeBasics,
-  options: ContactLineOptions = {}
-): string | undefined {
-  const separator = options.separator ?? " | ";
-  const items = formatContactItems(basics, options);
-  return items.length > 0 ? items.map((item) => item.text).join(separator) : undefined;
-}
-
-export function buildHeaderContact(
-  basics: ResumeBasics,
-  options: ContactLineOptions = {}
-): Pick<ResumeHeaderModel, "contactItems" | "contactLine" | "contactSeparator"> {
-  const separator = options.separator ?? " | ";
-  const contactItems = formatContactItems(basics, options);
-  if (contactItems.length === 0) return {};
-
-  return {
-    contactItems,
-    contactLine: contactItems.map((item) => item.text).join(separator),
-    ...(separator !== " | " ? { contactSeparator: separator } : {}),
-  };
 }
 
 export interface EntryHeaderOptions {
   dateStyle: string;
   dateText?: string;
+  /** Lines print under the header, so it must not be left alone at the foot of a page. */
+  hasBody?: boolean;
   margin?: Margins;
   pageMargins?: PdfMargin;
   subtitle?: string;
   subtitleMode?: "inline" | "stacked";
   subtitleStyle?: string;
   title: string;
+  /** Where the title leads when clicked. */
+  titleLink?: string;
   titleStyle: string;
 }
 
@@ -171,18 +126,25 @@ export function renderEntryHeader(options: EntryHeaderOptions): Content[] {
   const {
     dateStyle,
     dateText,
+    hasBody = false,
     margin = [0, 6, 0, 0],
     pageMargins,
     subtitle,
     subtitleMode = "stacked",
     subtitleStyle,
     title,
+    titleLink,
     titleStyle,
   } = options;
 
   const headerWidth = pageMargins ? getContentWidth(pageMargins) : 0;
+  const inline = subtitleMode === "inline";
   const titleNode: Content = {
-    text: subtitleMode === "inline" ? (joinDefined([title, subtitle], " - ") ?? title) : title,
+    text: titleLink
+      ? [{ text: title, link: titleLink }, ...(inline && subtitle ? [` - ${subtitle}`] : [])]
+      : inline
+        ? (joinDefined([title, subtitle], " - ") ?? title)
+        : title,
     style: titleStyle,
   };
 
@@ -213,7 +175,20 @@ export function renderEntryHeader(options: EntryHeaderOptions): Content[] {
     nodes.push({ text: subtitle, style: subtitleStyle, unbreakable: true });
   }
 
-  return nodes;
+  // All but the last thing the entry prints move on with what follows them.
+  return nodes.map((node, index) =>
+    hasBody || index < nodes.length - 1 ? keepWithNext(node) : node
+  );
+}
+
+/**
+ * Marks a block as one that may not end a page (see keepHeadingsWithContent). The cells of a row
+ * carry their own mark, so that they don't count as what the row is kept with.
+ */
+function keepWithNext(node: Content): Content {
+  const block = node as unknown as { columns?: object[] };
+  const columns = block.columns?.map((column) => ({ ...column, headlineLevel: 2 }));
+  return { ...block, ...(columns && { columns }), headlineLevel: 1 } as unknown as Content;
 }
 
 export interface DividerOptions {
@@ -268,35 +243,19 @@ export function renderBulletLines(
   }));
 }
 
-export interface SkillsTextOptions {
-  groupSeparator?: string;
-}
-
-export function formatSkillsText(
-  skills: ResumeSkill[] | undefined,
-  options: SkillsTextOptions = {}
-): string | undefined {
+export function formatSkillsText(skills: ResumeSkill[] | undefined): string | undefined {
   if (!skills || skills.length === 0) return undefined;
 
-  const separator = options.groupSeparator ?? ", ";
   const parts = skills
     .map((skill) => joinDefined([skill.name, skill.keywords?.join(", ")], ": "))
     .filter(Boolean) as string[];
 
-  return parts.length > 0 ? parts.join(separator) : undefined;
+  return parts.length > 0 ? parts.join(SEPARATOR) : undefined;
 }
 
-export interface LanguagesTextOptions {
-  groupSeparator?: string;
-}
-
-export function formatLanguagesText(
-  languages: ResumeLanguage[] | undefined,
-  options: LanguagesTextOptions = {}
-): string | undefined {
+export function formatLanguagesText(languages: ResumeLanguage[] | undefined): string | undefined {
   if (!languages || languages.length === 0) return undefined;
 
-  const separator = options.groupSeparator ?? ", ";
   const parts = languages
     .map((language) => {
       const name = language.language.trim();
@@ -310,35 +269,20 @@ export function formatLanguagesText(
     })
     .filter(Boolean) as string[];
 
-  return parts.length > 0 ? parts.join(separator) : undefined;
+  return parts.length > 0 ? parts.join(SEPARATOR) : undefined;
 }
 
-export interface InterestsTextOptions {
-  groupSeparator?: string;
-}
-
-export function formatInterestsText(
-  interests: ResumeInterest[] | undefined,
-  options: InterestsTextOptions = {}
-): string | undefined {
+export function formatInterestsText(interests: ResumeInterest[] | undefined): string | undefined {
   if (!interests || interests.length === 0) return undefined;
 
-  const separator = options.groupSeparator ?? ", ";
   const parts = interests
     .map((interest) => joinDefined([interest.name, interest.keywords?.join(", ")], ": "))
     .filter(Boolean) as string[];
 
-  return parts.length > 0 ? parts.join(separator) : undefined;
+  return parts.length > 0 ? parts.join(SEPARATOR) : undefined;
 }
 
-export function buildProjectMetadata(project: ResumeProject): string | undefined {
-  return joinDefined(
-    [project.entity, project.type, formatDateRange(project.startDate, project.endDate)],
-    " | "
-  );
-}
-
-function getContentWidth(pageMargins: PdfMargin): number {
+export function getContentWidth(pageMargins: PdfMargin): number {
   return A4_PAGE_WIDTH - pageMargins[0] - pageMargins[2];
 }
 

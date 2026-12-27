@@ -20,6 +20,24 @@ const options = () =>
   [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent?.slice(2));
 const active = () => document.getElementById(input().getAttribute("aria-activedescendant") ?? "");
 
+describe("a country typed by name", () => {
+  it.each([
+    ["India", "IN"],
+    ["Guinea", "GN"],
+    ["Sudan", "SD"],
+    ["Samoa", "WS"],
+  ])("takes %s itself on Enter, not a longer name with it in", (name, code) => {
+    const { dispose, container } = mount(() => <Picker />);
+    input().focus();
+    type(input(), name);
+    press("Enter");
+
+    expect(value()).toBe(code);
+    dispose();
+    container.remove();
+  });
+});
+
 describe("filterOptions", () => {
   const list = [
     { value: "DE", label: "Germany", badge: "DE" },
@@ -132,5 +150,35 @@ describe("CountryPicker", () => {
     flush();
     expect(value()).toBe("ES");
     expect(input().value).toBe("Spain");
+  });
+});
+
+describe("an emptied CountryPicker", () => {
+  const empty = () => {
+    mount(() => <Picker initial="GB" />);
+    input().focus();
+    type(input(), "");
+  };
+
+  it.each(["Tab", "Enter"])("saves no country on %s", (key) => {
+    empty();
+    press(key);
+    expect(value()).toBe("");
+    expect(input().value).toBe("");
+  });
+
+  it("saves no country on blur", () => {
+    empty();
+    input().blur();
+    flush();
+    expect(value()).toBe("");
+  });
+
+  it("chooses nothing on Enter from a list nobody has moved through", () => {
+    mount(() => <Picker />);
+    input().focus();
+    click(input());
+    press("Enter");
+    expect(value()).toBe("");
   });
 });

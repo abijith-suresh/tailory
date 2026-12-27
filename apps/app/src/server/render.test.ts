@@ -1,4 +1,10 @@
-import { EMPTY_RESUME, type FitResult, ResumeExportValidationError } from "@tailory/core";
+import {
+  EMPTY_RESUME,
+  type FitResult,
+  parseJsonResumeDocument,
+  ResumeExportValidationError,
+  TEMPLATE_IDS,
+} from "@tailory/core";
 import {
   countPdfPages,
   longResume,
@@ -189,4 +195,38 @@ describe("printProfilePreview", () => {
     expect(printed.pages).toBe(1);
     expect(printed.blocks[0]).toMatchObject({ page: 1, section: "basics" });
   });
+});
+
+describe("the last page of a PDF", () => {
+  const lines = (count: number) => Array.from({ length: count }, (_, index) => `Point ${index}`);
+  const endings = {
+    summary: (count: number) => ({ basics: { name: "A", summary: lines(count).join("\n") } }),
+    work: (count: number) => ({ work: [{ name: "Co", highlights: lines(count) }] }),
+    skills: (count: number) => ({
+      work: [{ name: "Co", highlights: lines(count) }],
+      skills: [{ name: "Tools", keywords: ["a"] }],
+    }),
+    project: (count: number) => ({
+      projects: [{ name: "P", url: "https://p.example", highlights: lines(count) }],
+    }),
+  };
+
+  // Every length from under a page to over one, so that one of them fills the page.
+  it.each(TEMPLATE_IDS)(
+    "has text on it in %s",
+    async (template) => {
+      const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+      for (const [ending, resume] of Object.entries(endings)) {
+        for (let count = 30; count <= 52; count++) {
+          const profile = parseJsonResumeDocument({ basics: { name: "A" }, ...resume(count) });
+          const pdf = await renderPdf(profile, null, { template });
+          const document = await pdfjs.getDocument({ data: pdf }).promise;
+          const last = await document.getPage(document.numPages);
+          const { items } = await last.getTextContent();
+          expect(items.length, `${ending} of ${count} lines`).toBeGreaterThan(0);
+        }
+      }
+    },
+    60_000
+  );
 });

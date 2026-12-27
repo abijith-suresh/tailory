@@ -40,6 +40,7 @@ import {
   entryTitle,
   isEntrySection,
   itemText,
+  joined,
   SECTION_LABELS,
   SECTION_NAMES,
   str,
@@ -263,11 +264,17 @@ const describeBasics = ([, field = "", id]: Path, { before, after }: Change): Wo
   const more = { section, part: field === "summary" ? "the summary" : SECTION_NAMES.basics };
   if (field === "profiles") {
     if (id === ORDER) return words("the order of the links", more);
-    const link = (after ?? before) as { network: string; url: string } | undefined;
+    type Link = { network?: string; username?: string; url?: string };
+    const link = (after ?? before) as Link | undefined;
     const name = link?.network ? `the ${link.network} link` : "a link";
     const title = `${verbFor(before, after)} ${name}`;
-    const url = (side: unknown) => (side ? str((side as typeof link)?.url) : null);
-    return words(name, { ...more, title, label: title, before: url(before), after: url(after) });
+    // A link without an address prints its network and username.
+    const text = (side: unknown) => {
+      if (!side) return null;
+      const { network, username, url } = side as Link;
+      return str(url) || joined(": ", network, username);
+    };
+    return words(name, { ...more, title, label: title, before: text(before), after: text(after) });
   }
   if (field === "location" && id) {
     return aboutField(LOCATION_NAMES[id] ?? id, str(before), str(after), more);

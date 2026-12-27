@@ -163,7 +163,11 @@ async function rewordLine(page: Page, start: string, add: string, toProfile: boo
   await expect(box).toBeFocused();
   await box.press("End");
   await box.pressSequentially(add);
-  if (toProfile) await page.getByLabel("Save to profile too").check();
+  if (toProfile) {
+    // The words tick it as well as the box does, and the line stays open.
+    await page.getByText("Save to profile too").click();
+    await expect(page.getByRole("checkbox", { name: "Save to profile too" })).toBeChecked();
+  }
   await box.focus();
   await box.press("Enter");
   return senior;

@@ -53,6 +53,21 @@ describe("what waits, in words", () => {
     expect(reviewApplication(you, id)).toEqual([]);
   });
 
+  it("shows a new username in a link without an address", () => {
+    const link = (username: string) => (resume: ResumeSchema) => ({
+      ...resume,
+      basics: {
+        ...resume.basics,
+        profiles: [{ id: "chat", network: "Skype", username, url: "" }],
+      },
+    });
+    updateProfile(you, link("maya.f"));
+    updateProfile(agent, link("maya"));
+    expect(reviewProfile(you)).toMatchObject([
+      { title: "changed the Skype link", before: "Skype: maya.f", after: "Skype: maya" },
+    ]);
+  });
+
   it("says what an order was and is", () => {
     updateProfile(agent, (resume) => ({ ...resume, work: resume.work?.toReversed() }));
     expect(reviewProfile(you)).toMatchObject([
@@ -140,5 +155,97 @@ describe("what waits, in words", () => {
       { title: "added the name of Tidepool", who: ["Claude"], entry },
       { title: "added the link of Tidepool", who: ["Claude"], entry },
     ]);
+  });
+});
+
+describe("an entry's lists and the fields beside them, in words", () => {
+  let you: DataContext;
+  let agent: DataContext;
+
+  beforeEach(() => {
+    const db = freshDatabase();
+    you = { db, actor: { kind: "user" } };
+    agent = { db, actor: { kind: "agent", client: "Claude" } };
+    replaceProfile(you, {
+      ...profile(),
+      basics: {
+        ...EMPTY_RESUME.basics,
+        phone: "+44 20 7946 0000",
+        location: { city: "Leeds", region: "Yorkshire", countryCode: "GB" },
+      },
+      education: [{ id: "uni", institution: "Leeds", courses: ["Logic", "Databases"] }],
+      projects: [
+        {
+          id: "ledger",
+          name: "Ledger",
+          type: "library",
+          roles: ["Lead"],
+          keywords: ["Rust", "Kafka"],
+        },
+      ],
+    });
+  });
+
+  const said = (items: ReturnType<typeof reviewProfile>) =>
+    items.map(({ title, before, after }) => ({ title, before, after }));
+
+  it.each([
+    ["uni:courses", "Courses: Logic, Databases"],
+    ["ledger:roles", "Roles: Lead"],
+    ["ledger:keywords", "Keywords: Rust, Kafka"],
+    ["contact:location", "Leeds, Yorkshire, UK"],
+  ])("says %s was left out, and put back", (itemId, text) => {
+    const { id } = createApplication(you, { company: "Stripe", role: "Engineer" });
+    updateApplication(agent, id, { excluded: [itemId] });
+    expect(said(reviewApplication(you, id))).toEqual([
+      { title: "left this out", before: text, after: null },
+    ]);
+
+    const other = createApplication(you, { company: "Acme", role: "Engineer" }).id;
+    updateApplication(you, other, { excluded: [itemId] });
+    updateApplication(agent, other, { excluded: [] });
+    expect(said(reviewApplication(you, other))).toEqual([
+      { title: "put this back", before: null, after: text },
+    ]);
+  });
+
+  it.each([
+    ["uni:courses", "Logic, Databases", "Logic"],
+    ["ledger:roles", "Lead", "Author"],
+    ["ledger:keywords", "Rust, Kafka", "Kafka"],
+  ])("says what %s was reworded from and to", (itemId, before, after) => {
+    const { id } = createApplication(you, { company: "Stripe", role: "Engineer" });
+    updateApplication(agent, id, {
+      rewordings: [{ itemId, field: "text", text: after, baseText: before }],
+    });
+    expect(said(reviewApplication(you, id))).toEqual([{ title: "reworded this", before, after }]);
+  });
+
+  it("says what changed in each field of an entry and the place, with before and after", () => {
+    updateProfile(agent, (resume) => {
+      if (resume.basics.location) resume.basics.location.region = "West Yorkshire";
+      Object.assign(resume.education?.[0] ?? {}, {
+        url: "https://leeds.example",
+        courses: ["Logic"],
+      });
+      Object.assign(resume.projects?.[0] ?? {}, {
+        type: "application",
+        roles: ["Lead", "Author"],
+        keywords: ["Rust"],
+      });
+      return resume;
+    });
+
+    expect(said(reviewProfile(you))).toEqual(
+      expect.arrayContaining([
+        { title: "changed the region", before: "Yorkshire", after: "West Yorkshire" },
+        { title: "added the link of Leeds", before: "", after: "https://leeds.example" },
+        { title: "changed the courses of Leeds", before: "Logic, Databases", after: "Logic" },
+        { title: "changed the type of Ledger", before: "library", after: "application" },
+        { title: "changed the roles of Ledger", before: "Lead", after: "Lead, Author" },
+        { title: "changed the keywords of Ledger", before: "Rust, Kafka", after: "Rust" },
+      ])
+    );
+    expect(reviewProfile(you)).toHaveLength(6);
   });
 });

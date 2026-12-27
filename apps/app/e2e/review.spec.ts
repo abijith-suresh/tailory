@@ -86,7 +86,24 @@ const undoOneByOne = async (page: Page) => {
 };
 
 type Ids = Awaited<ReturnType<typeof profileIds>>;
+/** The ids of the list lines of a school and a project. */
+const listIds = ({ profile }: Ids) => {
+  const [, school] = profile.education;
+  const [project] = profile.projects;
+  return [`${school?.id}:courses`, `${project?.id}:roles`, `${project?.id}:keywords`];
+};
+
+/** Gives them courses, roles and keywords, which the seeded profile has none of. */
+const addLists = ({ profile }: Ids) => ({
+  change: [
+    { id: profile.education[1]?.id, fields: { courses: ["Algorithms", "Databases"] } },
+    { id: profile.projects[0]?.id, fields: { roles: ["Maintainer"], keywords: ["React"] } },
+  ],
+});
+
 type Write = {
+  /** The write is about an entry's lists, so the profile gets some. */
+  lists?: boolean;
   /** What it takes to get there, kept before the write under test. */
   first?: (ids: Ids) => Record<string, unknown>;
   input: (ids: Ids) => Record<string, unknown>;
@@ -184,6 +201,22 @@ const TAILOR_WRITES: Record<string, Write> = {
       ],
     }),
     says: "reworded 2 lines",
+  },
+  "leaves out each list of an entry": {
+    lists: true,
+    input: (ids) => ({ exclude: listIds(ids) }),
+    says: "left out 3",
+  },
+  "rewords each list of an entry": {
+    lists: true,
+    input: (ids) => ({
+      reword: listIds(ids).map((itemId, at) => ({
+        itemId,
+        field: "text",
+        text: ["Algorithms", "Author", "TypeScript, React"][at],
+      })),
+    }),
+    says: "reworded 3 lines",
   },
   "changes how it prints": {
     input: () => ({
@@ -317,8 +350,9 @@ for (const [command, writes] of [
 ] as const) {
   test.describe(`undoing what ${command} did`, () => {
     oncePerWidth();
-    for (const [what, { first, input, says }] of Object.entries(writes)) {
+    for (const [what, { lists, first, input, says }] of Object.entries<Write>(writes)) {
       test(what, async ({ page }) => {
+        if (lists) await claude("update-profile", addLists(await profileIds(agent)));
         const id = await newApplication(page, "Tidewater");
         const ids = await profileIds(agent);
         if (first) {
@@ -424,6 +458,40 @@ test("undoing a profile change keeps what the person edited since", async ({ pag
   await expect(page.getByLabel("Headline")).toHaveValue("My headline");
   await expect(page.getByLabel("City")).toHaveValue("Porto");
   await expect(page.getByLabel("Phone")).toHaveValue(PROFILE.basics.phone);
+});
+
+test("the popover stays where it is while an answer draws the page again", async ({ page }) => {
+  const id = await newApplication(page, "Tidewater");
+  const { work, bullet } = await profileIds(agent);
+  await claude("tailor-application", {
+    id,
+    exclude: ["Mentored", "Partnered"].map((start) => bullet(work("Cartwheel"), start)),
+  });
+  await openApplication(page, id);
+  const both = await marks(page).getAttribute("data-mark");
+  await marks(page).click();
+  const undo = popover(page).getByRole("button", { name: "Undo" });
+  // Pressing it waits until the popover has opened in full.
+  await undo.first().click({ trial: true });
+  await page.evaluate(() => {
+    const popover = document.querySelector(".change-pop") as HTMLElement;
+    const tops = new Set<number>();
+    const look = () => {
+      tops.add(Math.round(popover.getBoundingClientRect().top));
+      requestAnimationFrame(look);
+    };
+    look();
+    Object.assign(window, { popoverTops: () => [...tops] });
+  });
+  await undo.first().click();
+  await expect(undo).toHaveCount(1);
+  await expect(marks(page)).not.toHaveAttribute("data-mark", both as string);
+  await expect(page.locator(".sheet canvas").first()).toBeVisible();
+  const tops = () =>
+    page.evaluate(() => (window as unknown as { popoverTops: () => number[] }).popoverTops());
+  expect(await tops()).toHaveLength(1);
+  await undo.click();
+  await expect(bar(page)).toHaveCount(0);
 });
 
 test("marks at one spot share a tab, and every mark is in reach", async ({ page }) => {

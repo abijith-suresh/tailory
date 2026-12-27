@@ -1,7 +1,15 @@
-import { EMPTY_RESUME, normalizeResume, type ResumeSchema } from "@tailory/core";
+import { EMPTY_RESUME, normalizeResume, type ResumeSchema, TEMPLATE_IDS } from "@tailory/core";
 import { describe, expect, it } from "vitest";
 
+import { getApplicationPage } from "../server/application-page";
+import {
+  createApplication,
+  type DataContext,
+  replaceProfile,
+  updateApplication,
+} from "../server/data";
 import { renderPdf } from "../server/render";
+import { freshDatabase } from "../server/testing/database";
 import {
   boxesFor,
   findText,
@@ -181,4 +189,60 @@ describe("marks on a printed resume", () => {
     // The entry's title starts a run of its own.
     expect(placeSpot(index, { text: "Cartwheel", edge: "after", start: true })).not.toBeNull();
   });
+
+  // "Rust" prints first in the summary, and again in the project's description, before each list
+  // line that an agent rewords to it.
+  it.each(TEMPLATE_IDS)("marks each reworded list on its own line in %s", async (template) => {
+    const db = freshDatabase();
+    const you: DataContext = { db, actor: { kind: "user" } };
+    replaceProfile(you, {
+      ...structuredClone(EMPTY_RESUME),
+      basics: { ...EMPTY_RESUME.basics, name: "Ada", summary: "Rust first." },
+      education: [{ id: "uni", institution: "Leeds", courses: ["Logic"] }],
+      projects: [
+        {
+          id: "ledger",
+          name: "Ledger",
+          roles: ["Lead"],
+          entity: "Acme",
+          description: "Rust all the way.",
+          keywords: ["Go"],
+        },
+      ],
+    });
+    const { id } = createApplication(you, { company: "Stripe", role: "Engineer" });
+    updateApplication(you, id, { templateId: template });
+    updateApplication({ db, actor: { kind: "agent", client: "Claude" } }, id, {
+      rewordings: [
+        { itemId: "uni:courses", field: "text", text: "Rust", baseText: "Logic" },
+        { itemId: "ledger:roles", field: "text", text: "Rust", baseText: "Lead" },
+        { itemId: "ledger:keywords", field: "text", text: "Rust", baseText: "Go" },
+      ],
+    });
+
+    const page = await getApplicationPage(you, id);
+    const runs = await readRuns(new Uint8Array(Buffer.from(page?.pdf ?? "", "base64")));
+    const index = indexRuns(runs);
+    const marked = (itemId: string) => {
+      const item = page?.review.find((other) => other.wording?.itemId === itemId);
+      const place = item?.spot && placeSpot(index, item.spot);
+      const [box] = place?.kind === "line" ? place.boxes : [];
+      const line = runs.find((one) => Math.abs(one.top - (box?.top ?? -1)) < 0.001);
+      return { line: line?.text, top: box?.top ?? 0 };
+    };
+
+    expect(marked("uni:courses").line).toBe("Courses: Rust");
+    expect(marked("ledger:roles").line).toBe(
+      template === "minimal" ? "Ledger - Rust · Acme" : "Rust · Acme"
+    );
+    const described = runs.find((one) => one.text === "Rust all the way.");
+    expect(marked("ledger:keywords").line).toBe("Rust");
+    expect(marked("ledger:keywords").top).toBeGreaterThan(described?.top ?? 1);
+  });
+});
+
+it("finds a reworded link as it prints, without its scheme", () => {
+  const index = indexRuns([run("github.com/maya/ledger", 0, 0.1)]);
+  const spot = { text: "https://github.com/maya/ledger/", edge: "on", start: false } as const;
+  expect(placeSpot(index, spot)?.kind).toBe("line");
 });

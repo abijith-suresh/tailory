@@ -5,14 +5,14 @@
 
 import {
   type Application,
-  BASICS_ITEM_ID,
-  ENTRY_SECTIONS,
   type FitTrailStep,
   indexProfileItems,
   normalizeApplication,
   RESUME_SECTION_KEYS,
   type ResumeSchema,
   sameText,
+  tidyWording,
+  writeProfileText,
 } from "@tailory/core";
 import { z } from "zod";
 
@@ -102,6 +102,7 @@ export const previewTailor = async (
 /** The fields a line can be reworded in from Tailor and saved back to the profile. */
 const PROFILE_FIELDS: Record<string, readonly string[]> = {
   highlight: ["text"],
+  list: ["text"],
   basics: ["label", "summary"],
 };
 
@@ -131,22 +132,13 @@ export const rewordInProfile = (
   }
 
   const before = (item.values as Record<string, unknown>)[field];
-  if (typeof before !== "string" || !sameText(before, text)) {
+  // A list is kept as its parts, so compare and save it as it will read back.
+  const words = tidyWording(item, text);
+  if (typeof before !== "string" || !sameText(before, words)) {
     updateProfile(
       ctx,
       (profile) => {
-        if (itemId === BASICS_ITEM_ID) {
-          profile.basics[field as "label" | "summary"] = text;
-          return profile;
-        }
-        for (const section of ENTRY_SECTIONS) {
-          for (const entry of (profile[section] ?? []) as {
-            highlights?: { id: string; text: string }[];
-          }[]) {
-            const line = entry.highlights?.find((highlight) => highlight.id === itemId);
-            if (line) line.text = text;
-          }
-        }
+        writeProfileText(profile, itemId, field, words);
         return profile;
       },
       `Reworded ${quote(typeof before === "string" ? before : text)} from tailoring`
@@ -157,7 +149,7 @@ export const rewordInProfile = (
     type: "reword",
     itemId,
     field,
-    text,
+    text: words,
   });
   if (!dropped.ok) return dropped;
   return { ok: true, value: undefined };

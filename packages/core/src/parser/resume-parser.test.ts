@@ -298,6 +298,38 @@ Senior Engineer
     });
   });
 
+  it.each(["2:1", "1st"])("leaves a grade of %s whole", async (grade) => {
+    const result = await parseResume(`
+JANE DOE
+
+EDUCATION
+University of Technology
+BSc Computer Science
+Grade: ${grade}
+2014 - 2018
+`);
+
+    const school = result.data.education?.[0];
+    expect(school?.score ?? "").toBe("");
+    expect(school?.area).toContain(`Grade: ${grade}`);
+  });
+
+  it.each([
+    ["Grade: 85%", "85%"],
+    ["GPA: 3.8/4.0.", "3.8/4.0"],
+    ["GPA 3.8", "3.8"],
+  ])("reads the score in %s", async (written, score) => {
+    const result = await parseResume(`
+JANE DOE
+
+EDUCATION
+University of Technology
+${written}
+`);
+
+    expect(result.data.education?.[0]?.score).toBe(score);
+  });
+
   it("extracts GPA and keeps it out of other education fields", async () => {
     const result = await parseResume(`
 JANE DOE

@@ -2,19 +2,17 @@ import type { PdfMargin, ResumeDesignSettings } from "../resume/design.ts";
 import type { ResumeSectionKey } from "../types/application.ts";
 import type { TemplateId } from "../types/template.ts";
 
-export interface ResumeContactItem {
+/** Text that prints, and where it leads when clicked. */
+export interface ResumeLink {
   link?: string;
   text: string;
 }
 
 export interface ResumeHeaderModel {
-  contactItems?: ResumeContactItem[];
-  contactLine?: string;
-  contactSeparator?: string;
+  contactItems?: ResumeLink[];
   dividerAfter?: boolean;
   label?: string;
   name: string;
-  urlLine?: string;
 }
 
 export interface ResumeEntryModel {
@@ -23,12 +21,15 @@ export interface ResumeEntryModel {
   itemId?: string;
   bullets?: string[];
   details?: string[];
-  link?: string;
+  /** An address printed under the entry. */
+  address?: ResumeLink;
   meta?: string;
   spacerAfter?: number;
   subtitle?: string;
   subtitleMode?: "inline" | "stacked";
   title: string;
+  /** Where the title leads when clicked. */
+  titleLink?: string;
 }
 
 export interface ResumeSectionModel {

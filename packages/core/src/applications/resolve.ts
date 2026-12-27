@@ -9,9 +9,11 @@ import {
   type ItemKind,
   indexProfileItems,
   isRewordableField,
+  listLines,
   type ProfileItem,
   readProfileText,
   SUMMARY_KEY,
+  splitList,
 } from "./items.ts";
 
 type Wording = Map<string, Map<string, string>>;
@@ -35,6 +37,21 @@ function reword<T extends object>(item: T, itemId: string, kind: ItemKind, wordi
     if (isRewordableField(kind, field)) reworded[field] = text;
   }
   return reworded as T;
+}
+
+/** An entry with its list lines as the application has them: left out, or reworded. */
+function resolveLists<T extends { id: string }>(
+  section: string,
+  entry: T,
+  excluded: Set<string>,
+  wording: Wording
+): T {
+  const resolved = { ...entry } as Record<string, unknown>;
+  for (const { id, field } of listLines(section, entry)) {
+    const text = excluded.has(id) ? "" : wording.get(id)?.get("text");
+    if (text !== undefined) resolved[field] = splitList(text);
+  }
+  return resolved as T;
 }
 
 function resolveHighlights(
@@ -120,7 +137,8 @@ export function resolveApplication(
     resume[section] = entries
       .filter((entry) => !excluded.has(entry.id))
       .map((entry) => {
-        const reworded = reword(entry, entry.id, section, wording);
+        const worded = reword(entry, entry.id, section, wording);
+        const reworded = resolveLists(section, worded, excluded, wording);
         return "highlights" in entry
           ? { ...reworded, highlights: resolveHighlights(entry.highlights, excluded, wording) }
           : reworded;

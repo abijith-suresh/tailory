@@ -1,4 +1,4 @@
-import { createId, isPresent, PRESENT } from "@tailory/core";
+import { createId, isPresent, PRESENT, splitList } from "@tailory/core";
 import { For, Match, Switch as Pick, snapshot } from "solid-js";
 
 import { toast } from "../../lib/toast";
@@ -9,7 +9,7 @@ import { LinkField } from "../LinkField";
 import { MonthPicker } from "../MonthPicker";
 import { Select } from "../Select";
 import { Switch } from "../Switch";
-import { type Entry, type FieldSpec, FLUENCY, parseList, type SectionSpec, text } from "./sections";
+import { type Entry, type FieldSpec, FLUENCY, type SectionSpec, text } from "./sections";
 
 export type EntryChange = (update: (entry: Entry) => void) => void;
 
@@ -71,7 +71,7 @@ export function EntryForm(props: EntryFormProps) {
               autocomplete="off"
               value={Array.isArray(value(spec.key)) ? (value(spec.key) as string[]).join(", ") : ""}
               onChange={(event) => {
-                const list = parseList(event.currentTarget.value);
+                const list = splitList(event.currentTarget.value);
                 event.currentTarget.value = list.join(", ");
                 set(spec.key, list);
               }}

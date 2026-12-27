@@ -1,3 +1,4 @@
+import { COUNTRY_CODES } from "../resume/countries.ts";
 import { toHighlights } from "../resume/ids.ts";
 import type {
   ResumeAward,
@@ -104,18 +105,6 @@ function splitIntoSections(text: string): Record<string, string> {
 }
 
 // ─── Places ────────────────────────────────────────────────────────────────
-
-const COUNTRY_CODES: Record<string, string> = {
-  australia: "AU",
-  canada: "CA",
-  france: "FR",
-  germany: "DE",
-  india: "IN",
-  uk: "GB",
-  "united kingdom": "GB",
-  "united states": "US",
-  usa: "US",
-};
 
 /** Every country by its English name. */
 const COUNTRIES = new Set(
@@ -431,7 +420,7 @@ function parseVolunteer(text: string): ResumeVolunteer[] {
 }
 
 const SCORE_PATTERNS = [
-  /\b(?:cgpa|gpa|score)\b\s*[:=-]?\s*(\d{1,3}(?:\.\d{1,2})?(?:\s*\/\s*\d{1,3}(?:\.\d{1,2})?)?%?)/i,
+  /\b(?:cgpa|gpa|score|grade(?=\s*:))\b\s*[:=-]?\s*(\d{1,3}(?:\.\d{1,2})?(?:\s*\/\s*\d{1,3}(?:\.\d{1,2})?)?%?)(?![\w:])/i,
   /(\d{1,3}(?:\.\d{1,2})?(?:\s*\/\s*\d{1,3}(?:\.\d{1,2})?)?%?)\s*(?:cgpa|gpa)\b/i,
 ];
 

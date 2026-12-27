@@ -111,7 +111,7 @@ export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
     props.edit((draft) => {
       draft.basics[key] = value;
     });
-  const setLocation = (key: "city" | "countryCode", value: string | undefined) =>
+  const setLocation = (key: "city" | "region" | "countryCode", value: string | undefined) =>
     props.edit((draft) => {
       draft.basics.location ??= {};
       draft.basics.location[key] = value ?? "";
@@ -171,6 +171,14 @@ export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
           />
         </div>
         <div class="entry-form__cell">
+          <Field
+            label="Region"
+            autocomplete="address-level1"
+            value={basics().location?.region ?? ""}
+            onInput={(event) => setLocation("region", event.currentTarget.value)}
+          />
+        </div>
+        <div class="entry-form__cell">
           <CountryPicker
             value={basics().location?.countryCode || undefined}
             onChange={(code) => setLocation("countryCode", code)}
@@ -204,6 +212,11 @@ function Links(props: {
   const fieldId = (id: string) => `link-${id}`;
   const focusSoon = (elementId: string) =>
     requestAnimationFrame(() => document.getElementById(elementId)?.focus());
+  // An imported link may name a network and a username in place of an address.
+  const byName = ({ network, username }: { network?: string; username?: string }) =>
+    username?.trim() ? [network?.trim(), username.trim()].filter(Boolean).join(": ") : "";
+  // Its network's name, to put back when a typed address is taken out again.
+  const networks = new Map<string, string>();
 
   const remove = (id: string) => {
     const at = links().findIndex((item) => item.id === id);
@@ -215,9 +228,10 @@ function Links(props: {
     props.checks.left(fieldId(id), undefined);
     focusSoon("add-link");
     // An empty link holds nothing to get back.
-    if (!removed.url?.trim()) return;
-    const site = siteFromUrl(removed.url);
-    toast(site?.known ? `Removed the ${site.label} link` : `Removed ${removed.url.trim()}`, {
+    const held = removed.url?.trim() || byName(removed);
+    if (!held) return;
+    const site = siteFromUrl(removed.url ?? "");
+    toast(site?.known ? `Removed the ${site.label} link` : `Removed ${held}`, {
       action: {
         label: "Undo",
         run: () => {
@@ -243,7 +257,7 @@ function Links(props: {
                 id={fieldId(link().id)}
                 label={`Link ${index() + 1}`}
                 class="basics-links__field"
-                placeholder="https://"
+                placeholder={byName(link()) || "https://"}
                 value={link().url ?? ""}
                 error={props.checks.error(fieldId(link().id))}
                 onInput={(value) => {
@@ -251,8 +265,9 @@ function Links(props: {
                   props.edit((draft) => {
                     const item = draft.basics.profiles?.find((p) => p.id === id);
                     if (!item) return;
+                    if (item.username && !networks.has(id)) networks.set(id, item.network ?? "");
                     item.url = value;
-                    item.network = siteFromUrl(value)?.network ?? "";
+                    item.network = siteFromUrl(value)?.network ?? networks.get(id) ?? "";
                   });
                   props.checks.typed(fieldId(id), linkProblem(value));
                 }}
