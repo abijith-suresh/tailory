@@ -316,7 +316,10 @@ export function SideNav(props: SideNavProps) {
   onSettled(() => {
     const link = current();
     if (nav && link && nav.scrollWidth > nav.clientWidth) {
-      nav.scrollLeft = link.offsetLeft - nav.clientWidth / 2 + link.offsetWidth / 2;
+      // By where they are on the screen: a link's offset is counted from its own row.
+      const box = link.getBoundingClientRect();
+      const middle = nav.getBoundingClientRect().left + nav.clientWidth / 2;
+      nav.scrollLeft += box.left + box.width / 2 - middle;
     }
   });
 

@@ -80,9 +80,9 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator("#pane-title")).toHaveText("Experience");
 });
 
-test("the header links back, and the sidebar counts what each section keeps", async ({ page }) => {
+test("the header links back, and the sidebar lists what there is to tailor", async ({ page }) => {
   const back = page.locator(".bar__back");
-  await expect(page.locator(".pane--side .bar")).toHaveText(
+  await expect(page.locator(".pane--side .bar__text")).toHaveText(
     "Northwind PaymentsStaff frontend engineer"
   );
   await expect(back).toHaveAttribute("href", tailorUrl.replace(/\/tailor$/, ""));
@@ -90,14 +90,13 @@ test("the header links back, and the sidebar counts what each section keeps", as
     "Job",
     "Basics",
     "Summary",
-    "Experience4/4",
-    "Projects3/3",
-    "Education2/2",
-    "Volunteer1/1",
-    "Awards1/1",
-    "Certifications",
-    "Skills3/3",
-    "Languages3/3",
+    "Experience",
+    "Projects",
+    "Education",
+    "Volunteer",
+    "Awards",
+    "Skills",
+    "Languages",
   ]);
 
   // The job description is a panel on every section, and its own item.

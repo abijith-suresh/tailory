@@ -376,7 +376,8 @@ test.describe("a website", () => {
 
 test("an empty section has one add button", async ({ page }) => {
   await importResume(page);
-  await openSection(page, "Certifications");
+  // Nothing is in it, so the side bar doesn't list it: its address opens it all the same.
+  await page.goto("/profile?sec=certificates");
   await expect(page.getByRole("button", { name: "Add certificate" })).toHaveCount(1);
 });
 
