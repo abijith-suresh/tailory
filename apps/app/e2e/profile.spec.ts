@@ -136,6 +136,7 @@ test("keeps the spaces typed in every text field of an entry, across a save", as
   test.setTimeout(60_000);
   await openSection(page, "Experience");
   await page.getByRole("button", { name: /Frontend engineer Fernway/ }).click();
+  await page.locator(".entry-row__body summary").click();
   const typed = page.locator(".entry-form__grid").getByRole("textbox", {
     name: /^(Role|Company|Location|About the company|Summary)$/,
   });
@@ -225,15 +226,16 @@ test("a row opens in place to edit, and Remove has Undo", async ({ page }) => {
 });
 
 test("removing a link or a line has Undo, which puts it back where it was", async ({ page }) => {
+  // The third link is a site of her own, which the Website field holds.
   const links = page.locator(".basics-links__field input");
-  await expect(links).toHaveCount(3);
-  await page.getByRole("button", { name: "Remove GitHub" }).click();
   await expect(links).toHaveCount(2);
+  await page.getByRole("button", { name: "Remove GitHub" }).click();
+  await expect(links).toHaveCount(1);
   // The import's toast may still be on its way out.
   const toast = page.locator(".toast:not([data-leaving])");
   await expect(toast).toContainText("Removed the GitHub link");
   await toast.getByRole("button", { name: "Undo" }).click();
-  await expect(links).toHaveCount(3);
+  await expect(links).toHaveCount(2);
   await expect(links.first()).toHaveValue("https://github.com/mayafernandes");
   await expect(page.locator(".basics-links__field .link-input__site").first()).toHaveText("GitHub");
 

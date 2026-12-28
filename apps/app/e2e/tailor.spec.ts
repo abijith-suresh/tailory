@@ -87,7 +87,7 @@ test("the header links back, and the sidebar counts what each section keeps", as
     "Job",
     "Basics",
     "Summary",
-    "Work4/4",
+    "Experience4/4",
     "Projects3/3",
     "Education2/2",
     "Volunteering1/1",
