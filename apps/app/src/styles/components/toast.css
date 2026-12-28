@@ -21,13 +21,11 @@
     min-height: 2.75rem;
     max-width: 100%;
     padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
-    border-radius: var(--radius-xl);
+    border-radius: var(--radius-lg);
     background: var(--color-toast);
     color: var(--color-on-toast);
     box-shadow: var(--shadow-lift);
-    font-size: var(--text-sm);
-    line-height: var(--text-sm--lh);
-    font-weight: var(--weight-medium);
+    font: var(--type-ui);
     pointer-events: auto;
     transition:
       opacity var(--duration-enter) var(--ease-out),
@@ -66,13 +64,12 @@
 
   .toast__action {
     flex: none;
-    height: 2rem;
-    padding-inline: 0.625rem;
+    height: var(--control-height-small);
+    padding-inline: var(--space-3);
     border: 0;
     border-radius: var(--radius-md);
     background: transparent;
     color: var(--color-toast-action);
-    font-size: var(--text-sm);
     font-weight: var(--weight-bold);
     cursor: pointer;
     transition:
@@ -87,11 +84,11 @@
   }
 
   .toast__action:hover {
-    background: light-dark(rgb(255 255 255 / 0.1), rgb(0 0 0 / 0.07));
+    background: var(--color-toast-hover);
   }
 
   .toast__action:active {
-    background: light-dark(rgb(255 255 255 / 0.16), rgb(0 0 0 / 0.12));
+    background: var(--color-toast-press);
     translate: 0 var(--motion-press-y);
     --press-transition: translate var(--duration-press) var(--ease-out);
   }
@@ -105,8 +102,8 @@
     flex: none;
     display: grid;
     place-items: center;
-    width: 2rem;
-    height: 2rem;
+    width: var(--control-height-small);
+    height: var(--control-height-small);
     border: 0;
     border-radius: var(--radius-md);
     background: transparent;
@@ -117,7 +114,7 @@
 
   .toast__close:hover {
     opacity: 1;
-    background: light-dark(rgb(255 255 255 / 0.1), rgb(0 0 0 / 0.07));
+    background: var(--color-toast-hover);
   }
 
   .toast__close svg {
@@ -125,16 +122,18 @@
     height: 0.875rem;
   }
 
-  @media (max-width: 40rem) {
+  /* Phones: nearer the edge, and clear of the fixed bottom action. */
+  @media (max-width: 45rem) {
     .toaster {
       bottom: max(var(--space-4), env(safe-area-inset-bottom));
     }
-  }
 
-  /* Lift the toaster clear of fixed bottom actions on phones. */
-  @media (max-width: 45rem) {
     body:has(.section-editor:not([data-preview-open]) .section-editor__fab) .toaster {
-      bottom: calc(max(var(--space-4), env(safe-area-inset-bottom)) + 3rem + var(--space-3));
+      bottom: calc(
+        max(var(--space-4), env(safe-area-inset-bottom)) +
+        var(--control-height) +
+        var(--space-4)
+      );
     }
   }
 }

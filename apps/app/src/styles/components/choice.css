@@ -6,7 +6,7 @@
     display: grid;
     grid-template-columns: auto 1fr;
     align-items: start;
-    column-gap: 0.625rem;
+    column-gap: var(--space-2);
   }
 
   .checkbox__input {
@@ -16,7 +16,7 @@
     place-content: center;
     width: 1.125rem;
     height: 1.125rem;
-    margin: 0.1875rem 0 0;
+    margin: 1px 0 0;
     border: 1.5px solid var(--color-control-border);
     border-radius: var(--radius-sm);
     background: var(--color-surface);
@@ -40,8 +40,8 @@
 
   @media (pointer: coarse) {
     .checkbox__input::before {
-      width: 2.75rem;
-      height: 2.75rem;
+      width: var(--control-height);
+      height: var(--control-height);
     }
   }
 
@@ -79,8 +79,7 @@
   }
 
   .checkbox__label {
-    font-size: var(--text-sm);
-    line-height: 1.5rem;
+    font: var(--type-ui);
     cursor: pointer;
   }
 
@@ -100,9 +99,8 @@
     position: relative;
     display: inline-flex;
     align-items: center;
-    gap: 0.625rem;
-    font-size: var(--text-sm);
-    line-height: var(--text-sm--lh);
+    gap: var(--space-2);
+    font: var(--type-ui);
     cursor: pointer;
     user-select: none;
   }
@@ -121,9 +119,8 @@
   }
 
   .switch--small {
-    gap: 0.375rem;
+    gap: var(--space-2);
     color: var(--color-fg-muted);
-    font-size: var(--text-xs);
   }
 
   .switch__input {
@@ -137,7 +134,7 @@
     width: var(--switch-w);
     height: var(--switch-h);
     margin: 0;
-    border-radius: 999px;
+    border-radius: var(--radius-round);
     background: var(--color-control-border);
     cursor: pointer;
     transition: background-color var(--duration-hover) var(--ease-out);
@@ -156,9 +153,9 @@
     left: 2px;
     width: calc(var(--switch-h) - 4px);
     height: calc(var(--switch-h) - 4px);
-    border-radius: 50%;
-    background: #ffffff;
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+    border-radius: var(--radius-round);
+    background: var(--color-knob);
+    box-shadow: 0 1px 2px var(--color-shadow-deep);
     transform-origin: left center;
     transition:
       translate var(--duration-move) var(--ease-spring),
@@ -197,7 +194,7 @@
     margin: 0;
     padding: 3px;
     border: 1px solid var(--color-line);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-md);
     background: var(--color-canvas-deep);
     min-inline-size: 0;
   }
@@ -206,13 +203,11 @@
     position: relative;
     display: inline-flex;
     align-items: center;
-    height: 1.875rem;
+    height: var(--control-height-small);
     padding-inline: var(--space-3);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-sm);
     color: var(--color-fg-muted);
-    font-size: var(--text-xs);
-    line-height: 1;
-    font-weight: var(--weight-semibold);
+    font: var(--type-ui);
     white-space: nowrap;
     cursor: pointer;
     user-select: none;
@@ -255,8 +250,7 @@
 
   @media (max-width: 45rem) {
     .segmented__option {
-      min-width: 2.75rem;
-      height: 2.75rem;
+      min-width: var(--control-height-small);
       justify-content: center;
     }
   }

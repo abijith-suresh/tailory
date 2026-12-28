@@ -4,7 +4,7 @@
   .settings {
     display: grid;
     grid-template-columns: 12.5rem minmax(0, 1fr);
-    gap: var(--space-10);
+    gap: var(--space-8);
     align-items: start;
     max-width: 65rem;
     margin-inline: auto;
@@ -12,15 +12,13 @@
 
   .settings__nav {
     position: sticky;
-    top: calc(var(--header-height) + var(--space-7));
+    top: calc(var(--header-height) + var(--space-6));
   }
 
   .settings__heading {
-    margin: 0 0 var(--space-3) 0.625rem;
-    font-size: var(--text-heading-6);
-    line-height: var(--text-heading-6--lh);
+    margin: 0 0 var(--space-3) var(--space-3);
+    font: var(--type-title);
     letter-spacing: -0.015em;
-    font-weight: var(--weight-bold);
   }
 
   .settings__pane {
@@ -29,11 +27,9 @@
   }
 
   .settings__title {
-    margin-bottom: var(--space-5);
-    font-size: var(--text-heading-5);
-    line-height: var(--text-heading-5--lh);
+    margin-bottom: var(--space-4);
+    font: var(--type-heading);
     letter-spacing: -0.025em;
-    font-weight: var(--weight-bold);
   }
 
   .settings__text {
@@ -44,7 +40,7 @@
   /* A card of rows: a name and a line about it, with its control at the end. */
   .settings-rows {
     border: 1px solid var(--color-line);
-    border-radius: var(--radius-2xl);
+    border-radius: var(--radius-lg);
     background: var(--color-surface);
   }
 
@@ -53,7 +49,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-4);
-    padding: var(--space-4) var(--space-5);
+    padding: var(--space-4);
   }
 
   .settings-rows > * + * {
@@ -62,21 +58,19 @@
 
   .settings-row__text {
     display: grid;
-    gap: 0.125rem;
+    gap: 2px;
     flex: 1;
     min-width: min(100%, 12.5rem);
   }
 
   .settings-row__name {
-    font-size: var(--text-md);
-    line-height: var(--text-md--lh);
-    font-weight: var(--weight-semibold);
+    font: var(--type-body);
+    font-weight: var(--weight-bold);
   }
 
   .settings-row__desc {
     color: var(--color-fg-muted);
-    font-size: var(--text-sm);
-    line-height: var(--text-sm--lh);
+    font: var(--type-ui);
   }
 
   .settings-row--danger .settings-row__name {
@@ -87,7 +81,8 @@
     min-width: 0;
     overflow-wrap: anywhere;
     color: var(--color-fg-muted);
-    font-size: var(--text-sm);
+    font: var(--type-ui);
+    font-family: var(--font-mono);
   }
 
   .settings-path {
@@ -101,7 +96,8 @@
   .settings-path code {
     min-width: 0;
     overflow-wrap: anywhere;
-    font-size: var(--text-sm);
+    font: var(--type-ui);
+    font-family: var(--font-mono);
   }
 
   .confirm-dialog__text {
@@ -138,7 +134,7 @@
   @media (max-width: 45rem) {
     .settings {
       grid-template-columns: minmax(0, 1fr);
-      gap: var(--space-5);
+      gap: var(--space-4);
     }
 
     .settings__nav {
@@ -152,10 +148,6 @@
       overflow: hidden;
       clip-path: inset(50%);
       white-space: nowrap;
-    }
-
-    .settings-row {
-      padding: var(--space-4);
     }
   }
 }

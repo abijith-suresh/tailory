@@ -64,9 +64,8 @@
     min-height: 100dvh;
     background: var(--color-canvas);
     color: var(--color-fg);
+    font: var(--type-body);
     font-family: var(--font-sans);
-    font-size: var(--text-md);
-    line-height: var(--text-md--lh);
     letter-spacing: -0.008em;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -80,24 +79,19 @@
   }
 
   h1 {
-    font-size: var(--text-title);
-    line-height: var(--text-title--lh);
+    font: var(--type-title);
     letter-spacing: -0.03em;
-    font-weight: var(--weight-bold);
   }
 
   h2 {
-    font-size: var(--text-heading-6);
-    line-height: var(--text-heading-6--lh);
+    font: var(--type-heading);
     letter-spacing: -0.015em;
-    font-weight: var(--weight-bold);
   }
 
   h3 {
-    font-size: var(--text-md);
-    line-height: 1.25rem;
+    font: var(--type-body);
+    font-weight: var(--weight-bold);
     letter-spacing: -0.01em;
-    font-weight: var(--weight-semibold);
   }
 
   p {
@@ -121,7 +115,6 @@
   code,
   kbd {
     font-family: var(--font-mono);
-    font-size: 0.9em;
     letter-spacing: 0;
   }
 

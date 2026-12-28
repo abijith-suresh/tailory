@@ -8,13 +8,12 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2) var(--space-3);
-    padding: var(--space-2) var(--space-2) var(--space-2) 0.875rem;
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
     border: 1px solid var(--color-line);
-    border-radius: var(--radius-xl);
+    border-radius: var(--radius-lg);
     background: var(--color-surface);
     box-shadow: 0 6px 20px -14px var(--color-shadow-deep);
-    font-size: var(--text-sm);
-    line-height: var(--text-sm--lh);
+    font: var(--type-ui);
   }
 
   .stage-bar__text {
@@ -30,12 +29,12 @@
 
   .stage-bar__text b {
     color: var(--color-fg);
-    font-weight: var(--weight-semibold);
+    font-weight: var(--weight-bold);
   }
 
   .stage-bar__over {
     color: var(--color-over);
-    font-weight: var(--weight-semibold);
+    font-weight: var(--weight-bold);
   }
 
   /* Three rows and a half, then it scrolls: however many wait, what they are about stays in view. */
@@ -62,14 +61,13 @@
     gap: var(--space-2);
     align-items: center;
     max-width: 100%;
-    min-height: 1.75rem;
+    min-height: var(--control-height-small);
     padding: var(--space-1) var(--space-3);
     border: 1px dashed color-mix(in srgb, var(--color-primary) 70%, transparent);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-md);
     background: var(--color-surface);
     color: var(--color-fg-muted);
-    font-size: var(--text-xs);
-    line-height: var(--text-xs--lh);
+    font: var(--type-ui);
     white-space: nowrap;
     cursor: pointer;
   }
@@ -82,16 +80,12 @@
   .stage-missing__item b {
     flex: none;
     color: var(--color-primary);
-    font-weight: var(--weight-semibold);
+    font-weight: var(--weight-bold);
   }
 
   @media (pointer: coarse) {
     .stage-missing {
       max-height: 8.25rem;
-    }
-
-    .stage-missing__item {
-      min-height: 2.75rem;
     }
   }
 
@@ -108,14 +102,13 @@
     gap: var(--space-3);
     width: min(21.25rem, calc(100vw - var(--space-4)));
     margin: 0;
-    padding: 0.875rem;
+    padding: var(--space-4);
     border: 1px solid var(--color-line);
-    border-radius: var(--radius-xl);
+    border-radius: var(--radius-lg);
     background: var(--color-surface);
     color: var(--color-fg);
     box-shadow: var(--shadow-popover);
-    font-size: var(--text-sm);
-    line-height: var(--text-sm--lh);
+    font: var(--type-ui);
     max-height: min(24rem, 60dvh);
     opacity: 0;
     translate: 0 var(--motion-drop);
@@ -161,13 +154,12 @@
   .change-pop__meta,
   .change-pop__title {
     color: var(--color-fg-muted);
-    font-size: var(--text-xs);
-    line-height: var(--text-xs--lh);
+    font: var(--type-ui);
   }
 
   .change-pop__meta b {
     color: var(--color-fg);
-    font-weight: var(--weight-semibold);
+    font-weight: var(--weight-bold);
   }
 
   /* Elsewhere a click outside closes it, and there is an outside to click. */
@@ -193,12 +185,11 @@
   }
 
   .change-pop__was {
-    padding: var(--space-2) 0.625rem;
+    padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-md);
     background: var(--color-canvas);
     color: var(--color-fg-muted);
-    font-size: var(--text-xs);
-    line-height: var(--text-xs--lh);
+    font: var(--type-ui);
     overflow-wrap: anywhere;
     white-space: pre-line;
   }
@@ -211,7 +202,7 @@
     display: block;
     margin-bottom: 2px;
     color: var(--color-fg-subtle);
-    font-size: var(--text-3xs);
+    font: var(--type-note);
     font-weight: var(--weight-bold);
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -229,19 +220,18 @@
 
   .clash__name {
     margin-bottom: var(--space-2);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-semibold);
+    font: var(--type-ui);
+    font-weight: var(--weight-bold);
   }
 
   .change-pop__edit {
     width: 100%;
     min-height: 5rem;
-    font-size: var(--text-sm);
   }
 
   .change-pop__actions {
     display: flex;
-    gap: 0.375rem;
+    gap: var(--space-2);
   }
 
   .change-pop__actions .button--primary {
@@ -255,12 +245,7 @@
 
     .change-pop__close {
       display: inline-flex;
-      margin: -0.5rem -0.5rem -0.5rem auto;
-    }
-
-    .stage-bar {
-      font-size: var(--text-xs);
-      line-height: var(--text-xs--lh);
+      margin: calc(var(--space-2) * -1) calc(var(--space-2) * -1) calc(var(--space-2) * -1) auto;
     }
 
     .stage-bar__text {
