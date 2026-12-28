@@ -31,30 +31,12 @@
     justify-items: center;
     gap: var(--space-4);
     min-width: 0;
+    --over-top: calc(var(--header) + var(--bar));
   }
 
-  /*
-   * The bars stick under the page's bar as one solid block: the canvas fills the space above them
-   * and between them, so the page never shows through while it scrolls underneath.
-   */
+  /* Over the page's own gap, so that the page starts as far under the bars as in an editor. */
   .stage__bars {
-    position: sticky;
-    top: calc(var(--header) + var(--bar));
-    z-index: var(--layer-stuck);
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-2);
-    width: min(100%, var(--sheet));
-    padding-bottom: var(--space-2);
-    background: var(--color-canvas);
-    /* Wider than the page too, over the margin marks that sit just outside its edge. */
-    box-shadow:
-      calc(var(--space-4) * -1) 0 0 var(--color-canvas),
-      var(--space-4) 0 0 var(--color-canvas);
-  }
-
-  .stage__bars:not(:has(.stage-bar)) {
-    display: none;
+    margin-bottom: calc(var(--space-4) * -1);
   }
 
   .sent-note {
@@ -221,9 +203,9 @@
   }
 
   @media (max-width: 45rem) {
-    /* The page has the screen to itself: the bar scrolls away with what is above it. */
-    .stage__bars {
-      position: static;
+    /* The page's bar scrolls away. */
+    .stage {
+      --over-top: var(--header);
     }
 
     .posting-link {

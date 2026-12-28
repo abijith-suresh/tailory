@@ -1,4 +1,3 @@
-import type { JSX } from "@solidjs/web";
 import { createId, type ResumeSchema } from "@tailory/core";
 import { createEffect, createSignal, createStore, For, Show, snapshot } from "solid-js";
 
@@ -29,7 +28,7 @@ import {
 export type Edit = (change: (draft: ResumeSchema) => void) => void;
 
 /** Name, headline, contact details and links. Every field saves as you type. */
-export function BasicsPane(props: { resume: ResumeSchema; edit: Edit; above?: JSX.Element }) {
+export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
   const basics = () => props.resume.basics;
   const set = (key: "name" | "label" | "email" | "phone" | "url", value: string) =>
     props.edit((draft) => {
@@ -69,7 +68,7 @@ export function BasicsPane(props: { resume: ResumeSchema; edit: Edit; above?: JS
   };
 
   return (
-    <SectionPane title="Basics" above={props.above}>
+    <SectionPane title="Basics">
       <div class="entry-form__grid">
         <div class="entry-form__cell entry-form__cell--wide">
           <Field
@@ -275,14 +274,9 @@ function Links(props: {
 }
 
 /** The summary: one text box that grows with its text. */
-export function SummaryPane(props: {
-  resume: ResumeSchema;
-  edit: Edit;
-  moves: SectionMoves;
-  above?: JSX.Element;
-}) {
+export function SummaryPane(props: { resume: ResumeSchema; edit: Edit; moves: SectionMoves }) {
   return (
-    <SectionPane title="Summary" moves={props.moves} above={props.above}>
+    <SectionPane title="Summary" moves={props.moves}>
       <TextArea
         label="Summary"
         data-path="resume/basics/summary"
@@ -304,8 +298,6 @@ type ListPaneProps = {
   resume: ResumeSchema;
   edit: Edit;
   moves: SectionMoves;
-  /** What agents changed here, over the section. */
-  above?: JSX.Element;
   /** The entry open for editing, if any. */
   open: string | null;
   onOpen: (id: string | null) => void;
@@ -488,7 +480,6 @@ export function ListPane(props: ListPaneProps) {
           </Button>
         </Show>
       }
-      above={props.above}
     >
       <Show
         when={rows().length > 0}

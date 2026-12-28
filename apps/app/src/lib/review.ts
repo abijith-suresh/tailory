@@ -40,6 +40,12 @@ export const reviewers = (items: readonly Pick<ReviewItem, "who">[]) => listWord
 
 export const possessive = (who: string) => `${who}${who.endsWith("s") ? "’" : "’s"}`;
 
+/** What `items` did, for a screen reader: "Claude Code reworded: Led…", or a count and each. */
+export const describeChanges = (items: readonly Pick<ReviewItem, "who" | "label">[]) => {
+  const said = items.map((item) => `${listWords(item.who)} ${item.label}`);
+  return said.length === 1 ? (said[0] as string) : `${said.length} changes: ${said.join("; ")}`;
+};
+
 /** When the latest of `items` was made. */
 export const latestOf = (items: readonly Pick<ReviewItem, "at">[]) =>
   items

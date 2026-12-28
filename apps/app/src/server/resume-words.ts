@@ -25,6 +25,15 @@ export const SECTION_LABELS: Record<ResumeSectionKey, string> = {
   certificates: "Certifications",
 };
 
+/** The first section to stand elsewhere in a change to their order, which says them in order. */
+export const movedSection = (order: { before: string | null; after: string | null }) => {
+  const [was, now] = [order.before, order.after].map((text) => text?.split(", ") ?? []);
+  const label = now?.find((name, at) => name !== was?.[at]);
+  return (Object.keys(SECTION_LABELS) as ResumeSectionKey[]).find(
+    (key) => SECTION_LABELS[key] === label
+  );
+};
+
 /** The profile's sections as part of a sentence. */
 export const SECTION_NAMES: Record<EntrySection | "basics", string> = {
   basics: "the basics",

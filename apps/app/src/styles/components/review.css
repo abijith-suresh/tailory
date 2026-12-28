@@ -1,31 +1,70 @@
 /*
- * Reviewing what agents changed: the bar that says who and what, a chip for each change that has
- * no mark of its own, and the popover with Undo and Keep. Shared by Profile and an application.
+ * Reviewing what agents changed: the bar over the resume that says who and what and steps through
+ * it, and the popover with Undo and Keep. Shared by Profile and an application. The marks on the
+ * page are in resume.css.
  */
 @layer components {
+  /*
+   * What stays over the resume, as one solid block: the pane's colour fills the space around the
+   * bars, so the page never shows through while it scrolls underneath.
+   */
+  .over-resume {
+    position: sticky;
+    top: var(--over-top, 0px);
+    z-index: var(--layer-stuck);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    width: min(100%, var(--sheet));
+    margin-inline: auto;
+    padding-bottom: var(--space-3);
+    background: var(--pane);
+    /* Wider than the page too, over the margin marks that sit just outside its edge. */
+    box-shadow:
+      calc(var(--space-4) * -1) 0 0 var(--pane),
+      var(--space-4) 0 0 var(--pane);
+  }
+
+  .over-resume:not(:has(.stage-bar)) {
+    display: none;
+  }
+
   .stage-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2) var(--space-3);
-    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+    container-type: inline-size;
     border: 1px solid var(--color-line);
     border-radius: var(--radius-lg);
     background: var(--color-surface);
     box-shadow: 0 6px 20px -14px var(--color-shadow-deep);
     font: var(--type-ui);
+    transition: opacity var(--duration-enter) var(--ease-out);
   }
 
+  @starting-style {
+    .stage-bar {
+      opacity: 0;
+    }
+  }
+
+  .stage-bar__row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  }
+
+  /* One line: what the agent did is cut short, what to look out for is not. */
   .stage-bar__text {
-    flex: 1 1 14rem;
+    display: flex;
+    flex: 1 1 0;
+    gap: var(--space-3);
     min-width: 0;
     color: var(--color-fg-muted);
   }
 
-  .stage-bar__answers {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-3);
+  .stage-bar__said {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .stage-bar__text b {
@@ -33,65 +72,86 @@
     font-weight: var(--weight-bold);
   }
 
-  .stage-bar__over {
+  .stage-bar__over,
+  .stage-bar__fact {
+    flex: none;
     color: var(--color-over);
     font-weight: var(--weight-bold);
   }
 
-  /* Three rows and a half, then it scrolls: however many wait, what they are about stays in view. */
-  .stage-missing {
-    display: flex;
-    flex: 1 1 100%;
-    min-width: 0;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    max-height: 7.75rem;
-    margin: -3px;
-    padding: 3px;
-    overflow-y: auto;
-    list-style: none;
-  }
-
-  .stage-missing li {
-    min-width: 0;
-    max-width: 100%;
-  }
-
-  .stage-missing__item {
-    display: flex;
-    gap: var(--space-2);
-    align-items: center;
-    max-width: 100%;
+  /* Dashed as the tabs in the page's margin are: a mark for what has no place there. */
+  .stage-bar__off {
+    flex: none;
     min-height: var(--control-height-small);
     padding: var(--space-1) var(--space-3);
     border: 1px dashed color-mix(in srgb, var(--color-primary) 70%, transparent);
     border-radius: var(--radius-md);
-    background: var(--color-surface);
-    color: var(--color-fg-muted);
+    background: transparent;
+    color: var(--color-primary);
     font: var(--type-ui);
     white-space: nowrap;
     cursor: pointer;
+    transition: background-color var(--duration-hover) var(--ease-out);
   }
 
-  .stage-missing__item span {
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .stage-bar__off:hover,
+  .stage-bar__off.is-active {
+    background: color-mix(in srgb, var(--color-primary) 12%, transparent);
   }
 
-  .stage-missing__item b {
+  .stage-bar__answers,
+  .stage-bar__steps {
+    display: flex;
     flex: none;
-    color: var(--color-primary);
-    font-weight: var(--weight-bold);
+    align-items: center;
+    gap: var(--space-2);
   }
 
-  @media (pointer: coarse) {
-    .stage-missing {
-      max-height: 8.25rem;
+  .stage-bar__steps {
+    gap: 0;
+  }
+
+  /* As wide for "9 of 12" as for "2 of 12", so the arrows stay under the pointer. */
+  .stage-bar__count {
+    min-width: 3.5rem;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* No room for all of it: who and which facts are new, each change says when it is open. */
+  @container (max-width: 44rem) {
+    .stage-bar__row:has(.stage-bar__off):has(.stage-bar__over)
+      :is(.stage-bar__said, .stage-bar__fact) {
+      display: none;
     }
   }
 
-  .stage-missing__item:hover {
-    background-image: linear-gradient(var(--color-tint-hover), var(--color-tint-hover));
+  /* Two lines on a phone: what waits, then the way through it with the answers at the end. */
+  @container (max-width: 36rem) {
+    .stage-bar__row {
+      flex-wrap: wrap;
+    }
+
+    /* Room for what isn't on the page beside it. */
+    .stage-bar__text {
+      flex-basis: 40%;
+      justify-content: space-between;
+    }
+
+    /* Large text takes a line more. */
+    .stage-bar__answers {
+      flex: 1 1 100%;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .stage-bar__steps {
+      margin-right: auto;
+    }
+
+    .stage-bar__off {
+      padding-inline: var(--space-2);
+    }
   }
 
   /* ── The popover ────────────────────────────────────────────────── */
@@ -185,6 +245,16 @@
     gap: var(--space-2);
   }
 
+  .change-pop__fact {
+    margin-bottom: var(--space-2);
+    color: var(--color-over);
+    overflow-wrap: anywhere;
+  }
+
+  .change-pop__fact b {
+    font-weight: var(--weight-bold);
+  }
+
   .change-pop__was {
     padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-md);
@@ -247,10 +317,6 @@
     .change-pop__close {
       display: inline-flex;
       margin: calc(var(--space-2) * -1) calc(var(--space-2) * -1) calc(var(--space-2) * -1) auto;
-    }
-
-    .stage-bar__text {
-      flex-basis: 100%;
     }
   }
 }

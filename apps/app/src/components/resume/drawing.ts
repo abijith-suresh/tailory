@@ -1,9 +1,10 @@
 import { isServer } from "@solidjs/web";
-import { createEffect, createSignal, onCleanup } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 
 import { inPlace } from "../../lib/focus";
 import { type DrawnPage, drawPdf } from "../../lib/pdf-pages";
 import type { PrintedPreview } from "../../server/render";
+import { mapPrint } from "./print-map";
 
 /** What there is to draw: a PDF, and for an editor where each part of it prints. */
 export type Print = { pdf: string } & Partial<Omit<PrintedPreview, "pdf">> & {
@@ -74,9 +75,21 @@ export function createDrawing(print: () => Print | null | undefined) {
     run++;
   });
 
+  /** Which part of the resume is where on the pages, when the print says. */
+  const map = createMemo(() => {
+    const { pages, of } = drawn();
+    const { pageSize, margins, blocks, inline } = of ?? {};
+    if (!pageSize || !margins || !blocks || !inline) return null;
+    return mapPrint(
+      { pageSize, margins, blocks, inline },
+      pages.flatMap((page) => page.runs)
+    );
+  });
+
   return {
     pages: () => drawn().pages,
     of: () => drawn().of,
+    map,
     failed: () => drawn().failed,
     /** The pages show this wide, in CSS pixels. */
     showAt: (width: number) => {

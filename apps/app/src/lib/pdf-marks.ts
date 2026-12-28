@@ -123,68 +123,94 @@ export function textLeft(runs: readonly TextRun[]): number {
   return left;
 }
 
-/** Where a change's mark goes: highlight boxes on a line, or a point in the margin for a cut. */
+/** Where a change shows: on lines, beside a block of them, or at a point in the margin for a cut. */
 export type MarkPlace =
-  | { kind: "line"; boxes: Box[] }
+  | { kind: "line" | "block"; boxes: Box[] }
   | { kind: "point"; page: number; top: number };
+
+/** The point in the margin just after or before some boxes. */
+export const beside = (boxes: readonly Box[], edge: "after" | "before"): MarkPlace | null => {
+  const box = edge === "before" ? boxes[0] : boxes.at(-1);
+  return box
+    ? { kind: "point", page: box.page, top: edge === "after" ? box.top + box.height : box.top }
+    : null;
+};
+
+/** Finds text as it prints: an address does without its "https://". */
+export const findPrinted = (
+  index: TextIndex,
+  text: string,
+  options?: Parameters<typeof findText>[2]
+) =>
+  findText(index, text, options) ??
+  (/^https?:\/\/\S+$/i.test(text) ? findText(index, formatDisplayUrl(text) ?? "", options) : null);
 
 /** Where `spot` is on the pages, or null when its text isn't on them. */
 export function placeSpot(index: TextIndex, spot: Spot): MarkPlace | null {
   const under = spot.after ? findText(index, spot.after, { start: true }) : null;
   const options = { start: spot.start, whole: spot.whole, from: under?.to };
-  // An address prints without its "https://".
-  const found =
-    findText(index, spot.text, options) ??
-    (/^https?:\/\/\S+$/i.test(spot.text)
-      ? findText(index, formatDisplayUrl(spot.text) ?? "", options)
-      : null);
+  const found = findPrinted(index, spot.text, options);
   if (!found) return null;
   const boxes = boxesFor(index, found.from, found.to);
-  const box = spot.edge === "before" ? boxes[0] : boxes.at(-1);
-  if (!box) return null;
-  if (spot.edge === "on") return { kind: "line", boxes };
-  return {
-    kind: "point",
-    page: box.page,
-    top: spot.edge === "after" ? box.top + box.height : box.top,
-  };
+  if (spot.edge !== "on") return beside(boxes, spot.edge);
+  return boxes.length > 0 ? { kind: "line", boxes } : null;
 }
 
-/** One mark on the pages, for one change or for several at the same spot. */
-export type Mark<Item> = { items: Item[]; place: MarkPlace };
+/** The page and height a place starts at. */
+export const startOf = (place: MarkPlace): { page: number; top: number } =>
+  place.kind === "point" ? place : (place.boxes[0] as Box);
 
-const startOf = (place: MarkPlace) => (place.kind === "line" ? (place.boxes[0] as Box) : place);
-
-const meets = (a: MarkPlace, b: MarkPlace, reach: number) => {
+/** The order of two places down the pages, and along a line. */
+export const downThePage = (a: MarkPlace, b: MarkPlace) => {
   const [one, other] = [startOf(a), startOf(b)];
-  if (one.page !== other.page) return false;
-  if ("left" in one && "left" in other) {
+  const left = (place: MarkPlace) => (place.kind === "point" ? 0 : (place.boxes[0]?.left ?? 0));
+  const sameLine = Math.abs(one.top - other.top) < SAME_LINE;
+  return one.page - other.page || (sameLine ? left(a) - left(b) : one.top - other.top);
+};
+/** Closer than this, two places are on one line: a fraction of the page. */
+const SAME_LINE = 0.004;
+
+const meet = (a: MarkPlace, b: MarkPlace, reach: number) => {
+  if (a.kind === "point" || b.kind === "point") {
     return (
-      Math.abs(one.top - other.top) < one.height / 2 &&
-      one.left < other.left + other.width &&
-      other.left < one.left + one.width
+      a.kind === b.kind &&
+      startOf(a).page === startOf(b).page &&
+      Math.abs(startOf(a).top - startOf(b).top) < reach
     );
   }
-  return a.kind === b.kind && Math.abs(one.top - other.top) < reach;
+  if (a.kind !== b.kind) return false;
+  return a.boxes.some((one) =>
+    b.boxes.some(
+      (other) =>
+        one.page === other.page &&
+        Math.abs(one.top - other.top) < one.height / 2 &&
+        one.left < other.left + other.width &&
+        other.left < one.left + one.width
+    )
+  );
 };
 
+/** One mark on the pages: what it stands for, and everywhere it shows, down the pages. */
+export type Mark<Item> = { items: Item[]; places: MarkPlace[] };
+
 /**
- * The marks down the pages, with those at the same spot joined into one: cuts closer than
+ * The marks for what is `placed`, with those at the same spot joined into one: cuts closer than
  * `reach`, a fraction of the page, and changes to the same text.
  */
 export function joinMarks<Item>(
-  placed: readonly { item: Item; place: MarkPlace }[],
+  placed: readonly { item: Item; places: readonly MarkPlace[] }[],
   reach: number
 ): Mark<Item>[] {
   const marks: Mark<Item>[] = [];
-  const down = [...placed].sort((a, b) => {
-    const [one, other] = [startOf(a.place), startOf(b.place)];
-    return one.page - other.page || one.top - other.top;
-  });
-  for (const { item, place } of down) {
-    const mark = marks.find((other) => meets(other.place, place, reach));
-    if (mark) mark.items.push(item);
-    else marks.push({ items: [item], place });
+  for (const { item, places } of placed) {
+    const mark = marks.find((other) =>
+      other.places.some((one) => places.some((place) => meet(one, place, reach)))
+    );
+    if (mark) {
+      mark.items.push(item);
+      const more = places.filter((place) => !mark.places.some((one) => meet(one, place, reach)));
+      mark.places = [...mark.places, ...more].sort(downThePage);
+    } else marks.push({ items: [item], places: [...places] });
   }
   return marks;
 }

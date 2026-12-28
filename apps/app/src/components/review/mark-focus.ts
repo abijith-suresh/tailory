@@ -2,7 +2,7 @@ import { onCleanup } from "solid-js";
 
 import { focusIsAdrift } from "../../lib/focus";
 
-/** What a mark or chip carries in `data-mark`: the keys of the changes it opens. */
+/** What a mark, or the bar's button, carries in `data-mark`: the keys of the changes it opens. */
 export const markKeys = (items: readonly { key: string }[]) =>
   items.map((item) => item.key).join("\n");
 
@@ -34,6 +34,9 @@ export function createMarkFocus(home: () => HTMLElement | null) {
   }
 
   return {
+    /** The mark, or the bar's button, that opens one of these changes, as the page draws it now. */
+    markOf: (items: readonly { key: string }[]) =>
+      items.map(({ key }) => find(key)).find((mark) => mark !== undefined),
     /** A popover opened from this mark. */
     from(anchor: HTMLElement) {
       const order = marks();

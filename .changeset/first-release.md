@@ -20,7 +20,7 @@ The first release. Tailory keeps one profile of your career and makes a tailored
 **Coding agents**
 
 - An agent on your computer uses the `tailory` command line. `tailory guide` says how, `tailory help` lists the commands, and each answers with one JSON object. A field it doesn't know is refused.
-- Every change an agent makes, to your profile or an application, waits for review on the printed page. Keep or undo one change, everything in an entry, or all at once. Open pages follow while it works.
+- Every change an agent makes, to your profile or an application, waits for review on the printed page. Step through the changes, by keyboard too, and keep or undo each one, or all at once. A number, name or skill your profile didn't have is pointed out. Open pages follow while it works.
 
 **Your data**
 

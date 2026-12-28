@@ -74,6 +74,23 @@ moves a change into the accepted version, and Undo puts the accepted value back.
 yourself is accepted as you write it, and nothing beside it: fix one bullet of an entry an agent
 added, and the rest of the entry still waits. Undoing an agent's change never takes yours back.
 
+Profile and an application review what waits in the same way (`src/components/review`), step by step
+over the resume:
+
+- A step is one place: a bullet, an entry's own fields, everything left out or removed at one gap, a
+  new entry, or a section that is new as a whole (`profile-spots.ts`, `application-page.ts`). So an
+  agent's first setup of a profile is a step for each section.
+- A changed text is highlighted. A new entry has a bar beside it, and what is gone a tab in the
+  margin where it was. An order is marked on the heading or title of what moved. What never prints,
+  such as the notes, the photo or the page target, is the last step, opened from the bar.
+- "Looked at" means its change was opened since the page was, in the version it has now. Until one
+  was, Review is the main button. Once all were, Keep all is.
+- While a change is open, ↑ and ↓ step, K keeps and U undoes, except in a field. Each answer goes on
+  to the next step. What arrives meanwhile isn't part of it.
+- A "new fact" is a number, date, name, employer or skill the accepted profile doesn't have. It is a
+  comparison of text (`src/lib/facts.ts`): it can miss one, and says nothing of a first profile or a
+  section that is new.
+
 ## Sent resumes
 
 While an application is drafting, its resume is the profile, cut by what the application leaves out

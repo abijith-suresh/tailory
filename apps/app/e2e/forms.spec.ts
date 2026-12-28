@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import { connectAgent } from "./agent";
 import { openImport } from "./helpers";
+import { keepAll } from "./review";
 import { expect, type Page, test } from "./test";
 
 /** The entry forms: what they show first, what they suggest, and where a website goes. */
@@ -157,7 +158,7 @@ test.describe("a role's form", () => {
     });
     await expect(form(page).getByLabel("Summary")).toHaveValue("Written by the agent.");
     await expect(form(page).getByLabel("Summary")).toBeVisible();
-    await page.getByRole("button", { name: "Keep all" }).click();
+    await keepAll(page);
   });
 
   test("opens More for a change that waits there, even one that emptied it", async ({ page }) => {
@@ -185,7 +186,7 @@ test.describe("a role's form", () => {
     await openRow(page, "Principal");
     await expect(about).toBeVisible();
 
-    await page.getByRole("button", { name: "Keep all" }).click();
+    await keepAll(page);
     await openRow(page, "Principal");
     await openRow(page, "Principal");
     await expect(about).toBeHidden();
@@ -369,7 +370,7 @@ test.describe("a website", () => {
     await expect(field(page)).toHaveValue("https://ada.example.net");
     await expect(links(page)).toHaveCount(1);
     expect(times(await printed(testInfo.outputPath("agent.pdf")), "ada.example.net")).toBe(1);
-    await page.getByRole("button", { name: "Keep all" }).click();
+    await keepAll(page);
   });
 });
 

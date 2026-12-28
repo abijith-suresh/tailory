@@ -5,6 +5,18 @@ import {
   PROFILE_FIELDS,
 } from "../src/shared/commands";
 import { fieldsOf, PROFILE, profileIds, runCommand } from "./agent";
+import {
+  bar,
+  expectMarks,
+  keepAll,
+  marks,
+  popover,
+  review,
+  reviewButton,
+  toChanges,
+  toForm,
+  undoAll,
+} from "./review";
 import { expect, type Page, test } from "./test";
 
 /**
@@ -17,17 +29,12 @@ const claude = (command: CommandName, input: Record<string, unknown> = {}) =>
   runCommand(AGENT, command, input);
 const agent = { call: claude, close: async () => {} };
 
-const bar = (page: Page) => page.getByRole("group", { name: "Changes to review" });
 const toast = (page: Page) => page.locator(".toast:not([data-leaving])");
 /** Waits for the toast and rests the pointer on it, so it stays until its button is pressed. */
 const holdToast = async (page: Page, text: string) => {
   await expect(toast(page)).toContainText(text);
   await toast(page).hover();
 };
-const popover = (page: Page) => page.locator(".change-pop:popover-open");
-/** What opens a change: a mark on the resume, or a chip under the bar. */
-const marks = (page: Page) => page.locator("button[data-mark]");
-
 const profile = async () => (await claude("profile get")).profile;
 
 /** What an application is and how it prints, but for when it was last written and what waits. */
@@ -58,9 +65,10 @@ const openApplication = async (page: Page, id: string) => {
   await expect(page.locator(".sheet canvas").first()).toBeVisible();
 };
 
-const keepAll = async (page: Page) => {
-  await bar(page).getByRole("button", { name: "Keep all" }).click();
-  await expect(bar(page)).toHaveCount(0);
+/** The profile with nothing to review. */
+const openKeptProfile = async (page: Page) => {
+  await openProfile(page);
+  if ((await bar(page).count()) > 0) await keepAll(page);
 };
 
 /** An application with nothing to review. */
@@ -72,28 +80,16 @@ const newApplication = async (page: Page, company: string) => {
   return id;
 };
 
-/** Opens each change that is left and undoes it, going to its section first on the profile. */
+/**
+ * Starts the review and undoes one change after the other, each found where it opens. A whole
+ * answer goes on to the next, so nothing else has to be pressed.
+ */
 const undoOneByOne = async (page: Page) => {
-  for (let left = 40; (await bar(page).count()) > 0; left--) {
+  await review(page);
+  const undo = popover(page).getByRole("button", { name: "Undo", exact: true }).first();
+  for (let left = 90; (await bar(page).count()) > 0; left--) {
     expect(left, "every change goes once it is undone").toBeGreaterThan(0);
-    if ((await marks(page).count()) === 0) {
-      await page
-        .locator(".sidenav__link", { has: page.locator(".sidenav__changed") })
-        .first()
-        .click();
-    }
-    const keys = () => marks(page).evaluateAll((all) => all.map((mark) => mark.dataset.mark));
-    const [first] = await keys();
-    await marks(page).first().click();
-    await expect(popover(page)).toBeVisible();
-    // The popover stays until each change in it has its answer.
-    const undos = popover(page).getByRole("button", { name: "Undo", exact: true });
-    const changes = popover(page).getByRole("listitem");
-    for (let here = await changes.count(); here > 0; here--) {
-      await undos.first().click();
-      await expect(changes).toHaveCount(here - 1);
-    }
-    await expect.poll(keys).not.toContain(first);
+    await undo.click();
   }
 };
 
@@ -119,14 +115,10 @@ type Write = {
   /** What it takes to get there, kept before the write under test. */
   first?: (ids: Ids) => Record<string, unknown>;
   input: (ids: Ids) => Record<string, unknown>;
-  /** What the bar says the agent did, with its chips. */
-  says: string | RegExp | string[];
+  /** What the bar says the agent did. */
+  says: string | RegExp;
   /** What the profile has afterwards. */
   gives?: Record<string, unknown>;
-};
-
-const barSays = async (page: Page, says: Write["says"]) => {
-  for (const words of [says].flat()) await expect(bar(page)).toContainText(words);
 };
 
 const lead = ({ work, bullet }: Ids) => bullet(work("Cartwheel"), "Lead the web platform");
@@ -198,7 +190,7 @@ const PROFILE_WRITES: Record<string, Write> = {
   },
   "changes the section order": {
     input: () => ({ sectionOrder: ["skills", "projects", "work"] }),
-    says: "Changed the section order",
+    says: "changed the section order",
   },
 };
 
@@ -282,30 +274,25 @@ const TAILOR_WRITES: Record<string, Write> = {
       pageTarget: 1,
       autoFit: false,
     }),
-    says: [
-      "Turned tightening off",
-      "Changed the section order",
-      "Template: Minimal, was Modern",
-      "Page target: 1 page",
-    ],
+    says: "turned tightening off and changed the section order, the template and the page target",
   },
 };
 
 const UPDATE_WRITES: Record<string, Write> = {
   "moves the status": {
     input: () => ({ status: "applied", appliedAt: "2026-11-02" }),
-    says: "Moved it to Applied",
+    says: "moved it to Applied",
   },
   "closes it": {
     input: () => ({ status: "closed", outcome: "rejected", closedAt: "2026-11-20" }),
-    says: "Moved it to Closed, rejected",
+    says: "moved it to Closed, rejected",
   },
   "marks an offer": {
     first: () => ({ status: "interviewing" }),
     input: () => ({ offer: true }),
-    says: "Marked an offer",
+    says: "marked an offer",
   },
-  "archives it": { input: () => ({ archived: true }), says: "Archived it" },
+  "archives it": { input: () => ({ archived: true }), says: "archived it" },
   "changes the job": {
     input: () => ({
       company: "Renamed",
@@ -314,13 +301,7 @@ const UPDATE_WRITES: Record<string, Write> = {
       jobDescription: "Build things.",
       notes: "Ask about the team.",
     }),
-    says: [
-      "Changed the company",
-      "Changed the role",
-      "Added the posting link",
-      "Added the job description",
-      "Added the notes",
-    ],
+    says: "changed 5 details",
   },
 };
 
@@ -389,8 +370,7 @@ test.describe("undoing what profile update did", () => {
     test(what, async ({ page }) => {
       if (first) await claude("profile update", first(await profileIds(agent)));
       const ids = await profileIds(agent);
-      await openProfile(page);
-      if ((await bar(page).count()) > 0) await keepAll(page);
+      await openKeptProfile(page);
       const before = await profile();
       await claude("profile update", input(ids));
       const after = await profile();
@@ -399,8 +379,8 @@ test.describe("undoing what profile update did", () => {
 
       await openProfile(page);
       await expect(bar(page)).toContainText(AGENT);
-      await barSays(page, says);
-      await bar(page).getByRole("button", { name: "Undo all" }).click();
+      await expect(bar(page)).toContainText(says);
+      await undoAll(page);
       await holdToast(page, "Undid Claude Code’s changes");
       expect(await profile()).toEqual(before);
       await toast(page).getByRole("button", { name: "Redo" }).click();
@@ -435,8 +415,8 @@ for (const [command, writes] of [
         expect(after).not.toEqual(before);
 
         await openApplication(page, id);
-        await barSays(page, says);
-        await bar(page).getByRole("button", { name: "Undo all" }).click();
+        await expect(bar(page)).toContainText(says);
+        await undoAll(page);
         await holdToast(page, "Undid Claude Code’s changes");
         expect(await application(id)).toEqual(before);
         await toast(page).getByRole("button", { name: "Redo" }).click();
@@ -454,16 +434,16 @@ test("undoing what application create did", async ({ page }) => {
   const made = await claude("application create", CREATE_INPUT);
   const { id } = made as { id: string };
   await openApplication(page, id);
-  await expect(bar(page)).toContainText("Added this application");
+  await expect(bar(page)).toContainText("added this application");
   const before = await application(id);
-  await bar(page).getByRole("button", { name: "Undo all" }).click();
+  await undoAll(page);
   await expect(page).toHaveURL(/\/$/);
   await holdToast(page, "Undid Claude Code’s changes");
   await expect(claude("application get", { id })).rejects.toThrow("not found");
 
   await toast(page).getByRole("button", { name: "Redo" }).click();
   await expect(page).toHaveURL(new RegExp(id));
-  await expect(bar(page)).toContainText("Added this application");
+  await expect(bar(page)).toContainText("added this application");
   expect(await application(id)).toEqual(before);
 });
 
@@ -474,13 +454,13 @@ test("keeps only what the page showed, and Keep can be undone", async ({ page })
   await missUpdates(page);
   await claude("application update", { id, status: "applied" });
 
-  await bar(page).getByRole("button", { name: "Keep all" }).click();
+  await bar(page).getByRole("button", { name: "Keep", exact: true }).click();
   await holdToast(page, "Kept Claude Code’s changes");
   // The page now shows the change made after it loaded.
-  await expect(bar(page)).toContainText("Moved it to Applied");
+  await expect(bar(page)).toContainText("moved it to Applied");
   await expect(bar(page)).not.toContainText("notes");
   await toast(page).getByRole("button", { name: "Undo" }).click();
-  await expect(bar(page)).toContainText("Added the notes");
+  await expect(bar(page)).toContainText("moved it to Applied and changed the notes");
 });
 
 test("the board says an application waits only while its page has something to review", async ({
@@ -499,12 +479,18 @@ test("the board says an application waits only while its page has something to r
   await page.goto("/");
   await expect(waiting).toContainText("Changes from 2 agents");
   await openApplication(page, id);
-  await expect(bar(page)).toContainText(/^Claude Code and Codex\s+· /);
-  await expect(marks(page)).toHaveText(["Added the notes", "Page target: 2 pages"]);
+  await expect(bar(page)).toContainText(/^Claude Code and Codex /);
+  await expect(marks(page)).toHaveText(["2 not on the page"]);
+  await review(page);
+  await expect(popover(page).getByRole("listitem")).toContainText([
+    "Added the notes",
+    "Set the page target",
+  ]);
+  await page.keyboard.press("Escape");
 
   // Writing over one of them answers it, and undoing the other leaves nothing.
   await page.getByRole("textbox", { name: "Notes" }).fill("Mine");
-  await expect(bar(page)).toContainText(/^Codex\s+· /);
+  await expect(bar(page)).toContainText(/^Codex /);
   await undoOneByOne(page);
   await expect(page.getByRole("textbox", { name: "Notes" })).toHaveValue("Mine");
   await page.goto("/");
@@ -513,20 +499,21 @@ test("the board says an application waits only while its page has something to r
 });
 
 test("undoing a profile change keeps what the person edited since", async ({ page }) => {
-  await openProfile(page);
-  if ((await bar(page).count()) > 0) await keepAll(page);
+  await openKeptProfile(page);
   await claude("profile update", { basics: { label: "Agent headline", phone: "555 0100" } });
   await openProfile(page);
-  await page.getByLabel("City").fill("Porto");
-  await page.getByLabel("Headline").fill("My headline");
+  await page.getByLabel("City", { exact: true }).fill("Porto");
+  await page.getByLabel("Headline", { exact: true }).fill("My headline");
+  await expect.poll(profile).toMatchObject({ basics: { label: "My headline" } });
   // Writing over the agent's headline answers that change; the phone still waits.
-  await expect(marks(page)).toHaveText(["Changed the phone"]);
+  await expectMarks(page, ["Claude Code changed the phone"]);
 
-  await bar(page).getByRole("button", { name: "Undo all" }).click();
+  await undoAll(page);
   await expect(toast(page)).toContainText("Your own change to the headline stays.");
-  await expect(page.getByLabel("Headline")).toHaveValue("My headline");
-  await expect(page.getByLabel("City")).toHaveValue("Porto");
-  await expect(page.getByLabel("Phone")).toHaveValue(PROFILE.basics.phone);
+  await toForm(page);
+  await expect(page.getByLabel("Headline", { exact: true })).toHaveValue("My headline");
+  await expect(page.getByLabel("City", { exact: true })).toHaveValue("Porto");
+  await expect(page.getByLabel("Phone", { exact: true })).toHaveValue(PROFILE.basics.phone);
 });
 
 test("the popover stays where it is while an answer draws the page again", async ({ page }) => {
@@ -590,8 +577,10 @@ test("marks at one spot share a tab, and every mark is in reach", async ({ page 
     pageTarget: 3,
   });
   await openApplication(page, id);
-  await expect(bar(page)).toContainText("Claude Code reworded 3 bullets and left out 3");
-  await expect(bar(page).getByRole("button", { name: "Page target: 3 pages" })).toBeVisible();
+  await expect(bar(page)).toContainText(
+    "Claude Code changed the page target, reworded 3 bullets and left out 3"
+  );
+  await expect(bar(page).getByRole("button", { name: "1 not on the page" })).toBeVisible();
   const count = await marks(page).count();
   // The cuts are apart or joined, never on top of one another.
   expect(count).toBeGreaterThanOrEqual(5);
@@ -634,9 +623,10 @@ test("marks at one spot share a tab, and every mark is in reach", async ({ page 
   await expect(page.locator(".mark-cut", { hasText: "2" })).toHaveCount(1);
 });
 
-test("an entry's changes take little room, and one answer", async ({ page }, info) => {
-  await openProfile(page);
-  if ((await bar(page).count()) > 0) await keepAll(page);
+test("an entry's own fields are one step, and each of its bullets another", async ({
+  page,
+}, info) => {
+  await openKeptProfile(page);
   const ids = await profileIds(agent);
   const { id, highlights = [] } = ids.work("Cartwheel");
   await claude("profile update", {
@@ -645,32 +635,28 @@ test("an entry's changes take little room, and one answer", async ({ page }, inf
       ...highlights.map((line) => ({ id: line.id, fields: { text: `${line.text} More.` } })),
     ],
   });
-  await openSection(page, "work");
-  await marks(page).click();
+  await openProfile(page);
+  await review(page);
+  const count = bar(page).locator(".stage-bar__count");
+  await expect(count).toHaveText(`1 of ${highlights.length + 1}`);
+  await expect(popover(page).getByRole("listitem")).toHaveCount(2);
   const height = page.viewportSize()?.height ?? 0;
-  const box = async () => (await popover(page).boundingBox()) ?? { height };
-  await expect.poll(async () => (await box()).height).toBeGreaterThan(200);
-  expect((await box()).height).toBeLessThan(height * 0.62);
-  await expect(marks(page)).toBeInViewport({ ratio: 1 });
+  expect((await popover(page).boundingBox())?.height).toBeLessThan(height * 0.62);
 
   const close = popover(page).getByRole("button", { name: "Close" });
   if (info.project.use.isMobile) {
     await close.click();
     await expect(popover(page)).toHaveCount(0);
-    await marks(page).click();
+    await marks(page).first().click();
   } else await expect(close).toHaveCount(0);
-  const count = highlights.length + 2;
-  await popover(page)
-    .getByRole("button", { name: `Keep all ${count}` })
-    .click();
-  await expect(bar(page)).toHaveCount(0);
-  await holdToast(page, "Kept Claude Code’s changes");
+
+  await popover(page).getByRole("button", { name: "Keep all 2" }).click();
+  await expect(count).toHaveText(`1 of ${highlights.length}`);
+  await expect(popover(page)).toContainText("reworded this bullet");
+  await holdToast(page, "Kept 2 changes");
   await toast(page).getByRole("button", { name: "Undo" }).click();
-  await marks(page).click();
-  await popover(page)
-    .getByRole("button", { name: `Undo all ${count}` })
-    .click();
-  await expect(bar(page)).toHaveCount(0);
+  await expect(count).toHaveText(new RegExp(`of ${highlights.length + 1}$`));
+  await undoOneByOne(page);
   await expect
     .poll(profile)
     .toMatchObject({ work: [{ position: "Senior frontend engineer" }, {}, {}, {}] });
@@ -684,8 +670,7 @@ const openSection = async (page: Page, section: string) => {
 test("writing in an agent's new entry keeps those words, and the rest still waits", async ({
   page,
 }) => {
-  await openProfile(page);
-  if ((await bar(page).count()) > 0) await keepAll(page);
+  await openKeptProfile(page);
   await claude("profile update", {
     add: [
       {
@@ -699,16 +684,16 @@ test("writing in an agent's new entry keeps those words, and the rest still wait
     ],
   });
   await openSection(page, "projects");
-  await expect(marks(page)).toHaveText(["Added Driftwood"]);
+  await expectMarks(page, ["Claude Code added Driftwood"]);
   await page
     .getByRole("button", { name: /^Driftwood/, expanded: false })
     .last()
     .click();
   await page.getByLabel("Bullet 1", { exact: true }).fill("Built the parser.");
 
-  await expect(marks(page)).toHaveText(["Driftwood3 changes"]);
+  await expectMarks(page, [/^3 changes: /]);
   await expect(bar(page)).toContainText("Claude Code changed projects");
-  await marks(page).click();
+  await review(page);
   const changes = popover(page).getByRole("listitem");
   await expect(changes).toContainText(["Added the name", "Added this bullet", "Added the link"]);
   // Enter held down opens it, and answers nothing.
@@ -734,8 +719,9 @@ test("writing in an agent's new entry keeps those words, and the rest still wait
   await page.keyboard.press("Escape");
   await expect(marks(page)).toBeFocused();
 
-  await bar(page).getByRole("button", { name: "Undo all" }).click();
+  await undoAll(page);
   await expect(toast(page)).toContainText("Your own change");
+  await toForm(page);
   await expect(page.getByLabel("Bullet 1", { exact: true })).toHaveValue("Built the parser.");
   const { projects } = (await profile()) as { projects: Record<string, unknown>[] };
   expect(projects).toContainEqual({
@@ -751,23 +737,22 @@ test("writing in an agent's new application keeps that, and the rest still waits
   const { id } = made as { id: string };
   await openApplication(page, id);
   await page.getByRole("textbox", { name: "Notes" }).fill("Met them in May");
-  const rest = [
-    /^Added the posting link$/,
-    /^Added the job description$/,
-    /^Template: /,
-    /^Page target: 1 page$/,
-  ];
-  await expect(marks(page)).toHaveText(rest);
+  await expect(marks(page)).toHaveText(["4 not on the page"]);
   await openApplication(page, id);
-  await expect(marks(page)).toHaveText(rest);
+  await review(page);
+  await expect(popover(page).getByRole("listitem")).toContainText([
+    "Added the posting link",
+    "Added the job description",
+    "Changed the template",
+    "Set the page target",
+  ]);
   await undoOneByOne(page);
   await expect(page.getByRole("textbox", { name: "Notes" })).toHaveValue("Met them in May");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tidewater");
 });
 
 test("typing while an undo runs keeps both the typing and the undo", async ({ page }) => {
-  await openProfile(page);
-  if ((await bar(page).count()) > 0) await keepAll(page);
+  await openKeptProfile(page);
   await claude("profile update", { basics: { phone: "555 0100", label: "Agent headline" } });
   await openProfile(page);
   // The undo reaches the server, and its answer waits until something is typed.
@@ -780,15 +765,16 @@ test("typing while an undo runs keeps both the typing and the undo", async ({ pa
     await typed;
     await route.fulfill({ response });
   });
-  await bar(page).getByRole("button", { name: "Undo all" }).click();
-  await page.getByLabel("City").fill("Porto");
+  await undoAll(page);
+  await toForm(page);
+  await page.getByLabel("City", { exact: true }).fill("Porto");
   // Longer than an edit waits before it saves.
   await page.waitForTimeout(1200);
   answer();
 
   await expect(toast(page)).toContainText("Undid Claude Code’s changes");
-  await expect(page.getByLabel("Phone")).toHaveValue(PROFILE.basics.phone);
-  await expect(page.getByLabel("City")).toHaveValue("Porto");
+  await expect(page.getByLabel("Phone", { exact: true })).toHaveValue(PROFILE.basics.phone);
+  await expect(page.getByLabel("City", { exact: true })).toHaveValue("Porto");
   const { phone, label, location } = PROFILE.basics;
   await expect
     .poll(async () => (await profile()) as object)
@@ -798,13 +784,13 @@ test("typing while an undo runs keeps both the typing and the undo", async ({ pa
 });
 
 test("typing leaves what an agent changed meanwhile to review", async ({ page }) => {
-  await openProfile(page);
-  if ((await bar(page).count()) > 0) await keepAll(page);
+  await openKeptProfile(page);
   await openProfile(page);
   await claude("profile update", { basics: { phone: "555 0100" } });
-  await page.getByLabel("Headline").fill("My headline");
-  await expect(marks(page)).toHaveText(["Changed the phone"]);
-  await expect(page.getByLabel("Phone")).toHaveValue("555 0100");
+  await page.getByLabel("Headline", { exact: true }).fill("My headline");
+  await expect.poll(profile).toMatchObject({ basics: { label: "My headline" } });
+  await expectMarks(page, ["Claude Code changed the phone"]);
+  await expect(page.getByLabel("Phone", { exact: true })).toHaveValue("555 0100");
   const { basics } = PROFILE;
   await expect
     .poll(profile)
@@ -812,17 +798,16 @@ test("typing leaves what an agent changed meanwhile to review", async ({ page })
 });
 
 test("typing leaves alone what another tab undid", async ({ page, context }) => {
-  await openProfile(page);
-  if ((await bar(page).count()) > 0) await keepAll(page);
+  await openKeptProfile(page);
   await claude("profile update", { basics: { phone: "555 0100" } });
   await openProfile(page);
   const other = await context.newPage();
   await openProfile(other);
-  await bar(other).getByRole("button", { name: "Undo all" }).click();
+  await undoAll(other);
   await expect(bar(other)).toHaveCount(0);
 
-  await page.getByLabel("Headline").fill("My headline");
-  await expect(page.getByLabel("Phone")).toHaveValue(PROFILE.basics.phone);
+  await page.getByLabel("Headline", { exact: true }).fill("My headline");
+  await expect(page.getByLabel("Phone", { exact: true })).toHaveValue(PROFILE.basics.phone);
   await expect(bar(page)).toHaveCount(0);
   await expect
     .poll(profile)
@@ -831,8 +816,7 @@ test("typing leaves alone what another tab undid", async ({ page, context }) => 
 
 test("however many changes wait, what they are in stays in view", async ({ page }, info) => {
   const ids = await profileIds(agent);
-  await openProfile(page);
-  if ((await bar(page).count()) > 0) await keepAll(page);
+  await openKeptProfile(page);
   const lines = ids.profile.work.flatMap((entry) => entry.highlights ?? []);
   await claude("profile update", {
     change: [
@@ -845,12 +829,18 @@ test("however many changes wait, what they are in stays in view", async ({ page 
     })),
   });
   await openSection(page, "work");
-  // One for each entry, whatever changed in it.
-  await expect(marks(page)).toHaveCount(ids.profile.work.length + 12);
   await expect(page.locator("#pane-title")).toBeInViewport();
   await expect(page.locator(".entry-row").first()).toBeInViewport();
-  const { height } = (await marks(page).first().boundingBox()) as { height: number };
-  expect(height).toBeGreaterThanOrEqual(info.project.use.isMobile ? 44 : 24);
+  await review(page);
+  // Each entry's place and each bullet, and the new entries one by one.
+  const steps = lines.length + ids.profile.work.length + 12;
+  await expect(bar(page).locator(".stage-bar__count")).toHaveText(`1 of ${steps}`);
+  const { height } = (await bar(page).boundingBox()) as { height: number };
+  // One line, or two of 44 px on a phone.
+  expect(height).toBeLessThan(info.project.use.isMobile ? 120 : 60);
+  await bar(page).getByRole("button", { name: "Previous change" }).click();
+  await expect(bar(page).locator(".stage-bar__count")).toHaveText(`${steps} of ${steps}`);
+  await expect(bar(page)).toBeInViewport({ ratio: 1 });
 });
 
 test("answering in a tab that is behind says it was reviewed already", async ({
@@ -863,28 +853,228 @@ test("answering in a tab that is behind says it was reviewed already", async ({
   const behind = await context.newPage();
   await openApplication(behind, id);
   await missUpdates(behind);
-  await bar(page).getByRole("button", { name: "Undo all" }).click();
+  await undoAll(page);
   await expect(bar(page)).toHaveCount(0);
   await bar(behind).getByRole("button", { name: "Keep all" }).click();
   await expect(toast(behind)).toHaveText(/^Those were already reviewed/);
   await expect(bar(behind)).toHaveCount(0);
 });
 
-test("focus goes to the heading once nothing is left to review", async ({ page }) => {
-  await openProfile(page);
-  if ((await bar(page).count()) > 0) await keepAll(page);
+test("focus goes to the heading once nothing is left to review", async ({ page }, info) => {
+  await openKeptProfile(page);
   await claude("profile update", { basics: { phone: "555 0100" } });
   await openProfile(page);
-  await marks(page).focus();
-  await page.keyboard.press("Enter");
+  await review(page);
   await popover(page).getByRole("button", { name: "Undo" }).press("Enter");
   await expect(bar(page)).toHaveCount(0);
-  await expect(page.locator("#pane-title")).toBeFocused();
+  // On a phone the pages still lie over the form.
+  await expect(
+    info.project.use.isMobile
+      ? page.getByRole("button", { name: "Close preview" })
+      : page.locator("#pane-title")
+  ).toBeFocused();
 
   const id = await newApplication(page, "Tidewater");
   await claude("application update", { id, notes: "One" });
   await openApplication(page, id);
-  await bar(page).getByRole("button", { name: "Keep all" }).press("Enter");
+  await bar(page).getByRole("button", { name: "Keep", exact: true }).press("Enter");
   await expect(bar(page)).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+});
+
+test("a review by keyboard goes down every page and to what isn't on them, and says where it is", async ({
+  page,
+}, info) => {
+  test.skip(Boolean(info.project.use.isMobile), "A phone has no arrow keys");
+  await openKeptProfile(page);
+  const { work, bullet } = await profileIds(agent);
+  const northbeam = work("Northbeam Labs");
+  await claude("profile update", {
+    basics: { label: "Staff engineer", image: "https://maya.example.org/me.jpg" },
+    change: [{ id: bullet(northbeam, "Wrote end"), fields: { text: "Wrote 90 tests." } }],
+    remove: [bullet(work("Cartwheel"), "Mentored")],
+    add: [{ section: "awards", entry: { title: "Engineer of the year", date: "2024" } }],
+  });
+  await openProfile(page);
+  const status = bar(page).getByRole("status");
+  await expect(status).toHaveText("");
+  await bar(page).getByRole("button", { name: "Review" }).press("Enter");
+
+  const steps = [
+    "changed the headline",
+    "removed: Mentored",
+    "reworded",
+    "added Engineer of the year",
+    "added the photo",
+  ];
+  const seen: number[] = [];
+  for (const [at, what] of steps.entries()) {
+    if (at > 0) await page.keyboard.press("ArrowDown");
+    await expect(status).toContainText(`Change ${at + 1} of ${steps.length}: `);
+    await expect(status).toContainText(what);
+    await expect(popover(page)).toBeFocused();
+    // Its mark is in view, under the bar, on whatever page it is.
+    const mark = page.locator("button[data-mark][aria-expanded=true]");
+    await expect(mark).toHaveCount(1);
+    await expect(mark).toBeInViewport({ ratio: 0.9 });
+    seen.push(
+      await mark.evaluate((element) =>
+        [...document.querySelectorAll(".sheet")].indexOf(element.closest(".sheet") as Element)
+      )
+    );
+  }
+  expect(new Set(seen)).toEqual(new Set([0, 1, -1]));
+  await expect(popover(page)).toContainText("https://maya.example.org/me.jpg");
+  // Round to the first, and back to the last.
+  await page.keyboard.press("ArrowDown");
+  await expect(status).toContainText("Change 1 of 5: ");
+  await page.keyboard.press("ArrowUp");
+  await expect(status).toContainText("Change 5 of 5: ");
+
+  await page.keyboard.press("u");
+  await expect(status).toContainText("Change 1 of 4: ");
+  // Like the buttons, the keys wait for the answer before.
+  await expect(popover(page).getByRole("button", { name: "Keep", exact: true })).toBeEnabled();
+  await page.keyboard.press("k");
+  await expect(status).toContainText("Change 1 of 3: ");
+  await page.keyboard.press("Escape");
+  await expect(popover(page)).toHaveCount(0);
+  await expect(marks(page).first()).toBeFocused();
+  // Closed, the keys are the page's again.
+  await page.keyboard.press("k");
+  await expect(marks(page)).toHaveCount(3);
+  await expect.poll(profile).toMatchObject({ basics: { label: "Staff engineer" } });
+  expect((await profile()) as object).not.toHaveProperty("basics.image");
+});
+
+test("K, U and the arrows are letters and keys to a field, with a change open or not", async ({
+  page,
+}, info) => {
+  test.skip(Boolean(info.project.use.isMobile), "A phone has no arrow keys");
+  const id = await newApplication(page, "Tidewater");
+  const ids = await profileIds(agent);
+  await claude("application tailor", {
+    id,
+    reword: [{ itemId: lead(ids), field: "text", text: "Lead the six-person platform team." }],
+  });
+  await openApplication(page, id);
+  const notes = page.getByRole("textbox", { name: "Notes" });
+  await notes.click();
+  await page.keyboard.type("ku");
+  await expect(notes).toHaveValue("ku");
+  await review(page);
+  await popover(page).getByRole("button", { name: "Edit" }).click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type(" ku");
+  await page.keyboard.press("ArrowUp");
+  await expect(popover(page).getByRole("textbox")).toHaveValue(
+    "Lead the six-person platform team. ku"
+  );
+  await expect(bar(page)).toBeVisible();
+});
+
+test("the bar stays over the resume, in view, and beside the form", async ({ page }, info) => {
+  await openKeptProfile(page);
+  await openSection(page, "work");
+  const title = page.locator("#pane-title");
+  const before = await title.boundingBox();
+  await claude("profile update", { basics: { label: "Staff engineer" } });
+  await expect(bar(page)).toBeAttached();
+  expect(await title.boundingBox()).toEqual(before);
+  await toChanges(page);
+  const sheets = page.locator(".sheet");
+  await sheets.last().scrollIntoViewIfNeeded();
+  await sheets.last().evaluate((sheet) => sheet.scrollIntoView({ block: "end" }));
+  await expect(bar(page)).toBeInViewport({ ratio: 1 });
+  const [own, sheet] = [await bar(page).boundingBox(), await sheets.last().boundingBox()];
+  expect(Math.abs((own?.x ?? 0) - (sheet?.x ?? 99))).toBeLessThanOrEqual(1);
+  expect(Math.abs((own?.width ?? 0) - (sheet?.width ?? 99))).toBeLessThanOrEqual(2);
+  if (info.project.use.isMobile) await toForm(page);
+});
+
+test("a change that comes in moves nothing and takes no focus while one is open or being typed", async ({
+  page,
+}, info) => {
+  test.skip(Boolean(info.project.use.isMobile), "A phone shows the form or the pages");
+  await openKeptProfile(page);
+  await claude("profile update", { basics: { label: "Staff engineer" } });
+  await openProfile(page);
+  const city = page.getByLabel("City", { exact: true });
+  await city.click();
+  await page.keyboard.type(" a");
+  const places = async () => [
+    await city.boundingBox(),
+    await bar(page).boundingBox(),
+    await page.locator(".sheet").first().boundingBox(),
+  ];
+  await expect(bar(page)).toBeVisible();
+  await expect(marks(page)).toHaveCount(1);
+  const before = await places();
+  await claude("profile update", { basics: { phone: "555 0100" } });
+  await page.keyboard.type("b");
+  await expect(page.getByLabel("Phone", { exact: true })).toHaveValue("555 0100");
+  await expect(city).toBeFocused();
+  await expect(city).toHaveValue("Lisbon ab");
+  expect(await places()).toEqual(before);
+
+  // With a change open, it stays the one that is answered.
+  await review(page);
+  const { work } = await profileIds(agent);
+  await claude("profile update", {
+    change: [{ id: work("Cartwheel").id, fields: { location: "Porto" } }],
+  });
+  for (let times = 0; times < 2; times++) await page.waitForResponse("**/presence");
+  await expect(popover(page).getByRole("listitem")).toHaveCount(2);
+  await popover(page).getByRole("button", { name: "Keep all 2" }).click();
+  await expectMarks(page, [/the location of/]);
+});
+
+test("a phone's button says what waits, and opens the first of it", async ({ page }, info) => {
+  test.skip(!info.project.use.isMobile, "Beside the form there is no button");
+  await openKeptProfile(page);
+  await expect(page.getByRole("button", { name: /^Preview/ })).toBeVisible();
+  await claude("profile update", { basics: { label: "Staff engineer" } });
+  await expect(reviewButton(page)).toHaveText("Review 1 change");
+  const { work } = await profileIds(agent);
+  await claude("profile update", {
+    change: [{ id: work("Cartwheel").id, fields: { location: "Porto" } }],
+  });
+  await expect(reviewButton(page)).toHaveText("Review 2 changes");
+  await reviewButton(page).click();
+  await expect(popover(page)).toContainText("changed the headline");
+  await popover(page).getByRole("button", { name: "Keep" }).click();
+  await expect(popover(page)).toContainText("added the location");
+  const [answers, over] = [await popover(page).boundingBox(), await bar(page).boundingBox()];
+  // It never covers the way to the next.
+  expect(answers?.y ?? 0).toBeGreaterThanOrEqual((over?.y ?? 0) + (over?.height ?? 999));
+  // The toast is over the pages, clear of what is open, so the last answer can be taken back.
+  await toast(page).getByRole("button", { name: "Undo" }).click();
+  await expect(bar(page).locator(".stage-bar__count")).toHaveText(/ of 2$/);
+  await keepAll(page);
+});
+
+test("a fact the profile didn't have is pointed out, until it is kept", async ({ page }) => {
+  await openKeptProfile(page);
+  const id = await newApplication(page, "Tidewater");
+  const { work, bullet } = await profileIds(agent);
+  await claude("application tailor", {
+    id,
+    reword: [
+      {
+        itemId: bullet(work("Cartwheel"), "Cut the checkout"),
+        field: "text",
+        text: "Cut the checkout bundle by 38%, lifting completed checkouts by 6%.",
+      },
+      { itemId: lead(await profileIds(agent)), field: "text", text: "Lead a team of six." },
+    ],
+  });
+  await openApplication(page, id);
+  await expect(bar(page)).toContainText("1 new fact");
+  await review(page);
+  await expect(popover(page)).not.toContainText("New fact");
+  await bar(page).getByRole("button", { name: "Next change" }).click();
+  await expect(popover(page)).toContainText("New fact: 6%");
+  await popover(page).getByRole("button", { name: "Keep" }).click();
+  await expect(popover(page)).toContainText("reworded this");
+  await expect(popover(page)).not.toContainText("New fact");
 });

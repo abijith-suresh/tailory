@@ -1,98 +1,118 @@
 import type { JSX } from "@solidjs/web";
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 
-import { timeAgo } from "../../lib/applications";
-import { describeReview, latestOf, plural, reviewers, sentence } from "../../lib/review";
-import type { ReviewItem } from "../../server/review";
+import { describeChanges, describeReview, plural, reviewers } from "../../lib/review";
+import { OFF_PAGE, type Reviewable } from "../../lib/review-steps";
 import { Button } from "../Button";
+import { Icon } from "../Icon";
 import type { Review } from "./create-review";
 import { markKeys } from "./mark-focus";
 
 /**
- * Who changed what here since the person last looked, with Undo all and Keep all. In it, a chip for
- * each change the page has no mark for, or one for all those in the same profile entry.
+ * What waits for the person, over the resume: who changed what, and the way through it. Review is
+ * the main button until something has been looked at, then there are previous and next. The changes
+ * that aren't on the page open from here, as the others do from their marks.
  */
-export function ReviewBar<Item extends ReviewItem>(props: {
+export function ReviewBar<Item extends Reviewable>(props: {
   review: Review<Item>;
-  /** The changes that get a chip. */
-  chips: readonly Item[];
   /** What else the bar says, after what changed. */
   children?: JSX.Element;
 }) {
-  const items = () => props.review.items();
-  const opened = () => props.review.open()?.items[0]?.key;
-  /** What the text says: not what an application's chips say already, only how much is on the page. */
-  const told = () =>
-    items().filter((item) => item.section || item.group || !props.chips.includes(item));
-  const groups = createMemo(() =>
-    [...Map.groupBy(props.chips, (item) => item.entry?.id ?? item.key)].map(([key, items]) => ({
-      key,
-      items,
-      first: items[0] as Item,
-    }))
-  );
+  const count = () => props.review.steps().length;
+  const one = () => props.review.items().length === 1;
+  const all = () => (one() ? "" : " all");
+  const off = createMemo(() => props.review.steps().find(({ key }) => key === OFF_PAGE));
+  const said = createMemo(() => describeReview(props.review.items()));
+  const facts = () => new Set(props.review.items().flatMap((item) => item.facts)).size;
+  /** For screen readers, which aren't told that the popover's words changed. */
+  const where = () => {
+    const step = props.review.open();
+    return step
+      ? `Change ${props.review.at() + 1} of ${count()}: ${describeChanges(step.items)}`
+      : "";
+  };
   return (
-    <Show when={items().length > 0}>
+    <Show when={props.review.items().length > 0}>
       <div class="stage-bar" role="group" aria-label="Changes to review">
-        <p class="stage-bar__text">
-          <b>{reviewers(items())}</b> {describeReview(told())}
-          {" · "}
-          <time datetime={latestOf(items())}>{timeAgo(latestOf(items()))}</time>
-          {props.children}
-        </p>
-        <div class="stage-bar__answers">
-          <Button
-            size="small"
-            disabled={props.review.busy()}
-            onClick={() => void props.review.undoAll()}
-          >
-            Undo all
-          </Button>
-          <Button
-            size="small"
-            variant="primary"
-            disabled={props.review.busy()}
-            onClick={() => void props.review.keepAll()}
-          >
-            Keep all
-          </Button>
+        <div class="stage-bar__row">
+          <p class="stage-bar__text">
+            <span class="stage-bar__said" title={`${reviewers(props.review.items())} ${said()}`}>
+              <b>{reviewers(props.review.items())}</b> {said()}
+            </span>
+            {/* Each change says its own once it is open. */}
+            <Show when={facts() > 0 && !props.review.begun()}>
+              <span class="stage-bar__fact">{plural(facts(), "new fact")}</span>
+            </Show>
+            {props.children}
+          </p>
+          <Show when={off()}>
+            {(step) => (
+              <button
+                type="button"
+                class={["stage-bar__off", { "is-active": props.review.open()?.key === OFF_PAGE }]}
+                data-mark={markKeys(step().items)}
+                aria-haspopup="dialog"
+                aria-expanded={props.review.open()?.key === OFF_PAGE ? "true" : "false"}
+                onClick={() => props.review.toggle(step())}
+              >
+                {step().items.length} not on the page
+              </button>
+            )}
+          </Show>
+          <div class="stage-bar__answers">
+            <Show when={props.review.begun() && count() > 1}>
+              <div class="stage-bar__steps" role="group" aria-label="Step through the changes">
+                <Button
+                  size="small"
+                  variant="quiet"
+                  icon
+                  aria-label="Previous change"
+                  title="Previous change (↑)"
+                  onClick={() => props.review.go(-1)}
+                >
+                  <Icon name="arrow-up" />
+                </Button>
+                <span class="stage-bar__count">
+                  {props.review.at() < 0 ? count() : `${props.review.at() + 1} of ${count()}`}
+                </span>
+                <Button
+                  size="small"
+                  variant="quiet"
+                  icon
+                  aria-label="Next change"
+                  title="Next change (↓)"
+                  onClick={() => props.review.go(1)}
+                >
+                  <Icon name="arrow-down" />
+                </Button>
+              </div>
+            </Show>
+            <Button
+              size="small"
+              disabled={props.review.busy()}
+              onClick={() => void props.review.undoAll()}
+            >
+              Undo{all()}
+            </Button>
+            <Button
+              size="small"
+              // The popover has the main button while it is open.
+              variant={props.review.through() && !props.review.open() ? "primary" : "secondary"}
+              disabled={props.review.busy()}
+              onClick={() => void props.review.keepAll()}
+            >
+              Keep{all()}
+            </Button>
+            <Show when={!props.review.begun()}>
+              <Button size="small" variant="primary" onClick={() => props.review.start()}>
+                Review
+              </Button>
+            </Show>
+          </div>
         </div>
-        <Show when={props.chips.length > 0}>
-          <ul class="stage-missing" aria-label="Changes to review, one by one">
-            <For each={groups()} keyed={(group) => group.key}>
-              {(group) => (
-                <li>
-                  <button
-                    type="button"
-                    class="stage-missing__item"
-                    data-mark={markKeys(group().items)}
-                    aria-haspopup="dialog"
-                    aria-expanded={opened() === group().first.key ? "true" : "false"}
-                    onClick={(event) =>
-                      props.review.toggle({
-                        items: group().items,
-                        anchor: event.currentTarget,
-                        marked: false,
-                      })
-                    }
-                  >
-                    <Show
-                      when={group().items.length > 1 && group().first.entry}
-                      fallback={<span>{sentence(group().first.label)}</span>}
-                    >
-                      {(entry) => (
-                        <>
-                          <span>{entry().name}</span>
-                          <b>{plural(group().items.length, "change")}</b>
-                        </>
-                      )}
-                    </Show>
-                  </button>
-                </li>
-              )}
-            </For>
-          </ul>
-        </Show>
+        <span class="visually-hidden" role="status">
+          {where()}
+        </span>
       </div>
     </Show>
   );

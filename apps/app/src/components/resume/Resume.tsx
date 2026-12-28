@@ -1,12 +1,12 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
 import { prefersReducedMotion } from "../../lib/motion";
 import type { Box } from "../../lib/pdf-marks";
 import type { DrawnPage } from "../../lib/pdf-pages";
 import { DrawingPage } from "../Skeleton";
 import type { Drawing } from "./drawing";
-import { mapPrint, type Part, samePart } from "./print-map";
+import { type Part, samePart } from "./print-map";
 
 /** The part being edited. `still`: it was picked on the page, which stays where it is. */
 export type Target = Part & { still?: boolean };
@@ -30,6 +30,8 @@ export type ResumeProps = {
   onOpen?: (part: Part) => void;
   /** What scrolls the pages, to bring the target into view. Its `picks` count asks again. */
   scroller?: () => HTMLElement | undefined;
+  /** How much of the view something over the pages covers from the top, in pixels. */
+  covered?: () => number;
   picks?: number;
 };
 
@@ -76,14 +78,7 @@ export function Resume(props: ResumeProps) {
     observer.observe(root);
     return () => observer.disconnect();
   });
-  const map = createMemo(() => {
-    const { pageSize, margins, blocks, inline } = props.drawing.of() ?? {};
-    if (!pageSize || !margins || !blocks || !inline) return null;
-    return mapPrint(
-      { pageSize, margins, blocks, inline },
-      pages().flatMap((page) => page.runs)
-    );
-  });
+  const { map } = untrack(() => props.drawing);
 
   // ── What is being edited ───────────────────────────────────────────────────────────────────
   const boxes = (part: Part | null | undefined) => (part && map()?.boxes(part)) || [];
@@ -104,6 +99,7 @@ export function Resume(props: ResumeProps) {
     if (!target || !scroller || !root || on.length === 0) return;
     const sheets = root.querySelectorAll(".sheet");
     const view = scroller.getBoundingClientRect();
+    const cover = props.covered?.() ?? 0;
     const places = on.flatMap((box) => {
       const sheet = sheets[box.page]?.getBoundingClientRect();
       if (!sheet) return [];
@@ -112,10 +108,12 @@ export function Resume(props: ResumeProps) {
     });
     const first = places[0];
     if (!first) return;
-    const seen = places.some(({ top, bottom }) => top < view.height - SEEN && bottom > SEEN);
+    const seen = places.some(
+      ({ top, bottom }) => top < view.height - SEEN && bottom > cover + SEEN
+    );
     if (onlyIfHidden && seen) return;
     scroller.scrollTo({
-      top: target.section === "basics" ? 0 : scroller.scrollTop + first.top - LEAD,
+      top: target.section === "basics" ? 0 : scroller.scrollTop + first.top - cover - LEAD,
       behavior: how === "smooth" && !prefersReducedMotion() ? "smooth" : "instant",
     });
   };
@@ -136,9 +134,9 @@ export function Resume(props: ResumeProps) {
   createEffect(
     () => props.drawing.of(),
     (print, before) => {
-      if (!print) return;
-      if (!before) bringIn("at once");
-      else if (print.own) bringIn("at once", true);
+      if (!print || (before && !print.own)) return;
+      // Once the new pages are where the last ones were: that would take this back.
+      requestAnimationFrame(() => bringIn("at once", Boolean(before)));
     }
   );
 

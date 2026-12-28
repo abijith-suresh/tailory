@@ -10,6 +10,12 @@ const PROFILE = { kind: "profile" } as const;
 /** The profile, empty before the first write. */
 export const getProfile = ({ db }: Pick<DataContext, "db">): ProfileRecord => readProfile(db);
 
+/** The profile without what agents changed that waits: what the person last accepted. */
+export const acceptedProfile = ({ db }: Pick<DataContext, "db">): ResumeSchema => {
+  const accepted = readVersion(db, PROFILE)?.pending?.accepted;
+  return accepted ? normalizeResume(accepted as unknown as ResumeSchema) : readProfile(db).resume;
+};
+
 export type ProfileUpdate = (current: ResumeSchema) => ResumeSchema;
 
 /**

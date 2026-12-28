@@ -1,20 +1,6 @@
 /* Profile (/profile): the parts of the section editor only the profile has. */
 
 @layer screens {
-  /* What agents changed, above the section it is about. */
-  .profile-review {
-    padding: 0 var(--gutter-right) var(--space-4) var(--gutter-left);
-  }
-
-  .profile-review:empty {
-    display: none;
-  }
-
-  /* As tall as the pane, so that what is above it can scroll out of a short section's way. */
-  .profile-review:not(:empty) + [data-still] {
-    min-height: calc(100dvh - var(--header) - var(--bar));
-  }
-
   .basics-links {
     display: grid;
     gap: var(--space-2);

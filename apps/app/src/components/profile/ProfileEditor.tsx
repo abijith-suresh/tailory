@@ -31,6 +31,7 @@ import {
 } from "../../lib/import/sent";
 import { check, stopped, wrote } from "../../lib/live";
 import { arrive } from "../../lib/motion";
+import { textLeft } from "../../lib/pdf-marks";
 import { isUnstarted, withSavedLinks } from "../../lib/profile";
 import { plural } from "../../lib/review";
 import { failedSaveToast, toast, UNREACHABLE } from "../../lib/toast";
@@ -53,6 +54,7 @@ import type { SectionMoves } from "../editor/SectionPane";
 import { Icon } from "../Icon";
 import { Menu } from "../Menu";
 import { createDrawing } from "../resume/drawing";
+import { MarkLayer } from "../resume/MarkLayer";
 import type { Part } from "../resume/print-map";
 import { ResumePane } from "../resume/ResumePane";
 import { ChangePopover } from "../review/ChangePopover";
@@ -131,8 +133,10 @@ export function ProfileEditor(props: { state: ProfileState }) {
   /** What is open was clicked on the page, which stays where it is. */
   const [fromPage, setFromPage] = createSignal(false);
   const [printed, setPrinted] = createSignal<
-    (PrintedPreview & { own: boolean }) | null | undefined
+    (PrintedPreview & { own: boolean; edition: number }) | null | undefined
   >(undefined);
+  /** Counts the profiles that came in from elsewhere, to tell which one a print is of. */
+  const [edition, setEdition] = createSignal(0);
   const unstarted = () => isUnstarted({ resume, review: waiting() });
   const conflict = createConflict<ProfileConflict>();
   const [params, setParams] = useSearchParams<{ sec?: string }>();
@@ -176,10 +180,11 @@ export function ProfileEditor(props: { state: ProfileState }) {
   const printNow = async () => {
     clearTimeout(previewTimer);
     const run = ++previewRun;
+    const of = untrack(edition);
     try {
       const next = await previewProfile(typed());
       if (run !== previewRun) return;
-      setPrinted(next && { ...next, own });
+      setPrinted(next && { ...next, own, edition: of });
       own = false;
     } catch {
       // The pages on screen stay; the next edit tries again.
@@ -238,7 +243,10 @@ export function ProfileEditor(props: { state: ProfileState }) {
 
   /** Puts `state` in the editor. */
   const put = (state: ProfileState) => {
-    inPlace(() => setLoaded(state));
+    inPlace(() => {
+      setLoaded(state);
+      setEdition((count) => count + 1);
+    });
     // Not at once: called from an effect, the editor's copy holds `state` only once it is over.
     printSoon();
   };
@@ -359,13 +367,26 @@ export function ProfileEditor(props: { state: ProfileState }) {
     }
   };
 
+  /** The pages on screen are of the profile the changes are in. */
+  const drawn = () => {
+    const print = printed();
+    return drawing.failed() || (print?.edition === edition() && drawing.of()?.pdf === print.pdf);
+  };
   const review = createReview({
     target: () => ({ kind: "profile" }),
     items: waiting,
+    placeOf: ({ spot }) => {
+      if (!spot || printed() === null) return null;
+      return drawing.map()?.place(spot) ?? (drawn() ? null : undefined);
+    },
     busy,
     run,
-    home: () => document.getElementById("pane-title"),
+    // Under 64rem the pages lie over the form, which can't take focus then.
+    home: () =>
+      document.querySelector<HTMLElement>("[data-preview-open] .section-editor__close") ??
+      document.getElementById("pane-title"),
   });
+  const left = createMemo(() => textLeft(drawing.pages().flatMap((page) => page.runs)));
 
   // ── Import ───────────────────────────────────────────────────────────────────────────────
   /** What the last read file held, when it was for an empty profile that isn't empty any more. */
@@ -435,25 +456,11 @@ export function ProfileEditor(props: { state: ProfileState }) {
 
   // ── Sections ─────────────────────────────────────────────────────────────────────────────
   const order = createMemo(() => sidebarSections(resume));
-  const listed = (key: string | null) =>
-    key === "basics" || order().some((section) => section === key);
   const current = () => {
     const key = params.sec;
     if (key === "basics" || key === "summary") return key;
     return key && sectionSpec(key) ? key : "basics";
   };
-
-  /** The changes in the section on screen, and those the sidebar has no section for. */
-  const chips = () =>
-    review.items().filter(({ section }) => section === current() || !listed(section));
-
-  // The chips are drawn anew when one goes: focus that was on it finds its way back.
-  createEffect(
-    () => (review.open() ? null : chips()),
-    (shown) => {
-      if (shown) review.focus.restore();
-    }
-  );
 
   const openSection = (key: string) =>
     setParams({ sec: key === "basics" ? undefined : key }, { replace: true, scroll: false });
@@ -534,12 +541,12 @@ export function ProfileEditor(props: { state: ProfileState }) {
   };
 
   const target = () => ({ section: current(), item: open() ?? landed(), still: fromPage() });
-  const waitingBar = () => (
-    <div class="profile-review">
-      <ReviewBar review={review} chips={chips()} />
-    </div>
-  );
+  const waits = () => review.items().length > 0;
   const previewButton = () => {
+    if (waits()) {
+      const steps = review.known() ? review.steps().length : 0;
+      return steps > 0 ? `Review ${plural(steps, "change")}` : "Review changes";
+    }
     const p = printed();
     return p ? `Preview · ${plural(p.pages, "page")}` : "Preview";
   };
@@ -596,32 +603,39 @@ export function ProfileEditor(props: { state: ProfileState }) {
           current={current()}
           onSelect={select}
           previewButton={previewButton()}
+          previewWaits={waits()}
+          onPreview={() => {
+            if (waits() && !review.begun()) review.start();
+          }}
           preview={
-            <ResumePane
-              drawing={drawing}
-              label="Your profile as it prints"
-              target={target()}
-              onOpen={openPart}
-              nothing={printed() === null}
-              emptyText="Add your name to see the page."
-              bar={
-                <Show when={printed()}>
-                  {(print) => <span class="preview__status">{plural(print().pages, "page")}</span>}
-                </Show>
-              }
-            />
+            <>
+              <ResumePane
+                drawing={drawing}
+                label="Your profile as it prints"
+                target={target()}
+                onOpen={openPart}
+                nothing={printed() === null}
+                emptyText="Add your name to see the page."
+                bar={
+                  <Show when={printed()}>
+                    {(print) => (
+                      <span class="preview__status">{plural(print().pages, "page")}</span>
+                    )}
+                  </Show>
+                }
+                over={<ReviewBar review={review} />}
+                marks={(page) => <MarkLayer page={page} textLeft={left()} review={review} />}
+              />
+              {/* In the pane, which is a dialog of its own on a smaller screen. */}
+              <ChangePopover review={review} />
+            </>
           }
         >
           <Show when={current() === "basics"}>
-            <BasicsPane resume={resume} edit={edit} above={waitingBar()} />
+            <BasicsPane resume={resume} edit={edit} />
           </Show>
           <Show when={current() === "summary"}>
-            <SummaryPane
-              resume={resume}
-              edit={edit}
-              moves={moves("summary", "Summary")}
-              above={waitingBar()}
-            />
+            <SummaryPane resume={resume} edit={edit} moves={moves("summary", "Summary")} />
           </Show>
           <Show when={sectionSpec(current())} keyed>
             {(spec) => (
@@ -630,7 +644,6 @@ export function ProfileEditor(props: { state: ProfileState }) {
                 resume={resume}
                 edit={edit}
                 moves={moves(spec.key, spec.title)}
-                above={waitingBar()}
                 open={open()}
                 onOpen={openEntry}
                 onLanded={markLanded}
@@ -642,8 +655,6 @@ export function ProfileEditor(props: { state: ProfileState }) {
           </Show>
         </SectionEditor>
       </Show>
-
-      <ChangePopover review={review} />
 
       <ImportDialog
         open={importing() || taken() !== null || unchecked() !== null}

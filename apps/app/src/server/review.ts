@@ -4,6 +4,7 @@
 
 import {
   type ApplicationOutcome,
+  ENTRY_SECTIONS,
   type EntrySection,
   formatDateRange,
   indexProfileItems,
@@ -12,19 +13,23 @@ import {
   type ResumeSectionKey,
   type Rewording,
   readProfileText,
+  splitList,
   TEMPLATE_OPTIONS,
 } from "@tailory/core";
 import { z } from "zod";
 
 import { sectionSpec } from "../components/profile/sections";
 import { ORDER, type Path, sameJson } from "../lib/edits";
+import { factKind, type Known, knownFrom, newFacts } from "../lib/facts";
 import { plural, preview, quote, sentence } from "../lib/review";
 import {
+  acceptedProfile,
   applicationTree,
   type ChangeTarget,
   type DataContext,
   DataError,
   type DataExport,
+  getApplication,
   getProfile,
   keepEdits,
   listWaiting,
@@ -83,6 +88,8 @@ export type ReviewItem = Words &
     /** The agents that made it what it is, oldest first. */
     who: string[];
     at: string;
+    /** What it states that the profile didn't hold before it: "6%", "Globex". */
+    facts: string[];
   };
 
 type Change = Pick<WaitingEdit, "path" | "before" | "after">;
@@ -422,6 +429,66 @@ export const describeProfileEdit = (change: Change, resume: ResumeSchema): Words
   return aboutLine(line, `${verb} this bullet`, verb, { ...more, before: was, after: now });
 };
 
+// ── New facts ────────────────────────────────────────────────────────────────────────────────
+
+/** Whether `section` had an entry by name in `resume`. */
+export const hadSection = (resume: ResumeSchema, section: EntrySection) =>
+  entriesOf(resume, section).some((entry) => entryTitle(section, entry));
+
+const hadAny = (resume: ResumeSchema) =>
+  ENTRY_SECTIONS.some((section) => hadSection(resume, section));
+
+type Facts = (edit: Change) => string[];
+
+/**
+ * What a profile edit states that `accepted`, the profile without what waits, didn't hold. Nothing
+ * in a section that is new as a whole, where everything would be.
+ */
+const profileFacts = (accepted: ResumeSchema): Facts => {
+  if (!hadAny(accepted)) return () => [];
+  const known = knownFrom(accepted);
+  return ({ path: [section = "", id = "", field], after }) => {
+    if (!isEntrySection(section)) {
+      const kind = section === "basics" && factKind(section, id);
+      return kind ? newFacts(kind, after, known) : [];
+    }
+    if (id === ORDER || !hadSection(accepted, section)) return [];
+    const inField = (name: string, value: unknown) => {
+      const kind = name === "highlights" ? "prose" : factKind(section, name);
+      return kind ? newFacts(kind, value, known) : [];
+    };
+    // An order lists ids, which say nothing.
+    if (field) return Array.isArray(after) && field === "highlights" ? [] : inField(field, after);
+    const fields = Object.entries((after ?? {}) as AnyEntry);
+    return [...new Set(fields.flatMap(([name, value]) => inField(name, value)))];
+  };
+};
+
+/** The same for an application's own wording. The job's own names are no news. */
+const applicationFacts = (
+  { accepted, resume }: { accepted: ResumeSchema; resume: ResumeSchema },
+  job: { company?: unknown; role?: unknown }
+): Facts => {
+  const items = indexProfileItems(resume);
+  const base = hadAny(accepted) ? accepted : resume;
+  const names = [str(job.company), str(job.role)];
+  let known: Known | undefined;
+  return ({ path, before, after }) => {
+    if (path[0] !== "rewordings" || !after) return [];
+    const { itemId, field, text } = after as Rewording;
+    const { kind = "" } = items.get(itemId) ?? {};
+    const list = kind === "list";
+    const states = list ? "list" : field === "text" ? "prose" : factKind(kind, field);
+    if (!states) return [];
+    known ??= knownFrom(base, names);
+    const of = (against: Known) => newFacts(states, list ? splitList(text) : text, against);
+    const facts = of(known);
+    // What the person kept in the wording before is no news either.
+    const kept = (before as Rewording | undefined)?.text;
+    return kept && facts.length > 0 ? of(knownFrom(base, [...names, kept])) : facts;
+  };
+};
+
 // ── What waits ───────────────────────────────────────────────────────────────────────────────
 
 const PROFILE = { kind: "profile" } as const;
@@ -437,7 +504,8 @@ const WITH_NOTES: ReadonlySet<string | undefined> = new Set([
 const itemsOf = (
   kind: ChangeTarget["kind"],
   edits: readonly WaitingEdit[],
-  resume: ResumeSchema
+  resume: ResumeSchema,
+  facts: Facts = () => []
 ): ReviewItem[] => {
   const describe = kind === "profile" ? describeProfileEdit : describeApplicationEdit;
   return edits.flatMap((edit) => {
@@ -451,13 +519,9 @@ const itemsOf = (
       return [];
     const { path, version, agents, at } = edit;
     const who = agents.map((name) => name ?? "Your agent");
-    return { ...said, key: path.join("/"), path, version, who, at };
+    return { ...said, key: path.join("/"), path, version, who, at, facts: facts(edit) };
   });
 };
-
-/** What agents changed in `target` that the person hasn't kept or undone. */
-const reviewItems = (ctx: ReadContext, target: ChangeTarget) =>
-  itemsOf(target.kind, listWaiting(ctx.db, target), getProfile(ctx).resume);
 
 /** How many changes wait in an export, counted as the pages show them. */
 export const countWaiting = ({ profile, applications }: DataExport) => {
@@ -472,10 +536,26 @@ export const countWaiting = ({ profile, applications }: DataExport) => {
   );
 };
 
-export const reviewProfile = (ctx: ReadContext) => reviewItems(ctx, PROFILE);
+/** What agents changed in the profile that the person hasn't kept or undone. */
+export const reviewProfile = (ctx: ReadContext) => {
+  const waiting = listWaiting(ctx.db, PROFILE);
+  if (waiting.length === 0) return [];
+  return itemsOf("profile", waiting, getProfile(ctx).resume, profileFacts(acceptedProfile(ctx)));
+};
 
-export const reviewApplication = (ctx: ReadContext, id: string) =>
-  reviewItems(ctx, { kind: "application", id });
+/** The same in an application. */
+export const reviewApplication = (ctx: ReadContext, id: string) => {
+  const waiting = listWaiting(ctx.db, { kind: "application", id });
+  if (waiting.length === 0) return [];
+  const { resume } = getProfile(ctx);
+  const profiles = { accepted: acceptedProfile(ctx), resume };
+  return itemsOf(
+    "application",
+    waiting,
+    resume,
+    applicationFacts(profiles, getApplication(ctx, id))
+  );
+};
 
 /** What waits in each application that has something waiting, by its id. */
 export const reviewApplications = (ctx: ReadContext): Record<string, ReviewItem[]> =>

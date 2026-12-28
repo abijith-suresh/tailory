@@ -1,4 +1,15 @@
-import { type Box, boxesFor, findText, indexRuns, type TextRun } from "../../lib/pdf-marks";
+import {
+  type Box,
+  beside as besideOf,
+  boxesFor,
+  findPrinted,
+  findText,
+  indexRuns,
+  type MarkPlace,
+  type TextIndex,
+  type TextRun,
+} from "../../lib/pdf-marks";
+import type { PartSpot } from "../../server/profile-spots";
 import type { PrintedPreview } from "../../server/render";
 
 /** A part of the resume: a section (`basics` or a section key), an entry in it, or a line of one. */
@@ -16,10 +27,12 @@ export type PrintMap = {
   at: (page: number, x: number, y: number) => Part | null;
   /** Where a part prints: a box on each page it reaches, or one per line beside other entries. */
   boxes: (part: Part) => Box[];
+  /** Where a change to a part shows, or null when it isn't on the pages. */
+  place: (spot: PartSpot) => MarkPlace | null;
 };
 
 type Print = Pick<PrintedPreview, "pageSize" | "margins" | "blocks" | "inline">;
-type Strip = { part: Part; page: number; top: number; bottom: number };
+type Strip = { part: Part; page: number; top: number; bottom: number; runs: TextRun[] };
 
 // In points. A tint stands a little clear of its text, and the paper just under a line is the line's.
 const SIDE = 8;
@@ -61,8 +74,10 @@ export function mapPrint(print: Print, runs: readonly TextRun[]): PrintMap {
     if (strip) {
       strip.top = Math.min(strip.top, run.top);
       strip.bottom = Math.max(strip.bottom, bottom);
+      strip.runs.push(run);
     } else {
-      const next = { part: { section, item, line }, page: run.page, top: run.top, bottom };
+      const part = { section, item, line };
+      const next = { part, page: run.page, top: run.top, bottom, runs: [run] };
       stripOf.set(key, next);
       strips.push(next);
     }
@@ -70,7 +85,7 @@ export function mapPrint(print: Print, runs: readonly TextRun[]): PrintMap {
   strips.sort((a, b) => a.page - b.page || a.top - b.top);
 
   // Entries that share their lines: each is looked for after the one before it.
-  const inline: { part: Part; boxes: Box[] }[] = [];
+  const inline: { part: Part; boxes: Box[]; index: TextIndex; from: number; to: number }[] = [];
   for (const [section, text] of body) {
     const entries = print.inline.filter((entry) => entry.section === section);
     if (entries.length === 0) continue;
@@ -85,11 +100,39 @@ export function mapPrint(print: Print, runs: readonly TextRun[]): PrintMap {
         left: box.left - EDGE / width,
         width: box.width + (EDGE * 2) / width,
       }));
-      inline.push({ part: { section, item }, boxes });
+      inline.push({ part: { section, item }, boxes, index, ...found });
     }
   }
 
-  return {
+  const besideIn = (part: Part) =>
+    part.item ? inline.find((entry) => samePart(entry.part, part)) : undefined;
+
+  /** The first of `texts` that prints in a part, leaving out the bullets under an entry. */
+  const textIn = (part: Part, texts: readonly string[]) => {
+    const entry = besideIn(part);
+    if (entry) {
+      const { index, from, to } = entry;
+      for (const text of texts) {
+        const found = findPrinted(index, text, { from });
+        if (found && found.to <= to) return boxesFor(index, found.from, found.to);
+      }
+      return [];
+    }
+    const within = strips.filter(
+      ({ part: own }) =>
+        own.section === part.section &&
+        (own.item ?? null) === (part.item ?? null) &&
+        (own.line === part.line || (!part.line && own.line?.startsWith(`${part.item}:`)))
+    );
+    const index = indexRuns(within.flatMap(({ runs }) => runs));
+    for (const text of texts) {
+      const found = findPrinted(index, text);
+      if (found) return boxesFor(index, found.from, found.to);
+    }
+    return [];
+  };
+
+  const map: PrintMap = {
     at(page, x, y) {
       if (x < column.left || x > column.left + column.width) return null;
       const strip = strips.findLast((other) => other.page === page && other.top - edge <= y);
@@ -109,8 +152,8 @@ export function mapPrint(print: Print, runs: readonly TextRun[]): PrintMap {
       return beside?.part ?? strip.part;
     },
     boxes(part) {
-      const beside = part.item && inline.find((entry) => samePart(entry.part, part));
-      if (beside) return beside.boxes;
+      const entry = besideIn(part);
+      if (entry) return entry.boxes;
       const boxes: Box[] = [];
       for (const { part: own, page, top, bottom } of strips) {
         if (own.section !== part.section) continue;
@@ -123,5 +166,16 @@ export function mapPrint(print: Print, runs: readonly TextRun[]): PrintMap {
       }
       return boxes;
     },
+    place({ part, edge, texts }) {
+      if (edge !== "on") return besideOf(map.boxes(part), edge);
+      if (!texts) {
+        const boxes = map.boxes(part);
+        const kind = besideIn(part) ? "line" : "block";
+        return boxes.length > 0 ? { kind, boxes } : null;
+      }
+      const boxes = textIn(part, texts);
+      return boxes.length > 0 ? { kind: "line", boxes } : null;
+    },
   };
+  return map;
 }
