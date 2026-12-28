@@ -42,12 +42,12 @@ const WINDOWS_START = [
 ].join("; ");
 
 /** Starts a background server from this file, which is the whole `tailory` command. */
-const launch = (config: Config) => {
+const launch = (port: number) => {
   // One file for each start, so it can't show another start's reason. It isn't in the data folder,
   // which may be what the server can't write to.
   const reasonFile = path.join(tmpdir(), `tailory-${crypto.randomUUID()}.json`);
   const { spawn } = process.getBuiltinModule("node:child_process");
-  const args = [fileURLToPath(import.meta.url), "server", "run", "--port", String(config.port)];
+  const args = [fileURLToPath(import.meta.url), "server", "run", "--port", String(port)];
   const env = { ...process.env, [BACKGROUND_ENV]: reasonFile };
   // The server outlives this command, so it mustn't keep the caller's folder in use.
   const options = {
@@ -175,16 +175,19 @@ const askToStop = async (server: ServerInfo) => {
 
 /**
  * Sends a request to this build's server, starting it first when there is none. A server from
- * another build is asked to stop, which it does after finishing its work.
+ * another build is asked to stop, which it does after finishing its work. This build's then takes
+ * its port, unless another was asked for, so that the tabs open on it go on working.
  */
 export const call = async (config: Config, target: string, input?: string, agent?: string) => {
   const deadline = Date.now() + 30_000;
   let started: ReturnType<typeof launch> | undefined;
   let server: ServerInfo | null = null;
+  let { port } = config;
   try {
     while (Date.now() < deadline) {
       server = readServer(config.dataDir);
       const ours = server?.build === build;
+      if (server && !ours && !config.portAsked) port = Number(new URL(server.url).port);
       const answer = !server
         ? "absent"
         : ours
@@ -194,7 +197,7 @@ export const call = async (config: Config, target: string, input?: string, agent
       if (answer === "absent") {
         // A server that exits with 0 found another one, so look again.
         const child = started?.child;
-        if (!child || child.exitCode === 0) started = launch(config);
+        if (!child || child.exitCode === 0) started = launch(port);
         else if (child.exitCode !== null || child.signalCode) throw started?.whyItFailed();
       }
       await delay(20);

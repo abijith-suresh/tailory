@@ -56,7 +56,7 @@ export const startTestServer = async (
   const { home, dataDir } = useTemporaryHome();
   const db = openDatabase(dataDir);
   resetState();
-  setState({ port: 0, dataDir }, db);
+  setState({ port: 0, portAsked: true, dataDir }, db);
   const { server, key, stop } = createTailoryServer({
     app: options.app ?? page,
     clientDir: fileURLToPath(new URL("../../../public", import.meta.url)),

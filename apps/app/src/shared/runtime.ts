@@ -28,6 +28,8 @@ export class Problem extends Error {
 
 export type Config = {
   port: number;
+  /** Whether someone asked for that port. */
+  portAsked: boolean;
   /** Absolute path of the data folder: the database, server.json and the log. */
   dataDir: string;
 };
@@ -72,10 +74,14 @@ const parsePort = (value: string | undefined): number => {
 };
 
 /** Reads the settings from the environment, with the --port flag over PORT. */
-export const resolveConfig = (env: Env, flags: { port?: string } = {}): Config => ({
-  port: parsePort(flags.port ?? env.PORT),
-  dataDir: standardDataDir(process.platform, env, homedir()),
-});
+export const resolveConfig = (env: Env, flags: { port?: string } = {}): Config => {
+  const port = flags.port ?? env.PORT;
+  return {
+    port: parsePort(port),
+    portAsked: Boolean(port?.trim()),
+    dataDir: standardDataDir(process.platform, env, homedir()),
+  };
+};
 
 /** Creates the data folder, and keeps other accounts on this computer out of it. */
 export const prepareDataDir = (dataDir: string) => {
