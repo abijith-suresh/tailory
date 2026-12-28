@@ -19,6 +19,7 @@ export * from "./resume/dates.ts";
 export * from "./resume/design.ts";
 export * from "./resume/ids.ts";
 export * from "./resume/json.ts";
+export { withOneWebsite } from "./resume/links.ts";
 export * from "./resume/normalize.ts";
 export * from "./resume/replace.ts";
 export * from "./templates/compact-ats.ts";

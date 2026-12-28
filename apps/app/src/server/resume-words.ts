@@ -22,18 +22,18 @@ export const SECTION_LABELS: Record<ResumeSectionKey, string> = {
   interests: "Interests",
   projects: "Projects",
   references: "References",
-  certificates: "Certificates",
+  certificates: "Certifications",
 };
 
 /** The profile's sections as part of a sentence. */
 export const SECTION_NAMES: Record<EntrySection | "basics", string> = {
   basics: "the basics",
-  work: "work",
+  work: "experience",
   education: "education",
   projects: "projects",
   skills: "skills",
   volunteer: "volunteering",
-  certificates: "certificates",
+  certificates: "certifications",
   awards: "awards",
   publications: "publications",
   languages: "languages",

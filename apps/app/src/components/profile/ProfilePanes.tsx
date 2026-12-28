@@ -96,6 +96,31 @@ export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
   // Set by leaving the field, and until the address is right: nothing turns red mid-word.
   const [emailLeft, setEmailLeft] = createSignal(false);
 
+  // The website is one field here, wherever it is stored: the basics' own address, or else the
+  // first link to a personal site, which stays in its place in the links and on the page.
+  const listed = new Set<string>();
+  // What the field edits, once the person has typed in it: it doesn't change under them.
+  const [held, setHeld] = createSignal<{ link?: string } | null>(null);
+  const websiteLink = () => {
+    if (basics().url) return undefined;
+    const typing = held();
+    return basics().profiles?.find((link) =>
+      typing ? link.id === typing.link : !listed.has(link.id) && isWebsite(link)
+    );
+  };
+  const setWebsite = (value: string) => {
+    const id = websiteLink()?.id;
+    if (!held()) setHeld({ link: id });
+    if (!id) return set("url", value);
+    props.edit((draft) => {
+      const link = draft.basics.profiles?.find((item) => item.id === id);
+      if (!link) return;
+      link.url = value;
+      link.username = "";
+      link.network = siteFromUrl(value)?.network ?? "";
+    });
+  };
+
   return (
     <div class="pane">
       <PaneHead title="Basics" />
@@ -172,20 +197,40 @@ export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
         <div class="entry-form__cell entry-form__cell--wide">
           <LinkField
             label="Website"
-            data-path="resume/basics/url"
+            data-path={
+              websiteLink()
+                ? `resume/basics/profiles/${websiteLink()?.id}/url`
+                : "resume/basics/url"
+            }
             placeholder="https://"
-            value={basics().url ?? ""}
-            onInput={(value) => set("url", value)}
+            value={websiteLink()?.url ?? basics().url ?? ""}
+            onInput={setWebsite}
           />
         </div>
       </div>
-      <Links resume={props.resume} edit={props.edit} />
+      <Links
+        resume={props.resume}
+        edit={props.edit}
+        website={websiteLink()?.id}
+        onTyped={(id) => listed.add(id)}
+      />
     </div>
   );
 }
 
-function Links(props: { resume: ResumeSchema; edit: Edit }) {
-  const links = () => props.resume.basics.profiles ?? [];
+/** A link to the person's own site, which the Website field can hold. */
+const isWebsite = ({ network, url }: { network?: string; url?: string }) =>
+  network === "Website" && Boolean(url) && !siteFromUrl(url ?? "")?.known;
+
+function Links(props: {
+  resume: ResumeSchema;
+  edit: Edit;
+  /** The link the Website field holds, which the list leaves out. */
+  website?: string;
+  onTyped: (id: string) => void;
+}) {
+  const all = () => props.resume.basics.profiles ?? [];
+  const links = () => all().filter((link) => link.id !== props.website);
   const fieldId = (id: string) => `link-${id}`;
   const focusSoon = (elementId: string) =>
     requestAnimationFrame(() => document.getElementById(elementId)?.focus());
@@ -196,9 +241,9 @@ function Links(props: { resume: ResumeSchema; edit: Edit }) {
   const networks = new Map<string, string>();
 
   const remove = (id: string) => {
-    const at = links().findIndex((item) => item.id === id);
+    const at = all().findIndex((item) => item.id === id);
     if (at < 0) return;
-    const removed = structuredClone(snapshot(links()[at]));
+    const removed = structuredClone(snapshot(all()[at]));
     props.edit((draft) => {
       draft.basics.profiles?.splice(at, 1);
     });
@@ -238,6 +283,7 @@ function Links(props: { resume: ResumeSchema; edit: Edit }) {
                 value={link().url ?? ""}
                 onInput={(value) => {
                   const id = link().id;
+                  props.onTyped(id);
                   props.edit((draft) => {
                     const item = draft.basics.profiles?.find((p) => p.id === id);
                     if (!item) return;
@@ -265,6 +311,7 @@ function Links(props: { resume: ResumeSchema; edit: Edit }) {
         size="small"
         onClick={() => {
           const id = createId();
+          props.onTyped(id);
           props.edit((draft) => {
             draft.basics.profiles ??= [];
             draft.basics.profiles.push({ id, network: "", username: "", url: "" });
@@ -317,6 +364,14 @@ const tidy = (entry: Entry): Entry =>
   entry.highlights
     ? { ...entry, highlights: entry.highlights.filter((l) => l.text.trim()) }
     : entry;
+
+/** Scrolls as little as it takes for an opened row's first bullet to show, or the button for one. */
+const showBullets = (row: string) =>
+  requestAnimationFrame(() =>
+    document
+      .querySelector(`#${CSS.escape(row)} :is(.entry-lines__line, .entry-lines__add)`)
+      ?.scrollIntoView?.({ block: "nearest" })
+  );
 
 /** A section of entries: compact rows, newest first. A row opens in place; Add opens a dialog. */
 export function ListPane(props: ListPaneProps) {
@@ -465,10 +520,12 @@ export function ListPane(props: ListPaneProps) {
         }
         moves={rows().length > 0 ? props.moves : undefined}
       >
-        <Button size="small" data-add-entry onClick={openAdd}>
-          <Icon name="plus" />
-          Add {props.spec.one}
-        </Button>
+        <Show when={rows().length > 0}>
+          <Button size="small" data-add-entry onClick={openAdd}>
+            <Icon name="plus" />
+            Add {props.spec.one}
+          </Button>
+        </Show>
       </PaneHead>
 
       <Show
@@ -476,7 +533,7 @@ export function ListPane(props: ListPaneProps) {
         fallback={
           <div class="pane-empty">
             <p>No {props.spec.many} yet.</p>
-            <Button variant="primary" size="small" data-add-entry onClick={openAdd}>
+            <Button size="small" data-add-entry onClick={openAdd}>
               <Icon name="plus" />
               Add {props.spec.one}
             </Button>
@@ -508,6 +565,7 @@ export function ListPane(props: ListPaneProps) {
                       else {
                         setErrors({});
                         props.onOpen(entry().id);
+                        if (props.spec.lines) showBullets(rowId(entry().id));
                       }
                     }}
                   >

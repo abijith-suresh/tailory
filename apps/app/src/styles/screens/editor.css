@@ -322,6 +322,24 @@
     }
   }
 
+  /* The fields edited less often, behind their button. */
+  .entry-more > summary {
+    display: flex;
+    width: fit-content;
+  }
+
+  .entry-more > summary svg {
+    transition: rotate var(--duration-move) var(--ease-out);
+  }
+
+  .entry-more[open] > summary {
+    margin-bottom: var(--space-4);
+  }
+
+  .entry-more[open] > summary svg {
+    rotate: 180deg;
+  }
+
   .entry-lines {
     display: grid;
     gap: var(--space-2);

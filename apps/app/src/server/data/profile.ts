@@ -1,4 +1,4 @@
-import { normalizeResume, type ResumeSchema, replaceResume } from "@tailory/core";
+import { normalizeResume, type ResumeSchema, replaceResume, withOneWebsite } from "@tailory/core";
 
 import { sameJson } from "../../lib/edits";
 import { transaction } from "../db";
@@ -26,7 +26,10 @@ export const updateProfile = (
 ): Written<ProfileRecord> =>
   transaction(ctx.db, () => {
     const current = readProfile(ctx.db);
-    const next = normalizeResume(update(structuredClone(current.resume)));
+    const asked = normalizeResume(update(structuredClone(current.resume)));
+    if (sameJson(current.resume, asked)) return { ...current, changed: false };
+    // Only a profile being written, so that nothing prints differently until something changes.
+    const next = { ...asked, basics: withOneWebsite(asked.basics) };
     if (sameJson(current.resume, next)) return { ...current, changed: false };
     save(
       ctx,

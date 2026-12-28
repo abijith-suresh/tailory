@@ -18,7 +18,7 @@ import type { ResumeEntryModel, ResumeSectionModel } from "./render-model.ts";
 const TITLES: Record<ResumeSectionKey, string> = {
   summary: "Summary",
   work: "Experience",
-  volunteer: "Volunteer",
+  volunteer: "Volunteering",
   education: "Education",
   awards: "Awards",
   publications: "Publications",
