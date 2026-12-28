@@ -27,6 +27,7 @@ import {
   EXPORT_VERSION,
   emptyProfile,
   KEPT,
+  keepSentIn,
   planRestore,
   restoreEverything,
   toApplication,
@@ -48,7 +49,7 @@ const refused = (message: string) => new DataError("invalid", message);
 const LIKE_AN_EXPORT = new RegExp(`^\\s*\\{\\s*"format"\\s*:\\s*"${EXPORT_FORMAT}"`);
 
 /**
- * An export nests about ten deep. This runs before parsing, because a file of nothing but brackets
+ * An export nests under fifteen deep. This runs before parsing, because a file of nothing but brackets
  * takes more memory than Node has, and that ends the server.
  */
 const MAX_DEPTH = 32;
@@ -103,7 +104,8 @@ const target = z.discriminatedUnion("kind", [
 
 const exportShape = z.strictObject({
   format: z.literal(EXPORT_FORMAT),
-  version: z.literal(EXPORT_VERSION),
+  // In version 2, applications past drafting didn't have the resume they were sent with.
+  version: z.literal([2, EXPORT_VERSION]),
   exportedAt: time,
   profile: z.strictObject({ resume: record, updatedAt: time.nullable(), pending }),
   applications: z.array(z.looseObject({ id, updatedAt: time, pending })),
@@ -186,6 +188,7 @@ const withDocuments = (data: Shape, as: As): DataExport => {
     value && { ...value, accepted: documentOf(of, value.accepted, true, as) };
   return {
     ...data,
+    version: EXPORT_VERSION,
     profile: {
       resume: resumeOf(data.profile.resume, as),
       updatedAt: data.profile.updatedAt,
@@ -216,8 +219,9 @@ const distinct = (items: readonly { id: string }[]) => {
 const readExport = (bytes: Uint8Array): DataExport => {
   const json = readJson(bytes);
   if (!isRecord(json) || json.format !== EXPORT_FORMAT) throw refused(NOT_AN_EXPORT);
-  if (typeof json.version === "number" && json.version !== EXPORT_VERSION) {
-    throw refused(json.version > EXPORT_VERSION ? NEWER : EARLIER);
+  if (typeof json.version === "number") {
+    if (json.version > EXPORT_VERSION) throw refused(NEWER);
+    if (json.version < 2) throw refused(EARLIER);
   }
   const data = check(exportShape, json);
   const { profile } = data;
@@ -226,7 +230,7 @@ const readExport = (bytes: Uint8Array): DataExport => {
   if (!profile.updatedAt && (profile.pending || !empty())) throw refused(DAMAGED);
   distinct(data.applications);
   distinct(data.changes);
-  return withDocuments(data, unchanged);
+  return keepSentIn(withDocuments(data, unchanged));
 };
 
 /** The export in a file, as it is to be stored. Throws DataError with why it can't be restored. */

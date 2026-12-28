@@ -5,17 +5,19 @@ import { createHash } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
 import {
   type Application,
+  printedResume,
   ResumeExportValidationError,
   type ResumeSchema,
-  resolveApplication,
 } from "@tailory/core";
 
 import { fitApplicationResult, type PageResult, printApplication } from "./render";
 
 /** Differs whenever the application prints differently. */
 export const printKey = (profile: ResumeSchema, application: Application): string => {
-  const { resume } = resolveApplication(profile, application);
-  const { templateId, sectionOrder, pageTarget, autoFit } = application;
+  const { resume, templateId, sectionOrder, pageTarget, autoFit } = printedResume(
+    profile,
+    application
+  );
   return createHash("sha256")
     .update(JSON.stringify([resume, templateId, sectionOrder, pageTarget, autoFit]))
     .digest("base64url");

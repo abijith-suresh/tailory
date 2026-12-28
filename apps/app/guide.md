@@ -68,6 +68,27 @@ moves a change into the accepted version, and Undo puts the accepted value back.
 yourself is accepted as you write it, and nothing beside it: fix one bullet of an entry an agent
 added, and the rest of the entry still waits. Undoing an agent's change never takes yours back.
 
+## Sent resumes
+
+While an application is drafting, its resume is the profile, cut by what the application leaves out
+and rewords. When it leaves Drafting, for any other status and whoever moves it, what it prints then
+is kept with it: the text, template, section order and page fit (`sent`, in `keepResume` in core).
+From then on every page, card, file and command shows that one (`printedResume`), and no change to
+the profile reaches it.
+
+- A sent resume isn't edited. The status, notes and job details still are. The data layer refuses
+  the rest and says to move it back to Drafting.
+- Back in Drafting it follows the profile again, with its own tailoring, and the resume that was
+  sent and the applied date go. The next move out keeps a new one.
+- The kept resume is part of the status, so Undo and Keep treat the two as one change. Undoing the
+  move out is as if it never moved. Undoing a move back brings the same resume back.
+- Changes that wait for review are in the resume when it is sent, as they are in what it prints.
+  They go on waiting. Keep takes them. Undo is refused until it is back in Drafting, or is undone
+  together with an agent's move.
+- A rewording whose profile text changed is pointed out only while drafting.
+- Applications sent before Tailory kept resumes get one when their data folder is first opened, or
+  their export restored: what they print then.
+
 ## Export and restore
 
 Settings › Data exports everything as one JSON file: the profile, the applications, what waits for

@@ -32,6 +32,7 @@ import {
   getProfile,
   listApplications,
   listChanges,
+  refuseSent,
   type Source,
   updateApplication,
 } from "./data";
@@ -247,6 +248,9 @@ export const checkSeen = (line: LineInput, now: string, sources: Source[]) => {
   throw new Clashed([{ clash: { name, yours, theirs: now }, sources }]);
 };
 
+/** The edits an application takes after its resume was sent. */
+const STAYS_EDITABLE = new Set<ApplicationEditInput["type"]>(["details", "status", "archive"]);
+
 /**
  * Turns one edit into the changes to make to the application as it is in the write, with a
  * summary for the change log.
@@ -254,6 +258,7 @@ export const checkSeen = (line: LineInput, now: string, sources: Source[]) => {
 export const editToChanges =
   (edit: ApplicationEditInput): ApplicationEdit =>
   (current, profile) => {
+    if (!STAYS_EDITABLE.has(edit.type)) refuseSent(current);
     switch (edit.type) {
       case "details": {
         const { type: _, seen, ...fields } = edit;
@@ -367,9 +372,10 @@ export const failure = (ctx: DataContext, error: unknown): Extract<WriteResult, 
     return { ok: false, error: `${conflictTitle(conflict)}. Save again to use yours.`, conflict };
   }
   if (error instanceof DataError) {
+    const said = error.code === "sent" ? `${error.message}.` : error.message;
     return {
       ok: false,
-      error: error.code === "not_found" ? "This application no longer exists." : error.message,
+      error: error.code === "not_found" ? "This application no longer exists." : said,
     };
   }
   throw error;

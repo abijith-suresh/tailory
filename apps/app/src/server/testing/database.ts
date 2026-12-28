@@ -10,7 +10,7 @@ export const freshDatabase = (): Db => {
   const dataDir = mkdtempSync(path.join(tmpdir(), "tailory-data-"));
   const db = openDatabase(dataDir);
   onTestFinished(() => {
-    db.close();
+    if (db.isOpen) db.close();
     rmSync(dataDir, { recursive: true, force: true });
   });
   return db;

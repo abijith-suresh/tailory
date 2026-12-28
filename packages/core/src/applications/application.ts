@@ -1,4 +1,5 @@
 import { createId } from "../resume/ids.ts";
+import { normalizeResume } from "../resume/normalize.ts";
 import {
   APPLICATION_OUTCOMES,
   APPLICATION_STATUSES,
@@ -6,10 +7,11 @@ import {
   type ApplicationOutcome,
   type ApplicationStatus,
   type PageFit,
+  type PrintedResume,
   type ResumeSectionKey,
   type Rewording,
 } from "../types/application.ts";
-import type { ResumeSchema } from "../types/resume.ts";
+import { EMPTY_RESUME, type ResumeSchema } from "../types/resume.ts";
 import { DEFAULT_TEMPLATE_ID, TEMPLATE_IDS, type TemplateId } from "../types/template.ts";
 import { indexProfileItems, type ProfileItem, readProfileText } from "./items.ts";
 import { normalizeSectionOrder } from "./section-order.ts";
@@ -85,6 +87,7 @@ export function createApplication(details: ApplicationDetails, now = new Date())
     statusChangedAt: now.toISOString(),
     appliedAt: null,
     closedAt: null,
+    sent: null,
     notes: "",
     excluded: [],
     rewordings: [],
@@ -106,7 +109,8 @@ export interface StatusMove {
 
 /**
  * Moves an application and keeps its dates in step. The first move past drafting records when it
- * was applied; closing records when it closed, and reopening clears that and the outcome. Closing
+ * was applied, and going back to drafting clears that; closing records when it closed, and
+ * reopening clears that and the outcome. Closing
  * needs an outcome, and leaving interviewing clears the offer flag. `statusChangedAt` moves
  * whenever the status or outcome does. Throws ApplicationStatusError for a closed application
  * without an outcome, an open one with one, and an offer on one that isn't interviewing.
@@ -136,13 +140,14 @@ export function moveApplication(
     );
   }
   const moved = status !== application.status || outcome !== application.outcome;
+  const returned = status === "drafting" && status !== application.status;
   return {
     ...application,
     status,
     outcome,
     offer: status === "interviewing" && (move.offer ?? application.offer),
     statusChangedAt: moved ? at : application.statusChangedAt,
-    appliedAt: application.appliedAt ?? (status === "drafting" ? null : at),
+    appliedAt: returned ? null : (application.appliedAt ?? (status === "drafting" ? null : at)),
     closedAt: closed ? (application.closedAt ?? at) : null,
   };
 }
@@ -166,6 +171,22 @@ function normalizeRewordings(value: unknown, items: Map<string, ProfileItem>): R
     });
   }
   return [...byKey.values()];
+}
+
+const RESUME_FIELDS = [...Object.keys(EMPTY_RESUME), "sectionOrder"] as (keyof ResumeSchema)[];
+
+function normalizeSent(value: unknown): PrintedResume | null {
+  if (!isRecord(value) || !isRecord(value.resume)) return null;
+  const resume = normalizeResume(value.resume as unknown as ResumeSchema);
+  return {
+    resume: Object.fromEntries(
+      RESUME_FIELDS.map((key) => [key, resume[key]])
+    ) as unknown as ResumeSchema,
+    templateId: normalizeTemplateId(value.templateId),
+    sectionOrder: normalizeSectionOrder(value.sectionOrder),
+    pageTarget: normalizePageTarget(value.pageTarget),
+    autoFit: value.autoFit !== false,
+  };
 }
 
 /**
@@ -201,6 +222,7 @@ export function normalizeApplication(value: unknown, profile: ResumeSchema): App
     statusChangedAt: isoDate(source.statusChangedAt) ?? createdAt,
     appliedAt: isoDate(source.appliedAt),
     closedAt: isoDate(source.closedAt),
+    sent: status === "drafting" ? null : normalizeSent(source.sent),
     notes: typeof source.notes === "string" ? source.notes : "",
     excluded: [...new Set(excluded)],
     rewordings: normalizeRewordings(source.rewordings, indexProfileItems(profile)),

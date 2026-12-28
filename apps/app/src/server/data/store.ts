@@ -10,8 +10,9 @@ import {
 
 import { carry, diff, overlaps, type Path, sameJson, type Tree } from "../../lib/edits";
 import type { Db } from "../db";
-import type { DataContext } from "./context";
+import { type DataContext, DataError } from "./context";
 import { type ChangeTarget, recordChange } from "./log";
+import { fieldsOf } from "./sent";
 
 // The profile and the applications as rows, and the one way to write them. Beside each document
 // is the version the person last accepted, while an agent has changed it since. The difference
@@ -65,7 +66,7 @@ export const readProfile = (db: Db): ProfileRecord => {
     : { resume: emptyProfile(), updatedAt: null };
 };
 
-/** The status and what moves with it, which one edit changes together. */
+/** The status and what moves with it, the resume it was sent with too, which one edit changes together. */
 const STANDING = [
   "status",
   "outcome",
@@ -73,6 +74,7 @@ const STANDING = [
   "statusChangedAt",
   "appliedAt",
   "closedAt",
+  "sent",
 ] as const satisfies readonly (keyof Application)[];
 
 export type Standing = Pick<Application, (typeof STANDING)[number]>;
@@ -91,20 +93,8 @@ export const applicationTree = (application: Application): Tree => {
   };
 };
 
-export const toApplication = (tree: Tree, profile: ResumeSchema): Application => {
-  const { standing, excluded, rewordings, ...rest } = tree;
-  const present = (group: unknown) =>
-    Object.entries(group as Tree).filter(([, value]) => value !== undefined);
-  return normalizeApplication(
-    {
-      ...rest,
-      ...(standing as Standing),
-      excluded: present(excluded).map(([id]) => id),
-      rewordings: present(rewordings).map(([, rewording]) => rewording),
-    },
-    profile
-  );
-};
+export const toApplication = (tree: Tree, profile: ResumeSchema): Application =>
+  normalizeApplication(fieldsOf(tree), profile);
 
 export const profileTree = (resume: ResumeSchema): Tree => ({ ...resume });
 
@@ -230,6 +220,36 @@ const settle = (target: ChangeTarget, pending: Pending | null, current: Tree): P
   };
 };
 
+/** What an application prints by, apart from the profile. */
+const TAILORING = [
+  "excluded",
+  "rewordings",
+  "sectionOrder",
+  "templateId",
+  "pageTarget",
+  "autoFit",
+] as const satisfies readonly (keyof Application)[];
+
+/** Refuses an application whose resume was sent, for a write that would change that resume. */
+export const refuseSent = ({ sent }: Pick<Application, "sent">) => {
+  if (sent) {
+    throw new DataError(
+      "sent",
+      "This resume was sent, so it stays as it is. Move it back to Drafting to change it"
+    );
+  }
+};
+
+/**
+ * While the resume an application was sent with stays, so does its tailoring, whoever writes: it
+ * would change nothing that prints. Undoing a move can bring back both.
+ */
+const checkSent = (before: Tree, after: Tree) => {
+  const { sent } = before.standing as Standing;
+  if (!sameJson(sent, (after.standing as Standing).sent)) return;
+  if (TAILORING.some((key) => !sameJson(before[key], after[key]))) refuseSent({ sent });
+};
+
 /**
  * Stores `after` as what `target` is, null to remove it, and logs the change, whose id it returns.
  * Runs inside the caller's transaction.
@@ -244,6 +264,7 @@ export const writeVersion = (
 ): string => {
   if (after) {
     const current = normalize(ctx.db, target, after.current);
+    if (target.kind === "application" && before) checkSent(before.current, current);
     const pending = settle(target, after.pending, current);
     if (before && sameJson(before.current, current)) storePending(ctx.db, target, pending);
     else store(ctx.db, target, { current, pending }, now);

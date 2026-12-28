@@ -130,6 +130,18 @@
     display: none;
   }
 
+  .sent-note {
+    width: min(100%, var(--sheet-width, 100%));
+    color: var(--color-fg-muted);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--lh);
+  }
+
+  .sent-note b {
+    color: var(--color-fg);
+    font-weight: var(--weight-semibold);
+  }
+
   .stage-bar--over {
     border-color: color-mix(in srgb, var(--color-over) 40%, var(--color-line));
     background: color-mix(in srgb, var(--color-surface) 96%, var(--color-over));

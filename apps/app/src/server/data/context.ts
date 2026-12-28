@@ -9,11 +9,11 @@ export type DataContext = { db: Db; actor: Actor };
 /** What a write leaves stored, and whether it changed anything. */
 export type Written<T> = T & { changed: boolean };
 
-export type DataErrorCode = "not_found" | "conflict" | "invalid";
+export type DataErrorCode = "not_found" | "conflict" | "invalid" | "sent";
 
 /**
  * A data call that can't go ahead: the row isn't this user's (or doesn't exist), has moved on, or
- * the input isn't usable.
+ * the input isn't usable, or the resume it would change was sent.
  */
 export class DataError extends Error {
   readonly code: DataErrorCode;

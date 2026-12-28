@@ -41,6 +41,7 @@ describe("createApplication", () => {
       statusChangedAt: "2026-11-20T10:00:00.000Z",
       appliedAt: null,
       closedAt: null,
+      sent: null,
       notes: "",
       excluded: [],
       rewordings: [],
@@ -95,8 +96,14 @@ describe("moveApplication", () => {
     });
   });
 
-  it("leaves the applied date empty while drafting", () => {
+  it("leaves the applied date empty while drafting, and clears it on going back there", () => {
     expect(moveApplication(sampleApplication(), { status: "drafting" }, NOW).appliedAt).toBeNull();
+    const applied = moveApplication(sampleApplication(), { status: "applied" }, NOW);
+    const again = moveApplication(applied, { status: "drafting" }, LATER);
+    expect(again.appliedAt).toBeNull();
+    expect(moveApplication(again, { status: "applied" }, LATER).appliedAt).toBe(
+      LATER.toISOString()
+    );
   });
 
   it("needs an outcome to close", () => {

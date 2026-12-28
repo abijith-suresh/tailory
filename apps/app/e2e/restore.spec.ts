@@ -213,7 +213,7 @@ test("a damaged, newer or other file is refused and changes nothing", async ({
   const refused = [
     [text.slice(0, text.length / 2), "This export is damaged and can’t be restored."],
     [
-      text.replace('"version": 2', '"version": 3'),
+      text.replace('"version": 3', '"version": 4'),
       "This export is from a newer Tailory, so update Tailory to restore it.",
     ],
     [JSON.stringify({ basics: { name: "Ada" } }), "That isn’t a Tailory export."],

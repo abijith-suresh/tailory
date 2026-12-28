@@ -6,6 +6,7 @@ import { createEffect, createMemo, createSignal, Loading, Show } from "solid-js"
 import { JobDetails, type StatusMove } from "../components/application/JobDetails";
 import { MarkLayer, type PlacedMark } from "../components/application/MarkLayer";
 import { ResumeSheets } from "../components/application/ResumeSheets";
+import { SentNote } from "../components/application/SentNote";
 import { Button, LinkButton } from "../components/Button";
 import { Dialog } from "../components/Dialog";
 import { EmptyState } from "../components/EmptyState";
@@ -261,8 +262,10 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
   const tailorHref = () => `/applications/${id()}/tailor`;
   // Tightening is offered only when it would fit; past that, only leaving things out helps.
   const canTighten = () => !app().autoFit && props.view.tightenFits === true;
+  const sent = () => app().sent !== null;
+  /** Page length can't be fixed once it is sent. */
   const over = () => {
-    const page = props.view.page;
+    const page = sent() ? null : props.view.page;
     return page && !page.fits ? overText(page.linesOver, page.pageTarget ?? 0) : null;
   };
   const reviewing = () => review.items().length > 0;
@@ -299,10 +302,12 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
               </>
             }
           />
-          <LinkButton href={tailorHref()}>
-            <Icon name="scissors" class="app-head__icon" />
-            Tailor
-          </LinkButton>
+          <Show when={!sent()}>
+            <LinkButton href={tailorHref()}>
+              <Icon name="scissors" class="app-head__icon" />
+              Tailor
+            </LinkButton>
+          </Show>
           <Button
             // The one main button is in the bar while there is a bar.
             variant={reviewing() || over() ? "secondary" : "primary"}
@@ -336,7 +341,13 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
       </div>
 
       <div class="app-grid">
-        <section class="stage" aria-label="Resume as it prints">
+        <section
+          class="stage"
+          aria-label={sent() ? "Resume as it was sent" : "Resume as it prints"}
+        >
+          <Show when={sent()}>
+            <SentNote at={app().appliedAt} />
+          </Show>
           <div class="stage__bars">
             <Show when={!reviewing() && over()}>
               {(words) => (
@@ -381,10 +392,10 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
             when={props.view.pdf}
             fallback={
               <EmptyState
-                title="Nothing to print yet"
+                title={sent() ? "Nothing to print" : "Nothing to print yet"}
                 level={2}
                 actions={
-                  props.view.allLeftOut ? undefined : (
+                  props.view.allLeftOut || sent() ? undefined : (
                     <LinkButton href="/profile">Go to your profile</LinkButton>
                   )
                 }
@@ -395,8 +406,8 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
           >
             <ResumeSheets
               pages={pages()}
-              label={`Resume for ${name()}, as it will print`}
-              pageTarget={props.view.page?.pageTarget ?? null}
+              label={`Resume for ${name()}, as it ${sent() ? "was sent" : "will print"}`}
+              pageTarget={sent() ? null : (props.view.page?.pageTarget ?? null)}
               fits={props.view.page?.fits ?? true}
               placeholder={
                 drawError()

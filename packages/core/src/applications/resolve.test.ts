@@ -3,7 +3,13 @@ import { describe, expect, it } from "vitest";
 import { exportJsonResumeDocument } from "../resume/json.ts";
 import { normalizeResume } from "../resume/normalize.ts";
 import { bullet, job, sampleApplication, sampleProfile } from "../test/support.ts";
-import { findRewording, resolveApplication, sameText } from "./resolve.ts";
+import {
+  findRewording,
+  keepResume,
+  printedResume,
+  resolveApplication,
+  sameText,
+} from "./resolve.ts";
 
 function reworded(itemId: string, field: string, text: string, baseText: string) {
   return { itemId, field, text, baseText };
@@ -235,5 +241,25 @@ describe("rewording helpers", () => {
     expect(isStale(profile, rewording)).toBe(false);
     job(profile, 1).summary = "Research and prototypes.";
     expect(isStale(profile, rewording)).toBe(true);
+  });
+});
+
+describe("printedResume", () => {
+  it("is the profile as the application tailors it, and then the resume it was sent with", () => {
+    const profile = sampleProfile();
+    const draft = sampleApplication({ excluded: ["skill-a"], templateId: "modern", pageTarget: 2 });
+    const sent = keepResume(profile, draft);
+    expect(sent).toMatchObject({ templateId: "modern", pageTarget: 2, autoFit: true });
+    expect(sent.resume.skills).toEqual([]);
+    expect(printedResume(profile, draft)).toMatchObject(sent);
+
+    const later = { ...profile, work: [] };
+    // Neither the profile nor the application's own settings reach it.
+    const application = { ...draft, sent, templateId: "minimal", excluded: [] } as const;
+    expect(printedResume(later, { ...application, excluded: [] })).toEqual({
+      ...sent,
+      staleRewordings: [],
+    });
+    expect(printedResume(later, draft).resume.work).toEqual([]);
   });
 });

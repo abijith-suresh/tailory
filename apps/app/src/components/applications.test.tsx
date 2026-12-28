@@ -58,10 +58,16 @@ describe("BoardCard", () => {
     expect(link?.textContent).toBe("Company a");
     expect(link?.getAttribute("aria-describedby")).toBe("help");
     expect(doc.querySelector(".board-card__role")?.textContent).toBe("Engineer");
-    expect(doc.querySelector(".page-fit")?.textContent).toBe("Fitting…");
+    // It was sent, so its page isn't fitted any more.
+    expect(doc.querySelector(".page-fit")).toBeNull();
     expect(doc.querySelector(".board-card__moved")?.textContent).toBe("Moved just now");
     expect(doc.querySelector(".board-card__agent")).toBeNull();
     expect(doc.querySelector(".board-card__tags")).toBeNull();
+  });
+
+  it("says how its page fits while drafting", () => {
+    const doc = card({ status: "drafting" });
+    expect(doc.querySelector(".page-fit")?.textContent).toBe("Fitting…");
   });
 
   it("says how far over the page target it runs", () => {

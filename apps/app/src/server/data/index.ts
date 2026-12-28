@@ -7,6 +7,7 @@ export * from "./everything";
 export { type ChangeRow, type ChangeTarget, KEPT, listChanges, type Source } from "./log";
 export * from "./profile";
 export * from "./review";
+export { keepSentIn } from "./sent";
 export {
   type ApplicationRecord,
   applicationTree,
@@ -14,6 +15,7 @@ export {
   type Pending,
   profileTree,
   readPending,
+  refuseSent,
   type Standing,
   toApplication,
   type Version,

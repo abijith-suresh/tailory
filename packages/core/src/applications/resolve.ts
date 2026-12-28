@@ -1,5 +1,5 @@
 import { normalizeResume } from "../resume/normalize.ts";
-import type { Application, Rewording } from "../types/application.ts";
+import type { Application, PrintedResume, Rewording } from "../types/application.ts";
 import type { ResumeBasics, ResumeHighlight, ResumeSchema } from "../types/resume.ts";
 import {
   BASICS_ITEM_ID,
@@ -146,4 +146,29 @@ export function resolveApplication(
     resume: resume as unknown as ResumeSchema,
     staleRewordings: application.rewordings.filter((rewording) => isStale(items, rewording)),
   };
+}
+
+/**
+ * What an application prints: the resume it was sent with, or while drafting the profile as the
+ * application tailors it. Everything that shows, measures or exports one starts here.
+ */
+export function printedResume(
+  profile: ResumeSchema,
+  application: Application
+): PrintedResume & ResolvedApplication {
+  if (application.sent) return { ...application.sent, staleRewordings: [] };
+  const { templateId, sectionOrder, pageTarget, autoFit } = application;
+  return {
+    ...resolveApplication(profile, application),
+    templateId,
+    sectionOrder,
+    pageTarget,
+    autoFit,
+  };
+}
+
+/** What `application` prints now, to keep as its `sent` when it leaves drafting. */
+export function keepResume(profile: ResumeSchema, application: Application): PrintedResume {
+  const { staleRewordings: _, ...printed } = printedResume(profile, application);
+  return { ...printed, resume: normalizeResume(printed.resume) };
 }

@@ -203,7 +203,7 @@ describe("the Applications screens' server side", () => {
         Object.fromEntries(getBoardView(ada).rows.map((row) => [row.id, row.print]));
       const before = prints();
 
-      updateApplication(ada, full, { status: "applied", notes: "Call on Monday" });
+      updateApplication(ada, full, { notes: "Call on Monday", archived: true });
       expect(prints()).toEqual(before);
       const reword = (id: string | undefined, text: string) =>
         updateProfile(ada, (resume) => {
@@ -373,7 +373,7 @@ describe("the Applications screens' server side", () => {
         });
       updateApplication(agent("Claude Code"), id, { notes: "Theirs" });
       updateApplication(agent("Codex"), id, { jobDescription: "Theirs" });
-      updateApplication(ada, id, { status: "applied" });
+      updateApplication(ada, id, { archived: true });
       const whoChanged = (fields: Record<string, string>) => {
         const result = save(fields);
         return !result.ok && result.conflict?.who;
@@ -468,10 +468,16 @@ describe("the Applications screens' server side", () => {
       return (done.ok && done.value.changeId) || "";
     };
     const leftOut = edit({ type: "include", itemId: bullets[0]?.id, included: false });
-    const applied = edit({ type: "status", status: "applied" });
+    edit({ type: "archive", archived: true });
     expect(takeBackChange(ada, leftOut).ok).toBe(true);
-    expect(getApplication(ada, id)).toMatchObject({ status: "applied", excluded: [] });
+    expect(getApplication(ada, id)).toMatchObject({ archived: true, excluded: [] });
 
+    const template = edit({ type: "template", templateId: "minimal" });
+    const applied = edit({ type: "status", status: "applied" });
+    expect(takeBackChange(ada, template)).toEqual({
+      ok: false,
+      error: "This resume was sent, so it stays as it is. Move it back to Drafting to change it.",
+    });
     edit({ type: "status", status: "interviewing" });
     expect(takeBackChange(ada, applied)).toEqual({
       ok: false,

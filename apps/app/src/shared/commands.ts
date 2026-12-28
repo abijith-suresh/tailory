@@ -297,6 +297,7 @@ EOF`,
     argument: "id",
     fields: { resume: { type: "switch", help: "Include the wording of the resume" } },
     answers: `the job's fields without the empty ones, tailoring, page, pendingChanges and url.
+page is there while drafting. Later the resume is the one that was sent.
 pendingChanges counts the changes to this application waiting for review. Changes to the profile
 can wait too, and aren't counted. A rewording has profileText if the profile's text changed after it
 was written`,
@@ -322,7 +323,9 @@ was written`,
       },
       sectionOrder: { type: "json", help: "[sections], first to last" },
     },
-    notes: `Ids come from tailory profile get. These can be left out too: basics:summary, contact:email,
+    notes: `Only while drafting: a resume that was sent stays as it is.
+
+Ids come from tailory profile get. These can be left out too: basics:summary, contact:email,
 contact:phone, contact:url, contact:location, and contact:profile:<link id>. A school's courses and a
 project's roles and keywords print as a line each, to leave out or reword like a bullet, with commas
 between the items: <entry id>:courses, <entry id>:roles and <entry id>:keywords. To reword the
@@ -359,7 +362,10 @@ EOF`,
       postingUrl: { type: "url", clears: true, help: "Where the posting is" },
       jobDescription: { type: "long", clears: true, help: "The posting's text" },
     },
-    answers: "changed, page and url",
+    notes: `Leaving drafting keeps the resume as it prints then, with changes that still wait for review,
+and later changes to the profile don't reach it. Moving it back to drafting lets go of that resume:
+it follows the profile again, with its own tailoring.`,
+    answers: "changed and url, and page while drafting",
     example: "tailory application update <id> --status closed --outcome declined",
   },
   "application export": {

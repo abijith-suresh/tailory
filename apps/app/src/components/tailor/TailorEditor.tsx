@@ -33,6 +33,7 @@ import type { ApplicationEditInput, WriteResult } from "../../server/pages";
 import type { PrintedPreview } from "../../server/render";
 import { previewTailored, saveRewordToProfile } from "../../server/tailor-functions";
 import type { TailorPreview, TailorState } from "../../server/tailor-page";
+import { SentNote } from "../application/SentNote";
 import { Button } from "../Button";
 import { ConflictDialog, createConflict } from "../ConflictDialog";
 import { ResumePreview } from "../editor/ResumePreview";
@@ -125,7 +126,7 @@ const isWebAddress = (value: string) => !value.trim() || /^https?:\/\/\S+\.\S+/i
  * One application in the section editor. Ticks keep or leave out entries, lines and contact
  * details; a line rewords in place; sections move up and down; the bar over the preview fits it
  * to a page count. Every edit shows at once and saves in the background, logged as yours, with a
- * red toast when a save fails.
+ * red toast when a save fails. Once the resume is sent, only the job is left to edit.
  */
 export function TailorEditor(props: { state: TailorState }) {
   const first = untrack(() => props.state);
@@ -366,8 +367,8 @@ export function TailorEditor(props: { state: TailorState }) {
     };
   };
 
-  const sections = createMemo((): EditorSection[] => [
-    { key: "job", label: "Job" },
+  const sent = () => props.state.application.sent !== null;
+  const resumeSections = (): EditorSection[] => [
     { key: "basics", label: "Basics" },
     ...order().map((key) => {
       if (key === "summary") {
@@ -384,10 +385,15 @@ export function TailorEditor(props: { state: TailorState }) {
         count: total === 0 ? undefined : `${kept}/${total}`,
       };
     }),
+  ];
+
+  const sections = createMemo((): EditorSection[] => [
+    { key: "job", label: "Job" },
+    ...(sent() ? [] : resumeSections()),
   ]);
 
   const current = () => {
-    const key = params.sec;
+    const key = sent() ? "job" : params.sec;
     if (key === "job" || key === "basics" || key === "summary") return key;
     if (key && sectionSpec(key)) return key;
     return hasContent(profile, "work") ? "work" : "basics";
@@ -661,7 +667,7 @@ export function TailorEditor(props: { state: TailorState }) {
         sections={sections()}
         current={current()}
         onSelect={select}
-        previewButton={previewButtonText(page())}
+        previewButton={previewButtonText(sent() ? null : page())}
         preview={
           <ResumePreview
             preview={printed() === undefined ? undefined : (printed() as TailorPreview).preview}
@@ -669,60 +675,62 @@ export function TailorEditor(props: { state: TailorState }) {
             target={target()}
             emptyText="Nothing to print yet."
             bar={
-              <div class="fit-bar">
-                <span class="fit-bar__label" aria-hidden="true">
-                  Pages
-                </span>
-                <Segmented
-                  label="Pages"
-                  class="fit-bar__pages"
-                  options={PAGE_OPTIONS}
-                  value={tailoring.pageTarget === null ? "" : String(tailoring.pageTarget)}
-                  onChange={(value) => setTarget(Number(value))}
-                />
-                <Switch
-                  class="fit-bar__tighten"
-                  label="Tighten"
-                  checked={tailoring.autoFit}
-                  onChange={(event) => setTighten(event.currentTarget.checked)}
-                />
-                <span
-                  class={["fit-readout", `fit-readout--${shownReadout()?.tone ?? "none"}`]}
-                  role="status"
-                  // The countdown changes the text every few frames: announce only where it lands.
-                  aria-live={counting() !== null || fitting() ? "off" : "polite"}
-                  aria-busy={fitting() ? "true" : "false"}
-                >
-                  <span class="fit-readout__page" aria-hidden="true" />
-                  {/* Only one of the two shows. */}
-                  <span class="fit-readout__text">{shownReadout()?.text ?? ""}</span>
-                  <span class="fit-readout__short">{shownReadout()?.short ?? ""}</span>
-                </span>
-                <Show when={canFit()}>
-                  <Button
-                    size="small"
-                    variant="primary"
-                    class="fit-bar__fit"
-                    onClick={(event) => {
-                      // The button goes once it fits; focus moves to the switch it turned on.
-                      const bar = event.currentTarget.closest(".fit-bar");
-                      setTighten(true);
-                      queueMicrotask(() =>
-                        bar?.querySelector<HTMLElement>(".fit-bar__tighten input")?.focus()
-                      );
-                    }}
+              <Show when={!sent()} fallback={<SentNote at={props.state.application.appliedAt} />}>
+                <div class="fit-bar">
+                  <span class="fit-bar__label" aria-hidden="true">
+                    Pages
+                  </span>
+                  <Segmented
+                    label="Pages"
+                    class="fit-bar__pages"
+                    options={PAGE_OPTIONS}
+                    value={tailoring.pageTarget === null ? "" : String(tailoring.pageTarget)}
+                    onChange={(value) => setTarget(Number(value))}
+                  />
+                  <Switch
+                    class="fit-bar__tighten"
+                    label="Tighten"
+                    checked={tailoring.autoFit}
+                    onChange={(event) => setTighten(event.currentTarget.checked)}
+                  />
+                  <span
+                    class={["fit-readout", `fit-readout--${shownReadout()?.tone ?? "none"}`]}
+                    role="status"
+                    // The countdown changes the text every few frames: announce only where it lands.
+                    aria-live={counting() !== null || fitting() ? "off" : "polite"}
+                    aria-busy={fitting() ? "true" : "false"}
                   >
-                    Fit
-                    <span class="fit-bar__more">{` to ${plural(tailoring.pageTarget ?? 1, "page")}`}</span>
-                  </Button>
-                </Show>
-              </div>
+                    <span class="fit-readout__page" aria-hidden="true" />
+                    {/* Only one of the two shows. */}
+                    <span class="fit-readout__text">{shownReadout()?.text ?? ""}</span>
+                    <span class="fit-readout__short">{shownReadout()?.short ?? ""}</span>
+                  </span>
+                  <Show when={canFit()}>
+                    <Button
+                      size="small"
+                      variant="primary"
+                      class="fit-bar__fit"
+                      onClick={(event) => {
+                        // The button goes once it fits; focus moves to the switch it turned on.
+                        const bar = event.currentTarget.closest(".fit-bar");
+                        setTighten(true);
+                        queueMicrotask(() =>
+                          bar?.querySelector<HTMLElement>(".fit-bar__tighten input")?.focus()
+                        );
+                      }}
+                    >
+                      Fit
+                      <span class="fit-bar__more">{` to ${plural(tailoring.pageTarget ?? 1, "page")}`}</span>
+                    </Button>
+                  </Show>
+                </div>
+              </Show>
             }
             pageOverlay={(number, drawn) => (
               <CutMark
                 page={number}
                 printed={drawn}
-                target={tailoring.pageTarget}
+                target={sent() ? null : tailoring.pageTarget}
                 over={page()?.fits === false}
                 fits={seam()}
               />

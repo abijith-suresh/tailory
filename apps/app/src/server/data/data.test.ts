@@ -620,17 +620,17 @@ describe("the data layer", () => {
       const { id } = createApplication(claude(), {
         company: "Stripe",
         role: "Engineer",
-        pageTarget: 1,
       });
       const one = { kind: "application", id } as const;
+      updateApplication(claude(), id, { notes: "Referred" });
       updateApplication(you, id, { status: "applied" });
-      expect(waiting(one)).toEqual(["pageTarget"]);
+      expect(waiting(one)).toEqual(["notes"]);
       undoEdits(you, one, listWaiting(you.db, one));
       expect(getApplication(you, id)).toMatchObject({
         company: "Stripe",
         role: "Engineer",
         status: "applied",
-        pageTarget: null,
+        notes: "",
       });
       expect(waiting(one)).toEqual([]);
     });
@@ -734,7 +734,7 @@ describe("the data layer", () => {
       const exported = exportEverything(you, new Date("2026-11-28T00:00:00.000Z"));
       expect(exported).toMatchObject({
         format: "tailory-export",
-        version: 2,
+        version: 3,
         exportedAt: "2026-11-28T00:00:00.000Z",
         profile: { resume: { basics: { name: "Alice" } } },
       });
