@@ -390,7 +390,7 @@
   @media (max-width: 63.99rem) {
     .entry-lines__line,
     .entry-lines__add {
-      scroll-margin-bottom: calc(var(--button-height) + var(--space-8));
+      scroll-margin-bottom: calc(var(--control-height) + var(--space-8));
     }
   }
 
