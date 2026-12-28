@@ -219,24 +219,41 @@ export function Board(props: { rows: ApplicationRow[] }) {
     }
   };
 
-  const setArchived = async (id: string, archived: boolean) => {
+  /** Sets or clears one of a card's marks, archived or an offer, and saves it. */
+  const mark = async (id: string, flag: "archived" | "offer", on: boolean) => {
     const row = rowOf(id);
     if (!row) return;
     const name = row.company || "The application";
-    await animate(() => patch(id, { archived }));
-    const result = await send(changeApplication(id, { type: "archive", archived }));
+    const [edit, done, failed] =
+      flag === "archived"
+        ? ([
+            { type: "archive", archived: on },
+            on ? `${name} archived` : `${name} unarchived`,
+            `${on ? "archive" : "unarchive"} ${name}`,
+          ] as const)
+        : ([
+            { type: "status", status: row.status, offer: on },
+            on ? `Marked an offer from ${name}` : `Cleared the offer from ${name}`,
+            `${on ? "mark" : "clear"} the offer from ${name}`,
+          ] as const);
+    const before: Partial<ApplicationRow> = {
+      [flag]: !on,
+      statusChangedAt: row.statusChangedAt,
+      waiting: row.waiting,
+    };
+    await animate(() => patch(id, { [flag]: on }));
+    const result = await send(changeApplication(id, edit));
     if (!result.ok) {
-      await animate(() => patch(id, { archived: !archived }));
-      toast(`Couldn’t ${archived ? "archive" : "unarchive"} ${name}. ${result.error}`, {
+      await animate(() => patch(id, { [flag]: !on }));
+      toast(`Couldn’t ${failed}. ${result.error}`, {
         tone: "error",
-        action: { label: "Try again", run: () => void setArchived(id, archived) },
+        action: { label: "Try again", run: () => void mark(id, flag, on) },
       });
       return;
     }
-    const { changeId, waiting } = result.value;
-    const before = { archived: !archived, waiting: row.waiting };
-    patch(id, { waiting });
-    toast(archived ? `${name} archived` : `${name} unarchived`, {
+    const { changeId, statusChangedAt, waiting } = result.value;
+    patch(id, { statusChangedAt, waiting });
+    toast(done, {
       action: changeId
         ? { label: "Undo", run: () => void undo(id, changeId, before, name) }
         : undefined,
@@ -546,6 +563,11 @@ export function Board(props: { rows: ApplicationRow[] }) {
   });
 
   const moving = () => Boolean(lifted() || dragging());
+  /** Whether dropping the card being moved here would move it. */
+  const isTarget = (status: ApplicationStatus) => {
+    const over = preview();
+    return moving() && over?.status === status && rowOf(over.id)?.status !== status;
+  };
 
   return (
     <>
@@ -640,10 +662,7 @@ export function Board(props: { rows: ApplicationRow[] }) {
         <For each={COLUMNS}>
           {(status) => (
             <section
-              class={[
-                "board-column",
-                { "board-column--target": moving() && preview()?.status === status },
-              ]}
+              class={["board-column", { "board-column--target": isTarget(status) }]}
               data-column={status}
               aria-labelledby={`${boardId}-${status}`}
             >
@@ -669,7 +688,8 @@ export function Board(props: { rows: ApplicationRow[] }) {
                       }}
                       onOpen={() => navigate(`/applications/${row().id}`)}
                       onMove={(to) => void move(row().id, to)}
-                      onArchive={(archived) => void setArchived(row().id, archived)}
+                      onArchive={(archived) => void mark(row().id, "archived", archived)}
+                      onOffer={(offer) => void mark(row().id, "offer", offer)}
                     />
                   )}
                 </For>

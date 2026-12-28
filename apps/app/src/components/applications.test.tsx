@@ -47,6 +47,7 @@ describe("BoardCard", () => {
           onOpen={() => {}}
           onMove={() => {}}
           onArchive={() => {}}
+          onOffer={() => {}}
         />
       </ul>
     ));
