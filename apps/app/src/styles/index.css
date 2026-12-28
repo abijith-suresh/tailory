@@ -11,6 +11,7 @@
 @import "./motion.css";
 @import "./layout.css";
 @import "./components/shell.css";
+@import "./components/bar.css";
 @import "./components/button.css";
 @import "./components/field.css";
 @import "./components/choice.css";

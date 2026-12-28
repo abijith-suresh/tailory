@@ -1,6 +1,7 @@
 import { For } from "solid-js";
 
-import { isCurrent, NAV_ITEMS } from "./nav";
+import { Icon } from "./Icon";
+import { isCurrent, SETTINGS, TABS } from "./nav";
 
 // Links here always set aria-current. The router marks any link it finds unmarked whose address
 // matches the page, which would make the wordmark "current" on the home screen.
@@ -19,28 +20,32 @@ function Wordmark() {
 }
 
 export function AppHeader(props: { pathname: string }) {
+  const current = (href: string) => (isCurrent(href, props.pathname) ? "page" : "false");
   return (
     <header class="app-header">
-      <div class="app-header__bar page-x">
+      <div class="app-header__bar">
         <Wordmark />
         <nav class="app-nav" aria-label="Main">
           <ul class="app-nav__list">
-            <For each={NAV_ITEMS}>
-              {(item) => (
+            <For each={TABS}>
+              {(tab) => (
                 <li>
-                  <a
-                    class="app-nav__link"
-                    href={item.href}
-                    aria-current={isCurrent(item.href, props.pathname) ? "page" : "false"}
-                  >
-                    <span class="app-nav__long">{item.label}</span>
-                    {/* Only one of the two shows, so the name is always the visible word. */}
-                    <span class="app-nav__short">{item.short}</span>
+                  <a class="app-nav__link" href={tab.href} aria-current={current(tab.href)}>
+                    {tab.label}
                   </a>
                 </li>
               )}
             </For>
           </ul>
+          <a
+            class="app-nav__link app-nav__settings"
+            href={SETTINGS.href}
+            aria-label={SETTINGS.label}
+            title={SETTINGS.label}
+            aria-current={current(SETTINGS.href)}
+          >
+            <Icon name="gear" />
+          </a>
         </nav>
       </div>
     </header>

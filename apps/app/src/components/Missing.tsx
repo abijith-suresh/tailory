@@ -1,24 +1,22 @@
 import { Title } from "@solidjs/meta";
 
 import { LinkButton } from "./Button";
-import { EmptyState } from "./EmptyState";
+import { Notice } from "./Notice";
 
 /** A page for something that isn't there: "Application not found". */
 export function Missing(props: { title: string; reason?: string }) {
   return (
     <>
       <Title>Not found · Tailory</Title>
-      <EmptyState
+      <Notice
         title={props.title}
-        level={1}
-        actions={
+        text={props.reason}
+        action={
           <LinkButton variant="primary" href="/">
             Go to applications
           </LinkButton>
         }
-      >
-        {props.reason && <p>{props.reason}</p>}
-      </EmptyState>
+      />
     </>
   );
 }

@@ -2,6 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { children, createEffect, createUniqueId, onCleanup, Show } from "solid-js";
 
 import { focusables, trapTab } from "../lib/focus";
+import { Bar } from "./Bar";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 
@@ -120,10 +121,7 @@ export function Dialog(props: DialogProps) {
         if (props.open) props.onClose();
       }}
     >
-      <div class="dialog__head">
-        <h2 class="dialog__title" id={titleId}>
-          {props.title}
-        </h2>
+      <Bar title={props.title} id={titleId} look="wrap">
         <Button
           variant="quiet"
           icon
@@ -134,7 +132,7 @@ export function Dialog(props: DialogProps) {
         >
           <Icon name="close" />
         </Button>
-      </div>
+      </Bar>
       <Show when={props.onSubmit} fallback={content()}>
         {(onSubmit) => (
           <form

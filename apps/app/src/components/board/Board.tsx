@@ -23,6 +23,7 @@ import { keepUnsaved } from "../../lib/unsaved";
 import { changeApplication } from "../../server/functions";
 import type { ApplicationRow, WriteResult } from "../../server/pages";
 import { undoLoggedChange } from "../../server/review-functions";
+import { Bar } from "../Bar";
 import { Button } from "../Button";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
@@ -571,43 +572,47 @@ export function Board(props: { rows: ApplicationRow[] }) {
 
   return (
     <>
-      <div class="board-head">
-        <h1 class="page-title">Applications</h1>
-        <search class="board-search">
-          <label class="visually-hidden" for={searchId}>
-            Search applications
-          </label>
-          <Icon name="search" class="board-search__icon" />
-          <input
-            id={searchId}
-            class="input board-search__input"
-            type="search"
-            placeholder="Search…"
-            autocomplete="off"
-            aria-keyshortcuts="/"
-            value={query()}
-            onInput={(event) => search(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape" && query()) {
-                event.preventDefault();
-                search("");
-              }
-            }}
-          />
-          <span class="board-search__key" aria-hidden="true">
-            /
-          </span>
-          <Show when={query()}>
-            <button
-              type="button"
-              class="board-search__clear"
-              aria-label="Clear search"
-              onClick={clearSearch}
-            >
-              <Icon name="close" />
-            </button>
-          </Show>
-        </search>
+      <Bar
+        title="Applications"
+        level={1}
+        below={
+          <search class="board-search">
+            <label class="visually-hidden" for={searchId}>
+              Search applications
+            </label>
+            <Icon name="search" class="board-search__icon" />
+            <input
+              id={searchId}
+              class="input board-search__input"
+              type="search"
+              placeholder="Search…"
+              autocomplete="off"
+              aria-keyshortcuts="/"
+              value={query()}
+              onInput={(event) => search(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && query()) {
+                  event.preventDefault();
+                  search("");
+                }
+              }}
+            />
+            <span class="board-search__key" aria-hidden="true">
+              /
+            </span>
+            <Show when={query()}>
+              <button
+                type="button"
+                class="board-search__clear"
+                aria-label="Clear search"
+                onClick={clearSearch}
+              >
+                <Icon name="close" />
+              </button>
+            </Show>
+          </search>
+        }
+      >
         <Menu
           triggerClass="button button--quiet board-view"
           triggerLabel="View"
@@ -616,7 +621,7 @@ export function Board(props: { rows: ApplicationRow[] }) {
           trigger={
             <>
               <Icon name="filter" />
-              <span class="board-head__label">View</span>
+              <span class="button__label">View</span>
             </>
           }
           items={[
@@ -635,7 +640,7 @@ export function Board(props: { rows: ApplicationRow[] }) {
           ]}
         />
         <NewApplication />
-      </div>
+      </Bar>
       <p class="visually-hidden" id={helpId}>
         To move it to another column, drag the card, or press Space to pick it up, the left and
         right arrows to carry it, and Space again to drop it.

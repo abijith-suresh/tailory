@@ -354,10 +354,6 @@ export function entryProblem(spec: SectionSpec, entry: Entry): [string, string] 
   return null;
 }
 
-/** "1 role", "4 roles". */
-export const countOf = (spec: SectionSpec, count: number) =>
-  `${count} ${count === 1 ? spec.one : spec.many}`;
-
 /** Sections other than the basics, as the section order names them. */
 export const isProfileSection = (key: ResumeSectionKey | string): key is ProfileSection =>
   SECTIONS.some((spec) => spec.key === key);

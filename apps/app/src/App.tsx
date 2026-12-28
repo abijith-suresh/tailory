@@ -39,8 +39,9 @@ const Router = createRouter({
 });
 
 /**
- * The frame around every page. Pages swap at once, with no transition between them: a toast or
- * an open menu belongs to the page it came from and goes with it.
+ * What is around every page: the header, and the region under it. Pages swap at once, with no
+ * transition between them: a toast or an open menu belongs to the page it came from and goes with
+ * it.
  */
 function Shell(props: { children?: JSX.Element }) {
   const location = useLocation();
@@ -116,7 +117,7 @@ function Shell(props: { children?: JSX.Element }) {
         Skip to content
       </a>
       <AppHeader pathname={location.pathname} />
-      <main id="main" class="app-main page-x" tabindex="-1">
+      <main id="main" class="app-main" tabindex="-1">
         <Errored fallback={(error, retry) => <PageProblem error={error()} retry={retry} />}>
           {props.children}
         </Errored>

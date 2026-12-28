@@ -3,13 +3,11 @@
 @layer screens {
   .first-run {
     position: relative;
-    max-width: 67.5rem;
-    margin-inline: auto;
   }
 
   .first-run__board {
     position: absolute;
-    inset: 0 var(--space-6) auto;
+    inset: 0 var(--gutter-right) auto var(--gutter-left);
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: var(--space-3);
@@ -28,21 +26,13 @@
     font-weight: var(--weight-bold);
   }
 
-  .first-run__title {
-    position: relative;
-    padding: var(--space-12) 0 var(--space-8);
-    text-align: center;
-    font: var(--type-display);
-    letter-spacing: -0.035em;
-  }
-
   .first-run__paths {
     position: relative;
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: var(--space-4);
     max-width: 55rem;
-    margin-inline: auto;
+    padding: var(--space-12) var(--space-3) 0;
   }
 
   .first-run__card {
@@ -68,7 +58,6 @@
 
   @media (max-width: 45rem) {
     .first-run__board {
-      inset-inline: 0;
       grid-template-columns: repeat(2, 1fr);
       opacity: 0.35;
     }
@@ -81,10 +70,6 @@
       display: none;
     }
 
-    .first-run__title {
-      padding: var(--space-8) 0 var(--space-6);
-    }
-
     .first-run__paths {
       grid-template-columns: minmax(0, 1fr);
     }
@@ -92,5 +77,17 @@
     .first-run__card {
       padding: var(--space-4);
     }
+  }
+
+  /* ── A page with nothing but a message ──────────────────────────── */
+
+  .notice {
+    display: grid;
+    gap: var(--space-4);
+    justify-items: start;
+  }
+
+  .notice__text {
+    color: var(--color-fg-muted);
   }
 }

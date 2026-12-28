@@ -1,0 +1,237 @@
+/*
+ * The bar at the top of every pane, page and dialog: its name, then its buttons, on one line at one
+ * height. It stays while what is under it scrolls.
+ */
+@layer components {
+  .bar {
+    container-type: inline-size;
+    position: sticky;
+    top: var(--bar-top);
+    z-index: var(--layer-stuck);
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-2);
+    height: var(--bar);
+    padding: 0 calc(var(--gutter-right) + var(--bar-end)) 0 var(--gutter-left);
+    background: var(--pane);
+  }
+
+  /* The way back hangs in the gutter, so the name starts where every other page's does. */
+  .bar__back {
+    position: absolute;
+    top: 0;
+    left: calc(var(--gutter-left) - var(--gutter));
+    display: grid;
+    place-items: center;
+    width: var(--gutter);
+    height: var(--bar);
+    color: var(--color-fg-muted);
+    transition: color var(--duration-hover) var(--ease-out);
+  }
+
+  .bar__back:hover {
+    color: var(--color-fg);
+  }
+
+  .bar__back:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .bar__back svg {
+    width: 1rem;
+    height: 1rem;
+    transition: translate var(--duration-hover) var(--ease-out);
+  }
+
+  .bar__back:hover svg {
+    translate: -2px 0;
+  }
+
+  /* A finger needs more than the gutter, so there it reaches over the start of the name. */
+  @media (max-width: 45rem), (pointer: coarse) {
+    .bar__back::after {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: var(--control-height);
+    }
+  }
+
+  /*
+   * The name, and a second name beside it, or under it where there is no room beside. A name that is
+   * too long is cut with an ellipsis; pointing at it shows it in full.
+   */
+  .bar__text {
+    display: flex;
+    flex: 1 1 0;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--space-3);
+    min-width: 0;
+    /* One line high, so a name with another under it stays where every name is. */
+    --line: 1.75rem;
+    height: var(--line);
+  }
+
+  .bar__text:has(> h2) {
+    --line: 1.5rem;
+  }
+
+  .bar__title {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .bar__title:focus {
+    outline: none;
+  }
+
+  h1.bar__title {
+    font: var(--type-title);
+    letter-spacing: -0.03em;
+  }
+
+  h2.bar__title {
+    font: var(--type-heading);
+    letter-spacing: -0.015em;
+  }
+
+  .bar__detail {
+    flex: 1 1 6rem;
+    min-width: 0;
+    /* Under the name, close enough to end before the bar does. */
+    margin-top: calc(var(--space-2) * -0.75);
+    overflow: hidden;
+    color: var(--color-fg-muted);
+    font: var(--type-ui);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  @container (max-width: 14rem) {
+    .bar__detail {
+      flex-basis: 100%;
+      margin-top: -3px;
+      font: var(--type-note);
+    }
+  }
+
+  .bar__start,
+  .bar__below,
+  .bar__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .bar__start {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .bar__below,
+  .bar__actions {
+    flex: none;
+  }
+
+  /* A name that has to be read whole, such as a question: the bar grows with it. */
+  .bar--wraps {
+    height: auto;
+    min-height: var(--bar);
+  }
+
+  .bar--wraps .bar__text {
+    height: auto;
+    padding-block: var(--space-2);
+  }
+
+  .bar--wraps .bar__title {
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+    white-space: normal;
+  }
+
+  /* The greeting on a page with nothing in it yet. */
+  h1.bar__title--greeting {
+    font: var(--type-display);
+    letter-spacing: -0.035em;
+  }
+
+  /* Where the pane is narrow, "Add role" says "Add". */
+  @container (max-width: 20.5rem) {
+    .bar__more {
+      display: none;
+    }
+  }
+
+  @media (max-width: 45rem) {
+    .bar__more {
+      display: none;
+    }
+
+    /* Large text: what doesn't fit beside the name goes under it. */
+    .bar {
+      flex-wrap: wrap;
+      row-gap: 0;
+      height: auto;
+      min-height: var(--bar);
+    }
+
+    .bar__text {
+      flex-basis: auto;
+    }
+
+    .bar__back ~ .bar__text {
+      flex-basis: 0;
+    }
+
+    /* The second name always goes under the first. */
+    .bar__detail {
+      flex-basis: 100%;
+      margin-top: -3px;
+      font: var(--type-note);
+    }
+
+    /*
+     * A bar with more to do than fits in one line takes two, and scrolls away with the page. The
+     * name is read whole there.
+     */
+    .bar:has(> .bar__below) {
+      position: relative;
+      top: 0;
+      align-items: flex-start;
+      padding-bottom: var(--space-3);
+    }
+
+    .bar__below {
+      flex: 1 0 100%;
+      min-width: 0;
+      flex-wrap: wrap;
+      order: 1;
+    }
+
+    .bar:has(> .bar__below) .bar__text {
+      height: auto;
+      min-height: var(--bar);
+      padding-block: calc((var(--bar) - var(--line)) / 2) var(--space-2);
+    }
+
+    .bar:has(> .bar__below) .bar__title,
+    .bar:has(> .bar__below) .bar__detail {
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+
+    .bar:has(> .bar__below) .bar__detail {
+      margin-top: 0;
+      font: var(--type-ui);
+    }
+
+    .bar:has(> .bar__below) .bar__actions {
+      height: var(--bar);
+    }
+  }
+}

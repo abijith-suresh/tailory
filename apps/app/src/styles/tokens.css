@@ -125,9 +125,21 @@
     --space-8: 2rem;
     --space-12: 3rem;
 
-    --container-page: 92.5rem;
     --container-measure: 36rem;
-    --header-height: 3.5rem;
+
+    /*
+     * The frame every page shares (layout.css). The header and the head of every pane are one bar
+     * high, and everything starts at the gutter.
+     */
+    --bar: 3.5rem;
+    --gutter: 1.5rem;
+    --gutter-left: max(var(--gutter), env(safe-area-inset-left));
+    --gutter-right: max(var(--gutter), env(safe-area-inset-right));
+    --side: 14rem; /* the list of sections */
+    --aside: 20rem; /* the job beside a resume */
+    --sheet: 49.625rem; /* a page of the resume at its real size: A4 at 96 dpi */
+    /* The header and the line under it: where the panes start, and where a bar sticks. */
+    --header: calc(var(--bar) + 1px);
 
     /* Every button, field and row you press is one of these two. Phones and touch: 44px. */
     --control-height: 2.25rem;
@@ -202,6 +214,12 @@
     :root {
       --control-height: 2.75rem;
       --control-height-small: 2.75rem;
+    }
+  }
+
+  @media (max-width: 45rem) {
+    :root {
+      --gutter: 1rem;
     }
   }
 

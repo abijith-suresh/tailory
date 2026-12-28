@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { PROFILE, runCommand } from "./agent";
+import { openImport } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 /**
@@ -22,7 +23,7 @@ type Upload = string | { name: string; mimeType: string; buffer: Buffer };
 
 async function chooseFile(page: Page, file: Upload) {
   await page.goto("/profile");
-  await page.getByRole("button", { name: "Import a resume" }).click();
+  await openImport(page);
   const dialog = page.getByRole("dialog", { name: "Import a resume" });
   await dialog.locator('input[type="file"]').setInputFiles(file);
   return dialog;

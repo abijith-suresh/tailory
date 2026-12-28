@@ -3,55 +3,6 @@
 @layer screens {
   /* ── Sidebar ──────────────────────────────────────────────────────── */
 
-  .tailor-back {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: start;
-    gap: var(--space-2);
-    margin-inline: calc(var(--space-2) * -1);
-    padding: var(--space-1) var(--space-2);
-    border-radius: var(--radius-md);
-    color: inherit;
-    text-decoration: none;
-    transition: background-color var(--duration-hover) var(--ease-out);
-  }
-
-  .tailor-back:hover {
-    background: var(--color-tint-hover);
-  }
-
-  .tailor-back__icon {
-    width: 1rem;
-    height: 1rem;
-    margin-top: 0.1875rem;
-    color: var(--color-fg-muted);
-  }
-
-  .tailor-back__text {
-    display: grid;
-    min-width: 0;
-  }
-
-  .tailor-back__company,
-  .tailor-back__role {
-    display: -webkit-box;
-    overflow: hidden;
-    overflow-wrap: anywhere;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-  }
-
-  .tailor-back__company {
-    font: var(--type-body);
-    font-weight: var(--weight-bold);
-    letter-spacing: -0.015em;
-  }
-
-  .tailor-back__role {
-    color: var(--color-fg-muted);
-    font: var(--type-ui);
-  }
-
   /* Job comes first, set apart from the sections that print. */
   .tailor .section-editor__sections > li:first-child {
     margin-bottom: var(--space-2);
@@ -60,28 +11,10 @@
   }
 
   @media (max-width: 45rem) {
-    .tailor-back {
-      align-content: center;
-      min-height: var(--control-height);
-    }
-
-    .tailor-back__role {
-      display: none;
-    }
-
     .tailor .section-editor__sections > li:first-child {
       margin: 0;
       padding: 0;
       border: 0;
-    }
-
-    .section-editor__foot .tailor-download {
-      width: var(--control-height);
-      padding: 0;
-    }
-
-    .tailor-download__label {
-      display: none;
     }
   }
 
@@ -356,13 +289,6 @@
 
   /* ── The fit bar over the preview ─────────────────────────────────── */
 
-  /* The fit controls say what the preview is; the title would only crowd them. */
-  .tailor .preview__title,
-  .tailor .preview__grow,
-  .tailor .preview__status:empty {
-    display: none;
-  }
-
   /* One row at every width: it says less where there is less room. */
   .fit-bar {
     container-type: inline-size;
@@ -536,10 +462,6 @@
 
     .fit-bar {
       gap: var(--space-2);
-    }
-
-    .tailor .preview__bar {
-      padding-block: 2px;
     }
 
     .fit-bar__pages {

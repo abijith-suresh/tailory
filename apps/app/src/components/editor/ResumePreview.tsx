@@ -4,6 +4,7 @@ import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack }
 import { prefersReducedMotion } from "../../lib/motion";
 import { decodeBase64, loadPdfJs } from "../../lib/pdf";
 import type { PrintedPreview } from "../../server/render";
+import { Bar } from "../Bar";
 import { Button } from "../Button";
 import { Icon } from "../Icon";
 import { DrawingPage } from "../Skeleton";
@@ -65,9 +66,9 @@ export type ResumePreviewProps = {
   label: string;
   /** The section to scroll to, and the entry to tint. */
   target: PreviewTarget;
-  /** Beside "Preview" in the bar over the pages, such as "2 pages". */
+  /** In the bar over the pages, such as "2 pages". */
   status?: string;
-  /** More of the bar, after the status: Tailor's fit controls. */
+  /** In the bar in place of the status: Tailor's fit controls. */
   bar?: JSX.Element;
   /** Shown on the empty page when there's nothing to print. */
   emptyText?: string;
@@ -244,11 +245,7 @@ export function ResumePreview(props: ResumePreviewProps) {
 
   return (
     <div class="preview">
-      <div class="preview__bar">
-        <span class="preview__title">Preview</span>
-        <span class="preview__status">{props.status}</span>
-        {props.bar}
-        <span class="preview__grow" />
+      <Bar start={props.bar ?? <span class="preview__status">{props.status}</span>}>
         <Button
           variant="quiet"
           size="small"
@@ -262,7 +259,7 @@ export function ResumePreview(props: ResumePreviewProps) {
           <Icon name="page" />
         </Button>
         <PreviewClose />
-      </div>
+      </Bar>
       <div
         ref={observe}
         class={["preview__scroll", { "preview__scroll--close": zoom() === "close" }]}

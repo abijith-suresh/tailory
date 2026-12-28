@@ -1,11 +1,12 @@
 import { Title } from "@solidjs/meta";
 import { Loading, Show } from "solid-js";
+import { Bar } from "../components/Bar";
 import { LinkButton } from "../components/Button";
 import { Board } from "../components/board/Board";
 import { EmptyState } from "../components/EmptyState";
 import { FirstRun } from "../components/FirstRun";
 import { NewApplication } from "../components/NewApplication";
-import { BoardSkeleton } from "../components/Skeleton";
+import { BoardSkeleton, SearchSkeleton } from "../components/Skeleton";
 import { live } from "../lib/live";
 import { getBoard } from "../server/functions";
 import { isFirstRun } from "../server/settings-functions";
@@ -33,28 +34,29 @@ function Applications() {
           when={board().rows.length > 0}
           fallback={
             <>
-              <div class="page-head">
-                <h1 class="page-title">Applications</h1>
+              <Bar title="Applications" level={1}>
                 <NewApplication />
-              </div>
-              <Show
-                when={board().profileWaits}
-                fallback={
+              </Bar>
+              <div class="pane-body">
+                <Show
+                  when={board().profileWaits}
+                  fallback={
+                    <EmptyState
+                      title="No applications yet"
+                      actions={<LinkButton href="/settings/agents">Set up your agent</LinkButton>}
+                    >
+                      <p>Ask your agent to tailor your resume for a job, or add one yourself.</p>
+                    </EmptyState>
+                  }
+                >
                   <EmptyState
                     title="No applications yet"
-                    actions={<LinkButton href="/settings/agents">Set up your agent</LinkButton>}
+                    actions={<LinkButton href="/profile">Review your profile</LinkButton>}
                   >
-                    <p>Ask your agent to tailor your resume for a job, or add one yourself.</p>
+                    <p>An agent’s changes to your profile are waiting for review.</p>
                   </EmptyState>
-                }
-              >
-                <EmptyState
-                  title="No applications yet"
-                  actions={<LinkButton href="/profile">Review your profile</LinkButton>}
-                >
-                  <p>An agent’s changes to your profile are waiting for review.</p>
-                </EmptyState>
-              </Show>
+                </Show>
+              </div>
             </>
           }
         >
@@ -68,9 +70,7 @@ function Applications() {
 function BoardLoading() {
   return (
     <>
-      <div class="board-head">
-        <h1 class="page-title">Applications</h1>
-      </div>
+      <Bar title="Applications" level={1} below={<SearchSkeleton />} />
       <BoardSkeleton />
     </>
   );

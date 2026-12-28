@@ -1,6 +1,7 @@
 import { join } from "node:path";
 
 import { ensureProfile, NORTHWIND } from "./agent";
+import { openImport } from "./helpers";
 import { claude, expect, type Page, test } from "./tailory";
 
 /** Clicks, searches and undo do what they look like. */
@@ -100,7 +101,7 @@ test("Undo for a removed entry and for an import stays until it is used", async 
   await sections.getByRole("link", { name: /^Experience/ }).click();
   await expect(rows).toHaveCount(4);
 
-  await page.getByRole("button", { name: "Import a resume" }).first().click();
+  await openImport(page);
   const dialog = page.getByRole("dialog", { name: "Import a resume" });
   await dialog
     .locator('input[type="file"]')
@@ -158,7 +159,7 @@ test("returning to the board shows the pages at once", async ({ page }) => {
       }
     }).observe(document.body, { childList: true, subtree: true });
   });
-  await page.locator(".back-link").click();
+  await page.locator(".bar__back").click();
   await expect(picture).toHaveCount(1);
   await expect(page.locator("body")).not.toHaveAttribute("data-blank");
 });

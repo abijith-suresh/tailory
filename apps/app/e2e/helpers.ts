@@ -15,6 +15,17 @@ export async function fillProfile(page: Page, name: string) {
   expect((await saved).ok()).toBe(true);
 }
 
+/** Opens the import: a button on an empty profile, in the menu beside its name on another. */
+export async function openImport(page: Page) {
+  const button = page.getByRole("button", { name: "Import a resume" });
+  const more = page.locator(".pane--side").getByRole("button", { name: "More", exact: true });
+  await expect(button.or(more).first()).toBeVisible();
+  if (await more.isVisible()) {
+    await more.click();
+    await page.getByRole("menuitem", { name: "Import a resume" }).click();
+  } else await button.first().click();
+}
+
 export const FIRST_RUN = "Let’s get your resume in";
 
 /** Erases everything through Settings › Data, the way a person would. */

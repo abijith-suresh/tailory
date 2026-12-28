@@ -131,6 +131,18 @@
     width: 100%;
   }
 
+  /* On a phone the icon alone; the button's aria-label says the rest. */
+  @media (max-width: 45rem) {
+    .button:has(> .button__label) {
+      width: var(--control-height);
+      padding: 0;
+    }
+
+    .button__label {
+      display: none;
+    }
+  }
+
   /* Busy: the label stays for its width, a spinner takes its place. */
   .button[aria-busy="true"] {
     color: transparent;

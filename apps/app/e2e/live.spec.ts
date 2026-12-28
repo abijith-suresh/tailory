@@ -1,7 +1,7 @@
 import { join } from "node:path";
 
 import { ensureProfile, firstPass, profileIds, REWORDS } from "./agent";
-import { holdSaves } from "./helpers";
+import { holdSaves, openImport } from "./helpers";
 import { claude, expect, type Page, test } from "./tailory";
 
 /**
@@ -151,7 +151,9 @@ for (const from of [0, 300]) {
     // The first brings the review bar, the second only its mark.
     await reword("Lead the web", REWORDS.lead);
     await expect(page.locator("button[data-mark]")).toHaveCount(1);
-    await expect(bar(page)).toBeInViewport();
+    // On a phone the bar scrolls away with what is over the resume.
+    if (isPhone(page) && from > 0) await expect(bar(page)).toBeAttached();
+    else await expect(bar(page)).toBeInViewport();
     await reword("Cut the checkout", REWORDS.bundle);
     await expect(page.locator("button[data-mark]")).toHaveCount(2);
     expect(await tops()).toHaveLength(1);
@@ -163,7 +165,7 @@ for (const section of ["basics", "summary", "work"]) {
     page,
   }) => {
     await openProfile(page, section);
-    const tops = await watchTop(page, ".pane-head");
+    const tops = await watchTop(page, "[data-still]");
     await claude.call("profile update", { basics: { label: "Staff engineer" } });
     await expect(bar(page)).toBeAttached();
     expect(await tops()).toHaveLength(1);
@@ -211,7 +213,7 @@ test("saving the notes doesn't change the change that is open", async ({ page })
   await checksIn(page);
   await expect(popover).toContainText("Staff engineer");
   await page.keyboard.press("Escape");
-  await expect(page.locator(".app-head__role")).toHaveText("Lead engineer");
+  await expect(page.locator(".bar__detail")).toHaveText("Lead engineer");
   await chip.click();
   await expect(popover).toContainText("Lead engineer");
 });
@@ -314,7 +316,7 @@ for (const leave of ["the field", "the window"]) {
     });
     await expect(bar(page)).toContainText(/(Added|Changed) the notes/);
     await expect(page.getByRole("button", { name: /^Claude Code reworded:/ })).toBeVisible();
-    await expect(page.locator(".app-head")).toContainText("Interviewing");
+    await expect(page.locator("main > .bar")).toContainText("Interviewing");
     await expect(notes).toHaveValue("Call Maria on Monday");
     await expect(notes).toBeFocused();
 
@@ -366,7 +368,7 @@ test("an answer from before a save doesn't bring the older notes back", async ({
     Object.assign(window, { shown });
   });
   release();
-  await expect(page.locator(".app-head__role")).toHaveText("Staff engineer");
+  await expect(page.locator(".bar__detail")).toHaveText("Staff engineer");
   await checksIn(page);
   const shown = () => [...(window as unknown as { shown: Set<string> }).shown];
   expect(await page.evaluate(shown)).toEqual(["Call Maria"]);
@@ -477,7 +479,7 @@ test("an import waits for the answer to what both changed", async ({ page }) => 
   await expect(question).toBeVisible();
   await page.keyboard.press("Escape");
 
-  await page.getByRole("button", { name: "Import a resume" }).click();
+  await openImport(page);
   const dialog = page.getByRole("dialog", { name: "Import a resume" });
   await dialog
     .locator('input[type="file"]')
@@ -702,7 +704,7 @@ test("wording of a line that is gone stays on the page, which can be left withou
   await checksIn(page);
   await expect(line).toContainText("Led six people.");
 
-  await page.locator(".tailor-back").click();
+  await page.locator(".bar__back").click();
   await refused.getByRole("button", { name: "Leave without saving" }).click();
   await expect(page).toHaveURL(new RegExp(`/applications/${id}$`));
 });
@@ -727,7 +729,7 @@ test("notes for an application that was deleted don't hold the person on its pag
 
   const refused = page.locator(".toast--error");
   await expect(refused).toContainText("This application no longer exists.");
-  await page.locator(".back-link").click();
+  await page.locator(".bar__back").click();
   await refused.getByRole("button", { name: "Leave without saving" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Applications" })).toBeVisible();
 });

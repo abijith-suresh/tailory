@@ -12,6 +12,14 @@ export default function Document(props: ParentProps) {
         <meta name="color-scheme" content="light dark" />
         {/* Sets a pinned theme before the first paint. */}
         <script innerHTML={THEME_SCRIPT} />
+        {/* The text's font comes with the page, so words don't change shape once they show. */}
+        <link
+          rel="preload"
+          href="/fonts/HankenGrotesk-latin.woff2"
+          as="font"
+          type="font/woff2"
+          crossorigin="anonymous"
+        />
         <HydrationScript />
       </head>
       <body>{props.children}</body>

@@ -136,7 +136,7 @@ test("selecting the open section again takes the form and the page to its start"
 }) => {
   test.skip(isPhone(page), "The preview is beside the editor on wide screens");
   await page.setViewportSize({ width: 1280, height: 720 });
-  const form = page.locator(".section-editor__main");
+  const form = page.locator(".pane--main");
 
   await page.goto("/profile");
   await sectionLink(page, "Education").click();

@@ -1,4 +1,4 @@
-import { Dynamic, type JSX } from "@solidjs/web";
+import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 
 type EmptyStateProps = {
@@ -6,17 +6,13 @@ type EmptyStateProps = {
   children?: JSX.Element;
   /** Buttons or links under the text. */
   actions?: JSX.Element;
-  /** Heading level for the title; pick the one that fits the page's outline. */
-  level?: 1 | 2 | 3;
 };
 
 /** What goes where content will be: a title, a line or two of text, and what to do next. */
 export function EmptyState(props: EmptyStateProps) {
   return (
     <section class="empty-state">
-      <Dynamic component={`h${props.level ?? 2}`} class="empty-state__title">
-        {props.title}
-      </Dynamic>
+      <h2 class="empty-state__title">{props.title}</h2>
       <Show when={props.children}>
         <div class="empty-state__text">{props.children}</div>
       </Show>

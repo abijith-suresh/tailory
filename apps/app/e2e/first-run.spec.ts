@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { FIRST_RUN } from "./helpers";
+import { FIRST_RUN, openImport } from "./helpers";
 import { claude, expect, type Page, test } from "./tailory";
 
 /** Imports into an empty profile, on the first-run screen and in the dialog, on a fresh install. */
@@ -137,7 +137,7 @@ test("a profile an agent emptied is not a fresh install", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Review your profile" }).click();
   await expect(page.getByRole("group", { name: "Changes to review" })).toBeVisible();
-  await page.getByRole("button", { name: "Import a resume" }).click();
+  await openImport(page);
   await importDialog(page).locator('input[type="file"]').setInputFiles(RESUME);
   await expect(
     importDialog(page).getByRole("button", { name: "Replace my profile" })

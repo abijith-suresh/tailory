@@ -1,6 +1,7 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import {
+  children,
   createContext,
   createEffect,
   createSignal,
@@ -36,9 +37,9 @@ export type SectionEditorProps = {
   label: string;
   /** A class for the mode's own styles: "tailor". */
   class?: string;
-  /** Top of the left pane: a heading, or a link back to the application. */
+  /** The left pane's bar: the page's name. */
   head: JSX.Element;
-  /** Bottom of the left pane: Import a resume, Download PDF. On phones it sits beside the head. */
+  /** Bottom of the left pane: Download PDF. On phones it sits in the bar. */
   foot?: JSX.Element;
   sections: readonly EditorSection[];
   /** The key of the section the middle pane shows. */
@@ -103,6 +104,8 @@ export function SectionEditor(props: SectionEditorProps) {
   const [picked, setPicked] = createSignal(0);
   const location = useLocation();
   const navigate = useNavigate();
+  // Resolved once: reading a JSX prop twice builds it twice and upsets hydration.
+  const foot = children(() => props.foot);
   let fab: HTMLButtonElement | undefined;
   let pane: HTMLElement | undefined;
   let main: HTMLElement | undefined;
@@ -182,9 +185,12 @@ export function SectionEditor(props: SectionEditorProps) {
 
   return (
     <ShellContext value={{ closePreview, picked }}>
-      <div class={["section-editor", props.class]} data-preview-open={open() ? "" : undefined}>
-        <aside class="section-editor__side" inert={open()}>
-          <div class="section-editor__head">{props.head}</div>
+      <div
+        class={["section-editor frame frame--resume", props.class]}
+        data-preview-open={open() ? "" : undefined}
+      >
+        <aside class="section-editor__side pane pane--side" inert={open()}>
+          {props.head}
           <nav class="sidenav section-editor__nav" aria-label={props.label}>
             <ul class={`sidenav__list ${SECTION_LIST}`}>
               <For each={props.sections} keyed={(section) => section.key}>
@@ -220,14 +226,15 @@ export function SectionEditor(props: SectionEditorProps) {
               </For>
             </ul>
           </nav>
-          {/* Read once: reading a JSX prop twice builds it twice and upsets hydration. */}
-          <div class="section-editor__foot">{props.foot}</div>
+          <Show when={foot.toArray().length > 0}>
+            <div class="section-editor__foot">{foot()}</div>
+          </Show>
         </aside>
         <section
           ref={(element) => {
             main = element;
           }}
-          class="section-editor__main"
+          class="pane pane--main"
           aria-label="Section"
           inert={open()}
         >
@@ -238,7 +245,7 @@ export function SectionEditor(props: SectionEditorProps) {
           ref={(element) => {
             pane = element;
           }}
-          class="section-editor__preview"
+          class="section-editor__preview pane pane--desk"
           aria-label="Preview"
           role={open() ? "dialog" : undefined}
           aria-modal={open() ? "true" : undefined}

@@ -4,7 +4,7 @@ import { createEffect, onSettled, Show } from "solid-js";
 
 import { check, stopped } from "../lib/live";
 import { Button } from "./Button";
-import { EmptyState } from "./EmptyState";
+import { Notice } from "./Notice";
 
 /**
  * In place of a page that can't be shown. When that is because the server isn't running, the page
@@ -29,9 +29,9 @@ export function PageProblem(props: { error: unknown; retry: () => void }) {
       <Show
         when={stopped()}
         fallback={
-          <EmptyState
+          <Notice
             title="Something went wrong"
-            actions={
+            action={
               <Button variant="primary" onClick={() => window.location.reload()}>
                 Reload
               </Button>
@@ -39,9 +39,7 @@ export function PageProblem(props: { error: unknown; retry: () => void }) {
           />
         }
       >
-        <EmptyState title="This page couldn’t open">
-          <p>It opens when Tailory is running again.</p>
-        </EmptyState>
+        <Notice title="This page couldn’t open" text="It opens when Tailory is running again." />
       </Show>
     </>
   );

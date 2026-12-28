@@ -4,6 +4,9 @@
  */
 @layer components {
   .skeleton {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
     animation: skeleton-in var(--duration-hover) var(--ease-out) 300ms both;
   }
 
@@ -53,7 +56,7 @@
     display: grid;
     align-content: start;
     gap: var(--space-2);
-    width: min(100%, var(--sheet-width, 49.625rem));
+    width: min(100%, var(--sheet));
     aspect-ratio: 210 / 297;
     padding: 7% 8%;
     background: var(--paper);
@@ -89,10 +92,23 @@
   }
 
   /* The board. */
+  .skeleton-search {
+    display: none;
+  }
+
+  @media (max-width: 45rem) {
+    .skeleton-search {
+      display: block;
+      flex: 1;
+    }
+  }
+
   .skeleton-board {
+    flex: 1;
     display: grid;
     grid-template-columns: repeat(4, minmax(14.5rem, 1fr));
     gap: var(--space-3);
+    padding: 0 var(--gutter-right) var(--gutter) var(--gutter-left);
     overflow: hidden;
   }
 
@@ -100,7 +116,6 @@
     display: grid;
     align-content: start;
     gap: var(--space-2);
-    min-height: calc(100dvh - 13rem);
     padding: var(--space-3) var(--space-2);
     border-radius: var(--radius-lg);
     background: var(--color-canvas-deep);
@@ -119,18 +134,20 @@
   }
 
   /* One application. */
-  .skeleton-app__back {
-    margin-bottom: var(--space-4);
-  }
-
   .skeleton-app__name {
-    display: grid;
-    gap: var(--space-2);
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
   }
 
-  .skeleton-app__actions {
-    display: flex;
-    gap: var(--space-2);
+  /* As high as a name with the role under it. */
+  @media (max-width: 45rem) {
+    .skeleton-app__name {
+      flex-direction: column;
+      align-items: start;
+      height: 4.375rem;
+      padding-top: var(--space-4);
+    }
   }
 
   .skeleton-app__job {
@@ -143,26 +160,16 @@
     gap: var(--space-2);
   }
 
-  /* Profile and Tailor: the editor runs edge to edge, as the real one does. */
-  .app-main:has(> .skeleton--editor) {
-    max-width: none;
-    padding: 0;
-  }
-
-  .skeleton-editor__nav {
-    display: grid;
-    gap: var(--space-4);
-    padding: var(--space-3);
-  }
-
-  .skeleton-editor__item {
-    width: 80%;
+  /* Profile and Tailor. */
+  .skeleton-editor__title {
+    font: var(--type-title);
+    letter-spacing: -0.03em;
   }
 
   .skeleton-editor__fields {
     display: grid;
+    align-content: start;
     gap: var(--space-4);
-    margin-top: var(--space-6);
   }
 
   .skeleton-editor__field {
@@ -171,8 +178,9 @@
   }
 
   .skeleton-editor__preview {
-    align-items: center;
-    padding: var(--space-12) var(--space-6);
+    display: grid;
+    justify-items: center;
+    overflow: hidden;
   }
 
   /* Settings and small panels. */
@@ -184,25 +192,5 @@
   .skeleton-row {
     display: grid;
     gap: var(--space-2);
-  }
-
-  @media (max-width: 45rem) {
-    .skeleton-app__actions {
-      display: none;
-    }
-
-    /* The sections are a row of chips on a phone. */
-    .skeleton-editor__nav {
-      grid-auto-flow: column;
-      grid-auto-columns: 5rem;
-      overflow: hidden;
-      padding-block: 0;
-    }
-
-    .skeleton-editor__item {
-      width: 100%;
-      height: 2rem;
-      border-radius: var(--radius-round);
-    }
   }
 }

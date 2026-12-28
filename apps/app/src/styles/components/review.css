@@ -24,6 +24,7 @@
 
   .stage-bar__answers {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-3);
   }
 
