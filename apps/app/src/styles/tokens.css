@@ -45,6 +45,14 @@
     --color-over: light-dark(#ba3e0b, #fb923c);
     --color-fits: light-dark(#1c7842, #4ade80);
 
+    /* Laid over a filled control: the light along its top, and its press. */
+    --color-shine: rgb(255 255 255 / 0.14);
+    --color-press-on-fill: rgb(0 0 0 / 0.1);
+    --color-knob: #ffffff;
+    /* The same two over a toast, which is the other way round from the page. */
+    --color-toast-hover: light-dark(rgb(255 255 255 / 0.1), rgb(0 0 0 / 0.07));
+    --color-toast-press: light-dark(rgb(255 255 255 / 0.16), rgb(0 0 0 / 0.12));
+
     --color-scrim: light-dark(rgb(20 21 24 / 0.32), rgb(0 0 0 / 0.55));
     --color-toast: light-dark(#1b1c20, #ecedf0);
     --color-on-toast: light-dark(#f4f3ef, #1b1c20);
@@ -67,6 +75,7 @@
     --paper-cut: #c2410c;
     --paper-fits: #1d7a43;
     --paper-mark: #2b3fd1;
+    --paper-bone: rgb(27 28 32 / 0.08);
 
     /* Tinted pills (outcomes, the offer tag, page results): ink 4.5:1 or more on its tint. */
     --color-status-neutral-bg: light-dark(#ebeae5, #2a2c32);
@@ -78,28 +87,21 @@
     --color-status-negative-bg: light-dark(#f7e3e1, #3d2220);
     --color-status-negative-fg: light-dark(#9a2b22, #f2a59d);
 
-    /* Type scale: size / line height. Line heights sit on 4px. */
-    --text-heading-4: 2rem;
-    --text-heading-4--lh: 2.5rem;
-    --text-title: 1.75rem;
-    --text-title--lh: 2.25rem;
-    --text-heading-5: 1.375rem;
-    --text-heading-5--lh: 1.875rem;
-    --text-heading-6: 1.125rem;
-    --text-heading-6--lh: 1.5rem;
-    --text-md: 0.9375rem;
-    --text-md--lh: 1.5rem;
-    --text-sm: 0.875rem;
-    --text-sm--lh: 1.25rem;
-    --text-xs: 0.8125rem;
-    --text-xs--lh: 1.125rem;
-    --text-2xs: 0.75rem;
-    --text-2xs--lh: 1rem;
-    --text-3xs: 0.6875rem;
-
+    /*
+     * One scale. styles.test.ts holds every other stylesheet to it.
+     *
+     * Text, each a whole `font` value. It resets the family and `font-variant-numeric`, so set
+     * those after it.
+     */
     --weight-medium: 500;
-    --weight-semibold: 580;
     --weight-bold: 640;
+    --type-display:
+      var(--weight-bold) 2rem / 2.5rem var(--font-sans); /* first run, empty profile */
+    --type-title: var(--weight-bold) 1.375rem / 1.75rem var(--font-sans); /* the page's name */
+    --type-heading: var(--weight-bold) 1.125rem / 1.5rem var(--font-sans); /* a pane or dialog */
+    --type-body: 400 0.9375rem / 1.5rem var(--font-sans); /* what you read or type */
+    --type-ui: var(--weight-medium) 0.875rem / 1.25rem var(--font-sans); /* what you operate */
+    --type-note: var(--weight-medium) 0.75rem / 1rem var(--font-sans); /* tags, times, counts */
 
     /* What covers what, from the page up. */
     --layer-raised: 1;
@@ -111,36 +113,30 @@
     --layer-toast: 60;
     --layer-top: 70;
 
-    /* Spacing on a 4px grid. */
+    /*
+     * Space, by the number of 4px steps. Inside a control 8, between fields 16, gutters and
+     * groups 24, between sections 32.
+     */
     --space-1: 0.25rem;
     --space-2: 0.5rem;
     --space-3: 0.75rem;
     --space-4: 1rem;
-    --space-5: 1.25rem;
     --space-6: 1.5rem;
-    --space-7: 1.75rem;
     --space-8: 2rem;
-    --space-10: 2.5rem;
     --space-12: 3rem;
-    --space-16: 4rem;
 
     --container-page: 92.5rem;
     --container-measure: 36rem;
     --header-height: 3.5rem;
 
-    /* Inputs and selects are 40px so a row of fields lines up; buttons are 36px. Phones: 44px. */
-    --control-height: 2.5rem;
-    --button-height: 2.25rem;
-    --button-height-small: 1.875rem;
+    /* Every button, field and row you press is one of these two. Phones and touch: 44px. */
+    --control-height: 2.25rem;
+    --control-height-small: 1.75rem;
 
-    --radius-xs: 2px;
-    --radius-sm: 5px;
-    --radius-md: 6px;
-    --radius-lg: 8px;
-    --radius-xl: 10px;
-    --radius-2xl: 13px;
-    --radius-3xl: 19px;
-    --radius-button: var(--radius-lg);
+    --radius-sm: 4px; /* inside a control */
+    --radius-md: 8px; /* a control, or a card to pick up */
+    --radius-lg: 12px; /* a surface: rows, menus, dialogs */
+    --radius-round: 999px;
 
     --shadow-raised: 0 1px 0 var(--color-shadow);
     --shadow-popover:
@@ -149,6 +145,7 @@
     --shadow-lift:
       0 2px 4px light-dark(rgb(0 0 0 / 0.06), rgb(0 0 0 / 0.4)),
       0 24px 48px -16px light-dark(rgb(0 0 0 / 0.28), rgb(0 0 0 / 0.8));
+    --shadow-paper: 0 1px 2px var(--color-shadow), 0 18px 40px -28px var(--color-shadow-deep);
 
     /*
      * Motion. One duration scale by job and one set of curves; every transition and animation in
@@ -200,11 +197,11 @@
     color-scheme: dark;
   }
 
-  @media (max-width: 40rem) {
+  /* A finger needs 44px, on a narrow window or a touch screen of any width. */
+  @media (max-width: 45rem), (pointer: coarse) {
     :root {
       --control-height: 2.75rem;
-      --button-height: 2.75rem;
-      --button-height-small: 2.75rem;
+      --control-height-small: 2.75rem;
     }
   }
 

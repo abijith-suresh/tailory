@@ -2,7 +2,7 @@
 @layer layout {
   /* The page container: full width up to --container-page, with the side gutter inside. */
   .page-x {
-    --page-gutter-x: var(--space-4);
+    --page-gutter-x: var(--space-6);
     margin-inline: auto;
     width: 100%;
     max-width: var(--container-page);
@@ -10,14 +10,14 @@
     padding-right: max(var(--page-gutter-x), env(safe-area-inset-right));
   }
 
-  @media (min-width: 48rem) {
+  @media (max-width: 45rem) {
     .page-x {
-      --page-gutter-x: var(--space-6);
+      --page-gutter-x: var(--space-4);
     }
   }
 
   .app-main {
-    padding-block: var(--space-7) var(--space-16);
+    padding-block: var(--space-6) var(--space-12);
   }
 
   .app-main:focus {
@@ -34,19 +34,17 @@
   }
 
   .page-title {
-    font-size: var(--text-title);
-    line-height: var(--text-title--lh);
+    font: var(--type-title);
     letter-spacing: -0.03em;
-    font-weight: var(--weight-bold);
   }
 
   .page-title:focus {
     outline: none;
   }
 
-  @media (max-width: 40rem) {
+  @media (max-width: 45rem) {
     .app-main {
-      padding-block: var(--space-5) var(--space-12);
+      padding-block: var(--space-4) var(--space-12);
     }
   }
 
@@ -58,8 +56,7 @@
 
   .form-error {
     color: var(--color-danger);
-    font-size: var(--text-sm);
-    line-height: var(--text-sm--lh);
+    font: var(--type-ui);
   }
 
   .form-error:empty {
@@ -71,8 +68,7 @@
     align-items: center;
     gap: var(--space-3);
     color: var(--color-fg-subtle);
-    font-size: var(--text-2xs);
-    line-height: var(--text-2xs--lh);
+    font: var(--type-note);
   }
 
   .divider::before,

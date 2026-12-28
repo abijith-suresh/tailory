@@ -10,14 +10,12 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    height: 1.75rem;
+    height: var(--control-height-small);
     margin-left: calc(var(--space-1) * -1);
     padding: 0 var(--space-2) 0 var(--space-1);
     border-radius: var(--radius-md);
     color: var(--color-fg-muted);
-    font-size: var(--text-xs);
-    line-height: var(--text-xs--lh);
-    font-weight: var(--weight-medium);
+    font: var(--type-ui);
     text-decoration: none;
     transition:
       background-color var(--duration-hover),
@@ -57,7 +55,7 @@
   .app-head__role {
     margin-top: 2px;
     color: var(--color-fg-muted);
-    font-size: var(--text-md);
+    font: var(--type-body);
   }
 
   .app-head__actions {
@@ -151,16 +149,14 @@
 
   .sheets {
     display: grid;
-    gap: var(--space-5);
+    gap: var(--space-6);
     width: min(100%, var(--sheet-width));
   }
 
   .sheet {
     position: relative;
     background: var(--paper);
-    box-shadow:
-      0 1px 2px var(--color-shadow),
-      0 18px 40px -28px var(--color-shadow-deep);
+    box-shadow: var(--shadow-paper);
   }
 
   .sheet--empty {
@@ -169,7 +165,7 @@
     aspect-ratio: 210 / 297;
     padding: var(--space-6);
     color: var(--paper-fg-muted);
-    font-size: var(--text-sm);
+    font: var(--type-ui);
     text-align: center;
   }
 
@@ -205,9 +201,7 @@
     padding-block: var(--space-2);
     border-top: 2px dashed var(--color-over);
     color: var(--color-over);
-    font-size: var(--text-xs);
-    line-height: var(--text-xs--lh);
-    font-weight: var(--weight-semibold);
+    font: var(--type-note);
   }
 
   /* On target: a quiet seam. */
@@ -229,7 +223,7 @@
     margin: 0;
     padding: 0;
     border: 0;
-    border-radius: var(--radius-xs);
+    border-radius: var(--radius-sm);
     background: color-mix(in srgb, var(--paper-mark) 10%, transparent);
     pointer-events: auto;
     cursor: pointer;
@@ -270,7 +264,7 @@
     position: absolute;
     left: calc(var(--text-left) - 0.625rem);
     width: 3px;
-    border-radius: var(--radius-xs);
+    border-radius: var(--radius-sm);
     background: var(--paper-mark);
     opacity: 0.8;
   }
@@ -294,8 +288,7 @@
     border-radius: var(--radius-sm);
     background: color-mix(in srgb, var(--paper-mark) 6%, var(--paper));
     color: var(--paper-mark);
-    font-size: var(--text-3xs);
-    line-height: 1;
+    font: var(--type-note);
     font-weight: var(--weight-bold);
     font-variant-numeric: tabular-nums;
     pointer-events: auto;
@@ -318,12 +311,12 @@
 
   @media (pointer: coarse) {
     .mark-reach::before {
-      min-height: 2.75rem;
+      min-height: var(--control-height);
     }
 
     .mark-cut::before {
-      width: 2.75rem;
-      height: 2.75rem;
+      width: var(--control-height);
+      height: var(--control-height);
     }
   }
 
@@ -346,7 +339,7 @@
   /* Scrolls with the page. Pinned, it outgrew short windows and the page seemed to scroll twice. */
   .job {
     display: grid;
-    gap: var(--space-5);
+    gap: var(--space-4);
   }
 
   .job__section {
@@ -356,15 +349,14 @@
   }
 
   .job__section + .job__section {
-    padding-top: var(--space-5);
+    padding-top: var(--space-4);
     border-top: 1px solid var(--color-line);
   }
 
   .job__title {
     color: var(--color-fg-muted);
-    font-size: var(--text-xs);
-    line-height: var(--text-xs--lh);
-    font-weight: var(--weight-semibold);
+    font: var(--type-ui);
+    font-weight: var(--weight-bold);
   }
 
   .job__fit {
@@ -377,8 +369,7 @@
 
   .job__fit-result {
     color: var(--color-fg-muted);
-    font-size: var(--text-xs);
-    line-height: var(--text-xs--lh);
+    font: var(--type-ui);
   }
 
   .posting-link {
@@ -386,13 +377,12 @@
     align-items: center;
     gap: var(--space-2);
     min-width: 0;
-    padding: 0.625rem var(--space-3);
+    padding: var(--space-2) var(--space-3);
     border: 1px solid var(--color-line);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-md);
     background: var(--color-surface);
     color: var(--color-fg-muted);
-    font-size: var(--text-xs);
-    line-height: var(--text-xs--lh);
+    font: var(--type-ui);
     text-decoration: none;
     transition:
       border-color var(--duration-hover),
@@ -421,8 +411,7 @@
     display: -webkit-box;
     overflow: hidden;
     color: var(--color-fg-muted);
-    font-size: var(--text-sm);
-    line-height: 1.35rem;
+    font: var(--type-body);
     white-space: pre-line;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 6;
@@ -440,9 +429,7 @@
     border-radius: var(--radius-sm);
     background: none;
     color: var(--color-primary);
-    font-size: var(--text-xs);
-    line-height: var(--text-xs--lh);
-    font-weight: var(--weight-semibold);
+    font: var(--type-ui);
     text-decoration: none;
     cursor: pointer;
   }
@@ -462,15 +449,13 @@
 
   .job__notes {
     min-height: 5.5rem;
-    font-size: var(--text-sm);
   }
 
   .job__dates {
     display: grid;
     grid-template-columns: auto 1fr;
     gap: var(--space-1) var(--space-4);
-    font-size: var(--text-xs);
-    line-height: var(--text-xs--lh);
+    font: var(--type-note);
     font-variant-numeric: tabular-nums;
   }
 
@@ -480,7 +465,7 @@
 
   /* ── Narrower: the job goes under the page ──────────────────────── */
 
-  @media (max-width: 67.5rem) {
+  @media (max-width: 63.99rem) {
     .app-grid {
       grid-template-columns: minmax(0, 1fr);
     }
@@ -498,8 +483,7 @@
 
   @media (max-width: 45rem) {
     .back-link {
-      height: 2.75rem;
-      margin-block: -0.5rem;
+      margin-block: calc(var(--space-2) * -1);
     }
 
     /* The name with More beside it, then what to do with it. */
@@ -531,7 +515,7 @@
     }
 
     .posting-link {
-      min-height: 2.75rem;
+      min-height: var(--control-height);
     }
 
     .sheets {
@@ -560,7 +544,7 @@
     }
 
     .job__section + .job__section {
-      padding-top: var(--space-5);
+      padding-top: var(--space-4);
       border-top: 1px solid var(--color-line);
     }
   }

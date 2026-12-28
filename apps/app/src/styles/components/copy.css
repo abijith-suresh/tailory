@@ -3,7 +3,7 @@
 @layer components {
   .copy-button {
     flex: none;
-    height: var(--button-height-small);
+    height: var(--control-height-small);
     padding-inline: var(--space-3);
   }
 
@@ -13,7 +13,7 @@
     gap: var(--space-2);
     min-width: 0;
     border: 1px solid var(--color-line);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-md);
     background: var(--color-canvas-deep);
     padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
   }
@@ -28,14 +28,9 @@
     min-width: 0;
     margin: 0;
     padding-block: var(--space-1);
+    font: var(--type-ui);
     font-family: var(--font-mono);
-    font-size: var(--text-sm);
-    line-height: var(--text-md--lh);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-  }
-
-  .code-block__pre code {
-    font-size: inherit;
   }
 }

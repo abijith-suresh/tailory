@@ -117,13 +117,13 @@ export function ApplicationSkeleton() {
       <Bone width="6rem" class="bone--text skeleton-app__back" />
       <div class="app-head">
         <div class="skeleton-app__name">
-          <Bone width="14rem" height="2rem" />
+          <Bone width="14rem" height="1.75rem" />
           <Bone width="10rem" class="bone--text" />
         </div>
         <div class="skeleton-app__actions">
-          <Bone width="6.5rem" height="2.25rem" />
-          <Bone width="5.5rem" height="2.25rem" />
-          <Bone width="9rem" height="2.25rem" />
+          <Bone width="6.5rem" height="var(--control-height)" />
+          <Bone width="5.5rem" height="var(--control-height)" />
+          <Bone width="9rem" height="var(--control-height)" />
         </div>
       </div>
       <div class="app-grid">
@@ -135,7 +135,7 @@ export function ApplicationSkeleton() {
             {() => (
               <div class="skeleton-app__section">
                 <Bone width="35%" class="bone--text" />
-                <Bone width="100%" height="2.5rem" />
+                <Bone width="100%" height="var(--control-height)" />
               </div>
             )}
           </For>
@@ -159,13 +159,13 @@ export function EditorSkeleton() {
           </div>
         </aside>
         <div class="section-editor__main">
-          <Bone width="30%" height="1.75rem" />
+          <Bone width="30%" height="1.5rem" />
           <div class="skeleton-editor__fields">
             <For each={range(4)}>
               {() => (
                 <div class="skeleton-editor__field">
                   <Bone width="25%" class="bone--text" />
-                  <Bone width="100%" height="2.5rem" />
+                  <Bone width="100%" height="var(--control-height)" />
                 </div>
               )}
             </For>

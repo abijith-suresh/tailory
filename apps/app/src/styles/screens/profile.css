@@ -6,7 +6,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
-    margin-bottom: var(--space-5);
+    margin-bottom: var(--space-4);
   }
 
   .profile-review:empty {
@@ -25,8 +25,7 @@
   /* Import a resume: icon only beside the title on phones. */
   @media (max-width: 45rem) {
     .section-editor__foot .profile-import {
-      width: var(--button-height);
-      height: var(--button-height);
+      width: var(--control-height);
       padding: 0;
     }
 
@@ -39,7 +38,7 @@
     display: grid;
     gap: var(--space-2);
     min-width: 0;
-    margin: var(--space-5) 0 0;
+    margin: var(--space-4) 0 0;
     padding: 0;
     border: 0;
   }
@@ -67,7 +66,7 @@
   }
 
   .basics-links__row > .button {
-    margin-top: 0.3125rem;
+    margin-top: calc((var(--control-height) - var(--control-height-small)) / 2);
   }
 
   /* The link fields in the list say their number to screen readers only. */
@@ -82,18 +81,16 @@
   /* An empty profile: import, ask an agent, or fill it in by hand. */
   .profile-start {
     display: grid;
-    gap: var(--space-5);
+    gap: var(--space-6);
     max-width: 35rem;
-    margin: 8vh auto 0;
+    margin: var(--space-12) auto 0;
     padding-inline: var(--space-4);
     text-align: center;
   }
 
   .profile-start__title {
-    font-size: var(--text-heading-4);
-    line-height: var(--text-heading-4--lh);
+    font: var(--type-display);
     letter-spacing: -0.03em;
-    font-weight: var(--weight-bold);
   }
 
   .profile-start__text {
@@ -113,9 +110,9 @@
     display: grid;
     place-items: center;
     gap: var(--space-2);
-    padding: var(--space-8) var(--space-5);
+    padding: var(--space-8) var(--space-6);
     border: 1.5px dashed var(--color-line-strong);
-    border-radius: var(--radius-2xl);
+    border-radius: var(--radius-lg);
     background: var(--color-canvas);
     text-align: center;
     cursor: pointer;
@@ -148,13 +145,13 @@
 
   .import-drop__text {
     color: var(--color-fg-muted);
-    font-size: var(--text-xs);
+    font: var(--type-ui);
   }
 
   .import-progress {
     height: 4px;
     overflow: hidden;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-round);
     background: var(--color-canvas-deep);
   }
 
@@ -162,7 +159,7 @@
     display: block;
     width: 40%;
     height: 100%;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-round);
     background: var(--color-primary);
     animation: import-progress 1100ms var(--ease-in-out) infinite;
   }
@@ -191,7 +188,7 @@
 
   .import-found__list {
     display: grid;
-    gap: 0.375rem;
+    gap: var(--space-2);
     list-style: none;
   }
 
@@ -211,8 +208,7 @@
     width: 100%;
     table-layout: fixed;
     border-collapse: collapse;
-    font-size: var(--text-sm);
-    line-height: var(--text-sm--lh);
+    font: var(--type-ui);
   }
 
   .import-found__jobs :is(th, td) {
@@ -225,7 +221,7 @@
 
   .import-found__jobs th {
     color: var(--color-fg-muted);
-    font-weight: 500;
+    font-weight: var(--weight-medium);
   }
 
   .import-found__swap {
@@ -234,7 +230,6 @@
 
   .import-found__note {
     color: var(--color-fg-muted);
-    font-size: var(--text-sm);
-    line-height: var(--text-sm--lh);
+    font: var(--type-ui);
   }
 }
