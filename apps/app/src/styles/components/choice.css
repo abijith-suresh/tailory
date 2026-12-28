@@ -189,6 +189,7 @@
   /* ── Segmented control ──────────────────────────────────────────── */
 
   .segmented {
+    isolation: isolate;
     display: inline-flex;
     gap: 2px;
     margin: 0;
@@ -214,7 +215,6 @@
     transition:
       background-color var(--duration-hover) var(--ease-out),
       color var(--duration-hover) var(--ease-out),
-      box-shadow var(--duration-hover) var(--ease-out),
       var(--press-transition);
   }
 
@@ -230,9 +230,20 @@
   }
 
   .segmented__option:has(:checked) {
-    background: var(--color-surface);
     color: var(--color-fg);
+  }
+
+  /* The chosen one's surface is its mark, which slides. */
+  .segmented__option > .here {
+    inset: 0;
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
     box-shadow: 0 1px 2px var(--color-shadow-deep);
+  }
+
+  .segmented__label {
+    position: relative;
+    z-index: var(--layer-raised);
   }
 
   .segmented__option:has(:focus-visible) {

@@ -28,19 +28,15 @@
     box-shadow: inset 0 -1px 0 var(--color-line);
   }
 
-  /* The same columns as the panes under it: the tabs start over the main one. */
+  /*
+   * The same columns as the panes under it: the tabs start over the main one. It always ends a
+   * scrollbar's width short of the window (see layout.css), while the header's line runs on.
+   */
   .app-header__bar {
     display: grid;
     grid-template-columns: var(--side) minmax(0, 1fr);
     height: var(--header);
-  }
-
-  /* Where the panes scroll and the window can't, the header keeps the room for its scrollbar. */
-  @media (min-width: 64rem) {
-    html:has(.frame--resume) .app-header__bar {
-      overflow-y: hidden;
-      scrollbar-gutter: stable;
-    }
+    margin-right: calc(var(--scrollbar) - (100vw - 100%));
   }
 
   .app-header__brand {
@@ -107,9 +103,7 @@
   }
 
   /* Where you are: one cobalt line along the header's foot, as wide as the word. */
-  .app-nav__link[aria-current="page"]::after {
-    content: "";
-    position: absolute;
+  .app-nav__link > .here {
     inset: auto var(--space-3) 0;
     height: 2px;
     background: var(--color-primary);
@@ -163,7 +157,7 @@
       padding-inline: var(--space-2);
     }
 
-    .app-nav__link[aria-current="page"]::after {
+    .app-nav__link > .here {
       inset-inline: var(--space-2);
     }
   }

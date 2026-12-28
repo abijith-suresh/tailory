@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 
+import { arrive } from "../../lib/motion";
 import { Bar } from "../Bar";
 import { Button } from "../Button";
 import { Icon } from "../Icon";
@@ -53,7 +54,14 @@ export function SectionPane(props: SectionPaneProps) {
         {props.actions}
       </Bar>
       {props.above}
-      <div ref={props.ref} class="pane-body" data-still="">
+      <div
+        ref={(element) => {
+          arrive(element);
+          props.ref?.(element);
+        }}
+        class="pane-body"
+        data-still=""
+      >
         {props.children}
       </div>
     </>

@@ -5,14 +5,15 @@
  * Every helper here runs inside one page and animates elements that page owns. When the page
  * goes, its elements go with their animations, so nothing outlives a navigation.
  */
-import { flush } from "solid-js";
+import { createEffect, flush } from "solid-js";
 
-export type DurationToken = "press" | "hover" | "exit" | "enter" | "move" | "settle";
+export type DurationToken = "press" | "hover" | "fade" | "exit" | "enter" | "move" | "settle";
 export type EasingToken = "out" | "in" | "in-out" | "spring";
 
 const FALLBACK_MS: Record<DurationToken, number> = {
   press: 90,
   hover: 150,
+  fade: 150,
   exit: 150,
   enter: 220,
   move: 320,
@@ -78,6 +79,82 @@ export function play(
     },
     () => {}
   );
+}
+
+const FADE: Keyframe[] = [{ opacity: 0 }, { opacity: 1 }];
+
+let moved = false;
+
+/** The person is going somewhere: what mounts from here on is new to them. */
+export function leavingPage() {
+  moved = true;
+}
+
+/**
+ * A `ref` for what a page or a section brings with it. It fades in when the person went there, and
+ * not when the page loads. It is only ever faded by script, so nothing stays hidden without one.
+ */
+export function arrive(element: Element) {
+  if (!moved) return;
+  // Not yet: a ref runs before the element is in the page, and an animation begun there never
+  // moves on from its first frame, which would leave it unseen for good.
+  queueMicrotask(() => {
+    if (element.isConnected) void play(element, FADE, { duration: "fade" });
+  });
+}
+
+/**
+ * Slides the mark of where you are to its new place. `from` is the mark that was shown and `to` is
+ * the one the styles show now; each sits in its own item. The slide starts where `from` is on
+ * screen, part way through an earlier slide too. With `travels` false, the way is too long to
+ * watch: the mark fades out where it was and in where it is.
+ */
+export function glide(
+  from: Element | null | undefined,
+  to: Element | null | undefined,
+  travels = true
+) {
+  if (!from || !to || from === to) return;
+  const first = from.getBoundingClientRect();
+  running.get(to)?.cancel();
+  if (!travels) {
+    if (!first.width || !canAnimate()) return;
+    // Over the styles, which hide it already, and over a slide it may still be on.
+    from.animate([...FADE].reverse(), { duration: duration("fade"), easing: easing("out") });
+    void play(to, FADE, { duration: "fade" });
+    return;
+  }
+  running.get(from)?.cancel();
+  const last = to.getBoundingClientRect();
+  if (!first.width || !last.width || prefersReducedMotion()) return;
+  void play(
+    to,
+    [
+      {
+        translate: `${first.left - last.left}px ${first.top - last.top}px`,
+        scale: `${first.width / last.width} ${first.height / last.height}`,
+      },
+      { translate: "0 0", scale: "1 1" },
+    ],
+    { duration: "enter" }
+  );
+}
+
+/**
+ * Glides the mark whenever `current` changes. `find` answers with the mark the page shows by then.
+ * The first time only notes where it is, so nothing moves on load.
+ */
+export function createGlide(
+  current: () => unknown,
+  find: () => Element | null | undefined,
+  travels?: (from: Element, to: Element) => boolean
+) {
+  let shown: Element | null | undefined;
+  createEffect(current, () => {
+    const to = find();
+    glide(shown, to, shown && to ? travels?.(shown, to) : true);
+    shown = to;
+  });
 }
 
 /** Children of a FLIP container that take part, by their `data-flip-key`. */

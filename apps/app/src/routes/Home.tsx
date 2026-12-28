@@ -8,6 +8,7 @@ import { FirstRun } from "../components/FirstRun";
 import { NewApplication } from "../components/NewApplication";
 import { BoardSkeleton, SearchSkeleton } from "../components/Skeleton";
 import { live } from "../lib/live";
+import { arrive } from "../lib/motion";
 import { getBoard } from "../server/functions";
 import { isFirstRun } from "../server/settings-functions";
 
@@ -37,7 +38,7 @@ function Applications() {
               <Bar title="Applications" level={1}>
                 <NewApplication />
               </Bar>
-              <div class="pane-body">
+              <div ref={arrive} class="pane-body">
                 <Show
                   when={board().profileWaits}
                   fallback={

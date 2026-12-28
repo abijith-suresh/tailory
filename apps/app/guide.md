@@ -210,8 +210,11 @@ three panes (`src/styles/layout.css`). A pane, a page or a dialog starts with a 
 (`src/components/Bar.tsx`): its name, a way back, its buttons. The page's name is the `h1` and
 starts at the same place on every page, 24 px from the left; a long one is cut short, with the whole
 of it as its tooltip. Beside the resume the panes scroll; elsewhere the window does, and the bars
-stick. Room for the scrollbar is always kept, so nothing in the header moves from page to page.
-`e2e/frame.spec.ts` holds the pages to this.
+stick. Room for the scrollbar is always kept, so nothing moves from page to page. The header and the
+page keep it, not the window, so that the header's line reaches the edge; `src/lib/scrollbar.ts`
+measures a scrollbar before the first paint. `e2e/frame.spec.ts` holds the pages to this.
+
+The list of sections in Profile, Tailor and Settings is one component, `src/components/SideNav.tsx`.
 
 In dev, `/dev/components` shows every shared component and the motion demos.
 
@@ -223,8 +226,16 @@ gutter and the widths of the columns are tokens too. The layout changes at 45rem
 (panes side by side) and nowhere else. A file in `screens/` can place a shared component but not
 restyle it: a class that `components/` or `layout.css` defines is styled there and nowhere else.
 `src/styles/styles.test.ts` holds the stylesheets to this.
-With `prefers-reduced-motion`, the tokens drop movement and keep short fades. Pages swap at once;
-motion is for feedback inside a page (`src/lib/motion.ts`, `src/lib/toast.ts`).
+With `prefers-reduced-motion`, the tokens drop movement and keep short fades.
+
+Motion shows where you went, and nothing waits for it (`src/lib/motion.ts`, `src/lib/toast.ts`):
+
+- The mark of where you are slides there in 220 ms: the line under a tab, the tint on a side bar row,
+  the surface in a segmented control. Each item holds its own mark and CSS shows the current one, so
+  the server draws it in place; `glide` slides it from the last one. To and from the gear it fades
+  across, as the way is the width of the window.
+- What a new page or section brings fades in over 150 ms (`arrive`). The old one goes at once, bars
+  don't fade, and nothing fades on load or when data is read again. There are no View Transitions.
 
 `*.test.tsx` renders components on the server and queries the HTML. `*.dom.test.tsx` mounts them
 in jsdom for focus, keys and timers. `src/client/commands.test.ts` drives the whole resume flow

@@ -4,6 +4,7 @@ import { Match, Show, Switch } from "solid-js";
 
 import { Bar } from "../components/Bar";
 import { SideNav } from "../components/SideNav";
+import { arrive } from "../lib/motion";
 import NotFound from "./NotFound";
 import Agents from "./settings/Agents";
 import Data from "./settings/Data";
@@ -31,25 +32,27 @@ export default function Settings() {
               <Bar title="Settings" level={1} />
               <SideNav
                 label="Settings"
-                current={`/settings/${item().id}`}
-                items={PAGES.map(({ id, label }) => ({ href: `/settings/${id}`, label }))}
+                current={item().id}
+                items={PAGES.map(({ id, label }) => ({ key: id, href: `/settings/${id}`, label }))}
               />
             </div>
             <div class="pane pane--main">
               <Bar title={item().label} />
-              <div class="pane-body settings">
-                <Switch>
-                  <Match when={item().id === "general"}>
-                    <General />
-                  </Match>
-                  <Match when={item().id === "agents"}>
-                    <Agents />
-                  </Match>
-                  <Match when={item().id === "data"}>
-                    <Data />
-                  </Match>
-                </Switch>
-              </div>
+              <Show when={item().id} keyed>
+                <div ref={arrive} class="pane-body settings">
+                  <Switch>
+                    <Match when={item().id === "general"}>
+                      <General />
+                    </Match>
+                    <Match when={item().id === "agents"}>
+                      <Agents />
+                    </Match>
+                    <Match when={item().id === "data"}>
+                      <Data />
+                    </Match>
+                  </Switch>
+                </div>
+              </Show>
             </div>
           </div>
         </>

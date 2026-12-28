@@ -9,6 +9,7 @@ import { AppHeader } from "./components/AppHeader";
 import { PageProblem } from "./components/PageProblem";
 import { Toaster } from "./components/Toaster";
 import { keepUp, outdated } from "./lib/live";
+import { leavingPage } from "./lib/motion";
 import { followTheme, themeColor } from "./lib/theme";
 import { clearToasts, toast } from "./lib/toast";
 import { refusal, saveAll, unsaved } from "./lib/unsaved";
@@ -39,9 +40,9 @@ const Router = createRouter({
 });
 
 /**
- * What is around every page: the header, and the region under it. Pages swap at once, with no
- * transition between them: a toast or an open menu belongs to the page it came from and goes with
- * it.
+ * What is around every page: the header, and the region under it. The old page goes at once and the
+ * new one's content fades in (see `arrive`); nothing waits for an animation. A toast or an open
+ * menu belongs to the page it came from and goes with it.
  */
 function Shell(props: { children?: JSX.Element }) {
   const location = useLocation();
@@ -67,6 +68,7 @@ function Shell(props: { children?: JSX.Element }) {
   // The next page waits until this one is saved. When it can't be, this one stays, and has said so.
   // What Tailory refuses can never be saved, so then the person may leave without it.
   useBeforeLeave((leave) => {
+    leavingPage();
     // On Back and Forward the address has changed already, and `to` is only how far.
     const { pathname } =
       typeof leave.to === "number" ? window.location : new URL(leave.to, window.location.href);

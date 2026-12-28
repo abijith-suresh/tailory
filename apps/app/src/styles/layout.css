@@ -15,25 +15,32 @@
   }
 
   /*
-   * Room for the scrollbar, whether or not the page is long enough to have one. Where the panes
-   * scroll the window has none, so there the header alone keeps the room (shell.css) and nothing in
-   * it moves from one page to the next.
+   * Room for the scrollbar, whether or not the page is long enough to have one, so nothing moves
+   * from one page to the next. The header and the page keep it, not the window
+   * (`scrollbar-gutter`): nothing can be drawn in room the window keeps empty, so the header's line
+   * stopped short of the edge. It is a scrollbar's width, less the one that is there.
+   * `--scrollbar` is measured in the browser (lib/scrollbar.ts).
    */
-  html {
-    scrollbar-gutter: stable;
-    scroll-padding-top: calc(var(--header) + var(--bar));
+  :root {
+    --scrollbar: 0px;
   }
 
-  @media (min-width: 64rem) {
-    html:has(.frame--resume) {
-      scrollbar-gutter: auto;
-    }
+  html {
+    scroll-padding-top: calc(var(--header) + var(--bar));
   }
 
   .app-main {
     display: flex;
     flex-direction: column;
     min-height: calc(100dvh - var(--header));
+    padding-right: calc(var(--scrollbar) - (100vw - 100%));
+  }
+
+  /* Where the panes scroll the window has no scrollbar, and they have the whole width. */
+  @media (min-width: 64rem) {
+    .app-main:has(.frame--resume) {
+      padding-right: 0;
+    }
   }
 
   .app-main:focus {

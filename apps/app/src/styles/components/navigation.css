@@ -5,6 +5,8 @@
 @layer components {
   /* A row reaches past its label on both sides, so the label starts at the gutter. */
   .sidenav__list {
+    /* The mark slides behind the words and over nothing outside the list. */
+    isolation: isolate;
     display: grid;
     gap: 1px;
     padding: 0 var(--gutter-right) var(--space-4) calc(var(--gutter-left) - var(--space-3));
@@ -40,15 +42,20 @@
     --press-transition: translate var(--duration-press) var(--ease-out);
   }
 
+  /* The current row's tint is its mark, which slides. */
   .sidenav__link[aria-current="page"],
   .sidenav__link[aria-current="true"] {
-    background: var(--color-tint-hover);
+    background: none;
     color: var(--color-fg);
-    font-weight: var(--weight-bold);
   }
 
-  .sidenav__link[aria-current="page"]::before,
-  .sidenav__link[aria-current="true"]::before {
+  .sidenav__link > .here {
+    inset: 0;
+    border-radius: var(--radius-md);
+    background: var(--color-tint-hover);
+  }
+
+  .sidenav__link > .here::before {
     content: "";
     position: absolute;
     left: 0;
@@ -57,6 +64,12 @@
     width: 2px;
     border-radius: var(--radius-sm);
     background: var(--color-primary);
+  }
+
+  .sidenav__label,
+  .sidenav__count {
+    position: relative;
+    z-index: var(--layer-raised);
   }
 
   .sidenav__count {
@@ -101,8 +114,7 @@
       white-space: nowrap;
     }
 
-    .sidenav__link[aria-current="page"]::before,
-    .sidenav__link[aria-current="true"]::before {
+    .sidenav__link > .here::before {
       display: none;
     }
   }

@@ -28,6 +28,7 @@ import {
   uncheckedImport,
 } from "../../lib/import/sent";
 import { check, stopped, wrote } from "../../lib/live";
+import { arrive } from "../../lib/motion";
 import { isUnstarted, withSavedLinks } from "../../lib/profile";
 import { plural } from "../../lib/review";
 import { failedSaveToast, toast, UNREACHABLE } from "../../lib/toast";
@@ -527,7 +528,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
         fallback={
           <>
             <Bar title="Start your profile" level={1} look="greeting" />
-            <div class="pane-body profile-start">
+            <div ref={arrive} class="pane-body profile-start">
               <p class="profile-start__text">
                 Your profile is your whole career. Each application takes what it needs from it.
               </p>

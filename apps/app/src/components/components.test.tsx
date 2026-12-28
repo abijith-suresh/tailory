@@ -116,10 +116,10 @@ describe("Segmented, Switch and SideNav", () => {
     const doc = renderHtml(() => (
       <SideNav
         label="Settings"
-        current="#agents"
+        current="agents"
         items={[
-          { href: "#general", label: "General" },
-          { href: "#agents", label: "Agents", count: 2 },
+          { key: "general", href: "#general", label: "General" },
+          { key: "agents", href: "#agents", label: "Agents", count: 2 },
         ]}
       />
     ));
