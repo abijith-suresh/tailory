@@ -221,6 +221,14 @@ test.describe("languages", () => {
     await level.press("Tab");
     await expect(options).toHaveCount(0);
 
+    // Text that matches nothing closes the list; either arrow brings the whole of it back.
+    await level.fill("Reading only");
+    await expect(options).toHaveCount(0);
+    await level.press("ArrowUp");
+    await expect(options).toHaveCount(5);
+    await level.press("Escape");
+    await expect(level).toHaveValue("Reading only");
+
     if (isPhone(page)) await level.tap();
     else await level.click();
     const native = page.getByRole("option", { name: "Native" });

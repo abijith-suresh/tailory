@@ -73,7 +73,7 @@ test("import shows what it found, replaces the profile, and Undo puts it back", 
   await importFile(page, "short.json");
   const toast = page.locator(".toast");
   await expect(toast).toContainText("Replaced your profile with short.json");
-  await openSection(page, "Work");
+  await openSection(page, "Experience");
   await expect(rows(page)).toHaveText(["Data analyst"]);
 
   await toast.getByRole("button", { name: "Undo" }).click();
@@ -88,12 +88,12 @@ test("sections list every part, with a count where there is something, and the p
   await expect(sidebar(page).getByRole("link")).toHaveText([
     "Basics",
     "Summary",
-    "Work4",
+    "Experience4",
     "Projects3",
     "Education2",
     "Volunteering1",
     "Awards1",
-    "Certificates",
+    "Certifications",
     "Skills3",
     "Languages3",
   ]);
@@ -105,7 +105,7 @@ test("sections list every part, with a count where there is something, and the p
   await expect(page).toHaveURL(/sec=education/);
   await expect.poll(() => sectionStartInView(page)).toBe(true);
 
-  await openSection(page, "Work");
+  await openSection(page, "Experience");
   await expect.poll(() => sectionStartInView(page)).toBe(true);
 
   // Opening an entry tints it on the page; closing it takes the tint away.
@@ -129,12 +129,12 @@ test("sections list every part, with a count where there is something, and the p
 
   // A reload lands on the same section.
   await page.reload();
-  await expect(page.locator(".pane-head__title")).toHaveText("Work");
+  await expect(page.locator(".pane-head__title")).toHaveText("Experience");
 });
 
 test("keeps the spaces typed in every text field of an entry, across a save", async ({ page }) => {
   test.setTimeout(60_000);
-  await openSection(page, "Work");
+  await openSection(page, "Experience");
   await page.getByRole("button", { name: /Frontend engineer Fernway/ }).click();
   const typed = page.locator(".entry-form__grid").getByRole("textbox", {
     name: /^(Role|Company|Location|About the company|Summary)$/,
@@ -155,7 +155,7 @@ test("keeps the spaces typed in every text field of an entry, across a save", as
 });
 
 test("Add asks for what's missing, then the entry lands in date order", async ({ page }) => {
-  await openSection(page, "Work");
+  await openSection(page, "Experience");
   await page.getByRole("button", { name: "Add role" }).first().click();
   const dialog = page.getByRole("dialog", { name: "Add role" });
   await dialog.getByRole("button", { name: "Add role" }).click();
@@ -194,11 +194,11 @@ test("Add asks for what's missing, then the entry lands in date order", async ({
     "Software engineering intern",
   ]);
   await expect(page.locator(".entry-row").nth(2)).toHaveClass(/motion-landed/);
-  await expect(sidebar(page).getByRole("link", { name: /^Work/ })).toContainText("5");
+  await expect(sidebar(page).getByRole("link", { name: /^Experience/ })).toContainText("5");
 });
 
 test("a row opens in place to edit, and Remove has Undo", async ({ page }) => {
-  await openSection(page, "Work");
+  await openSection(page, "Experience");
   await page.getByRole("button", { name: /Web developer/ }).click();
   const role = page.locator(".entry-row--open").getByLabel("Role", { exact: true });
   const save = saved(page);
@@ -237,7 +237,7 @@ test("removing a link or a line has Undo, which puts it back where it was", asyn
   await expect(links.first()).toHaveValue("https://github.com/mayafernandes");
   await expect(page.locator(".basics-links__field .link-input__site").first()).toHaveText("GitHub");
 
-  await openSection(page, "Work");
+  await openSection(page, "Experience");
   await page.getByRole("button", { name: /Web developer/ }).click();
   const lines = page.locator(".entry-row--open .entry-lines__text");
   await expect(lines).toHaveCount(6);
@@ -318,7 +318,7 @@ test("the profile's section order can change", async ({ page }) => {
   await save;
   const links = sidebar(page).getByRole("link");
   await expect(links.nth(2)).toHaveText(/^Projects/);
-  await expect(links.nth(3)).toHaveText(/^Work/);
+  await expect(links.nth(3)).toHaveText(/^Experience/);
   await page.reload();
   await expect(sidebar(page).getByRole("link").nth(2)).toHaveText(/^Projects/);
 
@@ -326,7 +326,7 @@ test("the profile's section order can change", async ({ page }) => {
   const back = saved(page);
   await page.getByRole("button", { name: "Move Projects down the page" }).click();
   await back;
-  await expect(sidebar(page).getByRole("link").nth(2)).toHaveText(/^Work/);
+  await expect(sidebar(page).getByRole("link").nth(2)).toHaveText(/^Experience/);
 });
 
 test("saving says nothing when it works and is loud when it fails", async ({
@@ -397,7 +397,7 @@ test("on a tablet the preview is a drawer, a modal dialog while open", async ({ 
 });
 
 test("leaving and coming back leaves nothing behind", async ({ page }) => {
-  await openSection(page, "Work");
+  await openSection(page, "Experience");
   await page.getByRole("button", { name: /Frontend engineer Fernway/ }).click();
   await page
     .getByRole("button", { name: /^Start/ })
@@ -417,7 +417,7 @@ test("leaving and coming back leaves nothing behind", async ({ page }) => {
   expect(await leftovers()).toEqual({ dialogs: 0, popovers: 0, editor: 0 });
 
   await page.goBack();
-  await expect(page.locator(".pane-head__title")).toHaveText("Work");
+  await expect(page.locator(".pane-head__title")).toHaveText("Experience");
   await expect(page.locator(".entry-row--open")).toHaveCount(0);
   expect((await leftovers()).popovers).toBe(0);
 });

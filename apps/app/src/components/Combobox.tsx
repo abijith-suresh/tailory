@@ -129,6 +129,15 @@ export function Combobox(props: ComboboxProps) {
     }
   );
 
+  /** Opens the list. A suggestion field opens on all it suggests, whatever it holds. */
+  const browse = () => {
+    if (props.free) {
+      setQuery(null);
+      flush();
+    }
+    show();
+  };
+
   const hide = () => {
     if (!open()) return;
     setOpen(false);
@@ -196,20 +205,18 @@ export function Combobox(props: ComboboxProps) {
       case "ArrowDown":
         event.preventDefault();
         if (!open()) {
-          // A suggestion field opens on all it suggests, whatever it holds.
-          if (props.free) {
-            setQuery(null);
-            flush();
-          }
-          show();
+          browse();
           const at = matches().findIndex((option) => option.value === props.value);
           reveal(Math.max(0, at));
         } else if (count > 0) reveal((active() + 1) % count);
         return;
       case "ArrowUp":
         event.preventDefault();
-        if (!open()) show();
-        if (count > 0) reveal((Math.max(active(), 0) - 1 + count) % count);
+        if (!open()) browse();
+        // Counted again: the list may have opened on more than it last matched.
+        if (matches().length > 0) {
+          reveal((Math.max(active(), 0) - 1 + matches().length) % matches().length);
+        }
         return;
       case "Enter":
         if (!open()) return;
@@ -272,11 +279,7 @@ export function Combobox(props: ComboboxProps) {
           }}
           onClick={() => {
             if (open()) return hide();
-            if (props.free) {
-              setQuery(null);
-              flush();
-            }
-            show();
+            browse();
             setActive(matches().findIndex((option) => option.value === props.value));
           }}
           onKeyDown={onKeyDown}
