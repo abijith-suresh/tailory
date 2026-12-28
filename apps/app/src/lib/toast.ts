@@ -21,7 +21,7 @@ export type ToastOptions = {
   tone?: "neutral" | "error";
   /** It is about leaving this page, so it shows on the next one. */
   leaves?: boolean;
-  /** How long it stays, in ms. Default 6 s with an action, 4 s without; errors stay. */
+  /** How long it stays, in ms; 0 stays. Default 6 s with an action, 4 s without; errors stay. */
   duration?: number;
 };
 

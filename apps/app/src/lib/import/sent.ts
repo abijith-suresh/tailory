@@ -10,3 +10,6 @@ export type SentImport = {
 
 /** An import the first-run screen sent, and the server's answer. The Profile page finishes it. */
 export const [sentImport, setSentImport] = createSignal<SentImport | null>(null);
+
+/** A file the first-run screen read and didn't send: the Profile page's dialog checks it first. */
+export const [uncheckedImport, setUncheckedImport] = createSignal<ImportPreview | null>(null);

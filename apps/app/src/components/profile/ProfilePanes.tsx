@@ -401,6 +401,7 @@ export function ListPane(props: ListPaneProps) {
       )?.focus()
     );
     toast(`Removed ${label}`, {
+      duration: 0,
       action: {
         label: "Undo",
         run: () => {
@@ -409,6 +410,8 @@ export function ListPane(props: ListPaneProps) {
               entriesOf(resume, key()).splice(at, 0, removed);
               sortStored(resume);
             });
+          // Another section may be open by now: the entry goes back without opening there.
+          if (!pane?.isConnected) return back();
           if (list) void flip(list, back);
           else back();
           props.onOpen(removed.id);
