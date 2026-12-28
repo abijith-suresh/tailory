@@ -1,0 +1,71 @@
+---
+// A message to paste somewhere else, with a button that copies it. Without JavaScript there is no
+// button, and one click on the message selects all of it.
+interface Props {
+  text: string;
+}
+
+const { text } = Astro.props;
+---
+
+<copy-message
+  class="grid max-w-measure grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg bg-surface py-2 pr-2 pl-4 ring-1 ring-line max-sm:grid-cols-1 max-sm:pb-2"
+>
+  <code class="py-1 font-mono text-ui-sm text-fg select-all">{text}</code>
+  <button
+    type="button"
+    class="btn-quiet h-11 justify-self-end px-4 font-sans text-ui-sm ring-1 ring-line-strong md:h-9"
+    aria-label="Copy the message"
+    hidden
+  >
+    <!-- Both words hold the width; only one shows. -->
+    <span class="grid justify-items-center *:col-start-1 *:row-start-1">
+      <span data-copy>Copy</span>
+      <span data-copied class="invisible">Copied</span>
+    </span>
+  </button>
+  <p class="col-span-full text-body-sm text-fg empty:hidden" role="alert"></p>
+  <span class="sr-only" role="status"></span>
+</copy-message>
+
+<script>
+  class CopyMessage extends HTMLElement {
+    #timer: ReturnType<typeof setTimeout> | undefined;
+
+    connectedCallback() {
+      const code = this.querySelector("code");
+      const button = this.querySelector("button");
+      const failed = this.querySelector('[role="alert"]');
+      const status = this.querySelector('[role="status"]');
+      if (!code || !button || !failed || !status) return;
+
+      const show = (copied: boolean) => {
+        button.querySelector("[data-copy]")?.classList.toggle("invisible", copied);
+        button.querySelector("[data-copied]")?.classList.toggle("invisible", !copied);
+        status.textContent = copied ? "Copied" : "";
+      };
+
+      button.onclick = async () => {
+        clearTimeout(this.#timer);
+        failed.textContent = "";
+        try {
+          await navigator.clipboard.writeText(code.textContent ?? "");
+        } catch {
+          window.getSelection()?.selectAllChildren(code);
+          show(false);
+          failed.textContent = "Couldn’t copy. The text is selected, so copy it from there.";
+          return;
+        }
+        show(true);
+        this.#timer = setTimeout(() => show(false), 2000);
+      };
+      button.hidden = false;
+    }
+
+    disconnectedCallback() {
+      clearTimeout(this.#timer);
+    }
+  }
+
+  if (!customElements.get("copy-message")) customElements.define("copy-message", CopyMessage);
+</script>

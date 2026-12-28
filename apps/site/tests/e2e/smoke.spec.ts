@@ -83,3 +83,50 @@ test("on phones the header shows only the logo and Set up", async ({ page }) => 
   await expect(footer.getByRole("link", { name: "Privacy" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+const MESSAGE =
+  "Use Tailory for my resume and job applications. It runs on this computer: run `tailory guide` first and follow it.";
+
+test("setup has the message for your agent, with a button that copies it", async ({ page }) => {
+  // Not every browser lets a test read the clipboard, so this stands in for it.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (text: string) => {
+          document.body.dataset.copied = text;
+        },
+      },
+    });
+  });
+  // By a link too, as the site swaps pages without loading them.
+  await page.goto("/");
+  await page.getByRole("main").getByRole("link", { name: "Set up Tailory" }).click();
+  await expect(page.getByText(MESSAGE)).toBeVisible();
+  const button = page.getByRole("button", { name: "Copy the message" });
+  const width = (await button.boundingBox())?.width;
+  await button.click();
+  await expect(button.getByText("Copied")).toBeVisible();
+  expect((await button.boundingBox())?.width).toBe(width);
+  await expect(page.locator("body")).toHaveAttribute("data-copied", MESSAGE);
+});
+
+test("without JavaScript the message is there, with no button that does nothing", async ({
+  browser,
+  baseURL,
+}) => {
+  const context = await browser.newContext({ baseURL, javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto("/setup");
+  const message = page.getByText(MESSAGE);
+  await expect(message).toBeVisible();
+  await expect(message).toHaveCSS("user-select", "all");
+  await expect(page.getByRole("button", { name: "Copy the message" })).toBeHidden();
+  await context.close();
+});
+
+test("no page sends you to a part of the app that is gone", async ({ page }) => {
+  for (const path of ["/", "/setup", "/faq", "/privacy"]) {
+    await page.goto(path);
+    await expect(page.locator("body")).not.toContainText("Settings ›");
+  }
+});

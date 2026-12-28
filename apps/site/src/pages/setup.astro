@@ -1,8 +1,12 @@
 ---
 import Command from "@/components/site/Command.astro";
+import CopyMessage from "@/components/site/CopyMessage.astro";
 import PageIntro from "@/components/site/PageIntro.astro";
 import ProseSection from "@/components/site/ProseSection.astro";
 import MarketingLayout from "@/layouts/MarketingLayout.astro";
+
+const message =
+  "Use Tailory for my resume and job applications. It runs on this computer: run `tailory guide` first and follow it.";
 ---
 
 <MarketingLayout
@@ -50,8 +54,16 @@ import MarketingLayout from "@/layouts/MarketingLayout.astro";
     <ProseSection step={4} title="Connect your agent" id="agent">
       <p>
         Use Claude Code, Codex, Cursor, Gemini CLI or another agent that runs commands on this
-        computer. Paste it the message from Settings › Agents, which names the command to start
-        with.
+        computer, and paste it this message:
+      </p>
+      <CopyMessage text={message} />
+      <p>
+        If you run Tailory with npx and haven’t installed it, change <code>tailory</code> in the
+        message to <code>npx tailory@dev</code>.
+      </p>
+      <p>
+        The agent reads your profile and applications through that command, on your computer, and
+        sends what it reads to its model provider. Check its data settings first.
       </p>
     </ProseSection>
 
@@ -79,8 +91,7 @@ import MarketingLayout from "@/layouts/MarketingLayout.astro";
         <li>Windows: <code>%LOCALAPPDATA%\Tailory</code></li>
       </ul>
       <p>
-        Settings › Data exports everything as one JSON file, restores from that file, or erases it
-        all.
+        Settings exports everything as one JSON file, restores from that file, or erases it all.
       </p>
     </ProseSection>
   </div>
