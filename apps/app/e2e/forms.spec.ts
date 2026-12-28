@@ -22,8 +22,10 @@ const role = (name: string, year: number, extra: Record<string, unknown> = {}) =
 });
 const ABOUT = {
   url: "https://example.com",
-  description: "A company that makes things.",
-  summary: "Ran the team that made them.",
+  description: "A company that makes things for people who fix other things. ".repeat(4).trim(),
+  summary: "Ran the team that made them, from the first sketch to the last delivery. "
+    .repeat(3)
+    .trim(),
 };
 
 const RESUME = {
@@ -90,8 +92,9 @@ test.describe("a role's form", () => {
   test("shows the first bullet when the role opens, wherever the role is in the list", async ({
     page,
   }) => {
-    await openSection(page, "Experience");
     for (const name of ["Principal", "Senior", "Junior"]) {
+      // Each from the top of the list, with nothing open or scrolled.
+      await page.goto("/profile?sec=work");
       await openRow(page, name);
       await expect(form(page).getByLabel("Bullet 1", { exact: true })).toBeInViewport({ ratio: 1 });
     }
