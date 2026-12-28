@@ -1,9 +1,8 @@
 /**
  * Scripted motion: the pieces CSS can't do alone. Timing always comes from the tokens in
- * src/styles/tokens.css, so a change there changes everything. See "Motion" in the README.
+ * src/styles/tokens.css, so a change there changes everything. See "Motion" in apps/app/guide.md.
  *
- * Every helper here runs inside one page and animates elements that page owns. When the page
- * goes, its elements go with their animations, so nothing outlives a navigation.
+ * Nothing waits for any of it, and an animation goes with its element, so none holds a page back.
  */
 import { createEffect, flush } from "solid-js";
 

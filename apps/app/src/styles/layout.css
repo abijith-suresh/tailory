@@ -14,26 +14,21 @@
     --pane-end: var(--space-12);
   }
 
-  /*
-   * Room for the scrollbar, whether or not the page is long enough to have one, so nothing moves
-   * from one page to the next. The header and the page keep it, not the window
-   * (`scrollbar-gutter`): nothing can be drawn in room the window keeps empty, so the header's line
-   * stopped short of the edge. It is a scrollbar's width, less the one that is there.
-   * `--scrollbar` is measured in the browser (lib/scrollbar.ts).
-   */
-  :root {
-    --scrollbar: 0px;
-  }
-
   html {
     scroll-padding-top: calc(var(--header) + var(--bar));
   }
 
+  /*
+   * Room for the scrollbar, whether or not the page is long enough to have one, so nothing moves
+   * from one page to the next. The header and the page keep it, not the window
+   * (`scrollbar-gutter`): nothing can be drawn in room the window keeps empty, so the header's line
+   * would stop short of the edge.
+   */
   .app-main {
     display: flex;
     flex-direction: column;
     min-height: calc(100dvh - var(--header));
-    padding-right: calc(var(--scrollbar) - (100vw - 100%));
+    padding-right: var(--scrollbar-room);
   }
 
   /* Where the panes scroll the window has no scrollbar, and they have the whole width. */

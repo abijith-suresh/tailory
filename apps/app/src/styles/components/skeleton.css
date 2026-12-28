@@ -7,7 +7,7 @@
     display: flex;
     flex: 1 0 auto;
     flex-direction: column;
-    animation: skeleton-in var(--duration-hover) var(--ease-out) 300ms both;
+    animation: skeleton-in var(--duration-fade) var(--ease-out) 300ms both;
   }
 
   .skeleton__body {

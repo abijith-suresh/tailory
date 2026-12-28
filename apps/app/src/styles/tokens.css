@@ -137,6 +137,12 @@
     --side: 14rem; /* the list of sections */
     --aside: 20rem; /* the job beside a resume */
     --sheet: 49.625rem; /* a page of the resume at its real size: A4 at 96 dpi */
+    /*
+     * The room the header and the page keep at their right for a scrollbar: its width, less the one
+     * that is there. `--scrollbar` is measured in the browser (lib/scrollbar.ts).
+     */
+    --scrollbar: 0px;
+    --scrollbar-room: calc(var(--scrollbar) - (100vw - 100%));
     /* The header and the line under it: where the panes start, and where a bar sticks. */
     --header: calc(var(--bar) + 1px);
 
