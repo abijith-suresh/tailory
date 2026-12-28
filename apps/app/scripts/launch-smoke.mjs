@@ -311,7 +311,7 @@ try {
   check(data?.page?.pagesNeeded, "a write without the package's files couldn't measure the page");
 
   // Another build in its place: its first commands wait for the old server to finish a command,
-  // then replace it.
+  // then replace it, on its port though none was asked for.
   cpSync(away, installed, { recursive: true });
   for (const file of readdirSync(path.join(installed, "dist"), { recursive: true })) {
     if (!file.endsWith(".js")) continue;
@@ -320,7 +320,7 @@ try {
     if (code.includes(old.build)) writeFileSync(full, code.replaceAll(old.build, "another-build"));
   }
   const slow = await slowCommand(old);
-  const next = Promise.all([1, 2, 3, 4].map(() => command("application list")));
+  const next = Promise.all([1, 2, 3, 4].map(() => command("application list", { PORT: "" })));
   await delay(1_000);
   check(serverInfo().pid === old.pid, "the old server was replaced before it finished its work");
   slow.finish();
@@ -330,6 +330,10 @@ try {
     check(companies.includes("Slow"), "the new server lost what the old one saved");
   }
   check(serverInfo().build === "another-build", "the new version still uses the old server");
+  check(
+    serverInfo().url === old.url,
+    `the new server moved from ${old.url} to ${serverInfo().url}`
+  );
   await waitFor(() => !isRunning(old.pid), 5_000, "the old server is still running");
 
   // Killed in the middle of a run of writes, it has everything it confirmed, and the next command

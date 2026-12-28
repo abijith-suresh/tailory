@@ -25,8 +25,8 @@ you log in. However it stops, it first finishes the requests under way, for up t
 answers new ones 503. In a terminal, a second Ctrl+C stops it at once.
 
 A server belongs to one build. A command from another build, such as after an update, asks it to
-stop, waits, and starts its own. It loads all it needs when it starts, so it keeps working after its
-files are replaced.
+stop, waits, and starts its own on the same port, unless `PORT` or `--port` names one. It loads all
+it needs when it starts, so it keeps working after its files are replaced.
 
 A command sends its headers first (`Expect: 100-continue`) and its input only once the server has
 taken it on. Before that nothing has run, so the command can safely try again. After it, the command

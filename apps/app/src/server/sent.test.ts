@@ -57,7 +57,7 @@ const start = (ctx: DataContext) => {
   you = ctx;
   claude = { ...ctx, actor: { kind: "agent", client: "Claude" } };
   resetState();
-  setState({ port: 0, dataDir: "" }, ctx.db);
+  setState({ port: 0, portAsked: true, dataDir: "" }, ctx.db);
 };
 
 beforeEach(() => {

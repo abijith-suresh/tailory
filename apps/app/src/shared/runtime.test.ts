@@ -55,14 +55,15 @@ describe("resolveConfig", () => {
   it("defaults to port 4413 and the standard data dir", () => {
     expect(resolveConfig({})).toEqual({
       port: DEFAULT_PORT,
+      portAsked: false,
       dataDir: standardDataDir(process.platform, {}, homedir()),
     });
   });
 
   it("reads PORT, with the flag over it, and treats a blank one as unset", () => {
-    expect(resolveConfig({ PORT: "8080" }).port).toBe(8080);
+    expect(resolveConfig({ PORT: "8080" })).toMatchObject({ port: 8080, portAsked: true });
     expect(resolveConfig({ PORT: "8080" }, { port: "9090" }).port).toBe(9090);
-    expect(resolveConfig({ PORT: " " }).port).toBe(DEFAULT_PORT);
+    expect(resolveConfig({ PORT: " " })).toMatchObject({ port: DEFAULT_PORT, portAsked: false });
   });
 
   it("refuses a port that isn't one", () => {

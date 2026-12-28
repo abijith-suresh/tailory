@@ -105,7 +105,7 @@ beforeEach(() => {
   you = { db, actor: { kind: "user" } };
   claude = { db, actor: { kind: "agent", client: "Claude" } };
   resetState();
-  setState({ port: 0, dataDir: "" }, db);
+  setState({ port: 0, portAsked: true, dataDir: "" }, db);
 });
 
 /** A bit of everything: kept and waiting edits, an application of each kind and a deleted one. */
