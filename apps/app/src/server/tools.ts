@@ -11,6 +11,7 @@ import {
   readProfileText,
   sameText,
   tidyWording,
+  withOneWebsite,
 } from "@tailory/core";
 import { z } from "zod";
 
@@ -310,7 +311,11 @@ const HANDLERS: Handlers = {
       (current) => {
         const { resume, ...rest } = editProfile(current, input);
         report = rest;
-        return resume;
+        // Only where the agent wrote the website or a link: what the person typed stays.
+        const addresses = ({ basics }: typeof current) => [basics.url, basics.profiles];
+        return sameJson(addresses(current), addresses(resume))
+          ? resume
+          : { ...resume, basics: withOneWebsite(resume.basics) };
       },
       input.replace ? "Replaced the profile" : "Updated the profile"
     );

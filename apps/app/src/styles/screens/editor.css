@@ -322,6 +322,24 @@
     }
   }
 
+  /* The fields edited less often, behind their button. */
+  .entry-more > summary {
+    display: flex;
+    width: fit-content;
+  }
+
+  .entry-more > summary svg {
+    transition: rotate var(--duration-move) var(--ease-out);
+  }
+
+  .entry-more[open] > summary {
+    margin-bottom: var(--space-4);
+  }
+
+  .entry-more[open] > summary svg {
+    rotate: 180deg;
+  }
+
   .entry-lines {
     display: grid;
     gap: var(--space-2);
@@ -366,6 +384,14 @@
 
   .entry-lines__add {
     justify-self: start;
+  }
+
+  /* Scrolled to, a bullet stops clear of the Preview button that floats over the pane's foot. */
+  @media (max-width: 63.99rem) {
+    .entry-lines__line,
+    .entry-lines__add {
+      scroll-margin-bottom: calc(var(--control-height) + var(--space-8));
+    }
   }
 
   /* ── Entry rows: one per entry; the open one edits in place ───────── */

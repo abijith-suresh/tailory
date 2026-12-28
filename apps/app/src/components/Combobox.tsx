@@ -1,4 +1,13 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  flush,
+  onCleanup,
+  Show,
+  untrack,
+} from "solid-js";
 
 import { countries } from "../lib/countries";
 import { FieldError, FieldHead, fieldIds } from "./Field";
@@ -52,6 +61,9 @@ type ComboboxProps = {
   error?: string;
   optional?: boolean;
   class?: string;
+  /** Takes any text: the options only suggest, and `value` is the text itself, as typed. */
+  free?: boolean;
+  "data-path"?: string;
 };
 
 const GAP = 4;
@@ -61,6 +73,8 @@ const GAP = 4;
  * through the matches, Enter chooses one, Escape closes the list and puts the choice back.
  * Leaving the field keeps an exact match ("germany", "DE"), clears it when the box was emptied,
  * and otherwise puts the choice back.
+ * With `free`, what is typed is the value and stays: an option is taken only when the person picks
+ * it, and the list goes away when nothing in it matches.
  * The list is a popover, so it shows above a dialog without being clipped.
  */
 export function Combobox(props: ComboboxProps) {
@@ -75,8 +89,9 @@ export function Combobox(props: ComboboxProps) {
 
   const selected = createMemo(() => props.options.find((option) => option.value === props.value));
   const matches = createMemo(() => filterOptions(props.options, query() ?? ""));
-  const shown = () => query() ?? selected()?.label ?? "";
-  const optionId = (option: ComboboxOption) => `${ids.id}-option-${option.value}`;
+  const shown = () => (props.free ? (props.value ?? "") : (query() ?? selected()?.label ?? ""));
+  const optionId = (option: ComboboxOption) =>
+    `${ids.id}-option-${option.value.replace(/\s+/g, "_")}`;
   const activeOption = () => (open() ? matches()[active()] : undefined);
   // Said while typing; the node is always there, so the first count is heard too.
   const matchCount = () => {
@@ -92,7 +107,11 @@ export function Combobox(props: ComboboxProps) {
     list.style.left = `${box.left}px`;
     list.style.width = `${box.width}px`;
     const height = list.offsetHeight;
-    const below = box.bottom + GAP + height <= window.innerHeight || box.top - GAP - height < 0;
+    // What shows: less than the window while a phone's keyboard is up.
+    const view = window.visualViewport;
+    const top = view?.offsetTop ?? 0;
+    const bottom = view ? top + view.height : window.innerHeight;
+    const below = box.bottom + GAP + height <= bottom || box.top - GAP - height < top;
     list.style.top = `${below ? box.bottom + GAP : box.top - GAP - height}px`;
   };
 
@@ -109,6 +128,15 @@ export function Combobox(props: ComboboxProps) {
       if (showing !== false) place();
     }
   );
+
+  /** Opens the list. A suggestion field opens on all it suggests, whatever it holds. */
+  const browse = () => {
+    if (props.free) {
+      setQuery(null);
+      flush();
+    }
+    show();
+  };
 
   const hide = () => {
     if (!open()) return;
@@ -132,7 +160,8 @@ export function Combobox(props: ComboboxProps) {
   /** Leaves the box as typed: emptied clears it, an exact name chooses, else it is put back. */
   const leave = () => {
     const typed = query();
-    if (typed === null) return hide();
+    if (props.free) setQuery(null);
+    if (typed === null || props.free) return hide();
     const q = fold(typed.trim());
     if (q === "") {
       setQuery(null);
@@ -159,7 +188,9 @@ export function Combobox(props: ComboboxProps) {
   if (typeof window !== "undefined") {
     window.addEventListener("resize", onReposition);
     window.addEventListener("scroll", onReposition, true);
+    window.visualViewport?.addEventListener("resize", onReposition);
     onCleanup(() => {
+      window.visualViewport?.removeEventListener("resize", onReposition);
       window.removeEventListener("resize", onReposition);
       window.removeEventListener("scroll", onReposition, true);
     });
@@ -174,23 +205,28 @@ export function Combobox(props: ComboboxProps) {
       case "ArrowDown":
         event.preventDefault();
         if (!open()) {
-          show();
+          browse();
           const at = matches().findIndex((option) => option.value === props.value);
           reveal(Math.max(0, at));
         } else if (count > 0) reveal((active() + 1) % count);
         return;
       case "ArrowUp":
         event.preventDefault();
-        if (!open()) show();
-        if (count > 0) reveal((Math.max(active(), 0) - 1 + count) % count);
+        if (!open()) browse();
+        // Counted again: the list may have opened on more than it last matched.
+        if (matches().length > 0) {
+          reveal((Math.max(active(), 0) - 1 + matches().length) % matches().length);
+        }
         return;
       case "Enter":
         if (!open()) return;
+        // Typed text isn't swapped for a suggestion: the form gets the Enter.
+        if (props.free && !activeOption()) return hide();
         event.preventDefault();
         take();
         return;
       case "Escape":
-        if (!open() && query() === null) return;
+        if (!open() && (props.free || query() === null)) return;
         // Handled here: a dialog around it stays open.
         event.preventDefault();
         event.stopPropagation();
@@ -219,6 +255,7 @@ export function Combobox(props: ComboboxProps) {
           autocomplete="off"
           spellcheck={false}
           placeholder={props.placeholder}
+          data-path={props["data-path"]}
           aria-autocomplete="list"
           aria-expanded={open() ? "true" : "false"}
           aria-controls={listId}
@@ -229,13 +266,20 @@ export function Combobox(props: ComboboxProps) {
           aria-invalid={props.error ? "true" : undefined}
           value={shown()}
           onInput={(event) => {
-            setQuery(event.currentTarget.value);
-            setActive(event.currentTarget.value.trim() ? 0 : -1);
-            show();
+            const { value } = event.currentTarget;
+            setQuery(value);
+            if (!props.free) {
+              setActive(value.trim() ? 0 : -1);
+              return show();
+            }
+            props.onChange(value);
+            setActive(-1);
+            if (filterOptions(props.options, value).length > 0) show();
+            else hide();
           }}
           onClick={() => {
             if (open()) return hide();
-            show();
+            browse();
             setActive(matches().findIndex((option) => option.value === props.value));
           }}
           onKeyDown={onKeyDown}
@@ -257,12 +301,14 @@ export function Combobox(props: ComboboxProps) {
           id={listId}
           class="combobox__list"
           role="listbox"
+          // Kept out of the tab order: browsers put a list that scrolls in it.
+          tabindex="-1"
           aria-label={props.label}
           popover="manual"
         >
           <For
             each={open() ? matches() : []}
-            fallback={<div class="combobox__empty">No matches</div>}
+            fallback={props.free ? undefined : <div class="combobox__empty">No matches</div>}
           >
             {(option, index) => (
               // Options never take focus: the input keeps it and points at the active one with

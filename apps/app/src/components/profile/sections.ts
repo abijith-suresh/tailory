@@ -14,8 +14,17 @@ import type { ProfileSection } from "../../server/profile-page";
 /**
  * `list` holds short strings typed as one comma-separated line. `link` names the site from the
  * address. `month` is a month picker; `end` is one with a "Current" switch beside its label.
+ * `language` and `fluency` take any text and suggest some.
  */
-export type FieldKind = "text" | "textarea" | "list" | "link" | "month" | "end" | "fluency";
+export type FieldKind =
+  | "text"
+  | "textarea"
+  | "list"
+  | "link"
+  | "month"
+  | "end"
+  | "language"
+  | "fluency";
 
 export type FieldSpec = {
   key: string;
@@ -23,6 +32,8 @@ export type FieldSpec = {
   kind?: FieldKind;
   /** Takes the full width of the form. Text areas, lists and links always do. */
   wide?: boolean;
+  /** Edited less often: it sits under "More", after the bullets. */
+  more?: boolean;
 };
 
 export type SectionSpec = {
@@ -62,11 +73,12 @@ const END = { key: "endDate", label: "End", kind: "end" } as const;
 const RANGE = { start: "startDate", end: "endDate" };
 const REQUIRED_RANGE = { ...RANGE, required: true };
 const LINK = { key: "url", label: "Link", kind: "link" } as const;
+const MORE = { more: true } as const;
 
 export const SECTIONS: SectionSpec[] = [
   {
     key: "work",
-    title: "Work",
+    title: "Experience",
     one: "role",
     many: "roles",
     fields: [
@@ -75,9 +87,9 @@ export const SECTIONS: SectionSpec[] = [
       START,
       END,
       { key: "location", label: "Location" },
-      LINK,
-      { key: "description", label: "About the company", kind: "textarea" },
-      { key: "summary", label: "Summary", kind: "textarea" },
+      { ...LINK, ...MORE },
+      { key: "description", label: "About the company", kind: "textarea", more: true },
+      { key: "summary", label: "Summary", kind: "textarea", more: true },
     ],
     lines: true,
     required: "position",
@@ -96,11 +108,11 @@ export const SECTIONS: SectionSpec[] = [
       { key: "entity", label: "Where" },
       START,
       END,
-      { key: "type", label: "Type" },
-      { key: "roles", label: "Roles", kind: "list" },
-      { key: "keywords", label: "Keywords", kind: "list" },
-      LINK,
-      { key: "description", label: "Description", kind: "textarea" },
+      { key: "type", label: "Type", more: true },
+      { key: "roles", label: "Roles", kind: "list", more: true },
+      { key: "keywords", label: "Keywords", kind: "list", more: true },
+      { ...LINK, ...MORE },
+      { key: "description", label: "Description", kind: "textarea", more: true },
     ],
     lines: true,
     required: "name",
@@ -132,7 +144,7 @@ export const SECTIONS: SectionSpec[] = [
   },
   {
     key: "volunteer",
-    title: "Volunteering",
+    title: "Volunteer",
     one: "role",
     many: "roles",
     fields: [
@@ -140,8 +152,8 @@ export const SECTIONS: SectionSpec[] = [
       { key: "organization", label: "Organisation" },
       START,
       END,
-      LINK,
-      { key: "summary", label: "Summary", kind: "textarea" },
+      { ...LINK, ...MORE },
+      { key: "summary", label: "Summary", kind: "textarea", more: true },
     ],
     lines: true,
     required: "position",
@@ -168,7 +180,7 @@ export const SECTIONS: SectionSpec[] = [
   },
   {
     key: "certificates",
-    title: "Certificates",
+    title: "Certifications",
     one: "certificate",
     many: "certificates",
     fields: [
@@ -201,7 +213,7 @@ export const SECTIONS: SectionSpec[] = [
     one: "language",
     many: "languages",
     fields: [
-      { key: "language", label: "Language" },
+      { key: "language", label: "Language", kind: "language" },
       { key: "fluency", label: "Level", kind: "fluency" },
     ],
     required: "language",

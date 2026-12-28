@@ -196,6 +196,8 @@ test("on a phone, Back closes the open preview and a second Back leaves", async 
   await page.getByRole("link", { name: "Profile", exact: true }).click();
   const button = page.locator(".section-editor__fab");
   const drawer = page.getByRole("dialog", { name: "Preview" });
+  // The page comes in after the click: it can't be scrolled before.
+  await expect(button).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 200));
   await button.click();
   await expect(drawer).toBeVisible();

@@ -112,10 +112,8 @@ const print = async (template: TemplateId) => {
 
 describe("every field of the profile", () => {
   it("has a value here for each field of the basics", () => {
-    const linked = { ...EMPTY_RESUME.basics, profiles: resume.basics.profiles };
-    const page = renderHtml(() => (
-      <BasicsPane resume={{ ...EMPTY_RESUME, basics: linked }} edit={() => {}} />
-    ));
+    // With the website filled in, a link to a site of one's own is listed beside it.
+    const page = renderHtml(() => <BasicsPane resume={resume} edit={() => {}} />);
     const labels = [...page.querySelectorAll("label")].map((label) => label.textContent);
     expect(labels).toEqual(Object.keys(BASICS));
   });

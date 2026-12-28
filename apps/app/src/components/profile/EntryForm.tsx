@@ -1,13 +1,23 @@
 import { createId, isPresent, PRESENT, splitList } from "@tailory/core";
-import { createSignal, For, Match, Switch as Pick, snapshot } from "solid-js";
+import {
+  createEffect,
+  createSignal,
+  For,
+  Match,
+  Switch as Pick,
+  Show,
+  snapshot,
+  untrack,
+} from "solid-js";
 
+import { languageNames } from "../../lib/languages";
 import { toast } from "../../lib/toast";
 import { Button } from "../Button";
+import { Combobox } from "../Combobox";
 import { Field, TextArea } from "../Field";
 import { Icon } from "../Icon";
 import { LinkField } from "../LinkField";
 import { MonthPicker } from "../MonthPicker";
-import { Select } from "../Select";
 import { Switch } from "../Switch";
 import { type Entry, type FieldSpec, FLUENCY, type SectionSpec, text } from "./sections";
 
@@ -23,13 +33,21 @@ type EntryFormProps = {
   path?: string;
   /** What's wrong, by field key. */
   errors?: Record<string, string>;
+  /** The fields an agent changed, where that still waits for review. */
+  waiting?: readonly string[];
   /** Applies a date change, which may re-sort the list. The caller can run it through FLIP. */
   onDates?: (apply: () => void) => void;
 };
 
 const WIDE_KINDS = new Set(["textarea", "list", "link"]);
 
-/** The fields of one entry, laid out two to a row, and its lines. */
+const suggestions = (names: readonly string[]) =>
+  names.map((name) => ({ value: name, label: name }));
+
+/** The entries the person opened "More" for. They stay that way while the page is open. */
+const unfolded = new Set<string>();
+
+/** The fields of one entry, laid out two to a row, its lines, and what is edited less often. */
 export function EntryForm(props: EntryFormProps) {
   const id = (key: string) => `${props.idPrefix}-${key}`;
   const path = (key: string) => props.path && `${props.path}/${key}`;
@@ -46,6 +64,30 @@ export function EntryForm(props: EntryFormProps) {
   const error = (key: string) => props.errors?.[key];
   const setDate = (key: string, next: string) =>
     (props.onDates ?? ((apply) => apply()))(() => set(key, next));
+
+  const more = () => props.spec.fields.filter((spec) => spec.more);
+  /** What the folded fields hold: "" when none holds anything. */
+  const folded = () =>
+    more()
+      .map((spec) => String(value(spec.key) ?? "").trim())
+      .join("\n")
+      .trim();
+  /** A folded field with something wrong, or with a change waiting, has to be seen. */
+  const needed = () => more().some((spec) => error(spec.key) || props.waiting?.includes(spec.key));
+  const startsOpen = () => unfolded.has(props.entry.id) || folded() !== "" || needed();
+  const [open, setOpen] = createSignal(untrack(startsOpen));
+  // Another entry starts over; text that comes in, say from an agent, shows itself.
+  createEffect(
+    () => [props.entry.id, folded()] as const,
+    ([entry, held], before) => {
+      if (!before) return;
+      if (entry !== before[0]) setOpen(untrack(startsOpen));
+      else if (held !== before[1] && held) setOpen(true);
+    }
+  );
+  createEffect(needed, (now) => {
+    if (now) setOpen(true);
+  });
 
   const field = (spec: FieldSpec) => {
     const wide = () => Boolean(spec.wide) || WIDE_KINDS.has(spec.kind ?? "text");
@@ -93,21 +135,16 @@ export function EntryForm(props: EntryFormProps) {
               onInput={(next) => set(spec.key, next)}
             />
           </Match>
-          <Match when={spec.kind === "fluency"}>
-            <Select
+          <Match when={spec.kind === "language" || spec.kind === "fluency"}>
+            <Combobox
+              free
               id={id(spec.key)}
               label={spec.label}
-              value={text(value(spec.key))}
-              options={[
-                { value: "", label: "Choose a level" },
-                ...[
-                  ...FLUENCY,
-                  ...(text(value(spec.key)) && !FLUENCY.includes(text(value(spec.key)))
-                    ? [text(value(spec.key))]
-                    : []),
-                ].map((level) => ({ value: level, label: level })),
-              ]}
-              onChange={(event) => set(spec.key, event.currentTarget.value)}
+              data-path={path(spec.key)}
+              options={suggestions(spec.kind === "language" ? languageNames() : FLUENCY)}
+              value={typed(spec.key)}
+              error={error(spec.key)}
+              onChange={(next) => set(spec.key, next ?? "")}
             />
           </Match>
           <Match when={spec.kind === "month"}>
@@ -148,7 +185,7 @@ export function EntryForm(props: EntryFormProps) {
   return (
     <div class="entry-form">
       <div class="entry-form__grid">
-        <For each={props.spec.fields}>{field}</For>
+        <For each={props.spec.fields.filter((spec) => !spec.more)}>{field}</For>
       </div>
       {props.spec.lines ? (
         <Lines
@@ -158,6 +195,28 @@ export function EntryForm(props: EntryFormProps) {
           path={path("highlights")}
         />
       ) : null}
+      <Show when={more().length > 0}>
+        <details
+          class="entry-more"
+          open={open()}
+          onToggle={(event) => setOpen(event.currentTarget.open)}
+        >
+          {/* A click comes before the panel moves, from the keyboard too. */}
+          <summary
+            class="button button--secondary button--small"
+            onClick={() => {
+              if (open()) unfolded.delete(props.entry.id);
+              else unfolded.add(props.entry.id);
+            }}
+          >
+            <Icon name="chevron-down" />
+            More
+          </summary>
+          <div class="entry-form__grid">
+            <For each={more()}>{field}</For>
+          </div>
+        </details>
+      </Show>
     </div>
   );
 }

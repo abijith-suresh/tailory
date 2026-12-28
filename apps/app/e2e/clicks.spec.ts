@@ -97,7 +97,7 @@ test("Undo for a removed entry and for an import stays until it is used", async 
   // From another section, too.
   await sections.getByRole("link", { name: /^Skills/ }).click();
   await toast(page).getByRole("button", { name: "Undo" }).click();
-  await sections.getByRole("link", { name: /^Work/ }).click();
+  await sections.getByRole("link", { name: /^Experience/ }).click();
   await expect(rows).toHaveCount(4);
 
   await page.getByRole("button", { name: "Import a resume" }).first().click();

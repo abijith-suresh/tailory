@@ -178,7 +178,7 @@ const PROFILE_WRITES: Record<string, Write> = {
         { entryId: work("Cartwheel").id, bullet: "Ran the hiring panel." },
       ],
     }),
-    says: "changed work and awards",
+    says: "changed experience and awards",
   },
   "changes an entry and a line": {
     input: (ids) => ({
@@ -190,11 +190,11 @@ const PROFILE_WRITES: Record<string, Write> = {
         { id: lead(ids), fields: { text: "Lead the platform team." } },
       ],
     }),
-    says: "changed work",
+    says: "changed experience",
   },
   "removes an entry and a line": {
     input: (ids) => ({ remove: [ids.work("Fernway Travel").id, lead(ids)] }),
-    says: "changed work",
+    says: "changed experience",
   },
   "changes the section order": {
     input: () => ({ sectionOrder: ["skills", "projects", "work"] }),

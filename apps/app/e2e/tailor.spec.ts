@@ -76,7 +76,7 @@ test.beforeEach(async ({ page }) => {
   await page.waitForURL(/\/applications\/[^/]+$/);
   tailorUrl = `${new URL(page.url()).pathname}/tailor`;
   await page.goto(tailorUrl);
-  await expect(page.locator(".pane-head__title")).toHaveText("Work");
+  await expect(page.locator(".pane-head__title")).toHaveText("Experience");
 });
 
 test("the header links back, and the sidebar counts what each section keeps", async ({ page }) => {
@@ -87,12 +87,12 @@ test("the header links back, and the sidebar counts what each section keeps", as
     "Job",
     "Basics",
     "Summary",
-    "Work4/4",
+    "Experience4/4",
     "Projects3/3",
     "Education2/2",
-    "Volunteering1/1",
+    "Volunteer1/1",
     "Awards1/1",
-    "Certificates",
+    "Certifications",
     "Skills3/3",
     "Languages3/3",
   ]);
@@ -120,7 +120,9 @@ test("entries, bullets and contact details are left out and put back, and stay v
   await save;
   await expect(intern).toHaveClass(/tailor-row--out/);
   await expect(intern).toContainText("Left out");
-  await expect(sidebar(page).getByRole("link", { name: /^Work/ })).toHaveText("Work3/4");
+  await expect(sidebar(page).getByRole("link", { name: /^Experience/ })).toHaveText(
+    "Experience3/4"
+  );
 
   const senior = page.locator(".tailor-row", { hasText: "Senior frontend engineer" });
   await senior.getByRole("button", { name: /Senior frontend engineer/ }).click();
@@ -142,7 +144,7 @@ test("entries, bullets and contact details are left out and put back, and stay v
   await expect(
     page.locator(".tailor-tick", { hasText: "LinkedIn" }).getByRole("checkbox")
   ).not.toBeChecked();
-  await openSection(page, "Work");
+  await openSection(page, "Experience");
   await expect(
     page.locator(".tailor-row", { hasText: "Software engineering intern" })
   ).toContainText("Left out");
@@ -246,18 +248,18 @@ test("the headline and summary reword for this application", async ({ page }) =>
 
 test("sections move up and down for this application", async ({ page }) => {
   const save = saved(page);
-  await page.getByRole("button", { name: "Move Work down the page" }).click();
+  await page.getByRole("button", { name: "Move Experience down the page" }).click();
   await save;
   const links = sidebar(page).getByRole("link");
   await expect(links.nth(3)).toHaveText(/^Projects/);
-  await expect(links.nth(4)).toHaveText(/^Work/);
+  await expect(links.nth(4)).toHaveText(/^Experience/);
   await page.reload();
-  await expect(sidebar(page).getByRole("link").nth(4)).toHaveText(/^Work/);
+  await expect(sidebar(page).getByRole("link").nth(4)).toHaveText(/^Experience/);
   // The profile's own order is untouched.
   await page.goto("/profile");
   await expect(
     page.getByRole("navigation", { name: "Profile sections" }).getByRole("link").nth(2)
-  ).toHaveText(/^Work/);
+  ).toHaveText(/^Experience/);
 });
 
 test("fitting counts down to a green seam, and reports what's over at the tightest", async ({
@@ -332,7 +334,7 @@ test("a save that fails says so, and Try again sends it", async ({ page, pageErr
 
 test("on a phone the sections are chips and the preview shows the fit", async ({ page }) => {
   test.skip(!isPhone(page), "Phones only");
-  await expect(sidebar(page).getByRole("link", { name: /^Work/ })).toBeInViewport();
+  await expect(sidebar(page).getByRole("link", { name: /^Experience/ })).toBeInViewport();
   const button = page.locator(".section-editor__fab");
   await expect(button).toHaveText(/Preview · \d+ pages?/);
   await button.click();
@@ -370,7 +372,7 @@ test("leaving and coming back leaves nothing behind", async ({ page }) => {
   expect(await leftovers()).toEqual({ toasts: 0, cut: 0, running: 0 });
 
   await page.goBack();
-  await expect(page.locator(".pane-head__title")).toHaveText("Work");
+  await expect(page.locator(".pane-head__title")).toHaveText("Experience");
   await expect(page.locator(".tailor-cut--fits")).toHaveCount(0);
   expect((await leftovers()).toasts).toBe(0);
 });

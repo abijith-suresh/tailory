@@ -3,6 +3,7 @@ import {
   profileSectionOrder,
   type ResumeSchema,
   replaceResume,
+  withOneWebsite,
 } from "@tailory/core";
 
 import { type Edit, merge, type Path, sameJson, type Tree, valueAt } from "../lib/edits";
@@ -180,7 +181,8 @@ export const importProfile = (
       ctx,
       (current) => {
         if (!replaces && !isUnstarted(loadProfile(ctx))) throw new Taken();
-        return replaceResume(current, imported);
+        const basics = withOneWebsite(imported.basics);
+        return replaceResume(current, { ...imported, basics });
       },
       `Imported ${fileLabel(fileName)}`,
       true

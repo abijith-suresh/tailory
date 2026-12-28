@@ -1,6 +1,9 @@
 // Which site a profile link points at, read from its URL, so people paste a link and never pick a
 // network by hand.
 
+import { formatDisplayUrl } from "../export/template-helpers.ts";
+import type { ResumeBasics } from "../types/resume.ts";
+
 /** The network a link gets when its site isn't one Tailory knows: the person's own site. */
 export const WEBSITE_NETWORK = "Website";
 
@@ -51,4 +54,19 @@ export function inferProfileLink(url: string): InferredLink | null {
   const mastodon = MASTODON_PATH.exec(path);
   if (mastodon) return { network: "Mastodon", username: mastodon[1] ?? "" };
   return null;
+}
+
+/**
+ * `basics` with an address that is both the website and one of the links kept once, so that it
+ * prints once. A site Tailory knows by name stays with the links; any other stays the website.
+ * Addresses are the same when they print the same.
+ */
+export function withOneWebsite(basics: ResumeBasics): ResumeBasics {
+  const website = formatDisplayUrl(basics.url);
+  const links = basics.profiles ?? [];
+  const same = ({ url }: { url?: string }) => formatDisplayUrl(url) === website;
+  if (!website || !links.some(same)) return basics;
+  return inferProfileLink(basics.url as string)
+    ? { ...basics, url: undefined }
+    : { ...basics, profiles: links.filter((link) => !same(link)) };
 }
