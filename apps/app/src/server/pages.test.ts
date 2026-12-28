@@ -94,6 +94,9 @@ describe("the Applications screens' server side", () => {
         outcome: null,
         offer: false,
         archived: false,
+        postingUrl: null,
+        appliedAt: null,
+        closedAt: null,
         statusChangedAt: expect.any(String),
         updatedAt: expect.any(String),
         waiting: null,
@@ -314,6 +317,7 @@ describe("the Applications screens' server side", () => {
       expect(editApplication(ada, id, { type: "template", templateId: "fancy" })).toEqual({
         ok: false,
         error: "That change isn't valid.",
+        field: "templateId",
       });
     });
 
@@ -408,6 +412,7 @@ describe("the Applications screens' server side", () => {
       expect(editApplication(ada, id, { type: "details", notes, seen: {} })).toEqual({
         ok: false,
         error: "Notes can be up to 20,000 characters.",
+        field: "notes",
       });
       expect(editApplication(ada, "gone", { type: "archive", archived: true })).toEqual({
         ok: false,
@@ -452,6 +457,150 @@ describe("the Applications screens' server side", () => {
       expect(listChanges(ada, { kind: "application", id })[0]?.summary).toBe(
         "Moved Stripe, Engineer to closed (accepted)"
       );
+    });
+
+    describe("the dates", () => {
+      const sent = async (move: Record<string, string> = { status: "applied" }) => {
+        const id = await make("Stripe", "Engineer");
+        editApplication(ada, id, { type: "status", ...move });
+        const { appliedAt, closedAt } = getApplication(ada, id);
+        return { id, seen: { appliedAt: [day(appliedAt)], closedAt: [day(closedAt)] } };
+      };
+      const day = (date: string | null) => date?.slice(0, 10) ?? "";
+      const CLOSED = { status: "closed", outcome: "rejected" };
+
+      beforeEach(() => {
+        vi.useFakeTimers({ now: new Date("2026-12-15T12:00:00.000Z"), toFake: ["Date"] });
+      });
+
+      it("are kept as the day given, one at a time or both, and Undo puts them back", async () => {
+        const { id, seen } = await sent(CLOSED);
+        const edit = { type: "details", appliedAt: "2026-11-02", closedAt: "2026-12-01", seen };
+        const saved = editApplication(ada, id, edit);
+        const dates = {
+          appliedAt: "2026-11-02T00:00:00.000Z",
+          closedAt: "2026-12-01T00:00:00.000Z",
+        };
+        expect(saved).toMatchObject({ ok: true, value: dates });
+        expect(getApplication(ada, id)).toMatchObject(dates);
+        if (!saved.ok || !saved.value.changeId) throw new Error("Nothing was logged");
+        expect(takeBackChange(ada, saved.value.changeId)).toMatchObject({ ok: true });
+        expect(getApplication(ada, id).appliedAt).toBe("2026-12-15T00:00:00.000Z");
+      });
+
+      it.each([
+        [
+          "closing before applying",
+          CLOSED,
+          { closedAt: "2026-12-14" },
+          "closedAt",
+          "The closed date, 14 Dec 2026, is before the applied date, 15 Dec 2026.",
+        ],
+        [
+          "applying after closing",
+          CLOSED,
+          { appliedAt: "2026-12-16", today: "2026-12-16" },
+          "appliedAt",
+          "The closed date, 15 Dec 2026, is before the applied date, 16 Dec 2026.",
+        ],
+        [
+          "a day to come",
+          { status: "applied" },
+          { appliedAt: "2026-12-16" },
+          "appliedAt",
+          "The applied date, 16 Dec 2026, is in the future.",
+        ],
+        [
+          "an applied date while drafting",
+          { status: "drafting" },
+          { appliedAt: "2026-12-01" },
+          "appliedAt",
+          "An application has no applied date while drafting.",
+        ],
+        [
+          "a closed date on an open one",
+          { status: "applied" },
+          { closedAt: "2026-12-15" },
+          "closedAt",
+          "Only a closed application has a closed date.",
+        ],
+        [
+          "no date at all",
+          { status: "applied" },
+          { appliedAt: "2026-02-30" },
+          "appliedAt",
+          "Enter a date.",
+        ],
+      ] as const)("refuse %s, by the field", async (_name, move, edit, field, reason) => {
+        const { id, seen } = await sent(move);
+        const before = getApplication(ada, id);
+        expect(editApplication(ada, id, { type: "details", ...edit, seen })).toEqual({
+          ok: false,
+          field,
+          error: expect.stringContaining(reason),
+        });
+        expect(getApplication(ada, id)).toEqual(before);
+      });
+
+      it("are of the person's day, a day off this computer's at most", async () => {
+        const ahead = await sent({ status: "applied", today: "2026-12-16" });
+        expect(getApplication(ada, ahead.id).appliedAt).toBe("2026-12-16T00:00:00.000Z");
+        const wrong = await sent({ status: "applied", today: "2027-12-16" });
+        expect(getApplication(ada, wrong.id).appliedAt).toBe("2026-12-15T00:00:00.000Z");
+      });
+
+      it("have an applied date no later than the closed one given with the move", async () => {
+        const id = await make("Stripe", "Engineer");
+        updateApplication(ada, id, {
+          status: "closed",
+          outcome: "rejected",
+          closedAt: "2026-11-20",
+        });
+        expect(getApplication(ada, id)).toMatchObject({
+          appliedAt: "2026-11-20T00:00:00.000Z",
+          closedAt: "2026-11-20T00:00:00.000Z",
+        });
+      });
+
+      it("stay cleared, through every move but the one that sets them", async () => {
+        const { id, seen } = await sent();
+        editApplication(ada, id, { type: "details", appliedAt: "", seen });
+        editApplication(ada, id, { type: "status", status: "interviewing" });
+        editApplication(ada, id, { type: "status", ...CLOSED });
+        expect(getApplication(ada, id)).toMatchObject({
+          appliedAt: null,
+          closedAt: "2026-12-15T00:00:00.000Z",
+        });
+        editApplication(ada, id, { type: "status", status: "drafting" });
+        editApplication(ada, id, { type: "status", status: "applied" });
+        expect(getApplication(ada, id).appliedAt).toBe("2026-12-15T00:00:00.000Z");
+      });
+
+      it("ask which to keep when someone else set one meanwhile", async () => {
+        const { id, seen } = await sent();
+        const agent: DataContext = { ...ada, actor: { kind: "agent", client: "Claude Code" } };
+        updateApplication(agent, id, { appliedAt: "2026-12-01" });
+        const edit = { type: "details", appliedAt: "2026-12-03" };
+        expect(editApplication(ada, id, { ...edit, seen })).toMatchObject({
+          ok: false,
+          conflict: {
+            who: "Claude Code",
+            clashes: [
+              {
+                name: "the applied date",
+                field: "appliedAt",
+                yours: "3 Dec 2026",
+                theirs: "1 Dec 2026",
+                now: "2026-12-01",
+              },
+            ],
+          },
+        });
+        expect(day(getApplication(ada, id).appliedAt)).toBe("2026-12-01");
+        const both = { appliedAt: [...seen.appliedAt, "2026-12-01"] };
+        expect(editApplication(ada, id, { ...edit, seen: both })).toMatchObject({ ok: true });
+        expect(day(getApplication(ada, id).appliedAt)).toBe("2026-12-03");
+      });
     });
 
     it("leaves a contact detail out by its key", async () => {

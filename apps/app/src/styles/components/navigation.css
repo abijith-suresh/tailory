@@ -20,6 +20,11 @@
     list-style: none;
   }
 
+  /* A second name under the first fills the bar to its edge, so the list starts lower. */
+  .bar:has(.bar__detail, .skeleton-editor__job) + .sidenav {
+    padding-top: var(--space-2);
+  }
+
   .sidenav__row {
     position: relative;
   }

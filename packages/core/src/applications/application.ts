@@ -13,6 +13,7 @@ import {
 } from "../types/application.ts";
 import { EMPTY_RESUME, type ResumeSchema } from "../types/resume.ts";
 import { DEFAULT_TEMPLATE_ID, TEMPLATE_IDS, type TemplateId } from "../types/template.ts";
+import { type Day, dayOf, keptDay, localDay } from "./day.ts";
 import { indexProfileItems, type ProfileItem, readProfileText } from "./items.ts";
 import { normalizeSectionOrder } from "./section-order.ts";
 
@@ -108,9 +109,9 @@ export interface StatusMove {
 }
 
 /**
- * Moves an application and keeps its dates in step. The first move past drafting records when it
- * was applied, and going back to drafting clears that; closing records when it closed, and
- * reopening clears that and the outcome. Closing
+ * Moves an application and keeps its dates in step. Leaving drafting records `today` as the day it
+ * was applied for, and going back there clears that. Closing records the day it closed, and
+ * reopening clears that and the outcome. A date cleared in between stays empty. Closing
  * needs an outcome, and leaving interviewing clears the offer flag. `statusChangedAt` moves
  * whenever the status or outcome does. Throws ApplicationStatusError for a closed application
  * without an outcome, an open one with one, and an offer on one that isn't interviewing.
@@ -118,9 +119,9 @@ export interface StatusMove {
 export function moveApplication(
   application: Application,
   move: StatusMove,
-  now = new Date()
+  now = new Date(),
+  today: Day = localDay(now)
 ): Application {
-  const at = now.toISOString();
   const status = move.status ?? application.status;
   const closed = status === "closed";
   const outcome = closed ? (move.outcome ?? application.outcome) : null;
@@ -140,15 +141,22 @@ export function moveApplication(
     );
   }
   const moved = status !== application.status || outcome !== application.outcome;
-  const returned = status === "drafting" && status !== application.status;
+  const left = application.status === "drafting" && status !== "drafting";
+  const applied = left ? (application.appliedAt ?? keptDay(today)) : application.appliedAt;
+  // Never before it was applied for, which another computer's calendar may have said.
+  const ended = [today, dayOf(applied) ?? today].sort().at(-1) as Day;
   return {
     ...application,
     status,
     outcome,
     offer: status === "interviewing" && (move.offer ?? application.offer),
-    statusChangedAt: moved ? at : application.statusChangedAt,
-    appliedAt: returned ? null : (application.appliedAt ?? (status === "drafting" ? null : at)),
-    closedAt: closed ? (application.closedAt ?? at) : null,
+    statusChangedAt: moved ? now.toISOString() : application.statusChangedAt,
+    appliedAt: status === "drafting" && moved ? null : applied,
+    closedAt: !closed
+      ? null
+      : application.status === "closed"
+        ? application.closedAt
+        : keptDay(ended),
   };
 }
 

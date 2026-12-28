@@ -125,34 +125,41 @@ export function BoardSkeleton() {
 export function ApplicationSkeleton() {
   return (
     <Screen>
-      <Bar
-        start={
-          <div class="skeleton-app__name">
-            <Bone width="12rem" height="1.25rem" />
-            <Bone width="9rem" class="bone--text" />
-          </div>
-        }
-        below={
-          <>
-            <Bone width="6.5rem" height="var(--control-height)" />
-            <Bone width="5.5rem" height="var(--control-height)" />
-            <Bone width="9rem" height="var(--control-height)" />
-          </>
-        }
-      />
-      <div class="pane-body app-grid">
-        <div class="stage">
-          <Sheet />
-        </div>
-        <div class="skeleton-app__job">
-          <For each={range(3)}>
-            {() => (
-              <div class="skeleton-app__section">
-                <Bone width="35%" class="bone--text" />
-                <Bone width="100%" height="var(--control-height)" />
+      <div class="frame frame--aside">
+        <div class="pane pane--desk">
+          <Bar
+            start={
+              <div class="skeleton-app__name">
+                <Bone width="12rem" height="1.25rem" />
+                <Bone width="9rem" class="bone--text" />
               </div>
-            )}
-          </For>
+            }
+            below={
+              <>
+                <Bone width="6.5rem" height="var(--control-height)" />
+                <Bone width="5.5rem" height="var(--control-height)" />
+                <Bone width="9rem" height="var(--control-height)" />
+              </>
+            }
+          />
+          <div class="pane-body">
+            <div class="stage">
+              <Sheet />
+            </div>
+          </div>
+        </div>
+        <div class="pane pane--aside">
+          <Bar start={<Bone width="2.5rem" height="1.125rem" />} />
+          <div class="pane-body job">
+            <For each={range(3)}>
+              {() => (
+                <div class="skeleton-app__section">
+                  <Bone width="35%" class="bone--text" />
+                  <Bone width="100%" height="var(--control-height)" />
+                </div>
+              )}
+            </For>
+          </div>
         </div>
       </div>
     </Screen>
@@ -171,7 +178,7 @@ export function EditorSkeleton(props: { title?: string }) {
               props.title ? (
                 <span class="skeleton-editor__title">{props.title}</span>
               ) : (
-                <Bone width="80%" height="1.25rem" />
+                <Bone class="skeleton-editor__job" width="80%" height="1.25rem" />
               )
             }
           />

@@ -663,17 +663,6 @@ export function TailorEditor(props: { state: TailorState }) {
             <SectionMenu />
           </Bar>
         }
-        foot={
-          <Button
-            block
-            disabled={printed()?.preview === null}
-            onClick={() => void download()}
-            aria-label="Download PDF"
-          >
-            <Icon name="download" />
-            <span class="button__label">Download PDF</span>
-          </Button>
-        }
         sections={sections()}
         current={current()}
         onSelect={select}
@@ -688,7 +677,17 @@ export function TailorEditor(props: { state: TailorState }) {
             cut={cut()}
             nothing={printed()?.preview === null}
             emptyText="Nothing to print yet."
-            bar={
+            actions={
+              <Button
+                aria-label="Download PDF"
+                disabled={printed()?.preview === null}
+                onClick={() => void download()}
+              >
+                <Icon name="download" />
+                <span class="tailor-download__label">Download PDF</span>
+              </Button>
+            }
+            controls={
               <Show when={!sent()} fallback={<SentNote at={props.state.application.appliedAt} />}>
                 <div class="fit-bar">
                   <span class="fit-bar__label" aria-hidden="true">

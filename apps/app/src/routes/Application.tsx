@@ -1,7 +1,17 @@
 import { Title } from "@solidjs/meta";
-import { useNavigate, useParams } from "@solidjs/router";
-import { createMemo, createSignal, Loading, Show } from "solid-js";
+import { useBeforeLeave, useNavigate, useParams } from "@solidjs/router";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  flush,
+  Loading,
+  onSettled,
+  Show,
+  untrack,
+} from "solid-js";
 
+import { EditDetails } from "../components/application/EditDetails";
 import { JobDetails, type StatusMove } from "../components/application/JobDetails";
 import { SentNote } from "../components/application/SentNote";
 import { Bar } from "../components/Bar";
@@ -27,9 +37,12 @@ import {
   StatusTag,
 } from "../components/StatusTag";
 import { fitsText, overText } from "../components/tailor/fit";
+import { today } from "../lib/applications";
 import { check, live, wrote } from "../lib/live";
+import { mainAction } from "../lib/main-action";
 import { arrive } from "../lib/motion";
 import { indexRuns, placeSpot, textLeft } from "../lib/pdf-marks";
+import { keepPlace, placeFor } from "../lib/place";
 import { toast, UNREACHABLE } from "../lib/toast";
 import { deleteApplicationById, getApplicationPageView } from "../server/application-functions";
 import type { ApplicationPage, PlacedItem } from "../server/application-page";
@@ -61,6 +74,7 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
   const navigate = useNavigate();
   const app = () => props.view.application;
   const id = () => app().id;
+  const kept = untrack(() => placeFor(id()));
   const name = () => [app().company, app().role].filter(Boolean).join(", ");
 
   // ── The pages ──────────────────────────────────────────────────────────────────────────────
@@ -104,12 +118,58 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
     run,
     home: () => document.getElementById("application-title"),
   });
-  const [marksHidden, setMarksHidden] = createSignal(false);
+  const [marksHidden, setMarksHidden] = createSignal(kept?.marksHidden ?? false);
   /** Hidden to read the page. A change that is open shows where it is all the same. */
   const showMarks = () => !marksHidden() || review.open() !== null;
 
   const editWording = async (line: LineEdit) =>
     (await run(() => changeApplication(id(), { type: "reword", ...line }))) !== null;
+
+  // ── Coming back ────────────────────────────────────────────────────────────────────────────
+  let stage: HTMLElement | undefined;
+  let job: HTMLElement | undefined;
+  const [jobOpen, setJobOpen] = createSignal(kept?.jobOpen ?? false);
+  /** The room the resume had, until it is drawn again: a shorter page can't scroll as far. */
+  const [room, setRoom] = createSignal(kept ? `${kept.resume}px` : undefined);
+  useBeforeLeave(() =>
+    keepPlace(id(), {
+      page: window.scrollY,
+      job: job?.scrollTop ?? 0,
+      resume: stage?.offsetHeight ?? 0,
+      jobOpen: jobOpen(),
+      marksHidden: marksHidden(),
+    })
+  );
+  /** The person went on by themselves meanwhile. */
+  let tookOver = false;
+  const putBack = () => {
+    if (!kept || tookOver) return;
+    window.scrollTo({ top: kept.page, behavior: "instant" });
+    if (job) job.scrollTop = kept.job;
+  };
+  onSettled(() => {
+    if (!kept) return;
+    const moves = ["wheel", "touchstart", "pointerdown", "keydown"];
+    const onMove = () => {
+      tookOver = true;
+    };
+    for (const kind of moves) window.addEventListener(kind, onMove, { passive: true });
+    // After the router, which scrolls once itself.
+    const frame = requestAnimationFrame(putBack);
+    return () => {
+      cancelAnimationFrame(frame);
+      for (const kind of moves) window.removeEventListener(kind, onMove);
+    };
+  });
+  createEffect(drawn, (ready) => {
+    if (!ready || !kept) return;
+    requestAnimationFrame(() => {
+      setRoom(undefined);
+      flush();
+      putBack();
+      tookOver = true;
+    });
+  });
 
   // ── Status, fit, archive, delete, download ─────────────────────────────────────────────────
   const statusWords = (status: string, outcome: string | null) =>
@@ -124,7 +184,9 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
     const before = { status: app().status, outcome: app().outcome };
     const statusMoves =
       next.status !== before.status || (next.outcome ?? before.outcome) !== before.outcome;
-    const done = await run(() => changeApplication(id(), { type: "status", ...next }));
+    const done = await run(() =>
+      changeApplication(id(), { type: "status", ...next, today: today() })
+    );
     if (done === null || !statusMoves) return;
     toast(`Moved to ${statusWords(next.status, next.outcome ?? null)}`, {
       action: undoOf(done.changeId),
@@ -149,6 +211,8 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
       action: undoOf(done.changeId),
     });
   };
+
+  const [editing, setEditing] = createSignal(false);
 
   const [confirmDelete, setConfirmDelete] = createSignal(false);
   const remove = async () => {
@@ -227,164 +291,224 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
     return { after: page.pageTarget, state: page.fits ? "fits" : "over" };
   };
   const reviewing = () => review.items().length > 0;
+  /** Which button is the main one. Every other on the page is secondary. */
+  const mainButton = () =>
+    mainAction({
+      status: app().status,
+      archived: app().archived,
+      reviewing: reviewing(),
+      prints: props.view.pdf !== null,
+      allLeftOut: props.view.allLeftOut,
+      tailored: props.view.tailored,
+      over: over() !== null,
+      canTighten: canTighten(),
+    });
 
   return (
     <>
       <Title>{`${app().company || "Application"} · Tailory`}</Title>
-      <Bar
-        title={app().company || "No company"}
-        detail={app().role}
-        level={1}
-        id="application-title"
-        back={{ href: "/", label: "Applications" }}
-        below={
-          <>
-            <Menu
-              items={statusItems()}
-              triggerClass="button button--secondary status-pill"
-              triggerLabel={`Status: ${statusWords(app().status, app().outcome)}${app().offer ? ", offer" : ""}`}
-              trigger={
-                <>
-                  <StatusTag status={app().status} />
-                  <Show when={app().status === "closed" && app().outcome}>
-                    {(outcome) => <OutcomeTag outcome={outcome()} />}
-                  </Show>
-                  <Show when={app().offer}>
-                    <OfferTag />
-                  </Show>
-                  <Icon name="chevron-down" class="status-pill__chevron" />
-                </>
-              }
-            />
-            <Show when={!sent()}>
-              <LinkButton href={tailorHref()}>
-                <Icon name="scissors" />
-                Tailor
-              </LinkButton>
-            </Show>
-            <Button
-              // The one main button is in the bar while there is a bar.
-              variant={reviewing() || over() ? "secondary" : "primary"}
-              disabled={!props.view.pdf}
-              onClick={() => void download("pdf")}
-            >
-              <Icon name="download" />
-              Download PDF
-            </Button>
-          </>
-        }
-      >
-        <Menu
-          align="end"
-          triggerLabel="More actions"
-          triggerClass="button button--secondary button--icon"
-          trigger={<Icon name="more" />}
-          items={[
-            ...(review.items().some((item) => item.spot)
-              ? [
-                  {
-                    label: marksHidden() ? "Show marks" : "Hide marks",
-                    onSelect: () => setMarksHidden(!marksHidden()),
-                  },
-                ]
-              : []),
-            { label: "Download JSON", onSelect: () => void download("json") },
-            { label: app().archived ? "Unarchive" : "Archive", onSelect: () => void archive() },
-            { kind: "separator" },
-            { label: "Delete application", danger: true, onSelect: () => setConfirmDelete(true) },
-          ]}
-        />
-      </Bar>
-
-      <div ref={arrive} class="pane-body app-grid">
-        <section
-          class="stage"
-          aria-label={sent() ? "Resume as it was sent" : "Resume as it prints"}
-        >
-          <Show when={sent()}>
-            <SentNote at={app().appliedAt} />
-          </Show>
-          <div class="over-resume stage__bars">
-            <Show when={!reviewing() && over()}>
-              {(words) => (
-                <div class="stage-bar stage-bar--over">
-                  <div class="stage-bar__row">
-                    <p class="stage-bar__text">
-                      <b>{words()}.</b>
-                      <Show when={!canTighten()}> Tightening won’t fit it.</Show>
-                    </p>
-                    <Show
-                      when={canTighten()}
-                      fallback={
-                        <LinkButton size="small" variant="primary" href={tailorHref()}>
-                          Choose what to leave out
-                        </LinkButton>
-                      }
-                    >
-                      <Button
-                        size="small"
-                        variant="primary"
-                        disabled={busy()}
-                        onClick={() => void tighten()}
-                      >
-                        Tighten to fit
-                      </Button>
-                    </Show>
-                  </div>
-                </div>
-              )}
-            </Show>
-            <ReviewBar review={review}>
-              <Show when={over()}>{(words) => <span class="stage-bar__over">{words()}</span>}</Show>
-            </ReviewBar>
-          </div>
-
-          <Show
-            when={props.view.pdf}
-            fallback={
-              <EmptyState
-                title={sent() ? "Nothing to print" : "Nothing to print yet"}
-                actions={
-                  props.view.allLeftOut || sent() ? undefined : (
-                    <LinkButton href="/profile">Go to your profile</LinkButton>
-                  )
-                }
-              >
-                <p>{props.view.printError}</p>
-              </EmptyState>
+      <div class="frame frame--aside">
+        <div class="pane pane--desk">
+          <Bar
+            title={app().company || "No company"}
+            detail={app().role}
+            level={1}
+            id="application-title"
+            back={{ href: "/", label: "Applications" }}
+            below={
+              <>
+                <Menu
+                  items={statusItems()}
+                  triggerClass="button button--secondary status-pill"
+                  triggerLabel={`Status: ${statusWords(app().status, app().outcome)}${app().offer ? ", offer" : ""}`}
+                  trigger={
+                    <>
+                      <StatusTag status={app().status} />
+                      <Show when={app().status === "closed" && app().outcome}>
+                        {(outcome) => <OutcomeTag outcome={outcome()} />}
+                      </Show>
+                      <Show when={app().offer}>
+                        <OfferTag />
+                      </Show>
+                      <Icon name="chevron-down" class="status-pill__chevron" />
+                    </>
+                  }
+                />
+                <Show when={!sent()}>
+                  <LinkButton
+                    variant={mainButton() === "tailor" ? "primary" : "secondary"}
+                    href={tailorHref()}
+                  >
+                    <Icon name="scissors" />
+                    Tailor
+                  </LinkButton>
+                </Show>
+                <Button
+                  variant={mainButton() === "download" ? "primary" : "secondary"}
+                  disabled={!props.view.pdf}
+                  onClick={() => void download("pdf")}
+                >
+                  <Icon name="download" />
+                  Download PDF
+                </Button>
+              </>
             }
           >
-            <Resume
-              drawing={drawing}
-              label={`Resume for ${name()}, as it ${sent() ? "was sent" : "will print"}`}
-              cut={cut()}
-              marks={(page) => (
-                <Show when={showMarks()}>
-                  <MarkLayer page={page} textLeft={left()} review={review} />
-                </Show>
-              )}
+            <Menu
+              align="end"
+              triggerLabel="More actions"
+              triggerClass="button button--secondary button--icon"
+              trigger={<Icon name="more" />}
+              items={[
+                { label: "Edit details", onSelect: () => setEditing(true) },
+                ...(review.items().some((item) => item.spot)
+                  ? [
+                      {
+                        label: marksHidden() ? "Show marks" : "Hide marks",
+                        onSelect: () => setMarksHidden(!marksHidden()),
+                      },
+                    ]
+                  : []),
+                { label: "Download JSON", onSelect: () => void download("json") },
+                { label: app().archived ? "Unarchive" : "Archive", onSelect: () => void archive() },
+                { kind: "separator" },
+                {
+                  label: "Delete application",
+                  danger: true,
+                  onSelect: () => setConfirmDelete(true),
+                },
+              ]}
             />
-          </Show>
-        </section>
+          </Bar>
+          <div ref={arrive} class="pane-body">
+            <section
+              ref={(element) => {
+                stage = element;
+              }}
+              class="stage"
+              style={{ "min-height": room() }}
+              aria-label={sent() ? "Resume as it was sent" : "Resume as it prints"}
+            >
+              <Show when={sent()}>
+                <SentNote at={app().appliedAt} />
+              </Show>
+              <div class="over-resume stage__bars">
+                <Show when={!reviewing() && over()}>
+                  {(words) => (
+                    <div class="stage-bar stage-bar--over">
+                      <div class="stage-bar__row">
+                        <p class="stage-bar__text">
+                          <b>{words()}.</b>
+                          <Show when={!canTighten()}> Tightening won’t fit it.</Show>
+                        </p>
+                        <div class="stage-bar__answers">
+                          <Show
+                            when={canTighten()}
+                            fallback={
+                              <LinkButton
+                                size="small"
+                                variant={mainButton() === "leave out" ? "primary" : "secondary"}
+                                href={tailorHref()}
+                              >
+                                Choose what to leave out
+                              </LinkButton>
+                            }
+                          >
+                            <Button
+                              size="small"
+                              variant={mainButton() === "tighten" ? "primary" : "secondary"}
+                              disabled={busy()}
+                              onClick={() => void tighten()}
+                            >
+                              Tighten to fit
+                            </Button>
+                          </Show>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </Show>
+                <ReviewBar review={review}>
+                  <Show when={over()}>
+                    {(words) => <span class="stage-bar__over">{words()}</span>}
+                  </Show>
+                </ReviewBar>
+              </div>
 
-        <JobDetails
-          application={app()}
-          page={props.view.page}
-          onFit={(change) => void setFit(change)}
-          saveNotes={async (notes, seen) => {
-            const edit = { type: "details", notes, seen: { notes: seen } };
-            const result = await changeApplication(id(), edit);
-            // Writing notes can answer an agent's, or take on an application one added.
-            if (result.ok) {
-              wrote();
-              void check();
-            }
-            return result;
+              <Show
+                when={props.view.pdf}
+                fallback={
+                  <EmptyState
+                    title={sent() ? "Nothing to print" : "Nothing to print yet"}
+                    actions={
+                      props.view.allLeftOut || sent() ? undefined : (
+                        <LinkButton
+                          variant={mainButton() === "go to profile" ? "primary" : "secondary"}
+                          href="/profile"
+                        >
+                          Go to your profile
+                        </LinkButton>
+                      )
+                    }
+                  >
+                    <p>{props.view.printError}</p>
+                  </EmptyState>
+                }
+              >
+                <Resume
+                  drawing={drawing}
+                  label={`Resume for ${name()}, as it ${sent() ? "was sent" : "will print"}`}
+                  cut={cut()}
+                  marks={(page) => (
+                    <Show when={showMarks()}>
+                      <MarkLayer page={page} textLeft={left()} review={review} />
+                    </Show>
+                  )}
+                />
+              </Show>
+            </section>
+          </div>
+        </div>
+
+        <aside
+          ref={(element) => {
+            job = element;
           }}
-        />
+          class="pane pane--aside"
+          aria-label="Job details"
+        >
+          <Bar title="Job" />
+          <JobDetails
+            application={app()}
+            page={props.view.page}
+            onFit={(change) => void setFit(change)}
+            saveNotes={async (notes, seen) => {
+              const edit = { type: "details", notes, seen: { notes: seen } };
+              const result = await changeApplication(id(), edit);
+              // Writing notes can answer an agent's, or take on an application one added.
+              if (result.ok) {
+                wrote();
+                void check();
+              }
+              return result;
+            }}
+            open={jobOpen()}
+            onOpen={setJobOpen}
+          />
+        </aside>
       </div>
 
       <ChangePopover review={review} onEdit={editWording} />
+
+      <EditDetails
+        open={editing()}
+        details={app()}
+        onClose={() => setEditing(false)}
+        onSaved={({ changeId }) => {
+          void props.reload();
+          toast("Details saved", { action: undoOf(changeId) });
+        }}
+      />
 
       <Dialog
         open={confirmDelete()}

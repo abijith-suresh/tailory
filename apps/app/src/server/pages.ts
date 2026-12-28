@@ -5,8 +5,11 @@
 import {
   APPLICATION_OUTCOMES,
   APPLICATION_STATUSES,
+  type Day,
+  dayOf,
   indexProfileItems,
   isExcludable,
+  localDay,
   RESUME_SECTION_KEYS,
   type ResumeSchema,
   type Rewording,
@@ -17,6 +20,7 @@ import {
   tidyWording,
 } from "@tailory/core";
 import { z } from "zod";
+import { dayIn, dayText } from "../lib/applications";
 import { type Tree, valueAt } from "../lib/edits";
 import { agentsOf, conflictTitle, latestOf, quote } from "../lib/review";
 import { Clashed, type Conflict, conflictOf } from "./conflicts";
@@ -66,6 +70,9 @@ export type ApplicationRow = Pick<
   | "outcome"
   | "offer"
   | "archived"
+  | "postingUrl"
+  | "appliedAt"
+  | "closedAt"
   | "statusChangedAt"
   | "updatedAt"
 > & {
@@ -88,6 +95,7 @@ export const listApplicationRows = (
   return applications.map((application) => {
     const { id, company, role, status, outcome, offer, archived, statusChangedAt, updatedAt } =
       application;
+    const { postingUrl, appliedAt, closedAt } = application;
     return {
       id,
       company,
@@ -96,6 +104,9 @@ export const listApplicationRows = (
       outcome,
       offer,
       archived,
+      postingUrl,
+      appliedAt,
+      closedAt,
       statusChangedAt,
       updatedAt,
       waiting: waitingOf(waiting[id]),
@@ -179,20 +190,32 @@ export const wordingInput = {
   seen: versions,
 };
 
-const DETAILS = ["company", "role", "postingUrl", "jobDescription", "notes"] as const;
+/** A day of the person's calendar. */
+const day = z.string().refine((text) => dayOf(text) === text, "Enter a date.");
+
+/** When it was applied for and closed. Empty clears one. */
+const datesInput = {
+  appliedAt: z.union([z.literal(""), day], "Enter a date."),
+  closedAt: z.union([z.literal(""), day], "Enter a date."),
+};
+
+const DATES = ["appliedAt", "closedAt"] as const;
+const DETAILS = ["company", "role", "postingUrl", "jobDescription", "notes", ...DATES] as const;
 
 /** One edit from the Application screen. Each saves at once and is logged on its own. */
 export const applicationEditInput = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("details"),
-    ...z.object({ ...detailsInput, notes: text(20_000, "Notes") }).partial().shape,
+    ...z.object({ ...detailsInput, ...datesInput, notes: text(20_000, "Notes") }).partial().shape,
     seen: z.partialRecord(z.enum(DETAILS), versions),
+    today: day.optional(),
   }),
   z.object({
     type: z.literal("status"),
     status: z.enum(APPLICATION_STATUSES).optional(),
     outcome: z.enum(APPLICATION_OUTCOMES).nullable().optional(),
     offer: z.boolean().optional(),
+    today: day.optional(),
   }),
   z.object({ type: z.literal("archive"), archived: z.boolean() }),
   z.object({ type: z.literal("include"), itemId: z.string(), included: z.boolean() }),
@@ -248,6 +271,18 @@ export const checkSeen = (line: LineInput, now: string, sources: Source[]) => {
   throw new Clashed([{ clash: { name, yours, theirs: now }, sources }]);
 };
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The person's day, for the dates a move sets and the ones they give. The browser says it, as its
+ * clock can be set to another part of the world than the server's: Windows beside WSL, for one.
+ * That is a day apart at most.
+ */
+const personsDay = (said: Day | undefined): Day => {
+  const here = localDay(new Date());
+  return said && Math.abs(Date.parse(said) - Date.parse(here)) <= DAY_MS ? said : here;
+};
+
 /** The edits an application takes after its resume was sent. */
 const STAYS_EDITABLE = new Set<ApplicationEditInput["type"]>(["details", "status", "archive"]);
 
@@ -261,24 +296,31 @@ export const editToChanges =
     if (!STAYS_EDITABLE.has(edit.type)) refuseSent(current);
     switch (edit.type) {
       case "details": {
-        const { type: _, seen, ...fields } = edit;
+        const { type: _, seen, today, ...fields } = edit;
+        const target: ChangeTarget = { kind: "application", id: current.id };
         const clashes = DETAILS.flatMap((field) => {
-          const [theirs, yours] = [current[field] ?? "", fields[field]];
+          const isDate = field === "appliedAt" || field === "closedAt";
+          const theirs = isDate ? dayIn(current[field]) : (current[field] ?? "");
+          const yours = fields[field];
           if (yours === undefined || !isUnseen(theirs, yours, seen[field])) return [];
-          const target: ChangeTarget = { kind: "application", id: current.id };
+          const said = (value: string) => (isDate && value ? dayText(value) : value);
+          const name = APPLICATION_FIELDS[field]?.name ?? field;
+          const path = isDate ? ["standing", field] : [field];
           return {
-            clash: { name: APPLICATION_FIELDS[field]?.name ?? field, yours, theirs },
-            sources: [{ target, read: (application: Tree) => application[field] }],
+            clash: { name, yours: said(yours), theirs: said(theirs), field, now: theirs },
+            sources: [{ target, read: (application: Tree) => valueAt(application, path) }],
           };
         });
         if (clashes.length > 0) throw new Clashed(clashes);
         const changes: ApplicationChanges = { ...fields };
-        if (fields.postingUrl === "") changes.postingUrl = null;
-        return { changes };
+        for (const field of ["postingUrl", ...DATES] as const) {
+          if (fields[field] === "") changes[field] = null;
+        }
+        return { changes, today: personsDay(today) };
       }
       case "status": {
-        const { type: _, ...move } = edit;
-        return { changes: move };
+        const { type: _, today, ...move } = edit;
+        return { changes: move, today: personsDay(today) };
       }
       case "archive":
         return { changes: { archived: edit.archived } };
@@ -376,9 +418,20 @@ export const failure = (ctx: DataContext, error: unknown): Extract<WriteResult, 
     return {
       ok: false,
       error: error.code === "not_found" ? "This application no longer exists." : said,
+      ...(error.field && { field: error.field }),
     };
   }
   throw error;
+};
+
+/** What is wrong with the input, and in which field. */
+const invalid = ({ issues: [issue] }: z.ZodError, otherwise: string) => {
+  const field = issue?.path[0];
+  return {
+    ok: false as const,
+    error: issue?.message ?? otherwise,
+    ...(typeof field === "string" && { field }),
+  };
 };
 
 export const createApplicationFromForm = (
@@ -386,15 +439,7 @@ export const createApplicationFromForm = (
   input: unknown
 ): WriteResult<{ id: string }> => {
   const parsed = newApplicationInput.safeParse(input);
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    const field = issue?.path[0];
-    return {
-      ok: false,
-      error: issue?.message ?? "Check the form.",
-      ...(typeof field === "string" ? { field } : {}),
-    };
-  }
+  if (!parsed.success) return invalid(parsed.error, "Check the form.");
   const { company, role, postingUrl, jobDescription } = parsed.data;
   const record = createApplication(ctx, {
     company,
@@ -406,11 +451,10 @@ export const createApplicationFromForm = (
 };
 
 /** What an edit did: the change it logged (null when it changed nothing), and where it stands. */
-export type EditOutcome = {
-  changeId: string | null;
-  statusChangedAt: string;
-  waiting: Waiting | null;
-};
+export type EditOutcome = Pick<
+  ApplicationRow,
+  "statusChangedAt" | "appliedAt" | "closedAt" | "waiting"
+> & { changeId: string | null };
 
 export const editApplication = (
   ctx: DataContext,
@@ -418,7 +462,7 @@ export const editApplication = (
   input: unknown
 ): WriteResult<EditOutcome> => {
   const parsed = applicationEditInput.safeParse(input, { error: () => NOT_VALID });
-  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? NOT_VALID };
+  if (!parsed.success) return invalid(parsed.error, NOT_VALID);
   try {
     const record = updateApplication(ctx, id, editToChanges(parsed.data));
     let changeId: string | null = null;
@@ -431,6 +475,8 @@ export const editApplication = (
       value: {
         changeId,
         statusChangedAt: record.statusChangedAt,
+        appliedAt: record.appliedAt,
+        closedAt: record.closedAt,
         waiting: waitingOf(reviewApplication(ctx, id)),
       },
     };

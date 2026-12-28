@@ -10,6 +10,7 @@ import { PageProblem } from "./components/PageProblem";
 import { Toaster } from "./components/Toaster";
 import { keepUp, outdated } from "./lib/live";
 import { leavingPage } from "./lib/motion";
+import { leaves } from "./lib/place";
 import { followTheme, themeColor } from "./lib/theme";
 import { clearToasts, toast } from "./lib/toast";
 import { refusal, saveAll, unsaved } from "./lib/unsaved";
@@ -70,6 +71,7 @@ function Shell(props: { children?: JSX.Element }) {
   // What Tailory refuses can never be saved, so then the person may leave without it.
   useBeforeLeave((leave) => {
     leavingPage();
+    leaves(leave.from.pathname, typeof leave.to === "number");
     // On Back and Forward the address has changed already, and `to` is only how far.
     const { pathname } =
       typeof leave.to === "number" ? window.location : new URL(leave.to, window.location.href);

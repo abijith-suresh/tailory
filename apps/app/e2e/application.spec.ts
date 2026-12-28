@@ -252,7 +252,7 @@ test("draws the cut line past the page target, and tightens to fit", async ({ pa
   await expect(page.locator(".sheet__hatch")).toHaveCount(1);
   await expect(page.locator(".stage-bar--over")).toContainText("over 1 page");
   // Said once: the bar, not the header or the sidebar too.
-  await expect(page.locator(".job__fit-result")).toHaveCount(0);
+  await expect(page.locator(".job__fit-result")).toHaveText("");
 
   await page.locator(".stage-bar--over").getByRole("button", { name: "Tighten to fit" }).click();
   await expect(toast(page)).toContainText("Fits on 1 page");
@@ -353,7 +353,7 @@ test("the review bars stay in view over the resume, under the page's bar without
   await drawn(page);
   await page.locator(".cut-line").scrollIntoViewIfNeeded();
   const stack = await page.locator(".stage__bars").boundingBox();
-  const header = await page.locator("main > .bar").boundingBox();
+  const header = await page.locator(".pane--desk > .bar").boundingBox();
   // Right under the bar, with no gap for the page to show through. A phone's bar scrolls away.
   const top = await page.getByRole("banner").boundingBox();
   const under = Math.max(...[top, header].map((box) => (box?.y ?? 0) + (box?.height ?? 0)));

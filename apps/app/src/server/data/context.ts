@@ -17,10 +17,13 @@ export type DataErrorCode = "not_found" | "conflict" | "invalid" | "sent";
  */
 export class DataError extends Error {
   readonly code: DataErrorCode;
-  constructor(code: DataErrorCode, message: string) {
+  /** The field that can't be as given, where it is one. */
+  readonly field?: string;
+  constructor(code: DataErrorCode, message: string, field?: string) {
     super(message);
     this.name = "DataError";
     this.code = code;
+    this.field = field;
   }
 }
 

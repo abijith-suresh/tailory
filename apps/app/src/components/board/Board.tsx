@@ -15,6 +15,7 @@ import {
   Show,
 } from "solid-js";
 
+import { today } from "../../lib/applications";
 import { COLUMNS, columnsOf, moveTo, type Preview, type Standing } from "../../lib/board";
 import { followPointer } from "../../lib/drag";
 import { wrote } from "../../lib/live";
@@ -22,8 +23,9 @@ import { arrive, flip, play, prefersReducedMotion } from "../../lib/motion";
 import { toast, UNREACHABLE } from "../../lib/toast";
 import { keepUnsaved } from "../../lib/unsaved";
 import { changeApplication } from "../../server/functions";
-import type { ApplicationRow, WriteResult } from "../../server/pages";
+import type { ApplicationRow, EditOutcome, WriteResult } from "../../server/pages";
 import { undoLoggedChange } from "../../server/review-functions";
+import { EditDetails } from "../application/EditDetails";
 import { Bar } from "../Bar";
 import { Button } from "../Button";
 import { Dialog } from "../Dialog";
@@ -33,7 +35,15 @@ import { NewApplication } from "../NewApplication";
 import { BOARD_STATUS_LABELS, OUTCOME_LABELS, StatusTag } from "../StatusTag";
 import { BoardCard, cardLinkSelector } from "./BoardCard";
 
-type Moved = Standing & Pick<ApplicationRow, "statusChangedAt" | "waiting">;
+type Moved = Standing & Omit<EditOutcome, "changeId">;
+
+/** Where the server last said a card stands, to go back to. */
+const standingOf = ({ statusChangedAt, appliedAt, closedAt, waiting }: ApplicationRow) => ({
+  statusChangedAt,
+  appliedAt,
+  closedAt,
+  waiting,
+});
 
 /** The pointer drag in progress, outside Solid: it changes every frame. */
 type Drag = {
@@ -155,8 +165,7 @@ export function Board(props: { rows: ApplicationRow[] }) {
       status: row.status,
       outcome: row.outcome,
       offer: row.offer,
-      statusChangedAt: row.statusChangedAt,
-      waiting: row.waiting,
+      ...standingOf(row),
     };
     const next = moveTo(row, status, outcome);
     if (next.status === row.status && next.outcome === row.outcome) {
@@ -181,6 +190,7 @@ export function Board(props: { rows: ApplicationRow[] }) {
       changeApplication(id, {
         type: "status",
         status: next.status,
+        today: today(),
         ...(next.status === "closed" ? { outcome: next.outcome } : {}),
       })
     );
@@ -194,8 +204,8 @@ export function Board(props: { rows: ApplicationRow[] }) {
       });
       return;
     }
-    const { changeId, statusChangedAt, waiting } = result.value;
-    patch(id, { statusChangedAt, waiting });
+    const { changeId, ...now } = result.value;
+    patch(id, now);
     toast(`${name} moved to ${label}`, {
       action: changeId
         ? { label: "Undo", run: () => void undo(id, changeId, before, name) }
@@ -236,14 +246,13 @@ export function Board(props: { rows: ApplicationRow[] }) {
             `${on ? "archive" : "unarchive"} ${name}`,
           ] as const)
         : ([
-            { type: "status", status: row.status, offer: on },
+            { type: "status", status: row.status, offer: on, today: today() },
             on ? `Marked an offer from ${name}` : `Cleared the offer from ${name}`,
             `${on ? "mark" : "clear"} the offer from ${name}`,
           ] as const);
     const before: Partial<ApplicationRow> = {
       [flag]: !on,
-      statusChangedAt: row.statusChangedAt,
-      waiting: row.waiting,
+      ...standingOf(row),
     };
     await animate(() => patch(id, { [flag]: on }));
     const result = await send(changeApplication(id, edit));
@@ -255,9 +264,38 @@ export function Board(props: { rows: ApplicationRow[] }) {
       });
       return;
     }
-    const { changeId, statusChangedAt, waiting } = result.value;
-    patch(id, { statusChangedAt, waiting });
+    const { changeId, ...now } = result.value;
+    patch(id, now);
     toast(done, {
+      action: changeId
+        ? { label: "Undo", run: () => void undo(id, changeId, before, name) }
+        : undefined,
+    });
+  };
+
+  // ── Editing the details ───────────────────────────────────────────────────────────────────
+
+  const [editing, setEditing] = createSignal<string | null>(null);
+  /** The card whose details are open. Kept while the dialog goes. */
+  const edited = createMemo((last?: ApplicationRow) => {
+    const id = editing();
+    return (id && rowOf(id)) || last;
+  });
+
+  /** Shows what was saved on the card, and what is there now with it. */
+  const onDetailsSaved = (
+    id: string,
+    job: Pick<ApplicationRow, "company" | "role" | "postingUrl">,
+    { changeId, ...now }: EditOutcome
+  ) => {
+    const row = rowOf(id);
+    if (!row) return;
+    wrote();
+    const { company, role, postingUrl } = row;
+    const before = { company, role, postingUrl, ...standingOf(row) };
+    patch(id, { ...job, ...now });
+    const name = nameOf(id);
+    toast(`Details of ${name} saved`, {
       action: changeId
         ? { label: "Undo", run: () => void undo(id, changeId, before, name) }
         : undefined,
@@ -675,6 +713,7 @@ export function Board(props: { rows: ApplicationRow[] }) {
                         if (swallowClick || lifted() === row().id) event.preventDefault();
                       }}
                       onOpen={() => navigate(`/applications/${row().id}`)}
+                      onDetails={() => setEditing(row().id)}
                       onMove={(to) => void move(row().id, to)}
                       onArchive={(archived) => void mark(row().id, "archived", archived)}
                       onOffer={(offer) => void mark(row().id, "offer", offer)}
@@ -691,6 +730,16 @@ export function Board(props: { rows: ApplicationRow[] }) {
           )}
         </For>
       </div>
+      <Show when={edited()}>
+        {(row) => (
+          <EditDetails
+            open={editing() !== null}
+            details={row()}
+            onClose={() => setEditing(null)}
+            onSaved={(outcome, job) => onDetailsSaved(row().id, job, outcome)}
+          />
+        )}
+      </Show>
       <Dialog
         open={closing() !== null}
         onClose={cancelClosing}

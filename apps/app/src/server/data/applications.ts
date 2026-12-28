@@ -4,7 +4,11 @@ import {
   type ApplicationOutcome,
   type ApplicationStatus,
   ApplicationStatusError,
+  type Day,
+  dayOf,
   keepResume,
+  keptDay,
+  localDay,
   moveApplication,
   createApplication as newApplication,
   normalizeApplication,
@@ -16,6 +20,7 @@ import {
   type TemplateId,
 } from "@tailory/core";
 
+import { dayText } from "../../lib/applications";
 import { sameJson } from "../../lib/edits";
 import { transaction } from "../db";
 import { type DataContext, DataError, notFound, type Written } from "./context";
@@ -113,6 +118,7 @@ export type ApplicationChanges = {
   /** An offer waiting on the user's answer. Refused unless interviewing. */
   offer?: boolean;
   archived?: boolean;
+  /** Any date, kept as its day; null clears it. Refused where `checkDates` says it can't be. */
   appliedAt?: string | null;
   closedAt?: string | null;
   notes?: string;
@@ -170,16 +176,59 @@ const describeChanges = (before: Application, after: Application) => {
   return `Changed the ${changed.map((key) => FIELD_NAMES[key]).join(", ")} of ${label(after)}`;
 };
 
+type Dates = Pick<ApplicationChanges, "appliedAt" | "closedAt">;
+
+/**
+ * Refuses dates that can't be, whoever gives them: one the status has none of, one still to come,
+ * and closing before applying. What is `given` is checked, and not what was there before.
+ */
+const checkDates = (next: Application, given: Dates, today: Day) => {
+  const refuse = (field: keyof Dates, message: string): never => {
+    throw new DataError("invalid", message, field);
+  };
+  if (given.appliedAt && next.status === "drafting") {
+    refuse(
+      "appliedAt",
+      "An application has no applied date while drafting. Set its status too, or leave it out."
+    );
+  }
+  if (given.closedAt && next.status !== "closed") {
+    refuse(
+      "closedAt",
+      "Only a closed application has a closed date. Set the status to closed too, or leave it out."
+    );
+  }
+  for (const field of ["appliedAt", "closedAt"] as const) {
+    const day = dayOf(given[field]);
+    if (given[field] && !day) refuse(field, `The ${FIELD_NAMES[field]} isn't a date.`);
+    if (day && day > today) {
+      refuse(field, `The ${FIELD_NAMES[field]}, ${dayText(day)}, is in the future.`);
+    }
+  }
+  const [applied, closed] = [dayOf(next.appliedAt), dayOf(next.closedAt)];
+  if ((given.appliedAt || given.closedAt) && applied && closed && closed < applied) {
+    refuse(
+      given.closedAt ? "closedAt" : "appliedAt",
+      `The closed date, ${dayText(closed)}, is before the applied date, ${dayText(applied)}.`
+    );
+  }
+};
+
+const kept = (date: string | null) => {
+  const day = dayOf(date);
+  return day && keptDay(day);
+};
+
 /**
  * Applies `changes` to an application, normalized against `profile`, and keeps what it prints when
- * it leaves drafting. Throws `invalid` for a status move that can't happen, such as closing without
- * an outcome.
+ * it leaves drafting. `today` is the person's day, for the dates a move sets. Throws `invalid` for
+ * a status move that can't happen, such as closing without an outcome, and for dates that can't be.
  */
 export const applyChanges = (
   current: Application,
   changes: ApplicationChanges,
   profile: ResumeSchema,
-  now = new Date()
+  today = localDay(new Date())
 ): Application => {
   const { status, outcome, offer, appliedAt, closedAt, ...rest } = changes;
   let next: Application = {
@@ -191,14 +240,19 @@ export const applyChanges = (
   };
   if (status !== undefined || outcome !== undefined || offer !== undefined) {
     try {
-      next = moveApplication(next, { status, outcome, offer }, now);
+      next = moveApplication(next, { status, outcome, offer }, new Date(), today);
     } catch (error) {
       if (error instanceof ApplicationStatusError) throw new DataError("invalid", error.message);
       throw error;
     }
   }
-  if (appliedAt !== undefined) next.appliedAt = appliedAt;
-  if (closedAt !== undefined) next.closedAt = closedAt;
+  if (appliedAt !== undefined) next.appliedAt = kept(appliedAt);
+  if (closedAt !== undefined) next.closedAt = kept(closedAt);
+  // Closed on an earlier day than the move, it was applied for by then.
+  const moved = current.status === "drafting" && appliedAt === undefined;
+  const [applied, closed] = [dayOf(next.appliedAt), dayOf(next.closedAt)];
+  if (moved && applied && closed && closed < applied) next.appliedAt = next.closedAt;
+  checkDates(next, { appliedAt, closedAt }, today);
   if (rest.sectionOrder) {
     next.sectionOrder = normalizeSectionOrder(rest.sectionOrder, current.sectionOrder);
   }
@@ -210,12 +264,12 @@ export const applyChanges = (
 /**
  * Changes worked out from the application as it is inside the write, for edits that depend on
  * the current value (leave one more item out, move a section). Returns the changes and, if it
- * wants one, the summary to log.
+ * has them, the summary to log and the person's day.
  */
 export type ApplicationEdit = (
   current: Application,
   profile: ResumeSchema
-) => { changes: ApplicationChanges; summary?: string };
+) => { changes: ApplicationChanges; summary?: string; today?: Day };
 
 /**
  * Changes the user's application `id` and logs the change. `changes` may be an edit that reads
@@ -232,9 +286,9 @@ export const updateApplication = (
     const stored = getApplication(ctx, id);
     const { updatedAt: _, ...before } = stored;
     const { resume: profile } = readProfile(ctx.db);
-    const edit =
-      typeof changes === "function" ? changes(before, profile) : { changes, summary: undefined };
-    const after = applyChanges(before, edit.changes, profile);
+    const edit: ReturnType<ApplicationEdit> =
+      typeof changes === "function" ? changes(before, profile) : { changes };
+    const after = applyChanges(before, edit.changes, profile, edit.today);
     if (sameJson(before, after)) return { ...stored, changed: false };
     save(
       ctx,

@@ -36,6 +36,9 @@ const row = (id: string, company: string, overrides: Partial<ApplicationRow> = {
   offer: false,
   archived: false,
   statusChangedAt: new Date(Date.now() - day).toISOString(),
+  postingUrl: null,
+  appliedAt: null,
+  closedAt: null,
   updatedAt: new Date(Date.now() - day).toISOString(),
   waiting: null,
   print: id,
@@ -100,6 +103,7 @@ describe("Board", () => {
     expect(server.changeApplication).toHaveBeenCalledWith("orbital", {
       type: "status",
       status: "applied",
+      today: expect.stringMatching(/^\d{4}-\d\d-\d\d$/),
     });
     expect(columnOf("Orbital Maps")).toBe("applied");
     expect(messages().map((item) => item.message)).toEqual(["Orbital Maps moved to Applied"]);
@@ -176,6 +180,7 @@ describe("Board", () => {
       type: "status",
       status: "closed",
       outcome: "rejected",
+      today: expect.any(String),
     });
     expect(columnOf("Lumen Health")).toBe("closed");
     expect(document.querySelector('[data-column="closed"] .board-card__tags')?.textContent).toBe(

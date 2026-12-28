@@ -245,6 +245,13 @@ describe("a sent resume", () => {
 
     const details = { company: "Stripe Inc", notes: "Call on Monday" };
     const seen = { company: ["Stripe"], notes: [""] };
+    const undated = {
+      type: "details",
+      appliedAt: "",
+      seen: { appliedAt: [before.appliedAt?.slice(0, 10)] },
+    };
+    expect(editApplication(you, id, undated)).toMatchObject({ ok: true });
+    expect(getApplication(you, id)).toMatchObject({ appliedAt: null, sent: before.sent });
     expect(editApplication(you, id, { type: "details", ...details, seen })).toMatchObject({
       ok: true,
     });

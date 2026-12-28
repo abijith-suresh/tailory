@@ -13,7 +13,7 @@
     align-items: center;
     gap: var(--space-2);
     height: var(--bar);
-    padding: 0 calc(var(--gutter-right) + var(--bar-end)) 0 var(--gutter-left);
+    padding: 0 var(--gutter-right) 0 var(--gutter-left);
     background: var(--pane);
   }
 
@@ -137,6 +137,12 @@
     flex: none;
   }
 
+  /* Controls with no name before them have the bar to themselves. */
+  .bar__below:where(:first-child) {
+    flex: 1;
+    min-width: 0;
+  }
+
   /* A name that has to be read whole, such as a question: the bar grows with it. */
   .bar--wraps {
     height: auto;
@@ -213,6 +219,15 @@
       order: 1;
     }
 
+    /* Buttons fill the line, by their words alone, so that three go on one. */
+    .bar__below > .button {
+      flex: 1 1 auto;
+    }
+
+    .bar__below > .button > svg:first-child {
+      display: none;
+    }
+
     .bar:has(> .bar__below) .bar__text {
       height: auto;
       min-height: var(--bar);
@@ -232,6 +247,11 @@
 
     .bar:has(> .bar__below) .bar__actions {
       height: var(--bar);
+    }
+
+    .bar__below:first-child + .bar__actions {
+      flex: 1;
+      justify-content: space-between;
     }
   }
 }

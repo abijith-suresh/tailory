@@ -84,12 +84,12 @@ describe("moveApplication", () => {
 
     expect(applied).toMatchObject({
       status: "applied",
-      appliedAt: NOW.toISOString(),
+      appliedAt: "2026-11-20T00:00:00.000Z",
       statusChangedAt: NOW.toISOString(),
     });
     expect(interviewing).toMatchObject({
       status: "interviewing",
-      appliedAt: NOW.toISOString(),
+      appliedAt: "2026-11-20T00:00:00.000Z",
       closedAt: null,
       outcome: null,
       statusChangedAt: LATER.toISOString(),
@@ -102,8 +102,31 @@ describe("moveApplication", () => {
     const again = moveApplication(applied, { status: "drafting" }, LATER);
     expect(again.appliedAt).toBeNull();
     expect(moveApplication(again, { status: "applied" }, LATER).appliedAt).toBe(
-      LATER.toISOString()
+      "2026-11-27T00:00:00.000Z"
     );
+  });
+
+  it("records the person's day, whatever the clock's is", () => {
+    const applied = moveApplication(sampleApplication(), { status: "applied" }, NOW, "2026-11-21");
+    expect(applied.appliedAt).toBe("2026-11-21T00:00:00.000Z");
+    // Closed from a computer a day behind: not before it was applied for.
+    const closed = moveApplication(
+      applied,
+      { status: "closed", outcome: "rejected" },
+      NOW,
+      "2026-11-20"
+    );
+    expect(closed.closedAt).toBe("2026-11-21T00:00:00.000Z");
+  });
+
+  it("leaves a date empty that was cleared, until the move that sets it happens again", () => {
+    const applied = moveApplication(sampleApplication(), { status: "applied" }, NOW);
+    const undated = { ...applied, appliedAt: null };
+    expect(moveApplication(undated, { status: "interviewing" }, LATER).appliedAt).toBeNull();
+    const closed = moveApplication(undated, { status: "closed", outcome: "rejected" }, LATER);
+    expect(closed.closedAt).toBe("2026-11-27T00:00:00.000Z");
+    const cleared = { ...closed, closedAt: null };
+    expect(moveApplication(cleared, { outcome: "withdrawn" }, LATER).closedAt).toBeNull();
   });
 
   it("needs an outcome to close", () => {
@@ -124,13 +147,13 @@ describe("moveApplication", () => {
     expect(rejected).toMatchObject({
       status: "closed",
       outcome: "rejected",
-      closedAt: NOW.toISOString(),
-      appliedAt: NOW.toISOString(),
+      closedAt: "2026-11-20T00:00:00.000Z",
+      appliedAt: "2026-11-20T00:00:00.000Z",
     });
     // A new outcome keeps the closing date but counts as a move.
     expect(withdrawn).toMatchObject({
       outcome: "withdrawn",
-      closedAt: NOW.toISOString(),
+      closedAt: "2026-11-20T00:00:00.000Z",
       statusChangedAt: LATER.toISOString(),
     });
     expect(reopened).toMatchObject({ closedAt: null, outcome: null });

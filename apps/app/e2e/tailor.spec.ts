@@ -362,7 +362,7 @@ test("leaving and coming back leaves nothing behind", async ({ page }) => {
   expect((await leftovers()).toasts).toBe(0);
 });
 
-test("the preview bar stays on one row, with nothing over anything else", async ({ page }) => {
+test("nothing in the preview bar is over anything else, and nothing is cut", async ({ page }) => {
   const phone = isPhone(page);
   const bar = page.locator(".section-editor__preview .bar");
   if (phone) await page.locator(".section-editor__fab").click();
@@ -385,7 +385,10 @@ test("the preview bar stays on one row, with nothing over anything else", async 
         .sort((a, b) => a.box.left - b.box.left);
       const edge = element.getBoundingClientRect();
       return boxes.flatMap(({ name, box }, index) => {
-        const next = boxes[index + 1];
+        // On a phone the fit controls have a row of their own.
+        const next = boxes
+          .slice(index + 1)
+          .find((other) => other.box.top < box.bottom && other.box.bottom > box.top);
         const over = next && box.right > next.box.left + 0.5 ? [`${name} over ${next.name}`] : [];
         const out = box.right > edge.right + 0.5 ? [`${name} past the edge`] : [];
         return [...over, ...out];

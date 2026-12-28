@@ -1,8 +1,15 @@
-import type { ApplicationOutcome, ApplicationStatus } from "@tailory/core";
-import { createEffect, createSignal, onSettled, Show } from "solid-js";
+import {
+  type ApplicationOutcome,
+  type ApplicationStatus,
+  type Day,
+  dayOf,
+  localDay,
+} from "@tailory/core";
+import { createEffect, createSignal, onSettled, Show, untrack } from "solid-js";
 
-import { fullTime } from "../../lib/applications";
+import { dayText, fullTime } from "../../lib/applications";
 import { createAutosave } from "../../lib/autosave";
+import { arrive } from "../../lib/motion";
 import { createSeen } from "../../lib/seen";
 import { failedSaveToast } from "../../lib/toast";
 import { keepUnsaved } from "../../lib/unsaved";
@@ -27,10 +34,13 @@ type JobDetailsProps = {
   onFit: (fit: { pageTarget?: number | null; autoFit?: boolean }) => void;
   /** Saves the notes, over any of those in `seen`. */
   saveNotes: (notes: string, seen: string[]) => Promise<WriteResult<unknown>>;
+  /** Whether the whole job description shows. */
+  open: boolean;
+  onOpen: (open: boolean) => void;
 };
 
-const shortDate = (iso: string) =>
-  new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+/** The day something happened, where the person is. */
+const dayAt = (iso: string) => localDay(new Date(iso));
 
 const host = (url: string) => {
   try {
@@ -47,7 +57,6 @@ const host = (url: string) => {
  */
 export function JobDetails(props: JobDetailsProps) {
   const app = () => props.application;
-  const [jdOpen, setJdOpen] = createSignal(false);
   const [notes, setNotes] = createSignal(props.application.notes);
 
   const first = props.application.notes;
@@ -110,16 +119,18 @@ export function JobDetails(props: JobDetailsProps) {
   /** When it last moved, unless a date above says so. */
   const moved = () => {
     const { createdAt, appliedAt, closedAt, statusChangedAt } = app();
-    const said = [createdAt, appliedAt, closedAt].map((at) => at && shortDate(at));
-    return said.includes(shortDate(statusChangedAt)) ? null : statusChangedAt;
+    const said = [dayAt(createdAt), dayOf(appliedAt), dayOf(closedAt)];
+    return said.includes(dayAt(statusChangedAt)) ? null : statusChangedAt;
   };
   const editHref = () => `/applications/${app().id}/tailor?sec=job`;
   let description: HTMLElement | undefined;
-  const [cut, setCut] = createSignal(false);
+  // Open, it was too long to show whole.
+  const [cut, setCut] = createSignal(untrack(() => props.open));
   createEffect(
     () => app().jobDescription,
     () => {
-      if (description && !jdOpen()) setCut(description.scrollHeight > description.clientHeight + 1);
+      if (description && !untrack(() => props.open))
+        setCut(description.scrollHeight > description.clientHeight + 1);
     }
   );
 
@@ -131,13 +142,13 @@ export function JobDetails(props: JobDetailsProps) {
   };
 
   return (
-    <aside class="job" aria-label="Job details">
+    <div ref={arrive} class="pane-body job">
       <Show when={!app().sent}>
         <section class="job__section" aria-labelledby="job-fit">
-          <h2 class="job__title" id="job-fit">
+          <h3 class="job__title" id="job-fit">
             Page fit
-          </h2>
-          <div class="job__fit">
+          </h3>
+          <div class="job__fit" data-hold-place>
             <Segmented
               label="Pages"
               options={targets()}
@@ -152,16 +163,14 @@ export function JobDetails(props: JobDetailsProps) {
             />
           </div>
           {/* Over the target, the bar above the resume says so; this says only what fits. */}
-          <Show when={props.page?.fits ? props.page : null}>
-            {(page) => <p class="job__fit-result">{readout(page()).text}</p>}
-          </Show>
+          <p class="job__fit-result">{props.page?.fits ? readout(props.page).text : ""}</p>
         </section>
       </Show>
 
       <section class="job__section" aria-labelledby="job-posting">
-        <h2 class="job__title" id="job-posting">
+        <h3 class="job__title" id="job-posting">
           Job posting
-        </h2>
+        </h3>
         <Show when={app().postingUrl}>
           {(url) => (
             <a class="posting-link" href={url()} target="_blank" rel="noopener noreferrer">
@@ -188,7 +197,7 @@ export function JobDetails(props: JobDetailsProps) {
                   description = element;
                 }}
                 id="job-description"
-                class={["job__jd", { "job__jd--open": jdOpen() }]}
+                class={["job__jd", { "job__jd--open": props.open }]}
               >
                 {text()}
               </p>
@@ -196,11 +205,11 @@ export function JobDetails(props: JobDetailsProps) {
                 <button
                   type="button"
                   class="job__more"
-                  aria-expanded={jdOpen() ? "true" : "false"}
+                  aria-expanded={props.open ? "true" : "false"}
                   aria-controls="job-description"
-                  onClick={() => setJdOpen(!jdOpen())}
+                  onClick={() => props.onOpen(!props.open)}
                 >
-                  {jdOpen() ? "Show less" : "Show all"}
+                  {props.open ? "Show less" : "Show all"}
                 </button>
               </Show>
             </>
@@ -237,29 +246,30 @@ export function JobDetails(props: JobDetailsProps) {
       <ConflictDialog conflict={conflict} onSettle={settle} />
 
       <section class="job__section" aria-labelledby="job-timeline">
-        <h2 class="job__title" id="job-timeline">
+        <h3 class="job__title" id="job-timeline">
           Timeline
-        </h2>
+        </h3>
         <dl class="job__dates">
           <Moment label="Created" at={app().createdAt} />
-          <Moment label="Applied" at={app().appliedAt} />
-          <Moment label="Closed" at={app().closedAt} />
+          <Moment label="Applied" day={dayOf(app().appliedAt)} />
+          <Moment label="Closed" day={dayOf(app().closedAt)} />
           <Moment label="Last moved" at={moved()} />
         </dl>
       </section>
-    </aside>
+    </div>
   );
 }
 
-function Moment(props: { label: string; at: string | null }) {
+/** When something happened: a day the person can set, or a moment, which has its time as well. */
+function Moment(props: { label: string; day?: Day | null; at?: string | null }) {
   return (
-    <Show when={props.at}>
-      {(at) => (
+    <Show when={props.day ?? (props.at ? dayAt(props.at) : null)}>
+      {(day) => (
         <>
           <dt>{props.label}</dt>
           <dd>
-            <time datetime={at()} title={fullTime(at())}>
-              {shortDate(at())}
+            <time datetime={props.at ?? day()} title={props.at ? fullTime(props.at) : undefined}>
+              {dayText(day())}
             </time>
           </dd>
         </>

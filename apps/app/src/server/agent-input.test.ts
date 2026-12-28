@@ -157,6 +157,30 @@ describe("input a command doesn't take", () => {
       () => ({ id: app, appliedAt: "soon" }),
       ["--applied-at", "2026-11-26"],
     ],
+    [
+      "application update",
+      "a date still to come",
+      () => ({ id: app, status: "applied", appliedAt: "2999-01-01" }),
+      ["The applied date, 1 Jan 2999, is in the future."],
+    ],
+    [
+      "application update",
+      "closing before applying",
+      () => ({
+        id: app,
+        status: "closed",
+        outcome: "rejected",
+        appliedAt: "2026-03-02",
+        closedAt: "2026-03-01",
+      }),
+      ["The closed date, 1 Mar 2026, is before the applied date, 2 Mar 2026."],
+    ],
+    [
+      "application update",
+      "an applied date while drafting",
+      () => ({ id: app, appliedAt: "2026-03-02" }),
+      ["no applied date while drafting"],
+    ],
     ["application list", "a status that isn't one", () => ({ status: ["open"] }), ["--status"]],
     ["profile update", "a JSON Resume outside replace", () => RESUME, ['"work"', "replace"]],
     [

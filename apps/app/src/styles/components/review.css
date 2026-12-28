@@ -145,6 +145,14 @@
       justify-content: flex-end;
     }
 
+    /* One too long for the line even alone goes on. */
+    .stage-bar__answers > .button {
+      max-width: 100%;
+      height: auto;
+      min-height: var(--control-height-small);
+      white-space: normal;
+    }
+
     .stage-bar__steps {
       margin-right: auto;
     }

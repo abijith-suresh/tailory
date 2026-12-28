@@ -4,12 +4,6 @@
  * a floating button; under 45rem it opens full screen.
  */
 @layer screens {
-  .section-editor__foot {
-    margin-top: auto;
-    padding: var(--space-4) var(--gutter-right) var(--space-4)
-      calc(var(--gutter-left) - var(--space-3));
-  }
-
   .section-editor__scrim,
   .section-editor__fab,
   .section-editor__close {
@@ -127,19 +121,6 @@
 
   /* ── Phones: the sections along the top, the preview full screen ──── */
   @media (max-width: 45rem) {
-    /* Download, the icon alone, at the end of the bar above. */
-    .section-editor__foot {
-      position: absolute;
-      z-index: var(--layer-stuck);
-      top: calc((var(--bar) - var(--control-height)) / 2);
-      right: var(--gutter-right);
-      padding: 0;
-    }
-
-    .section-editor__side:has(> .section-editor__foot) {
-      --bar-end: calc(var(--control-height) + var(--space-2));
-    }
-
     .section-editor__preview {
       --gutter-left: inherit;
       top: 0;
