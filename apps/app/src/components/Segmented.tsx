@@ -59,7 +59,7 @@ export function Segmented<T extends string>(props: SegmentedProps<T>) {
               }}
             />
             <i class="here" />
-            <span class="segmented__label">{option().label}</span>
+            {option().label}
           </label>
         )}
       </For>
