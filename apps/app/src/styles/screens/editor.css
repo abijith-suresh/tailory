@@ -12,7 +12,7 @@
 
   .section-editor {
     display: grid;
-    grid-template-columns: 14rem minmax(22.5rem, 1fr) minmax(0, 1.15fr);
+    grid-template-columns: 14rem minmax(26rem, 1fr) minmax(0, 1.15fr);
     height: calc(100dvh - var(--header-height) - 1px);
   }
 
@@ -433,11 +433,19 @@
     min-width: 0;
   }
 
-  .entry-row__title,
-  .entry-row__sub {
+  .entry-row__title {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* A list of skills takes a second line before it is cut. */
+  .entry-row__sub {
+    display: -webkit-box;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
 
   .entry-row__title {
@@ -505,6 +513,7 @@
   @media (max-width: 45rem) {
     .entry-row__button {
       grid-template-columns: minmax(0, 1fr) 0.875rem;
+      padding-block: var(--space-2);
     }
 
     .entry-row__when {
