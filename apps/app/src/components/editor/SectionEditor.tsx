@@ -1,3 +1,4 @@
+import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import {
   createContext,
@@ -51,9 +52,15 @@ export type SectionEditorProps = {
   previewButton: string;
 };
 
-type Shell = { previewOpen: () => boolean; closePreview: () => void };
+type Shell = {
+  closePreview: () => void;
+  /** Counts the picks in the section list, so picking the open section counts too. */
+  picked: () => number;
+};
 
 const ShellContext = createContext<Shell | undefined>(undefined);
+
+export const useSectionPicks = () => useContext(ShellContext)?.picked;
 
 /** The button that closes the preview when it is a drawer or full screen. Put it in the bar. */
 export function PreviewClose() {
@@ -73,6 +80,8 @@ export function PreviewClose() {
 }
 
 const SECTION_LIST = "section-editor__sections";
+/** From here up, the preview is beside the editor. */
+const WIDE = "(min-width: 64rem)";
 
 /**
  * Runs a change to the order of the sections through FLIP, so the sidebar's items slide to their
@@ -91,24 +100,46 @@ export function flipSections(change: () => unknown) {
  */
 export function SectionEditor(props: SectionEditorProps) {
   const [open, setOpen] = createSignal(false);
+  const [picked, setPicked] = createSignal(0);
+  const location = useLocation();
+  const navigate = useNavigate();
   let fab: HTMLButtonElement | undefined;
   let pane: HTMLElement | undefined;
+  let main: HTMLElement | undefined;
 
+  // The open preview is an entry in history, so Back closes it.
   const openPreview = () => {
-    setOpen(true);
-    // Into the drawer: its close button on phones, else the first thing in it (the zoom, as the
-    // close button only shows full screen).
-    requestAnimationFrame(() => {
-      if (!pane) return;
-      const close = pane.querySelector<HTMLElement>(".section-editor__close");
-      (close?.offsetParent ? close : focusables(pane)[0])?.focus();
-    });
+    navigate(location.pathname + location.search, { state: { preview: true }, scroll: false });
   };
   const closePreview = () => {
-    if (!open()) return;
-    setOpen(false);
-    // The button is hidden while the preview is open; focus it once it shows again.
-    requestAnimationFrame(() => fab?.focus());
+    if (open()) navigate(-1);
+  };
+  createEffect(
+    () => Boolean((location.state as { preview?: boolean } | undefined)?.preview),
+    (preview, was) => {
+      // A reload keeps the entry. On a wide screen the preview is beside the editor anyway.
+      setOpen(preview && !window.matchMedia(WIDE).matches);
+      if (preview) {
+        // Into the drawer: its close button on phones, else the first thing in it (the zoom, as
+        // the close button only shows full screen).
+        requestAnimationFrame(() => {
+          if (!pane) return;
+          const close = pane.querySelector<HTMLElement>(".section-editor__close");
+          (close?.offsetParent ? close : focusables(pane)[0])?.focus();
+        });
+        // The button is hidden while the preview is open; focus it once it shows again.
+      } else if (was) requestAnimationFrame(() => fab?.focus());
+    }
+  );
+
+  const pick = (key: string) => {
+    setPicked((times) => times + 1);
+    props.onSelect(key);
+    // The middle pane scrolls; on phones, the window does.
+    requestAnimationFrame(() => {
+      if (main) main.scrollTop = 0;
+      window.scrollTo(0, 0);
+    });
   };
 
   // On phones the sections are a row of chips: bring the current one into view.
@@ -128,9 +159,9 @@ export function SectionEditor(props: SectionEditorProps) {
       closePreview();
     };
     // The drawer can't stay open when the window grows past it.
-    const wide = window.matchMedia("(min-width: 64rem)");
+    const wide = window.matchMedia(WIDE);
     const onWide = () => {
-      if (wide.matches) setOpen(false);
+      if (wide.matches) closePreview();
     };
     window.addEventListener("keydown", onKey);
     wide.addEventListener("change", onWide);
@@ -150,7 +181,7 @@ export function SectionEditor(props: SectionEditorProps) {
   });
 
   return (
-    <ShellContext value={{ previewOpen: open, closePreview }}>
+    <ShellContext value={{ closePreview, picked }}>
       <div class={["section-editor", props.class]} data-preview-open={open() ? "" : undefined}>
         <aside class="section-editor__side" inert={open()}>
           <div class="section-editor__head">{props.head}</div>
@@ -165,7 +196,7 @@ export function SectionEditor(props: SectionEditorProps) {
                       aria-current={section().key === props.current ? "true" : "false"}
                       onClick={(event) => {
                         event.preventDefault();
-                        props.onSelect(section().key);
+                        pick(section().key);
                         event.currentTarget.scrollIntoView?.({
                           block: "nearest",
                           inline: "nearest",
@@ -192,7 +223,14 @@ export function SectionEditor(props: SectionEditorProps) {
           {/* Read once: reading a JSX prop twice builds it twice and upsets hydration. */}
           <div class="section-editor__foot">{props.foot}</div>
         </aside>
-        <section class="section-editor__main" aria-label="Section" inert={open()}>
+        <section
+          ref={(element) => {
+            main = element;
+          }}
+          class="section-editor__main"
+          aria-label="Section"
+          inert={open()}
+        >
           {props.children}
         </section>
         <div class="section-editor__scrim" aria-hidden="true" onClick={closePreview} />

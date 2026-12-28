@@ -396,10 +396,6 @@ export function TailorEditor(props: { state: TailorState }) {
   const select = (key: string) => {
     setOpen(null);
     setParams({ sec: key }, { replace: true, scroll: false });
-    requestAnimationFrame(() => {
-      const main = document.querySelector(".section-editor__main");
-      if (main) main.scrollTop = 0;
-    });
   };
 
   const moves = (key: ResumeSectionKey, label: string): SectionMoves => {
@@ -602,11 +598,8 @@ export function TailorEditor(props: { state: TailorState }) {
       if (state === first) return;
       setProfile(() => structuredClone(state.profile));
       setTailoring(() => next);
-      flush();
-      if (!sameJson(before, { profile: state.profile, draft: draftOf(next) })) {
-        setSeam(false);
-        void printNow();
-      }
+      // Not at once: in an effect, the tailoring holds `next` only once it is over.
+      if (!sameJson(before, { profile: state.profile, draft: draftOf(next) })) edited();
     }
   );
   // A preview that failed because the server stopped prints once it is back.
