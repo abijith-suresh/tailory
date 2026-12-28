@@ -1,7 +1,7 @@
-import type { ResumeSectionKey } from "@tailory/core";
+import { normalizeResume } from "@tailory/core";
 import { describe, expect, it } from "vitest";
 
-import { include, isStale, moveSection, reword } from "./tailoring";
+import { include, isStale, leftOutNote, reword, SUMMARY_KEY } from "./tailoring";
 
 describe("include", () => {
   it("adds and removes an id once", () => {
@@ -47,29 +47,24 @@ describe("reword", () => {
   });
 });
 
-describe("moveSection", () => {
-  const order: ResumeSectionKey[] = ["summary", "work", "awards", "projects", "education"];
-  const printed = (key: ResumeSectionKey) => key !== "awards";
-
-  it("moves one place among the sections that print, stepping over empty ones", () => {
-    expect(moveSection(order, "work", 1, printed)).toEqual([
-      "summary",
-      "awards",
-      "projects",
-      "work",
-      "education",
-    ]);
-    expect(moveSection(order, "work", -1, printed)).toEqual([
-      "work",
-      "summary",
-      "awards",
-      "projects",
-      "education",
-    ]);
+describe("leftOutNote", () => {
+  const profile = normalizeResume({
+    basics: { name: "Ada", summary: "Builds things." },
+    work: [
+      { id: "a", name: "Cartwheel", position: "One" },
+      { id: "b", name: "Fernway", position: "Two" },
+    ],
   });
 
-  it("can't move past either end", () => {
-    expect(moveSection(order, "summary", -1, printed)).toBeNull();
-    expect(moveSection(order, "education", 1, printed)).toBeNull();
+  it("counts the entries left out, and says when they all are", () => {
+    expect(leftOutNote(profile, [], "work")).toBeUndefined();
+    expect(leftOutNote(profile, ["a"], "work")).toBe("1 left out");
+    expect(leftOutNote(profile, ["a", "b"], "work")).toBe("Left out");
+  });
+
+  it("says when the summary is, and nothing for a section with nothing in it", () => {
+    expect(leftOutNote(profile, [SUMMARY_KEY], "summary")).toBe("Left out");
+    expect(leftOutNote(profile, [], "summary")).toBeUndefined();
+    expect(leftOutNote(profile, ["a"], "projects")).toBeUndefined();
   });
 });

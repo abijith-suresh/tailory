@@ -247,7 +247,7 @@ test("what a page or section brings fades in, and the bars don't", async ({ page
     [() => tab(page, "Applications").click(), ["board"]],
     [() => page.locator(".board-card__link").first().click(), ["pane-body app-grid"]],
     [() => tab(page, "Settings").click(), ["pane-body settings"]],
-    [() => tab(page, "Profile").click(), ["sidenav__list section-editor__sections", "pane-body"]],
+    [() => tab(page, "Profile").click(), ["sidenav section-editor__nav", "pane-body"]],
   ] as const) {
     await forget(page);
     await go();

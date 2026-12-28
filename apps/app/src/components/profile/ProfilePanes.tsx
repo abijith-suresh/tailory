@@ -7,7 +7,7 @@ import { toast } from "../../lib/toast";
 import { Button } from "../Button";
 import { CountryPicker } from "../Combobox";
 import { Dialog } from "../Dialog";
-import { type SectionMoves, SectionPane } from "../editor/SectionPane";
+import { SectionPane } from "../editor/SectionPane";
 import { Field, TextArea } from "../Field";
 import { Icon } from "../Icon";
 import { LinkField } from "../LinkField";
@@ -274,9 +274,9 @@ function Links(props: {
 }
 
 /** The summary: one text box that grows with its text. */
-export function SummaryPane(props: { resume: ResumeSchema; edit: Edit; moves: SectionMoves }) {
+export function SummaryPane(props: { resume: ResumeSchema; edit: Edit }) {
   return (
-    <SectionPane title="Summary" moves={props.moves}>
+    <SectionPane title="Summary">
       <TextArea
         label="Summary"
         data-path="resume/basics/summary"
@@ -297,7 +297,6 @@ type ListPaneProps = {
   spec: SectionSpec;
   resume: ResumeSchema;
   edit: Edit;
-  moves: SectionMoves;
   /** The entry open for editing, if any. */
   open: string | null;
   onOpen: (id: string | null) => void;
@@ -465,7 +464,6 @@ export function ListPane(props: ListPaneProps) {
         pane = element;
       }}
       title={props.spec.title}
-      moves={rows().length > 0 ? props.moves : undefined}
       actions={
         <Show when={rows().length > 0}>
           <Button

@@ -120,7 +120,7 @@ describe("Segmented, Switch and SideNav", () => {
         onSelect={() => {}}
         items={[
           { key: "basics", href: "#basics", label: "Basics" },
-          { key: "work", href: "#work", label: "Experience", count: 2 },
+          { key: "work", href: "#work", label: "Experience", note: "1 left out" },
         ]}
       />
     ));

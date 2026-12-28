@@ -231,8 +231,18 @@ stick. Room for the scrollbar is always kept, so nothing moves from page to page
 page keep it, not the window, so that the header's line reaches the edge; `src/lib/scrollbar.ts`
 measures a scrollbar before the first paint. `e2e/frame.spec.ts` holds the pages to this.
 
-The list of sections in Profile and Tailor is one component, `src/components/SideNav.tsx`. Text to
-copy, such as the data folder, is shown by `src/components/Copyable.tsx`.
+The list of sections in Profile and Tailor is one component, `src/components/SideNav.tsx`, and it is
+where they are put in order: drag a row (a finger by its grip), use the menu on the grip, or press
+Alt and the up or down arrow. On a phone the list is a strip of chips, and ⋯ has "Reorder sections",
+the same list in a dialog. Basics, and Job in Tailor, stay first. The order in Profile is the one a
+new application starts with; Tailor's is that application's own.
+
+Profile lists the sections with something in them, the one that is open and those with a change
+waiting. The rest are under "Add section". Each keeps its place in the order while it is empty, so it
+comes back there. Tailor lists what the profile has something in, and says "1 left out" or "Left
+out" beside a section when that is true.
+
+Text to copy, such as the data folder, is shown by `src/components/Copyable.tsx`.
 
 Settings is one page. `/settings/general`, `/settings/agents` and `/settings/data`, which it once
 had, lead to it. Nothing in the app says how to set up an agent: the website's setup page does.
@@ -255,6 +265,8 @@ Motion shows where you went, and nothing waits for it (`src/lib/motion.ts`, `src
   the surface in a segmented control. Each item holds its own mark and CSS shows the current one, so
   the server draws it in place; `glide` slides it from the last one. To and from the gear it fades
   across, as the way is the width of the window.
+- A dragged row follows the pointer while the others slide out of its way (`flip`), and slides into
+  its place when let go. Escape, or anything else that calls the drag off, puts it back.
 - What a new page or section brings fades in over 150 ms (`arrive`). The old one goes at once, bars
   don't fade, and nothing fades on load or when data is read again. There are no View Transitions.
 

@@ -34,6 +34,7 @@ import { arrive } from "../../lib/motion";
 import { textLeft } from "../../lib/pdf-marks";
 import { isUnstarted, withSavedLinks } from "../../lib/profile";
 import { plural } from "../../lib/review";
+import { moveSection } from "../../lib/section-order";
 import { failedSaveToast, toast, UNREACHABLE } from "../../lib/toast";
 import { keepUnsaved } from "../../lib/unsaved";
 import {
@@ -49,10 +50,8 @@ import { Bar } from "../Bar";
 import { Button } from "../Button";
 import { ConflictDialog, createConflict } from "../ConflictDialog";
 import { goTo } from "../editor/go-to";
-import { type EditorSection, flipSections, SectionEditor } from "../editor/SectionEditor";
-import type { SectionMoves } from "../editor/SectionPane";
+import { type EditorSection, SectionEditor, SectionMenu } from "../editor/SectionEditor";
 import { Icon } from "../Icon";
-import { Menu } from "../Menu";
 import { createDrawing } from "../resume/drawing";
 import { MarkLayer } from "../resume/MarkLayer";
 import type { Part } from "../resume/print-map";
@@ -61,8 +60,8 @@ import { ChangePopover } from "../review/ChangePopover";
 import { createReview, type Run } from "../review/create-review";
 import { ReviewBar } from "../review/ReviewBar";
 import { ImportDialog } from "./ImportDialog";
-import { BasicsPane, type Edit, ListPane, SummaryPane } from "./ProfilePanes";
-import { isProfileSection, OPTIONAL_SECTIONS, sectionSpec } from "./sections";
+import { BasicsPane, ListPane, SummaryPane } from "./ProfilePanes";
+import { sectionSpec } from "./sections";
 
 /** A JSON copy: server function arguments must be plain JSON, and resumes hold undefined fields. */
 const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -99,17 +98,6 @@ const isOwn = ({ latest, clashes }: ProfileConflict, lost: ResumeSchema[]) => {
     sent.some((resume) => sameJson(valueAt(resume, path), valueAt(latest.resume, path)))
   );
 };
-
-/**
- * The sections the sidebar lists, in the order they print: Basics first, then the profile's
- * section order. Publications, interests and references show only when they have entries.
- */
-export const sidebarSections = (resume: ResumeSchema): ResumeSectionKey[] =>
-  profileSectionOrder(resume).filter(
-    (key) =>
-      key === "summary" ||
-      (isProfileSection(key) && (!OPTIONAL_SECTIONS.has(key) || (resume[key]?.length ?? 0) > 0))
-  );
 
 /**
  * The profile in the section editor. Every edit saves on its own a moment later and the preview
@@ -261,13 +249,14 @@ export function ProfileEditor(props: { state: ProfileState }) {
     put(state);
   };
 
-  const edit: Edit = (change) => {
+  /** `shows` false: what is being edited stays where it is on the page, so it needn't be found. */
+  const edit = (change: (draft: ResumeSchema) => void, shows = true) => {
     setResume((draft) => {
       change(draft);
     });
     saver.changed();
     conflict.remind();
-    own = true;
+    if (shows) own = true;
     printSoon();
   };
 
@@ -455,12 +444,25 @@ export function ProfileEditor(props: { state: ProfileState }) {
   });
 
   // ── Sections ─────────────────────────────────────────────────────────────────────────────
-  const order = createMemo(() => sidebarSections(resume));
   const current = () => {
     const key = params.sec;
     if (key === "basics" || key === "summary") return key;
     return key && sectionSpec(key) ? key : "basics";
   };
+  const changed = (key: string) => review.items().some((item) => item.section === key);
+  const nameOf = (key: ResumeSectionKey) => sectionSpec(key)?.title ?? "Summary";
+  const filled = (key: ResumeSectionKey) =>
+    key === "summary" ? Boolean(resume.basics.summary?.trim()) : Boolean(resume[key]?.length);
+  /**
+   * The sections the sidebar lists, in the order they print: those with something in them, the one
+   * that is open, so that it stays put while it is filled or emptied, and those with a change
+   * waiting. The rest are under "Add section", and keep their place in the order.
+   */
+  const order = createMemo(() =>
+    profileSectionOrder(resume).filter((key) => filled(key) || key === current() || changed(key))
+  );
+  const listed = (key: string | null) =>
+    key === "basics" || order().some((section) => section === key);
 
   const openSection = (key: string) =>
     setParams({ sec: key === "basics" ? undefined : key }, { replace: true, scroll: false });
@@ -499,39 +501,37 @@ export function ProfileEditor(props: { state: ProfileState }) {
     });
   };
 
-  const changed = (key: string) => review.items().some((item) => item.section === key);
   const sections = createMemo((): EditorSection[] => [
-    { key: "basics", label: "Basics", changed: changed("basics") },
-    ...order().map((key) => {
-      if (key === "summary") return { key, label: "Summary", changed: changed(key) };
-      const spec = sectionSpec(key);
-      return {
-        key,
-        changed: changed(key),
-        label: spec?.title ?? key,
-        count: (resume[key as keyof ResumeSchema] as unknown[] | undefined)?.length || undefined,
-      };
-    }),
+    { key: "basics", label: "Basics", changed: changed("basics"), fixed: true },
+    ...order().map((key) => ({ key, label: nameOf(key), changed: changed(key) })),
   ]);
+  const unlisted = () =>
+    profileSectionOrder(resume)
+      .filter((key) => !listed(key))
+      .map((key) => ({ key, label: nameOf(key) }));
 
-  /** Moves a section up or down the page, among the sections the sidebar lists. */
-  const moves = (key: ResumeSectionKey, label: string): SectionMoves => {
+  const move = (key: string, to: number) => {
     const shown = order();
-    const at = shown.indexOf(key);
-    const swap = (other: ResumeSectionKey | undefined) =>
-      other === undefined
-        ? undefined
-        : () =>
-            void flipSections(() =>
-              edit((draft) => {
-                const full = profileSectionOrder(draft);
-                const a = full.indexOf(key);
-                const b = full.indexOf(other);
-                [full[a], full[b]] = [full[b] as ResumeSectionKey, full[a] as ResumeSectionKey];
-                draft.sectionOrder = full;
-              })
-            );
-    return { label, up: swap(shown[at - 1]), down: swap(shown[at + 1]) };
+    const next = moveSection(profileSectionOrder(resume), shown, key as ResumeSectionKey, to);
+    if (!next) return;
+    // The page redraws where it is: nothing of what is being edited went anywhere.
+    edit((draft) => {
+      draft.sectionOrder = next;
+    }, false);
+  };
+
+  /** A section from "Add section" opens ready to type. */
+  const add = (key: string) => {
+    goTo(() => {
+      if (current() !== key) return null;
+      const pane = document.querySelector<HTMLElement>(".pane--main");
+      if (key === "summary") {
+        const box = pane?.querySelector<HTMLElement>('[data-path="resume/basics/summary"]');
+        return box ? { focus: box } : null;
+      }
+      const button = pane?.querySelector<HTMLElement>("[data-add-entry]");
+      return button ? { focus: button, act: () => button.click() } : null;
+    });
   };
 
   const markLanded = (id: string) => {
@@ -590,11 +590,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
           label="Profile sections"
           head={
             <Bar title="Profile" level={1}>
-              <Menu
-                align="end"
-                triggerLabel="More"
-                triggerClass="button button--quiet button--icon"
-                trigger={<Icon name="more" />}
+              <SectionMenu
                 items={[{ label: "Import a resume", onSelect: () => setImporting(true) }]}
               />
             </Bar>
@@ -602,6 +598,9 @@ export function ProfileEditor(props: { state: ProfileState }) {
           sections={sections()}
           current={current()}
           onSelect={select}
+          onMove={move}
+          add={unlisted()}
+          onAdd={add}
           previewButton={previewButton()}
           previewWaits={waits()}
           onPreview={() => {
@@ -635,7 +634,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
             <BasicsPane resume={resume} edit={edit} />
           </Show>
           <Show when={current() === "summary"}>
-            <SummaryPane resume={resume} edit={edit} moves={moves("summary", "Summary")} />
+            <SummaryPane resume={resume} edit={edit} />
           </Show>
           <Show when={sectionSpec(current())} keyed>
             {(spec) => (
@@ -643,7 +642,6 @@ export function ProfileEditor(props: { state: ProfileState }) {
                 spec={spec}
                 resume={resume}
                 edit={edit}
-                moves={moves(spec.key, spec.title)}
                 open={open()}
                 onOpen={openEntry}
                 onLanded={markLanded}

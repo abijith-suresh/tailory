@@ -357,11 +357,11 @@ export default function Components() {
               current={section()}
               onSelect={setSection}
               items={[
-                { key: "basics", href: "#basics", label: "Basics" },
+                { key: "basics", href: "#basics", label: "Basics", fixed: true },
                 { key: "summary", href: "#summary", label: "Summary" },
-                { key: "work", href: "#work", label: "Work", count: 5 },
-                { key: "projects", href: "#projects", label: "Projects", count: 3 },
-                { key: "education", href: "#education", label: "Education", count: 2 },
+                { key: "work", href: "#work", label: "Experience", note: "1 left out" },
+                { key: "projects", href: "#projects", label: "Projects", changed: true },
+                { key: "education", href: "#education", label: "Education" },
               ]}
             />
           </div>
