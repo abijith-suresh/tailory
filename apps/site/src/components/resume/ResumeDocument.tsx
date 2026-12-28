@@ -94,11 +94,11 @@ function renderEntry(
         <p class="resume-document__entry-text mt-1 text-gray-700">{entry.body}</p>
       </Show>
       <For each={entry.details ?? []}>
-        {(detail) => <p class="resume-document__entry-text text-gray-700">{detail}</p>}
+        {(detail) => <p class="resume-document__entry-text text-gray-700">{detail.text}</p>}
       </For>
       <Show when={(entry.bullets?.length ?? 0) > 0}>
         <ul class="resume-document__highlights mt-1 space-y-0.5 text-gray-700">
-          <For each={entry.bullets}>
+          <For each={entry.bullets?.map(({ text }) => text)}>
             {(highlight) => (
               <li class="resume-document__highlight relative flex gap-2 leading-snug">
                 <span aria-hidden="true">-</span>

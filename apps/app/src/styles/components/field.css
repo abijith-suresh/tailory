@@ -101,9 +101,10 @@
 
   .textarea {
     height: auto;
-    min-height: calc(var(--control-height) * 2);
+    min-height: var(--textarea-min, calc(var(--control-height) * 2));
     padding-block: calc(var(--space-1) + 1px);
-    resize: vertical;
+    /* It grows with its text. */
+    resize: none;
     font-family: inherit;
     field-sizing: content;
   }

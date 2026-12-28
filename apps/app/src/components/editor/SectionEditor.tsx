@@ -12,7 +12,7 @@ import {
   useContext,
 } from "solid-js";
 
-import { focusables, trapTab } from "../../lib/focus";
+import { trapTab } from "../../lib/focus";
 import { flip } from "../../lib/motion";
 import { Button } from "../Button";
 import { Icon } from "../Icon";
@@ -47,7 +47,7 @@ export type SectionEditorProps = {
   onSelect: (key: string) => void;
   /** The middle pane: the current section's editor. */
   children: JSX.Element;
-  /** The right pane: usually a ResumePreview. */
+  /** The right pane: usually a ResumePane. */
   preview: JSX.Element;
   /** The button that opens the preview on smaller screens: "Preview · 2 pages". */
   previewButton: string;
@@ -57,11 +57,13 @@ type Shell = {
   closePreview: () => void;
   /** Counts the picks in the section list, so picking the open section counts too. */
   picked: () => number;
+  /** Closes the preview if it lies over the form, then goes on: focus is the caller's to place. */
+  toForm: (then: () => void) => void;
 };
 
 const ShellContext = createContext<Shell | undefined>(undefined);
 
-export const useSectionPicks = () => useContext(ShellContext)?.picked;
+export const useSectionEditor = () => useContext(ShellContext);
 
 /** The button that closes the preview when it is a drawer or full screen. Put it in the bar. */
 export function PreviewClose() {
@@ -117,21 +119,29 @@ export function SectionEditor(props: SectionEditorProps) {
   const closePreview = () => {
     if (open()) navigate(-1);
   };
+  /** What to go on with once the preview is closed. */
+  let onClosed: (() => void) | undefined;
+  const toForm = (then: () => void) => {
+    if (!open()) return then();
+    onClosed = then;
+    closePreview();
+  };
   createEffect(
     () => Boolean((location.state as { preview?: boolean } | undefined)?.preview),
     (preview, was) => {
       // A reload keeps the entry. On a wide screen the preview is beside the editor anyway.
       setOpen(preview && !window.matchMedia(WIDE).matches);
       if (preview) {
-        // Into the drawer: its close button on phones, else the first thing in it (the zoom, as
-        // the close button only shows full screen).
-        requestAnimationFrame(() => {
-          if (!pane) return;
-          const close = pane.querySelector<HTMLElement>(".section-editor__close");
-          (close?.offsetParent ? close : focusables(pane)[0])?.focus();
-        });
+        onClosed = undefined;
+        requestAnimationFrame(() =>
+          pane?.querySelector<HTMLElement>(".section-editor__close")?.focus()
+        );
+      } else if (was) {
         // The button is hidden while the preview is open; focus it once it shows again.
-      } else if (was) requestAnimationFrame(() => fab?.focus());
+        const then = onClosed ?? (() => fab?.focus());
+        onClosed = undefined;
+        requestAnimationFrame(then);
+      }
     }
   );
 
@@ -184,7 +194,7 @@ export function SectionEditor(props: SectionEditorProps) {
   });
 
   return (
-    <ShellContext value={{ closePreview, picked }}>
+    <ShellContext value={{ closePreview, picked, toForm }}>
       <div
         class={["section-editor frame frame--resume", props.class]}
         data-preview-open={open() ? "" : undefined}

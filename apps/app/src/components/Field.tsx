@@ -9,6 +9,8 @@ type HeadProps = {
   optional?: boolean;
   /** Something at the right end of the label row, such as a "Current" switch. */
   aside?: JSX.Element;
+  /** Only for screen readers, where what stands around the control says what it is. */
+  hidden?: boolean;
 };
 
 /**
@@ -20,7 +22,7 @@ export function FieldHead(props: HeadProps) {
   // copy misses its server-rendered element when the page hydrates.
   const aside = children(() => props.aside);
   return (
-    <div class="field__head">
+    <div class={props.hidden ? "visually-hidden" : "field__head"}>
       <label class="field__label" for={props.for}>
         {props.label}
         <Show when={props.optional}>

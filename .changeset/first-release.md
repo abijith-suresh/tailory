@@ -7,7 +7,7 @@ The first release. Tailory keeps one profile of your career and makes a tailored
 
 **Profile**
 
-- Import a PDF, Word (`.docx`) or JSON Resume file, or write your profile by hand beside a preview of the printed page. Importing a newer file keeps what each application leaves out and rewords.
+- Import a PDF, Word (`.docx`) or JSON Resume file, or write your profile by hand beside a preview of the printed page. Click the page to edit what it says there. Importing a newer file keeps what each application leaves out and rewords.
 - Import can't yet read section headings in French or German, contact details in a Word page header, right-to-left text, or a PDF table with the duties in a third column. A scanned PDF holds pictures of text.
 
 **Applications**

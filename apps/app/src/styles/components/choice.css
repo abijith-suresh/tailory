@@ -240,6 +240,14 @@
     outline-offset: 1px;
   }
 
+  /* One figure each: as wide as they are high, and narrower where the row is short of room. */
+  .segmented--numbers .segmented__option {
+    min-width: var(--control-height-small);
+    justify-content: center;
+    padding-inline: var(--space-2);
+    font-variant-numeric: tabular-nums;
+  }
+
   .segmented__input {
     position: absolute;
     inset: 0;
@@ -252,6 +260,12 @@
     .segmented__option {
       min-width: var(--control-height-small);
       justify-content: center;
+    }
+
+    .segmented--numbers .segmented__option {
+      width: var(--control-height);
+      min-width: 1.75rem;
+      padding-inline: 0;
     }
   }
 }

@@ -41,7 +41,7 @@ describe("a school's score", () => {
     const resume = createTemplateFixture();
     resume.education = [{ id: "e", institution: "Leeds", score }];
     const sections = buildSections(resume, { subtitleMode: "stacked" });
-    return sections.find((section) => section.id === "education")?.entries?.[0]?.details?.[0];
+    return sections.find((section) => section.id === "education")?.entries?.[0]?.details?.[0]?.text;
   };
 
   it.each(["3.8", "3.8/4.0", "8,5 / 10"])("prints %s as a GPA", (score) => {

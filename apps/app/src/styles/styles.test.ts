@@ -126,6 +126,43 @@ describe("the stylesheets keep to one scale", () => {
     expect(others).toEqual([]);
   });
 
+  it("leave shared components as they are on every screen", () => {
+    /** The classes of the elements a rule styles: not those it only looks for around or in them. */
+    const styled = (file: string, text: string) =>
+      [...text.matchAll(/([^{};]+)\{/g)]
+        .map((match) => (match[1] ?? "").trim().replace(/\s+/g, " "))
+        .filter((selector) => !/^(?:@|from\b|to\b|\d)/.test(selector))
+        .flatMap((selector) => {
+          let bare = selector.replace(/\[[^\]]*\]/g, "");
+          // Innermost brackets first. What :is() and :where() list is the element itself.
+          while (/\([^()]*\)/.test(bare)) {
+            bare = bare.replace(/(:[\w-]+)?\(([^()]*)\)/g, (_, name: string, inner: string) =>
+              /^:(?:is|where)$/.test(name) ? inner.replaceAll(",", "") : ""
+            );
+          }
+          return bare
+            .split(",")
+            .flatMap(
+              (one) =>
+                one
+                  .trim()
+                  .split(/[\s>+~]+/)
+                  .at(-1)
+                  ?.match(/\.[\w-]+/g) ?? []
+            )
+            .map((name) => ({ file, selector, name }));
+        });
+    const all = sheets.flatMap(({ file, text }) => styled(file, text));
+    const shared = new Set(
+      all
+        .filter(({ file }) => file.startsWith("components/") || file === "layout.css")
+        .map(({ name }) => name)
+    );
+    const faults = all.filter(({ file, name }) => file.startsWith("screens/") && shared.has(name));
+    expect(shared.size).toBeGreaterThan(100);
+    expect(faults).toEqual([]);
+  });
+
   const code = [...sheets.map(({ text }) => text), ...files(source, /\.tsx?$/).map(read)].join(
     "\n"
   );

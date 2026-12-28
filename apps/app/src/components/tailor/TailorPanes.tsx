@@ -354,6 +354,9 @@ type ListProps = PaneProps & {
   peek: JSX.Element;
   open: string | null;
   onOpen: (id: string | null) => void;
+  /** The line being reworded, if any. */
+  editing: string | null;
+  onEdit: (id: string | null) => void;
 };
 
 /**
@@ -363,7 +366,6 @@ type ListProps = PaneProps & {
 export function TailorListPane(props: ListProps) {
   const entries = () =>
     sortEntries(props.spec, (props.profile[props.spec.key] ?? []) as unknown as Entry[]);
-  const [editing, setEditing] = createSignal<string | null>(null);
 
   return (
     <SectionPane title={props.spec.title} moves={entries().length > 0 ? props.moves : undefined}>
@@ -438,7 +440,7 @@ export function TailorListPane(props: ListProps) {
                         aria-expanded={isOpen() ? "true" : "false"}
                         aria-controls={isOpen() ? `row-${entry().id}-panel` : undefined}
                         onClick={() => {
-                          setEditing(null);
+                          props.onEdit(null);
                           props.onOpen(isOpen() ? null : entry().id);
                         }}
                       >
@@ -489,14 +491,14 @@ export function TailorListPane(props: ListProps) {
                                     fallback={<p class="tailor-line__text">{named()}</p>}
                                   >
                                     <Show
-                                      when={editing() === line().id}
+                                      when={props.editing === line().id}
                                       fallback={
                                         <>
                                           <button
                                             type="button"
                                             class="tailor-line__text tailor-line__reword"
                                             title="Reword for this application"
-                                            onClick={() => setEditing(line().id)}
+                                            onClick={() => props.onEdit(line().id)}
                                           >
                                             {named()}
                                           </button>
@@ -521,7 +523,7 @@ export function TailorListPane(props: ListProps) {
                                         }
                                         onDone={(toProfile, byKey) => {
                                           const id = line().id;
-                                          setEditing((now) => (now === id ? null : now));
+                                          if (props.editing === id) props.onEdit(null);
                                           props.actions.commitWording(id, "text", toProfile);
                                           if (!byKey) return;
                                           requestAnimationFrame(() =>

@@ -1,0 +1,86 @@
+import { isServer } from "@solidjs/web";
+import { createEffect, createSignal, onCleanup } from "solid-js";
+
+import { inPlace } from "../../lib/focus";
+import { type DrawnPage, drawPdf } from "../../lib/pdf-pages";
+import type { PrintedPreview } from "../../server/render";
+
+/** What there is to draw: a PDF, and for an editor where each part of it prints. */
+export type Print = { pdf: string } & Partial<Omit<PrintedPreview, "pdf">> & {
+    /** It shows what the person just did here, so it may bring that into view. */
+    own?: boolean;
+  };
+
+type Drawn = {
+  pages: readonly DrawnPage[];
+  /** The print the pages show, or the one that couldn't be drawn. */
+  of: Print | null;
+  failed: boolean;
+};
+
+/**
+ * How many pixels wide to draw a page that shows `width` wide: three for every two CSS pixels, or
+ * as many as the screen has. Fewer crowd the letters of a small page together; many more lose thin
+ * strokes when the canvas is scaled down. In steps, so that a window being resized draws less often.
+ */
+const STEP = 32;
+const pixelsFor = (width: number) => {
+  const density = Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 3);
+  return Math.ceil((width * density) / STEP) * STEP;
+};
+
+const NOTHING: Drawn = { pages: [], of: null, failed: false };
+
+export type Drawing = ReturnType<typeof createDrawing>;
+
+/**
+ * Keeps a print drawn. The last pages stay until the next ones are ready, and then go all at once.
+ * They are drawn for the width they show at, once the `Resume` has said it.
+ * `print` is undefined while there is nothing to go on, and null when nothing prints.
+ */
+export function createDrawing(print: () => Print | null | undefined) {
+  const [drawn, setDrawn] = createSignal<Drawn>(NOTHING);
+  const [pixels, setPixels] = createSignal(0);
+  let run = 0;
+  /** What was drawn last, or is being drawn. */
+  let latest: { pdf?: string; wide?: number } = {};
+
+  // Made on the server too, so that hydration lines up; only its body is skipped there.
+  createEffect(
+    () => ({ next: print(), wide: pixels() }),
+    ({ next, wide }) => {
+      if (isServer || next === undefined) return;
+      if (!next) {
+        run++;
+        latest = {};
+        setDrawn(NOTHING);
+        return;
+      }
+      if (!wide || (latest.pdf === next.pdf && latest.wide === wide)) return;
+      const current = ++run;
+      latest = { pdf: next.pdf, wide };
+      const stale = () => current !== run;
+      drawPdf(next.pdf, wide, drawn().pages, stale).then(
+        (pages) => {
+          if (pages && !stale()) inPlace(() => setDrawn({ pages, of: next, failed: false }));
+        },
+        () => {
+          if (!stale()) inPlace(() => setDrawn({ pages: [], of: next, failed: true }));
+        }
+      );
+    }
+  );
+  onCleanup(() => {
+    run++;
+  });
+
+  return {
+    pages: () => drawn().pages,
+    of: () => drawn().of,
+    failed: () => drawn().failed,
+    /** The pages show this wide, in CSS pixels. */
+    showAt: (width: number) => {
+      setPixels(pixelsFor(width));
+    },
+  };
+}

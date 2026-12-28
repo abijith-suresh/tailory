@@ -15,12 +15,18 @@ export interface ResumeHeaderModel {
   name: string;
 }
 
+/** A line under an entry, and the profile's id for it: a bullet, or a list such as its courses. */
+export interface ResumeLineModel {
+  text: string;
+  lineId?: string;
+}
+
 export interface ResumeEntryModel {
   body?: string;
   /** The profile entry this prints, so the preview can find it on the page. */
   itemId?: string;
-  bullets?: string[];
-  details?: string[];
+  bullets?: ResumeLineModel[];
+  details?: ResumeLineModel[];
   /** An address printed under the entry. */
   address?: ResumeLink;
   meta?: string;

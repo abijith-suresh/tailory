@@ -43,6 +43,8 @@ const list = (key: "education" | "projects", open: string, left: string[] = []) 
       peek={null}
       open={open}
       onOpen={() => {}}
+      editing={null}
+      onEdit={() => {}}
     />
   )).container;
 

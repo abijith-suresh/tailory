@@ -10,7 +10,7 @@ import { formatDateRange } from "../resume/dates.ts";
 import type { ResumeSectionKey } from "../types/application.ts";
 import type { ResumeHighlight, ResumeSchema } from "../types/resume.ts";
 
-import type { ResumeEntryModel, ResumeSectionModel } from "./render-model.ts";
+import type { ResumeEntryModel, ResumeLineModel, ResumeSectionModel } from "./render-model.ts";
 
 // What a resume prints, for every template: the sections, their order, and each field of each
 // entry. A template only says how they look.
@@ -63,7 +63,14 @@ function withLink({ url, showUrl, ...entry }: Printed): ResumeEntryModel {
   };
 }
 
-const bullets = (highlights?: ResumeHighlight[]) => highlights?.map((highlight) => highlight.text);
+const bullets = (highlights?: ResumeHighlight[]) =>
+  highlights?.map(({ id, text }): ResumeLineModel => ({ text, ...(id && { lineId: id }) }));
+
+/** A list that prints as one line, by the id `listLines` gives it. */
+const listed = (entry: { id: string }, field: string, text: string): ResumeLineModel => ({
+  text,
+  ...(entry.id && { lineId: `${entry.id}:${field}` }),
+});
 
 /** A number, or one out of another, is a grade point average; anything else is a grade. */
 const gradeLine = (score: string) =>
@@ -121,9 +128,11 @@ export function buildSections(resume: ResumeSchema, style: SectionStyle): Resume
       subtitle: joinDefined([school.studyType, school.area], ", "),
       meta: formatDateRange(school.startDate, school.endDate),
       details: [
-        school.score ? gradeLine(school.score) : undefined,
-        school.courses?.length ? `Courses: ${school.courses.join(", ")}` : undefined,
-      ].filter((detail) => detail !== undefined),
+        ...(school.score ? [{ text: gradeLine(school.score) }] : []),
+        ...(school.courses?.length
+          ? [listed(school, "courses", `Courses: ${school.courses.join(", ")}`)]
+          : []),
+      ],
     })),
     entries("awards", resume.awards, (award) => ({
       title: award.title,
@@ -149,7 +158,9 @@ export function buildSections(resume: ResumeSchema, style: SectionStyle): Resume
       subtitle: joinDefined([project.roles?.join(", "), project.entity, project.type], " · "),
       meta: formatDateRange(project.startDate, project.endDate),
       body: project.description,
-      details: project.keywords?.length ? [project.keywords.join(", ")] : [],
+      details: project.keywords?.length
+        ? [listed(project, "keywords", project.keywords.join(", "))]
+        : [],
       bullets: bullets(project.highlights),
     })),
     entries("references", resume.references, (reference) => ({

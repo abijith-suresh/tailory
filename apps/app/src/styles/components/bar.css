@@ -5,9 +5,9 @@
 @layer components {
   .bar {
     container-type: inline-size;
-    position: sticky;
+    position: var(--bar-position, sticky);
     top: var(--bar-top);
-    z-index: var(--layer-stuck);
+    z-index: var(--bar-layer, var(--layer-stuck));
     display: flex;
     flex: none;
     align-items: center;

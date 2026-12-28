@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { createId, type ResumeSchema } from "@tailory/core";
-import { createSignal, createStore, For, Show, snapshot } from "solid-js";
+import { createEffect, createSignal, createStore, For, Show, snapshot } from "solid-js";
 
 import { emailProblem, siteFromUrl } from "../../lib/link-site";
 import { flip, land } from "../../lib/motion";
@@ -224,7 +224,7 @@ function Links(props: {
                 id={fieldId(link().id)}
                 label={`Link ${index() + 1}`}
                 data-path={`resume/basics/profiles/${link().id}/url`}
-                class="basics-links__field"
+                labelHidden
                 placeholder={byName(link()) || "https://"}
                 value={link().url ?? ""}
                 onInput={(value) => {
@@ -243,6 +243,7 @@ function Links(props: {
                 variant="quiet"
                 icon
                 size="small"
+                class="basics-links__remove"
                 aria-label={`Remove ${siteFromUrl(link().url ?? "")?.label ?? `link ${index() + 1}`}`}
                 onClick={() => remove(link().id)}
               >
@@ -255,6 +256,7 @@ function Links(props: {
       <Button
         id="add-link"
         size="small"
+        class="basics-links__add"
         onClick={() => {
           const id = createId();
           props.onTyped(id);
@@ -334,6 +336,13 @@ export function ListPane(props: ListPaneProps) {
   const entries = () => (props.resume[props.spec.key] ?? []) as unknown as Entry[];
   const rows = () => sortEntries(props.spec, entries());
   const [errors, setErrors] = createSignal<Record<string, string>>({});
+  // They are about the entry that was open, wherever the next one is opened from.
+  createEffect(
+    () => props.open,
+    () => {
+      setErrors({});
+    }
+  );
   const [adding, setAdding] = createSignal(false);
   const [addErrors, setAddErrors] = createSignal<Record<string, string>>({});
   const [draft, setDraft] = createStore<Entry>(blankEntry(props.spec, "draft"));
@@ -516,7 +525,6 @@ export function ListPane(props: ListPaneProps) {
                     onClick={() => {
                       if (isOpen()) done(entry());
                       else {
-                        setErrors({});
                         props.onOpen(entry().id);
                         if (props.spec.lines) showBullets(rowId(entry().id));
                       }

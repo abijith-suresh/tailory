@@ -12,6 +12,11 @@ describe("block anchors", () => {
     expect(readBlockAnchor("block-3")).toBeNull();
     expect(readBlockAnchor("block-0@basics")).toEqual({ section: "basics" });
     expect(readBlockAnchor("block-9@work/job-1")).toEqual({ section: "work", item: "job-1" });
+    expect(readBlockAnchor("block-9@work/job-1/line-2")).toEqual({
+      section: "work",
+      item: "job-1",
+      line: "line-2",
+    });
   });
 
   it.each(TEMPLATE_IDS)("marks the header, each section and each entry in %s", async (template) => {
@@ -22,6 +27,9 @@ describe("block anchors", () => {
     expect(anchors[0]).toEqual({ section: "basics" });
     for (const job of profile.work ?? []) {
       expect(anchors).toContainEqual({ section: "work", item: job.id });
+      for (const { id } of job.highlights ?? []) {
+        expect(anchors).toContainEqual({ section: "work", item: job.id, line: id });
+      }
     }
     expect(anchors).toContainEqual({ section: "work" });
     // Blocks come in reading order, so tops only go down within a page.

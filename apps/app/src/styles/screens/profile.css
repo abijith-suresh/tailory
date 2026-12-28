@@ -24,7 +24,7 @@
     border: 0;
   }
 
-  .basics-links .button {
+  .basics-links__add {
     justify-self: start;
   }
 
@@ -46,17 +46,8 @@
     gap: var(--space-1);
   }
 
-  .basics-links__row > .button {
+  .basics-links__remove {
     margin-top: calc((var(--control-height) - var(--control-height-small)) / 2);
-  }
-
-  /* The link fields in the list say their number to screen readers only. */
-  .basics-links__field .field__head {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
   }
 
   /* An empty profile: import, ask an agent, or fill it in by hand. */
@@ -72,7 +63,7 @@
   }
 
   /* A button without a border starts where the text above it does. */
-  .profile-start > .button--quiet {
+  .profile-start__by-hand {
     margin-left: calc(var(--space-3) * -1);
   }
 

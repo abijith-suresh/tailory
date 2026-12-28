@@ -70,8 +70,8 @@ function Sheet() {
 }
 
 /**
- * Grey lines inside a page that is still being drawn: the Application page's sheets and the
- * editor's preview. Read out as "Drawing the pages".
+ * Grey lines inside a page of the resume that is still being drawn. Read out as "Drawing the
+ * pages".
  */
 export function DrawingPage() {
   return (

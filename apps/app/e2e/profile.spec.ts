@@ -34,26 +34,12 @@ async function openSection(page: Page, name: string) {
   await expect(page.locator("#pane-title")).toHaveText(name);
 }
 
-/**
- * Whether the start of the section being edited shows in the preview. Close up fades everything
- * but that section, so its start is the top of the first stretch on the pages that isn't faded.
- */
+/** Whether the start of the section being edited shows: that of the line in the margin beside it. */
 const sectionStartInView = (page: Page) =>
   page.locator(".preview__scroll").evaluate((scroller) => {
+    const line = scroller.querySelector(".sheet__here")?.getBoundingClientRect();
     const view = scroller.getBoundingClientRect();
-    for (const frame of scroller.querySelectorAll(".preview__page")) {
-      const veils = [...frame.querySelectorAll(".preview__veil")]
-        .map((veil) => veil.getBoundingClientRect())
-        .sort((a, b) => a.top - b.top);
-      const box = frame.getBoundingClientRect();
-      let top = box.top;
-      for (const veil of veils) {
-        if (veil.top - top > 1) break;
-        top = Math.max(top, veil.bottom);
-      }
-      if (box.bottom - top > 1) return top >= view.top && top < view.bottom;
-    }
-    return false;
+    return Boolean(line && line.top >= view.top && line.top < view.bottom);
   });
 
 /** Waits for the autosave to reach the server. */
@@ -98,7 +84,7 @@ test("sections list every part, with a count where there is something, and the p
     "Skills3",
     "Languages3",
   ]);
-  await expect(page.locator(".preview__page canvas")).not.toHaveCount(0);
+  await expect(page.locator(".sheet canvas")).not.toHaveCount(0);
 
   // Education and Work are far apart on the page, so each one's start is out of view until the
   // preview moves to it.
@@ -110,23 +96,11 @@ test("sections list every part, with a count where there is something, and the p
   await expect.poll(() => sectionStartInView(page)).toBe(true);
 
   // Opening an entry tints it on the page; closing it takes the tint away.
-  await expect(page.locator(".preview__mark")).toHaveCount(0);
+  await expect(page.locator(".sheet__tint")).toHaveCount(0);
   await page.getByRole("button", { name: /Frontend engineer Fernway/ }).click();
-  await expect(page.locator(".preview__mark")).toHaveCount(1);
+  await expect(page.locator(".sheet__tint")).toHaveCount(1);
   await page.getByRole("button", { name: "Done" }).click();
-  await expect(page.locator(".preview__mark")).toHaveCount(0);
-
-  // Close up runs the text across the pane and fades the rest; Whole page shows it all, smaller.
-  const pageWidth = () =>
-    page
-      .locator(".preview__page")
-      .first()
-      .evaluate((el) => el.clientWidth);
-  await expect(page.locator(".preview__veil")).not.toHaveCount(0);
-  const close = await pageWidth();
-  await page.getByRole("button", { name: "Whole page" }).click();
-  await expect(page.locator(".preview__veil")).toHaveCount(0);
-  expect(await pageWidth()).toBeLessThan(close * 0.9);
+  await expect(page.locator(".sheet__tint")).toHaveCount(0);
 
   // A reload lands on the same section.
   await page.reload();
@@ -228,7 +202,7 @@ test("a row opens in place to edit, and Remove has Undo", async ({ page }) => {
 
 test("removing a link or a line has Undo, which puts it back where it was", async ({ page }) => {
   // The third link is a site of her own, which the Website field holds.
-  const links = page.locator(".basics-links__field input");
+  const links = page.locator(".basics-links .link-input input");
   await expect(links).toHaveCount(2);
   await page.getByRole("button", { name: "Remove GitHub" }).click();
   await expect(links).toHaveCount(1);
@@ -238,7 +212,7 @@ test("removing a link or a line has Undo, which puts it back where it was", asyn
   await toast.getByRole("button", { name: "Undo" }).click();
   await expect(links).toHaveCount(2);
   await expect(links.first()).toHaveValue("https://github.com/mayafernandes");
-  await expect(page.locator(".basics-links__field .link-input__site").first()).toHaveText("GitHub");
+  await expect(page.locator(".basics-links .link-input__site").first()).toHaveText("GitHub");
 
   await openSection(page, "Experience");
   await page.getByRole("button", { name: /Web developer/ }).click();
@@ -415,7 +389,7 @@ test("leaving and coming back leaves nothing behind", async ({ page }) => {
     page.evaluate(() => ({
       dialogs: document.querySelectorAll("dialog[open]").length,
       popovers: document.querySelectorAll(":popover-open").length,
-      editor: document.querySelectorAll(".section-editor, .preview__mark").length,
+      editor: document.querySelectorAll(".section-editor, .sheet__tint").length,
     }));
   expect(await leftovers()).toEqual({ dialogs: 0, popovers: 0, editor: 0 });
 

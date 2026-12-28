@@ -30,18 +30,21 @@ import { failedSaveToast, toast } from "../../lib/toast";
 import { keepUnsaved } from "../../lib/unsaved";
 import { changeApplication, getDownloadUrl } from "../../server/functions";
 import type { ApplicationEditInput, WriteResult } from "../../server/pages";
-import type { PrintedPreview } from "../../server/render";
 import { previewTailored, saveRewordToProfile } from "../../server/tailor-functions";
 import type { TailorPreview, TailorState } from "../../server/tailor-page";
 import { SentNote } from "../application/SentNote";
 import { Bar } from "../Bar";
 import { Button } from "../Button";
 import { ConflictDialog, createConflict } from "../ConflictDialog";
-import { ResumePreview } from "../editor/ResumePreview";
+import { goTo } from "../editor/go-to";
 import { type EditorSection, flipSections, SectionEditor } from "../editor/SectionEditor";
 import type { SectionMoves } from "../editor/SectionPane";
 import { Icon } from "../Icon";
 import { isProfileSection, OPTIONAL_SECTIONS, sectionSpec } from "../profile/sections";
+import { createDrawing } from "../resume/drawing";
+import type { Part } from "../resume/print-map";
+import type { Cut } from "../resume/Resume";
+import { ResumePane } from "../resume/ResumePane";
 import { Segmented } from "../Segmented";
 import { Switch } from "../Switch";
 import { countdown, fitsReadout, fitsText, overReadout, previewButtonText, readout } from "./fit";
@@ -134,8 +137,12 @@ export function TailorEditor(props: { state: TailorState }) {
   const id = first.application.id;
   const [profile, setProfile] = createStore(structuredClone(first.profile));
   const [tailoring, setTailoring] = createStore<Tailoring>(fromState(first));
-  const [printed, setPrinted] = createSignal<TailorPreview | undefined>(undefined);
+  const [printed, setPrinted] = createSignal<(TailorPreview & { own: boolean }) | undefined>();
   const [open, setOpen] = createSignal<string | null>(null);
+  /** The line being reworded. */
+  const [editing, setEditing] = createSignal<string | null>(null);
+  /** What is open was clicked on the page, which stays where it is. */
+  const [fromPage, setFromPage] = createSignal(false);
   const [jobOpen, setJobOpen] = createSignal(false);
   const [jobErrors, setJobErrors] = createSignal<Record<string, string>>({});
   // The fit moment: the number of lines over the readout shows while it counts down. Null when
@@ -157,12 +164,20 @@ export function TailorEditor(props: { state: TailorState }) {
   // ── Preview ──────────────────────────────────────────────────────────────────────────────
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
   let previewRun = 0;
+  /** The person changed something since the last print. */
+  let own = false;
+  const drawing = createDrawing(() => {
+    const print = printed();
+    return print?.preview && { ...print.preview, own: print.own };
+  });
   const printNow = async () => {
     clearTimeout(previewTimer);
     const run = ++previewRun;
     try {
       const next = await previewTailored(id, draftOf(snapshot(tailoring)));
-      if (run === previewRun && next) setPrinted(next);
+      if (run !== previewRun || !next) return;
+      setPrinted({ ...next, own });
+      own = false;
     } catch {
       // The pages on screen stay; the next edit tries again.
     }
@@ -241,7 +256,8 @@ export function TailorEditor(props: { state: TailorState }) {
 
   const save = (key: string, edit: SaveEdit) => queue.push(key, edit);
   const saveText = (edit: TextEdit) => queue.push(keyOf(edit), edit);
-  const edited = () => {
+  const edited = (byPerson = true) => {
+    if (byPerson) own = true;
     setSeam(false);
     printSoon();
   };
@@ -400,9 +416,47 @@ export function TailorEditor(props: { state: TailorState }) {
     return hasContent(profile, "work") ? "work" : "basics";
   };
 
+  const openSection = (key: string) => setParams({ sec: key }, { replace: true, scroll: false });
+  const openEntry = (id: string | null) => {
+    setFromPage(false);
+    setOpen(id);
+  };
+  const editLine = (id: string | null) => {
+    setFromPage(false);
+    setEditing(id);
+  };
   const select = (key: string) => {
-    setOpen(null);
-    setParams({ sec: key }, { replace: true, scroll: false });
+    openEntry(null);
+    setEditing(null);
+    openSection(key);
+  };
+
+  /**
+   * Opens what was clicked on the page: a section, an entry, or a line ready to reword. An entry
+   * with nothing to reword has its tick to leave it out by.
+   */
+  const openPart = ({ section, item, line }: Part) => {
+    setFromPage(true);
+    setOpen(item ?? null);
+    setEditing(line ?? null);
+    if (current() !== section) openSection(section);
+    goTo(() => {
+      if (current() !== section) return null;
+      if (!item) {
+        const focus =
+          section === "summary"
+            ? document.querySelector<HTMLElement>(".tailor-summary .reword__input")
+            : document.getElementById("pane-title");
+        return focus && { focus };
+      }
+      const row = document.getElementById(`row-${item}`);
+      const box = row?.querySelector<HTMLElement>(".tailor-line .reword__input");
+      if (line) return box ? { focus: box, show: box, middle: true } : null;
+      // One with nothing to open has its tick.
+      const focus =
+        row?.querySelector<HTMLElement>("button.entry-row__button") ?? row?.querySelector("input");
+      return row && focus ? { focus, show: row } : null;
+    });
   };
 
   const moves = (key: ResumeSectionKey, label: string): SectionMoves => {
@@ -441,7 +495,7 @@ export function TailorEditor(props: { state: TailorState }) {
   /** Brings the cut line on the preview into view, if there is one. */
   const showCut = (smooth: boolean) => {
     const scroller = document.querySelector<HTMLElement>(".preview__scroll");
-    const cut = scroller?.querySelector<HTMLElement>(".tailor-cut");
+    const cut = scroller?.querySelector<HTMLElement>(".cut-line, .seam");
     if (!scroller || !cut) return false;
     const top =
       cut.getBoundingClientRect().top -
@@ -493,35 +547,27 @@ export function TailorEditor(props: { state: TailorState }) {
         setCounting(number);
       }
     }
-    const before = document.querySelector(".preview__page canvas");
-    setPrinted(next);
+    setPrinted({ ...next, own: false });
     setCounting(null);
     setFitting(false);
     if (!next.page.fits) return;
     setSeam(true);
-    settleWhenDrawn(run, before);
+    settleWhenDrawn(run, next.preview?.pdf);
     toast(fitsText(target), {
       action: { label: "Undo", run: () => setTighten(false) },
     });
   };
 
   /** Once the fitted pages are drawn, brings the seam into view and settles the page. */
-  const settleWhenDrawn = (run: number, before: Element | null, tries = 0) => {
+  const settleWhenDrawn = (run: number, pdf: string | undefined, tries = 0) => {
     if (run !== momentRun || tries > 180) return;
-    const seamMark = document.querySelector<HTMLElement>(".tailor-cut--fits");
-    // Wait for the fitted pages: the old ones go when the new print is drawn.
-    const redrawn = document.querySelector(".preview__page canvas") !== before;
-    if (!seamMark || !redrawn) {
-      requestAnimationFrame(() => settleWhenDrawn(run, before, tries + 1));
+    const seamMark = document.querySelector<HTMLElement>(".seam");
+    if (!seamMark || drawing.of()?.pdf !== pdf) {
+      requestAnimationFrame(() => settleWhenDrawn(run, pdf, tries + 1));
       return;
     }
-    // The preview brings the section into view a frame after it draws; the seam comes after.
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        if (run === momentRun) showCut(true);
-      })
-    );
-    const page = seamMark.closest(".preview__page");
+    showCut(true);
+    const page = seamMark.previousElementSibling;
     if (page) {
       void play(page, [{ scale: "1.012" }, { scale: "1" }], {
         duration: "settle",
@@ -601,7 +647,7 @@ export function TailorEditor(props: { state: TailorState }) {
       setProfile(() => structuredClone(state.profile));
       setTailoring(() => next);
       // Not at once: in an effect, the tailoring holds `next` only once it is over.
-      if (!sameJson(before, { profile: state.profile, draft: draftOf(next) })) edited();
+      if (!sameJson(before, { profile: state.profile, draft: draftOf(next) })) edited(false);
     }
   );
   // A preview that failed because the server stopped prints once it is back.
@@ -630,7 +676,19 @@ export function TailorEditor(props: { state: TailorState }) {
     };
   });
 
-  const target = () => ({ section: current() === "job" ? "basics" : current(), item: open() });
+  const target = () => ({
+    section: current(),
+    item: open(),
+    line: editing(),
+    still: fromPage(),
+  });
+  /** Where the page target ends: while the resume runs over it, and once a fit lands. */
+  const cut = (): Cut | null => {
+    const result = page();
+    if (sent() || !result || result.pageTarget === null) return null;
+    if (seam()) return { after: result.pageTarget, state: "fits" };
+    return result.fits ? null : { after: result.pageTarget, state: "over" };
+  };
   const peek = () => (
     <JobPeek text={tailoring.jobDescription} open={jobOpen()} onToggle={setJobOpen} />
   );
@@ -664,10 +722,13 @@ export function TailorEditor(props: { state: TailorState }) {
         onSelect={select}
         previewButton={previewButtonText(sent() ? null : page())}
         preview={
-          <ResumePreview
-            preview={printed() === undefined ? undefined : (printed() as TailorPreview).preview}
+          <ResumePane
+            drawing={drawing}
             label="This application’s resume as it prints"
             target={target()}
+            onOpen={sent() ? undefined : openPart}
+            cut={cut()}
+            nothing={printed()?.preview === null}
             emptyText="Nothing to print yet."
             bar={
               <Show when={!sent()} fallback={<SentNote at={props.state.application.appliedAt} />}>
@@ -678,6 +739,7 @@ export function TailorEditor(props: { state: TailorState }) {
                   <Segmented
                     label="Pages"
                     class="fit-bar__pages"
+                    numbers
                     options={PAGE_OPTIONS}
                     value={tailoring.pageTarget === null ? "" : String(tailoring.pageTarget)}
                     onChange={(value) => setTarget(Number(value))}
@@ -721,15 +783,6 @@ export function TailorEditor(props: { state: TailorState }) {
                 </div>
               </Show>
             }
-            pageOverlay={(number, drawn) => (
-              <CutMark
-                page={number}
-                printed={drawn}
-                target={sent() ? null : tailoring.pageTarget}
-                over={page()?.fits === false}
-                fits={seam()}
-              />
-            )}
           />
         }
       >
@@ -758,53 +811,14 @@ export function TailorEditor(props: { state: TailorState }) {
               moves={moves(spec.key, spec.title)}
               peek={peek()}
               open={open()}
-              onOpen={setOpen}
+              onOpen={openEntry}
+              editing={editing()}
+              onEdit={editLine}
             />
           )}
         </Show>
       </SectionEditor>
       <ConflictDialog conflict={conflict} onSettle={settle} />
-    </>
-  );
-}
-
-/**
- * Where the page target ends, drawn on the preview: a dashed cut line with the overflow hatched
- * below it while the resume runs over, and a green seam once a fit lands. The line sits at the
- * bottom margin of the last page the target allows.
- */
-function CutMark(props: {
-  page: number;
-  printed: PrintedPreview;
-  target: number | null;
-  over: boolean;
-  fits: boolean;
-}) {
-  const at = () => {
-    const [, height] = props.printed.pageSize;
-    const bottom = props.printed.margins[3];
-    return `${((height - bottom) / height) * 100}%`;
-  };
-  const state = () => (props.fits ? "fits" : props.over ? "over" : null);
-  return (
-    <>
-      <Show when={props.target !== null && props.page === props.target && state()}>
-        <div
-          class={["tailor-cut", `tailor-cut--${state()}`]}
-          style={{ top: at() }}
-          aria-hidden="true"
-        >
-          <Show when={!props.fits}>
-            <span class="tailor-cut__label">
-              <Icon name="scissors" />
-              Page {props.target} ends here
-            </span>
-          </Show>
-        </div>
-      </Show>
-      <Show when={props.target !== null && props.over && props.page > (props.target ?? 0)}>
-        <div class="tailor-offcut" aria-hidden="true" />
-      </Show>
     </>
   );
 }

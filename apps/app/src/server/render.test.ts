@@ -204,6 +204,39 @@ describe("printProfilePreview", () => {
     expect(printed.margins).toHaveLength(4);
   });
 
+  it("says which lines are an entry's bullets and lists, and what shares a line", async () => {
+    const printed = await printProfilePreview({
+      ...sampleProfile(),
+      education: [{ id: "uni", institution: "Leeds", score: "3.8", courses: ["Algebra"] }],
+      projects: [
+        {
+          id: "ledger",
+          name: "Ledger",
+          keywords: ["Rust"],
+          highlights: [{ id: "h", text: "Fast" }],
+        },
+      ],
+      skills: [
+        { id: "web", name: "Web", keywords: ["CSS"] },
+        { id: "none", name: "" },
+      ],
+      languages: [{ id: "pt", language: "Portuguese", fluency: "Native" }],
+      interests: [],
+    });
+    const lines = printed?.blocks.flatMap(({ item, line }) => (line ? [[item, line]] : []));
+    expect(lines).toEqual(
+      expect.arrayContaining([
+        ["uni", "uni:courses"],
+        ["ledger", "ledger:keywords"],
+        ["ledger", "h"],
+      ])
+    );
+    expect(printed?.inline).toEqual([
+      { section: "skills", item: "web", text: "Web: CSS" },
+      { section: "languages", item: "pt", text: "Portuguese (Native)" },
+    ]);
+  });
+
   it("prints sections in the profile's own order", async () => {
     const profile = { ...sampleProfile(), sectionOrder: ["skills" as const, "work" as const] };
     const printed = await printProfilePreview(profile);

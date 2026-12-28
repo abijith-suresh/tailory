@@ -247,7 +247,7 @@ test("draws the cut line past the page target, and tightens to fit", async ({ pa
   // One Tighten button, in the bar; the cut line is only a label.
   await expect(page.getByRole("button", { name: "Tighten to fit" })).toHaveCount(1);
   await expect(page.locator(".cut-line button")).toHaveCount(0);
-  await expect(page.locator(".sheet--over .sheet__hatch")).toHaveCount(1);
+  await expect(page.locator(".sheet__hatch")).toHaveCount(1);
   await expect(page.locator(".stage-bar--over")).toContainText("over 1 page");
   // Said once: the bar, not the header or the sidebar too.
   await expect(page.locator(".job__fit-result")).toHaveCount(0);

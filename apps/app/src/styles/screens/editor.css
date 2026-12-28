@@ -133,8 +133,9 @@
     .section-editor__preview {
       --gutter-left: inherit;
       top: 0;
+      left: 0;
       z-index: var(--layer-top);
-      width: 100vw;
+      width: auto;
       box-shadow: none;
       translate: 0 100%;
     }
@@ -175,6 +176,7 @@
 
   /* Fields two to a row; wide ones take the row. Labels are one line, so rows line up. */
   .entry-form {
+    --textarea-min: 4rem;
     display: grid;
     gap: var(--space-4);
   }
@@ -187,11 +189,6 @@
 
   .entry-form__cell--wide {
     grid-column: 1 / -1;
-  }
-
-  .entry-form .textarea {
-    min-height: 4rem;
-    resize: none;
   }
 
   @media (max-width: 45rem) {
@@ -251,13 +248,12 @@
     gap: var(--space-1);
   }
 
-  .entry-lines__line .button {
+  .entry-lines__remove {
     margin-top: calc((var(--control-height) - var(--control-height-small)) / 2);
   }
 
   .entry-lines .entry-lines__text {
     min-height: var(--control-height);
-    resize: none;
   }
 
   .entry-lines__add {
@@ -275,6 +271,7 @@
   /* ── Entry rows: one per entry; the open one edits in place ───────── */
 
   .entry-rows {
+    container-type: inline-size;
     display: grid;
     gap: var(--space-2);
     list-style: none;
@@ -409,7 +406,11 @@
     }
   }
 
-  @media (max-width: 45rem) {
+  /*
+   * Where the rows are narrow, on a phone or beside the resume on a small screen, the dates go under
+   * the title.
+   */
+  @container (max-width: 24rem) {
     .entry-row__button {
       grid-template-columns: minmax(0, 1fr) 0.875rem;
       padding-block: var(--space-2);
@@ -441,108 +442,13 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .preview__zoom[aria-pressed="true"] {
-    --button-bg: var(--color-selected);
-    --button-fg: var(--color-primary);
-  }
-
   .preview__scroll {
     position: relative;
     flex: 1;
     min-height: 0;
     overflow: auto;
-    padding: 0 var(--gutter-right) var(--gutter) var(--gutter-left);
+    /* Room under the last page for its number. */
+    padding: 0 var(--gutter-right) var(--space-12) var(--gutter-left);
     overscroll-behavior: contain;
-  }
-
-  .preview__pages {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-8);
-    padding-bottom: var(--space-6);
-  }
-
-  /* Close up: the page is wider than the pane, its side margins cut off at the edges. */
-  .preview__scroll--close {
-    overflow-x: hidden;
-  }
-
-  .preview__scroll--close .preview__pages {
-    align-items: flex-start;
-    margin-left: calc(var(--page-shift, 0px) * -1);
-  }
-
-  /* Close up: the rest of the page fades back behind the section being edited. */
-  .preview__veil {
-    position: absolute;
-    inset-inline: 0;
-    background: color-mix(in srgb, var(--paper) 72%, transparent);
-    pointer-events: none;
-  }
-
-  /* Paper stays white in dark mode: it is how the page prints. */
-  .preview__page {
-    position: relative;
-    flex: none;
-    width: var(--page-width, 100%);
-    aspect-ratio: 595.28 / 841.89;
-    background: var(--paper);
-    box-shadow: var(--shadow-paper);
-  }
-
-  .preview__page canvas {
-    display: block;
-    width: 100%;
-    height: 100%;
-  }
-
-  .preview__page--empty {
-    display: grid;
-    place-items: center;
-    padding: var(--space-8);
-    color: var(--paper-fg-muted);
-    font: var(--type-ui);
-    text-align: center;
-  }
-
-  .preview__page--drawing {
-    padding: 0;
-  }
-
-  .preview__number {
-    position: absolute;
-    /* Close up, the page's side margins are off the pane: it ends where the text does. */
-    right: max(0px, var(--page-shift, 0px));
-    bottom: calc(var(--space-6) * -1);
-    color: var(--color-fg-subtle);
-    font: var(--type-note);
-    font-variant-numeric: tabular-nums;
-  }
-
-  /* The entry being edited: a cobalt tint with a bar in the margin. */
-  .preview__mark {
-    position: absolute;
-    border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--paper-mark) 8%, transparent);
-    pointer-events: none;
-    transition: opacity var(--duration-enter) var(--ease-out);
-  }
-
-  @starting-style {
-    .preview__mark {
-      opacity: 0;
-    }
-  }
-
-  .preview__mark::before {
-    content: "";
-    position: absolute;
-    left: -4px;
-    top: 0;
-    bottom: 0;
-    width: 3px;
-    border-radius: var(--radius-sm);
-    background: var(--paper-mark);
   }
 }
