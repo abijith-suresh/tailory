@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onSettled } from "solid-js";
+import { createEffect, createSignal, onSettled, untrack } from "solid-js";
 
 import type { CardPage } from "../../lib/board";
 import { stopped } from "../../lib/live";
@@ -13,6 +13,8 @@ import type { ApplicationRow } from "../../server/pages";
 export type CardPrint = { picture: string | null; page: CardPage | null };
 
 const drawn = new Map<string, Promise<CardPrint>>();
+/** The finished ones, for a card to show from its first frame. */
+const ready = new Map<string, CardPrint>();
 
 // A few at a time: the browser allows six requests at once, and the page needs some for itself.
 const MAX_AT_ONCE = 3;
@@ -44,7 +46,9 @@ const load = async ({ id, print }: ApplicationRow): Promise<CardPrint> => {
     if (!card) return { picture: null, page: null };
     // It changed since the board loaded: the picture is of something newer than its key says.
     if (card.print !== print) drawn.delete(print);
-    return { picture: await draw(card.pdf), page: card.page };
+    const done = { picture: await draw(card.pdf), page: card.page };
+    if (card.print === print) ready.set(print, done);
+    return done;
   } catch (error) {
     drawn.delete(print);
     throw error;
@@ -58,7 +62,8 @@ const load = async ({ id, print }: ApplicationRow): Promise<CardPrint> => {
  * known; a new print takes the place of the last one when it is ready.
  */
 export function createCardPrint(row: () => ApplicationRow, elementId: string) {
-  const [shown, setShown] = createSignal<CardPrint>();
+  // Empty on a page load, as on the server, so hydration matches.
+  const [shown, setShown] = createSignal(untrack(() => ready.get(row().print)));
   const [near, setNear] = createSignal(false);
 
   // Runs in the browser only. Created on both sides, so hydration keys match.

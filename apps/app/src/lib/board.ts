@@ -24,9 +24,10 @@ export const matchesSearch = (row: Pick<ApplicationRow, "company" | "role">, que
 export type Preview = { id: string; status: ApplicationStatus };
 
 /**
- * The cards in each column: those that match the search, archived ones only when shown, most
- * recently moved first. A card being moved shows at the top of the column it is over, which is
- * where it lands, since it will be the most recently moved.
+ * The cards in each column: those that match the search, archived ones only when shown or
+ * searched for, most recently moved first. A card being moved over another column shows at its
+ * top, which is where it lands, since it will be the most recently moved. Over its own column it
+ * stays where it is, as nothing would change.
  */
 export const columnsOf = (
   rows: readonly ApplicationRow[],
@@ -41,11 +42,11 @@ export const columnsOf = (
   );
   let moving: ApplicationRow | undefined;
   for (const row of sorted) {
-    if (view.preview?.id === row.id) {
+    if (view.preview?.id === row.id && view.preview.status !== row.status) {
       moving = row;
       continue;
     }
-    if (row.archived && !view.showArchived) continue;
+    if (row.archived && !view.showArchived && !view.query.trim()) continue;
     if (!matchesSearch(row, view.query)) continue;
     columns[row.status].push(row);
   }

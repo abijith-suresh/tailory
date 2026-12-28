@@ -231,7 +231,7 @@
 
   .tailor-row__static {
     grid-template-columns: minmax(0, 1fr) auto;
-    cursor: pointer;
+    cursor: default;
   }
 
   /* ── Lines, each with a tick; click one to reword it ──────────────── */

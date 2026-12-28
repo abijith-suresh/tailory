@@ -25,6 +25,7 @@ export type BoardCardProps = {
   onOpen: () => void;
   onMove: (status: ApplicationStatus) => void;
   onArchive: (archived: boolean) => void;
+  onOffer: (offer: boolean) => void;
 };
 
 /** Whose changes wait, in words that fit a card. The application names them all. */
@@ -130,6 +131,17 @@ export function BoardCard(props: BoardCardProps) {
             },
           })),
           { kind: "separator" },
+          // Only an interview can bring an offer.
+          ...(props.row.status === "interviewing"
+            ? [
+                {
+                  kind: "checkbox" as const,
+                  label: "Offer",
+                  checked: props.row.offer,
+                  onChange: (offer: boolean) => props.onOffer(offer),
+                },
+              ]
+            : []),
           props.row.archived
             ? { label: "Unarchive", onSelect: () => props.onArchive(false) }
             : { label: "Archive", onSelect: () => props.onArchive(true) },

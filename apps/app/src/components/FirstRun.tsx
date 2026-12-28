@@ -2,7 +2,7 @@ import { Title } from "@solidjs/meta";
 import { useNavigate } from "@solidjs/router";
 import { createEffect, createSignal, For, Show } from "solid-js";
 
-import { setSentImport } from "../lib/import/sent";
+import { setSentImport, setUncheckedImport } from "../lib/import/sent";
 import { UNREACHABLE } from "../lib/toast";
 import { importProfileFile } from "../server/profile-functions";
 import { AgentMessage } from "./AgentMessage";
@@ -13,7 +13,7 @@ const COLUMNS = ["Drafting", "Applied", "Interviewing", "Closed"] as const;
 
 /**
  * The home screen of a fresh install: no profile and no applications. Two ways in: ask an agent,
- * or import a resume, which goes straight into the empty profile.
+ * or import a resume, which goes straight into the empty profile when everything in it was placed.
  */
 export function FirstRun() {
   const navigate = useNavigate();
@@ -25,6 +25,11 @@ export function FirstRun() {
     const read = await readFile(file);
     if (!read.ok) return read.error;
     const { preview } = read;
+    if (preview.unplaced || preview.rolesUnsure || preview.ignoredFields.length > 0) {
+      setUncheckedImport(preview);
+      navigate("/profile");
+      return "";
+    }
     const resume = JSON.parse(JSON.stringify(preview.resume));
     const result = await importProfileFile(resume, file.name, false).catch(() => null);
     if (!result) return UNREACHABLE;

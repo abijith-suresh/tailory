@@ -15,6 +15,8 @@ type ImportDialogProps = {
   open: boolean;
   /** There is a profile to replace. */
   replaces: boolean;
+  /** A file already read, on the first-run screen, to check before it is imported. */
+  read?: ImportPreview | null;
   /** A file read for an empty profile that isn't empty any more: asks about that one. */
   taken?: ImportPreview | null;
   onClose: () => void;
@@ -83,7 +85,7 @@ export function ImportDialog(props: ImportDialogProps) {
   // picker, the reading line, or the button that imports.
   // When the question changed under the button, focus goes to what it says now.
   createEffect(
-    () => props.taken,
+    () => props.taken ?? props.read,
     (preview) => {
       if (preview) setStep({ kind: "found", preview });
     }

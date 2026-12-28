@@ -400,7 +400,6 @@ export function TailorListPane(props: ListProps) {
               const expandable = () => Boolean(props.spec.lines) || lines().length > 0;
               const isOpen = () => expandable() && props.open === entry().id;
               const title = () => props.spec.rowTitle(entry()) || `Untitled ${props.spec.one}`;
-              const tickId = `keep-${entry().id}`;
               const state = () => {
                 if (out()) return "Left out";
                 if (lines().length === 0) return "";
@@ -430,7 +429,6 @@ export function TailorListPane(props: ListProps) {
                 >
                   <div class="tailor-row__head">
                     <input
-                      id={tickId}
                       type="checkbox"
                       class="checkbox__input tailor-row__tick"
                       checked={!out()}
@@ -441,11 +439,7 @@ export function TailorListPane(props: ListProps) {
                     />
                     <Show
                       when={expandable()}
-                      fallback={
-                        <label class="entry-row__button tailor-row__static" for={tickId}>
-                          {text()}
-                        </label>
-                      }
+                      fallback={<div class="entry-row__button tailor-row__static">{text()}</div>}
                     >
                       <button
                         type="button"

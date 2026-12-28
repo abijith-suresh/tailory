@@ -20,7 +20,13 @@ import { type AutosaveStatus, createAutosave, type SaveOutcome } from "../../lib
 import { carry, merge, sameJson, type Tree, valueAt } from "../../lib/edits";
 import { focusIsAdrift, inPlace, keepField } from "../../lib/focus";
 import type { ImportPreview } from "../../lib/import/import-file";
-import { type SentImport, sentImport, setSentImport } from "../../lib/import/sent";
+import {
+  type SentImport,
+  sentImport,
+  setSentImport,
+  setUncheckedImport,
+  uncheckedImport,
+} from "../../lib/import/sent";
 import { check, stopped, wrote } from "../../lib/live";
 import { isUnstarted, withSavedLinks } from "../../lib/profile";
 import { plural } from "../../lib/review";
@@ -323,6 +329,13 @@ export function ProfileEditor(props: { state: ProfileState }) {
   // ── Import ───────────────────────────────────────────────────────────────────────────────
   /** What the last read file held, when it was for an empty profile that isn't empty any more. */
   const [taken, setTaken] = createSignal<ImportPreview | null>(null);
+  /** A file from the first-run screen that hasn't been imported yet. */
+  const [unchecked, setUnchecked] = createSignal<ImportPreview | null>(null);
+  createEffect(uncheckedImport, (preview) => {
+    if (!preview) return;
+    setUncheckedImport(null);
+    setUnchecked(preview);
+  });
 
   /** Says what an import came to, or asks again. True once the profile is what the file holds. */
   const finishImport = (preview: ImportPreview, result: ImportResult, replaced = false) => {
@@ -342,7 +355,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
         ? `Replaced your profile with ${preview.fileName}`
         : `Imported ${preview.fileName}${whatToCheck(preview)}`,
       {
-        duration: replaced ? undefined : 12_000,
+        duration: 0,
         action: { label: "Undo", run: () => void run(() => undoLoggedChange(changeId)) },
       }
     );
@@ -536,12 +549,14 @@ export function ProfileEditor(props: { state: ProfileState }) {
       <ChangePopover review={review} />
 
       <ImportDialog
-        open={importing() || taken() !== null}
+        open={importing() || taken() !== null || unchecked() !== null}
         replaces={taken() !== null || !unstarted()}
         taken={taken()}
+        read={unchecked()}
         onClose={() => {
           setImporting(false);
           setTaken(null);
+          setUnchecked(null);
         }}
         onConfirm={confirmImport}
       />

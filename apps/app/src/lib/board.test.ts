@@ -45,6 +45,20 @@ describe("the board's columns", () => {
     expect(matchesSearch({ company: "Lumen", role: "Designer" }, "engineer")).toBe(false);
   });
 
+  it("finds an archived card by search", () => {
+    const columns = columnsOf(rows, { query: "company", showArchived: false });
+    expect(ids(columns.closed)).toEqual(["4"]);
+  });
+
+  it("leaves a card held over its own column where it is", () => {
+    const columns = columnsOf(rows, {
+      query: "",
+      showArchived: false,
+      preview: { id: "3", status: "drafting" },
+    });
+    expect(ids(columns.drafting)).toEqual(["1", "3"]);
+  });
+
   it("shows a card being moved at the top of the column it is over, even if filtered out", () => {
     const columns = columnsOf(rows, {
       query: "zzz",
