@@ -8,7 +8,7 @@ import { Button } from "../Button";
 import { Icon } from "../Icon";
 import { DrawingPage } from "../Skeleton";
 import { type PreviewTarget, type Region, regionsFor, type TextLine } from "./regions";
-import { PreviewClose } from "./SectionEditor";
+import { PreviewClose, useSectionPicks } from "./SectionEditor";
 
 // The section editor's preview: the PDF the server printed, the same file a download gives,
 // drawn page by page with pdf.js. It scrolls to the section the editor shows and tints the entry
@@ -212,8 +212,11 @@ export function ResumePreview(props: ResumePreviewProps) {
     }
   );
 
-  // A new section or entry, or a new zoom: bring it into view.
-  const shows = createMemo(() => `${props.target.section}/${props.target.item ?? ""}/${zoom()}`);
+  // A new section or entry, a new zoom, or a section picked again: bring it into view.
+  const picked = useSectionPicks();
+  const shows = createMemo(
+    () => `${props.target.section}/${props.target.item ?? ""}/${zoom()}/${picked?.()}`
+  );
   createEffect(shows, () => {
     requestAnimationFrame(() => scrollToTarget(false));
   });

@@ -16,6 +16,12 @@
     height: calc(100dvh - var(--header-height) - 1px);
   }
 
+  /* Each pane holds its own hidden labels: left to the page, they scroll the window. */
+  .section-editor__side,
+  .section-editor__main {
+    position: relative;
+  }
+
   .section-editor__side {
     display: flex;
     flex-direction: column;

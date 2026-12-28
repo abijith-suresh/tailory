@@ -193,7 +193,8 @@ export function ProfileEditor(props: { state: ProfileState }) {
   /** Puts `state` in the editor. */
   const put = (state: ProfileState) => {
     inPlace(() => setLoaded(state));
-    void printNow();
+    // Not at once: called from an effect, the editor's copy holds `state` only once it is over.
+    printSoon();
   };
 
   /** The profile `state` was read from: the field the person is in keeps its text in `state`. */
@@ -404,10 +405,6 @@ export function ProfileEditor(props: { state: ProfileState }) {
   const select = (key: string) => {
     setOpen(null);
     setParams({ sec: key === "basics" ? undefined : key }, { replace: true, scroll: false });
-    requestAnimationFrame(() => {
-      const main = document.querySelector(".section-editor__main");
-      if (main) main.scrollTop = 0;
-    });
   };
 
   const changed = (key: string) => review.items().some((item) => item.section === key);
