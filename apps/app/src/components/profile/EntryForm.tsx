@@ -33,6 +33,8 @@ type EntryFormProps = {
   path?: string;
   /** What's wrong, by field key. */
   errors?: Record<string, string>;
+  /** The fields an agent changed, where that still waits for review. */
+  waiting?: readonly string[];
   /** Applies a date change, which may re-sort the list. The caller can run it through FLIP. */
   onDates?: (apply: () => void) => void;
 };
@@ -70,7 +72,9 @@ export function EntryForm(props: EntryFormProps) {
       .map((spec) => String(value(spec.key) ?? "").trim())
       .join("\n")
       .trim();
-  const startsOpen = () => unfolded.has(props.entry.id) || folded() !== "";
+  /** A folded field with something wrong, or with a change waiting, has to be seen. */
+  const needed = () => more().some((spec) => error(spec.key) || props.waiting?.includes(spec.key));
+  const startsOpen = () => unfolded.has(props.entry.id) || folded() !== "" || needed();
   const [open, setOpen] = createSignal(untrack(startsOpen));
   // Another entry starts over; text that comes in, say from an agent, shows itself.
   createEffect(
@@ -81,13 +85,9 @@ export function EntryForm(props: EntryFormProps) {
       else if (held !== before[1] && held) setOpen(true);
     }
   );
-  // A folded field with something wrong has to be seen.
-  createEffect(
-    () => more().some((spec) => error(spec.key)),
-    (wrong) => {
-      if (wrong) setOpen(true);
-    }
-  );
+  createEffect(needed, (now) => {
+    if (now) setOpen(true);
+  });
 
   const field = (spec: FieldSpec) => {
     const wide = () => Boolean(spec.wide) || WIDE_KINDS.has(spec.kind ?? "text");

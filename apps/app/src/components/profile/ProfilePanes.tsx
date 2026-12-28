@@ -357,6 +357,8 @@ type ListPaneProps = {
   onOpen: (id: string | null) => void;
   /** An entry was just added: the preview points at it for a moment. */
   onLanded: (id: string) => void;
+  /** The fields of an entry that an agent changed, where that still waits for review. */
+  waiting: (entryId: string) => readonly string[];
 };
 
 /** Lines with text only: an empty line is one the person never filled in. */
@@ -599,6 +601,7 @@ export function ListPane(props: ListPaneProps) {
                         idPrefix="i"
                         path={`resume/${props.spec.key}/${entry().id}`}
                         errors={errors()}
+                        waiting={props.waiting(entry().id)}
                         onDates={reflow}
                       />
                       <div class="entry-row__foot">

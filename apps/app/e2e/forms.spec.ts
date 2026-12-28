@@ -153,6 +153,37 @@ test.describe("a role's form", () => {
     await expect(form(page).getByLabel("Summary")).toBeVisible();
     await page.getByRole("button", { name: "Keep all" }).click();
   });
+
+  test("opens More for a change that waits there, even one that emptied it", async ({ page }) => {
+    const agent = await connectAgent("");
+    const { profile } = (await agent.call("profile get")) as {
+      profile: { work: { id: string; position: string }[] };
+    };
+    const id = profile.work.find((entry) => entry.position === "Principal")?.id;
+    await agent.call("profile update", {
+      change: [{ id, fields: { url: "", description: "", summary: "" } }],
+    });
+    await openSection(page, "Experience");
+    await expect(sidebar(page).getByRole("link", { name: /changes to review/ })).toHaveText(
+      /^Experience/
+    );
+
+    await openRow(page, "Principal");
+    const about = form(page).getByLabel("About the company");
+    await expect(about).toHaveValue("");
+    await expect(about).toBeVisible();
+    // Closed by the person, it stays closed until the role is opened again.
+    await more(page).click();
+    await expect(about).toBeHidden();
+    await openRow(page, "Principal");
+    await openRow(page, "Principal");
+    await expect(about).toBeVisible();
+
+    await page.getByRole("button", { name: "Keep all" }).click();
+    await openRow(page, "Principal");
+    await openRow(page, "Principal");
+    await expect(about).toBeHidden();
+  });
 });
 
 test.describe("languages", () => {
@@ -280,6 +311,31 @@ test.describe("a website", () => {
     await expect(links(page).last()).toBeFocused();
   });
 
+  test("typed in the browser stays as typed where a link has the same address", async ({
+    page,
+  }) => {
+    await importResume(page, {
+      ...RESUME,
+      basics: {
+        ...RESUME.basics,
+        url: "https://ada.example.net/blog",
+        profiles: [{ url: "https://ada.example.net" }],
+      },
+    });
+    // On the way to another page of the site, the address is the link's for a moment.
+    await field(page).fill("ada.example.net");
+    const paused = saved(page);
+    await field(page).press("End");
+    await field(page).pressSequentially("/");
+    await paused;
+    await expect(links(page)).toHaveCount(1);
+    const edited = saved(page);
+    await field(page).pressSequentially("cv");
+    await edited;
+    await expect(field(page)).toHaveValue("ada.example.net/cv");
+    await expect(links(page)).toHaveValue("https://ada.example.net");
+  });
+
   test("put in both places by an import or an agent shows once and prints once", async ({
     page,
   }, testInfo) => {
@@ -324,8 +380,9 @@ test("the side bar, the form and the page name sections alike", async ({ page },
     certificates: [{ name: "First aid", date: "2023-01" }],
   });
   const text = (await printed(testInfo.outputPath("headings.pdf"))).toLowerCase();
-  for (const name of ["Experience", "Volunteering", "Certifications"]) {
+  for (const name of ["Experience", "Volunteer", "Certifications"]) {
     await openSection(page, name);
-    expect(text).toContain(name.toLowerCase());
+    // The whole word: "Volunteering" is another heading.
+    expect(text).toMatch(new RegExp(`\\b${name.toLowerCase()}\\b`));
   }
 });

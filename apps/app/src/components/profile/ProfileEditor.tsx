@@ -539,6 +539,9 @@ export function ProfileEditor(props: { state: ProfileState }) {
                   open={open()}
                   onOpen={setOpen}
                   onLanded={markLanded}
+                  waiting={(id) =>
+                    review.items().flatMap(({ path }) => (path[1] === id ? [path[2] ?? ""] : []))
+                  }
                 />
               )}
             </Show>
