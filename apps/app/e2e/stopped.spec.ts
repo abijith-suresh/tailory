@@ -116,7 +116,7 @@ test("a tab from before an update keeps its text, and Try again saves it", async
 }) => {
   await page.goto("/profile");
   const headline = page.getByLabel("Headline");
-  await expect(page.locator(".preview__page canvas, .section-editor__fab").first()).toBeVisible();
+  await expect(page.locator(".sheet canvas, .section-editor__fab").first()).toBeVisible();
   // Only the person saves here: the tab doesn't get to notice that Tailory is back.
   await page.route("**/presence", (route) => route.abort());
   await tailory.stop();

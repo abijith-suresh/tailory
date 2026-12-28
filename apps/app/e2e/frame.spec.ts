@@ -153,11 +153,11 @@ test.describe("in a wide window", () => {
       await page.setViewportSize(size);
       for (const path of [pagesFor(id).profile, pagesFor(id).tailor]) {
         await open(page, path);
-        await expect(page.locator(".preview__page canvas").first()).toBeVisible();
+        await expect(page.locator(".sheet canvas").first()).toBeVisible();
         expect(await down(page), path).toBe(0);
         // The page's number is in the pane, not past its edge.
         const [number, pane] = await Promise.all([
-          page.locator(".preview__number").first().boundingBox(),
+          page.locator(".sheet__number").first().boundingBox(),
           page.locator(".pane--desk").boundingBox(),
         ]);
         expect((number?.x ?? 0) + (number?.width ?? 0)).toBeLessThanOrEqual(

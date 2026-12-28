@@ -45,11 +45,14 @@ import { AgentMessage } from "../AgentMessage";
 import { Bar } from "../Bar";
 import { Button } from "../Button";
 import { ConflictDialog, createConflict } from "../ConflictDialog";
-import { ResumePreview } from "../editor/ResumePreview";
+import { goTo } from "../editor/go-to";
 import { type EditorSection, flipSections, SectionEditor } from "../editor/SectionEditor";
 import type { SectionMoves } from "../editor/SectionPane";
 import { Icon } from "../Icon";
 import { Menu } from "../Menu";
+import { createDrawing } from "../resume/drawing";
+import type { Part } from "../resume/print-map";
+import { ResumePane } from "../resume/ResumePane";
 import { ChangePopover } from "../review/ChangePopover";
 import { createReview, type Run } from "../review/create-review";
 import { ReviewBar } from "../review/ReviewBar";
@@ -123,7 +126,11 @@ export function ProfileEditor(props: { state: ProfileState }) {
   const [byHand, setByHand] = createSignal(false);
   const [open, setOpen] = createSignal<string | null>(null);
   const [landed, setLanded] = createSignal<string | null>(null);
-  const [printed, setPrinted] = createSignal<PrintedPreview | null | undefined>(undefined);
+  /** What is open was clicked on the page, which stays where it is. */
+  const [fromPage, setFromPage] = createSignal(false);
+  const [printed, setPrinted] = createSignal<
+    (PrintedPreview & { own: boolean }) | null | undefined
+  >(undefined);
   const unstarted = () => isUnstarted({ resume, review: waiting() });
   const conflict = createConflict<ProfileConflict>();
   const [params, setParams] = useSearchParams<{ sec?: string }>();
@@ -137,13 +144,18 @@ export function ProfileEditor(props: { state: ProfileState }) {
   // ── Preview ──────────────────────────────────────────────────────────────────────────────
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
   let previewRun = 0;
+  /** The person changed something since the last print. */
+  let own = false;
+  const drawing = createDrawing(printed);
   /** Prints what the editor shows. */
   const printNow = async () => {
     clearTimeout(previewTimer);
     const run = ++previewRun;
     try {
       const next = await previewProfile(typed());
-      if (run === previewRun) setPrinted(next);
+      if (run !== previewRun) return;
+      setPrinted(next && { ...next, own });
+      own = false;
     } catch {
       // The pages on screen stay; the next edit tries again.
     }
@@ -222,6 +234,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
     });
     saver.changed();
     conflict.remind();
+    own = true;
     printSoon();
   };
 
@@ -418,9 +431,41 @@ export function ProfileEditor(props: { state: ProfileState }) {
     }
   );
 
-  const select = (key: string) => {
-    setOpen(null);
+  const openSection = (key: string) =>
     setParams({ sec: key === "basics" ? undefined : key }, { replace: true, scroll: false });
+  const openEntry = (id: string | null) => {
+    setFromPage(false);
+    setOpen(id);
+  };
+  const select = (key: string) => {
+    openEntry(null);
+    openSection(key);
+  };
+
+  /** Opens what was clicked on the page: a section, an entry, or an entry at one of its lines. */
+  const openPart = ({ section, item, line }: Part) => {
+    setFromPage(true);
+    setLanded(null);
+    setOpen(item ?? null);
+    if (current() !== section) openSection(section);
+    const field = (path: string) =>
+      document.querySelector<HTMLElement>(`[data-path="${CSS.escape(`resume/${path}`)}"]`);
+    goTo(() => {
+      if (current() !== section) return null;
+      if (!item) {
+        const focus =
+          section === "summary" ? field("basics/summary") : document.getElementById("pane-title");
+        return focus && { focus };
+      }
+      const row = document.getElementById(`row-${item}`);
+      if (!row?.classList.contains("entry-row--open")) return null;
+      // A list such as an entry's courses is a line by the name of its field.
+      const list = line?.startsWith(`${item}:`) && line.slice(item.length + 1);
+      const text = line && field(`${section}/${item}/${list || `highlights/${line}/text`}`);
+      if (text) return { focus: text, show: text, middle: true };
+      const focus = row.querySelector<HTMLElement>(".entry-row__button");
+      return focus && { focus, show: row };
+    });
   };
 
   const changed = (key: string) => review.items().some((item) => item.section === key);
@@ -459,11 +504,12 @@ export function ProfileEditor(props: { state: ProfileState }) {
   };
 
   const markLanded = (id: string) => {
+    setFromPage(false);
     setLanded(id);
     setTimeout(() => setLanded((now) => (now === id ? null : now)), LANDED_MS);
   };
 
-  const target = () => ({ section: current(), item: open() ?? landed() });
+  const target = () => ({ section: current(), item: open() ?? landed(), still: fromPage() });
   const waitingBar = () => (
     <div class="profile-review">
       <ReviewBar review={review} chips={chips()} />
@@ -491,7 +537,11 @@ export function ProfileEditor(props: { state: ProfileState }) {
               </Button>
               <div class="divider">or ask your agent</div>
               <AgentMessage />
-              <Button variant="quiet" onClick={() => setByHand(true)}>
+              <Button
+                variant="quiet"
+                class="profile-start__by-hand"
+                onClick={() => setByHand(true)}
+              >
                 Fill it in by hand
               </Button>
             </div>
@@ -516,12 +566,18 @@ export function ProfileEditor(props: { state: ProfileState }) {
           onSelect={select}
           previewButton={previewButton()}
           preview={
-            <ResumePreview
-              preview={printed()}
+            <ResumePane
+              drawing={drawing}
               label="Your profile as it prints"
               target={target()}
+              onOpen={openPart}
+              nothing={printed() === null}
               emptyText="Add your name to see the page."
-              status={printed() ? plural((printed() as PrintedPreview).pages, "page") : ""}
+              bar={
+                <Show when={printed()}>
+                  {(print) => <span class="preview__status">{plural(print().pages, "page")}</span>}
+                </Show>
+              }
             />
           }
         >
@@ -545,7 +601,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
                 moves={moves(spec.key, spec.title)}
                 above={waitingBar()}
                 open={open()}
-                onOpen={setOpen}
+                onOpen={openEntry}
                 onLanded={markLanded}
                 waiting={(id) =>
                   review.items().flatMap(({ path }) => (path[1] === id ? [path[2] ?? ""] : []))

@@ -1,0 +1,263 @@
+/*
+ * The resume as it prints, wherever it shows: its pages, what is drawn on them, and the agents'
+ * marks. Lengths on the page follow the paper.
+ */
+@layer components {
+  .sheets {
+    display: grid;
+    gap: var(--space-8);
+    width: min(100%, var(--sheet));
+    margin-inline: auto;
+  }
+
+  /* Paper stays white in dark mode: it is how the page prints. */
+  .sheet {
+    position: relative;
+    background: var(--paper);
+    box-shadow: var(--shadow-paper);
+  }
+
+  .sheet[data-opens] {
+    cursor: pointer;
+  }
+
+  .sheet--empty {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 210 / 297;
+    padding: var(--space-6);
+    color: var(--paper-fg-muted);
+    font: var(--type-ui);
+    text-align: center;
+  }
+
+  /* The grey lines take no more room than the page they stand for. */
+  .sheet--drawing {
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .sheet__canvas,
+  .sheet__canvas > canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .sheet__number {
+    position: absolute;
+    top: calc(100% + var(--space-2));
+    right: 0;
+    color: var(--color-fg-subtle);
+    font: var(--type-note);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ── What is being edited, and what a click would open ──────────── */
+
+  /* A line in the margin beside the section, as beside its name in the list. */
+  .sheet__here {
+    position: absolute;
+    width: 3px;
+    border-radius: var(--radius-sm);
+    background: var(--paper-mark);
+    pointer-events: none;
+  }
+
+  .sheet__tint {
+    position: absolute;
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--paper-mark) 8%, transparent);
+    pointer-events: none;
+    transition: opacity var(--duration-hover) var(--ease-out);
+  }
+
+  @starting-style {
+    .sheet__tint {
+      opacity: 0;
+    }
+  }
+
+  /* ── Where the page target ends ─────────────────────────────────── */
+
+  /* Text past it, hatched like offcut cloth. */
+  .sheet__hatch {
+    position: absolute;
+    inset-inline: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      -45deg,
+      color-mix(in srgb, var(--paper-cut) 10%, transparent) 0 2px,
+      transparent 2px 9px
+    );
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, var(--paper-cut) 25%, transparent),
+      inset 0 -1px 0 color-mix(in srgb, var(--paper-cut) 25%, transparent);
+  }
+
+  /* A dashed cut line between the pages. */
+  .cut-line {
+    margin-block: calc(var(--space-1) * -1);
+    padding-top: var(--space-2);
+    border-top: 2px dashed var(--color-over);
+    color: var(--color-over);
+    font: var(--type-note);
+  }
+
+  /* On target: a green seam under the last page, drawn across from the left. */
+  .seam {
+    margin-top: calc(var(--space-6) * -1);
+    border-top: 2px solid color-mix(in srgb, var(--color-fits) 70%, transparent);
+    transform-origin: left center;
+    animation: seam var(--duration-settle) var(--ease-out) both;
+  }
+
+  @keyframes seam {
+    from {
+      scale: 0 1;
+    }
+  }
+
+  /* ── The agent's marks ──────────────────────────────────────────── */
+
+  .marks {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .mark-line {
+    position: absolute;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--paper-mark) 10%, transparent);
+    pointer-events: auto;
+    cursor: pointer;
+    mix-blend-mode: multiply;
+    transition: background-color var(--duration-hover);
+  }
+
+  /* At least 24 px (44 px on touch) to tap around a line, while the highlight keeps the line's own height. */
+  .mark-reach {
+    position: absolute;
+    pointer-events: auto;
+    cursor: pointer;
+  }
+
+  .mark-reach::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 100%;
+    min-width: 1.5rem;
+    height: 100%;
+    min-height: 1.5rem;
+    translate: -50% -50%;
+  }
+
+  .mark-line:hover,
+  .mark-line.is-active {
+    background: color-mix(in srgb, var(--paper-mark) 22%, transparent);
+  }
+
+  .mark-line:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  .mark-bar {
+    position: absolute;
+    left: calc(var(--text-left) - 0.625rem);
+    width: 3px;
+    border-radius: var(--radius-sm);
+    background: var(--paper-mark);
+    opacity: 0.8;
+  }
+
+  .mark-bar.is-active {
+    opacity: 1;
+  }
+
+  .mark-cut {
+    position: absolute;
+    right: calc(100% - var(--text-left) + 0.75rem);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 1.5rem;
+    height: 1.25rem;
+    padding: 0 0.1875rem;
+    translate: 0 -50%;
+    border: 1px dashed var(--paper-mark);
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--paper-mark) 6%, var(--paper));
+    color: var(--paper-mark);
+    font: var(--type-note);
+    font-weight: var(--weight-bold);
+    font-variant-numeric: tabular-nums;
+    pointer-events: auto;
+    cursor: pointer;
+    transition:
+      background-color var(--duration-hover),
+      var(--press-transition, scale var(--duration-press));
+  }
+
+  /* Keep the scissors tab compact while meeting the 24 px (44 px on touch) hit target. */
+  .mark-cut::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 1.5rem);
+    height: max(100%, 1.5rem);
+    translate: -50% -50%;
+  }
+
+  @media (pointer: coarse) {
+    .mark-reach::before {
+      min-height: var(--control-height);
+    }
+
+    .mark-cut::before {
+      width: var(--control-height);
+      height: var(--control-height);
+    }
+  }
+
+  .mark-cut svg {
+    width: 0.75rem;
+    height: 0.75rem;
+  }
+
+  .mark-cut:hover,
+  .mark-cut.is-active {
+    background: color-mix(in srgb, var(--paper-mark) 14%, var(--paper));
+  }
+
+  .mark-cut:active {
+    scale: var(--motion-press-scale);
+  }
+
+  @media (max-width: 45rem) {
+    /* The margin is narrow: a tab fills it, and its count replaces the scissors. */
+    .mark-bar {
+      left: calc(var(--text-left) - 0.3125rem);
+    }
+
+    .mark-cut {
+      left: 1px;
+      right: auto;
+      width: calc(var(--text-left) - 2px);
+      min-width: 0;
+      padding: 0;
+    }
+
+    .mark-cut--many svg {
+      display: none;
+    }
+  }
+}

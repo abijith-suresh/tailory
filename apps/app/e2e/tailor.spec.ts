@@ -269,13 +269,13 @@ test("fitting counts down to a green seam, and reports what's over at the tighte
 }) => {
   test.skip(isPhone(page), "The fit bar is beside the editor on wide screens");
   const pages = page.getByRole("radiogroup", { name: "Pages" });
-  await expect(page.locator(".preview__page canvas")).not.toHaveCount(0);
+  await expect(page.locator(".sheet canvas")).not.toHaveCount(0);
 
   // Tighten off: two pages run over, with Fit to 2 pages.
   await page.getByRole("switch", { name: "Tighten" }).uncheck();
   await pages.getByText("2", { exact: true }).click();
   await expect(readout(page)).toHaveText(/^\d+ lines? over 2 pages$/);
-  await expect(page.locator(".tailor-cut--over")).toBeVisible();
+  await expect(page.locator(".cut-line")).toBeVisible();
   await expect(page.locator(".fit-readout")).toHaveClass(/fit-readout--over/);
 
   const counted: string[] = [];
@@ -288,7 +288,7 @@ test("fitting counts down to a green seam, and reports what's over at the tighte
   await page.getByRole("button", { name: "Fit to 2 pages" }).click();
   await expect(readout(page)).toHaveText("Fits on 2 pages");
   clearInterval(watcher);
-  await expect(page.locator(".tailor-cut--fits")).toBeInViewport();
+  await expect(page.locator(".seam")).toBeInViewport();
   await expect(page.locator(".toast")).toContainText("Fits on 2 pages");
   await expect(page.getByRole("switch", { name: "Tighten" })).toBeChecked();
   // The readout counted down through real numbers on the way.
@@ -313,7 +313,7 @@ test("fitting counts down to a green seam, and reports what's over at the tighte
   await page.getByRole("switch", { name: "Tighten" }).uncheck();
   await expect(readout(page)).toHaveText(/^\d\d lines over 1 page$/);
   await expect(page.locator(".fit-bar__fit")).toHaveCount(0);
-  await expect(page.locator(".tailor-cut--fits")).toHaveCount(0);
+  await expect(page.locator(".seam")).toHaveCount(0);
 });
 
 test("a save that fails says so, and Try again sends it", async ({ page, pageErrors }) => {
@@ -352,7 +352,7 @@ test("on a phone the sections are chips and the preview shows the fit", async ({
 test("leaving and coming back leaves nothing behind", async ({ page }) => {
   test.skip(isPhone(page), "The fit bar is beside the editor on wide screens");
   await page.getByRole("radiogroup", { name: "Pages" }).getByText("2", { exact: true }).click();
-  await expect(page.locator(".tailor-cut--fits")).toBeVisible();
+  await expect(page.locator(".seam")).toBeVisible();
   await page
     .getByRole("navigation", { name: "Main" })
     .getByRole("link", { name: "Profile" })
@@ -361,7 +361,7 @@ test("leaving and coming back leaves nothing behind", async ({ page }) => {
   const leftovers = () =>
     page.evaluate(() => ({
       toasts: document.querySelectorAll(".toast").length,
-      cut: document.querySelectorAll(".tailor-cut, .fit-bar").length,
+      cut: document.querySelectorAll(".seam, .fit-bar").length,
       running: document
         .getAnimations()
         .filter(
@@ -375,7 +375,7 @@ test("leaving and coming back leaves nothing behind", async ({ page }) => {
 
   await page.goBack();
   await expect(page.locator("#pane-title")).toHaveText("Experience");
-  await expect(page.locator(".tailor-cut--fits")).toHaveCount(0);
+  await expect(page.locator(".seam")).toHaveCount(0);
   expect((await leftovers()).toasts).toBe(0);
 });
 

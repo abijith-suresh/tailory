@@ -9,6 +9,8 @@ type SegmentedProps<T extends string> = {
   value: T;
   onChange: (value: T) => void;
   name?: string;
+  /** The labels are single figures, such as page counts. */
+  numbers?: boolean;
   class?: string;
 };
 
@@ -19,7 +21,11 @@ type SegmentedProps<T extends string> = {
 export function Segmented<T extends string>(props: SegmentedProps<T>) {
   const name = props.name ?? createUniqueId();
   return (
-    <div role="radiogroup" aria-label={props.label} class={["segmented", props.class]}>
+    <div
+      role="radiogroup"
+      aria-label={props.label}
+      class={["segmented", { "segmented--numbers": Boolean(props.numbers) }, props.class]}
+    >
       <For each={props.options}>
         {(option) => (
           <label class="segmented__option">

@@ -1,11 +1,8 @@
 import { Title } from "@solidjs/meta";
 import { useNavigate, useParams } from "@solidjs/router";
-import { isServer } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, Loading, Show } from "solid-js";
 
 import { JobDetails, type StatusMove } from "../components/application/JobDetails";
-import { MarkLayer, type PlacedMark } from "../components/application/MarkLayer";
-import { ResumeSheets } from "../components/application/ResumeSheets";
 import { SentNote } from "../components/application/SentNote";
 import { Bar } from "../components/Bar";
 import { Button, LinkButton } from "../components/Button";
@@ -14,6 +11,9 @@ import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
 import { Menu, type MenuEntry } from "../components/Menu";
 import { Missing } from "../components/Missing";
+import { createDrawing } from "../components/resume/drawing";
+import { MarkLayer, type PlacedMark } from "../components/resume/MarkLayer";
+import { type Cut, Resume } from "../components/resume/Resume";
 import { ChangePopover, type LineEdit } from "../components/review/ChangePopover";
 import { createReview, type Run } from "../components/review/create-review";
 import { ReviewBar } from "../components/review/ReviewBar";
@@ -27,10 +27,8 @@ import {
   StatusTag,
 } from "../components/StatusTag";
 import { fitsText, overText } from "../components/tailor/fit";
-import { inPlace } from "../lib/focus";
 import { check, live, wrote } from "../lib/live";
 import { indexRuns, placeSpot, textLeft } from "../lib/pdf-marks";
-import { type DrawnPage, drawPdf } from "../lib/pdf-pages";
 import { toast, UNREACHABLE } from "../lib/toast";
 import { deleteApplicationById, getApplicationPageView } from "../server/application-functions";
 import type { ApplicationPage, PlacedItem } from "../server/application-page";
@@ -65,42 +63,13 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
   const name = () => [app().company, app().role].filter(Boolean).join(", ");
 
   // ── The pages ──────────────────────────────────────────────────────────────────────────────
-  const [pages, setPages] = createSignal<DrawnPage[]>([]);
-  const [drawError, setDrawError] = createSignal(false);
-  /** The PDF the pages show, or the one that couldn't be drawn. */
-  const [drawnPdf, setDrawnPdf] = createSignal<string | null>(null);
-  // Drawn in the browser only. The effect is made on the server too, so both sides make the
-  // same computations and hydration lines up; only its body is skipped there.
-  let drawing = 0;
-  const draw = async (pdf: string, current: number) => {
-    try {
-      const drawn = await drawPdf(pdf);
-      if (current !== drawing) return;
-      inPlace(() => {
-        setDrawError(false);
-        setPages(drawn);
-        setDrawnPdf(pdf);
-      });
-    } catch {
-      if (current !== drawing) return;
-      inPlace(() => {
-        setDrawError(true);
-        setDrawnPdf(pdf);
-      });
-    }
-  };
-  createEffect(
-    () => props.view.pdf,
-    (pdf) => {
-      if (isServer) return;
-      const current = ++drawing;
-      if (pdf) void draw(pdf, current);
-      else {
-        setPages([]);
-        setDrawnPdf(null);
-      }
-    }
-  );
+  const drawing = createDrawing(() => {
+    const { pdf } = props.view;
+    return pdf === null ? null : { pdf };
+  });
+  /** The pages on screen are the ones the marks are about. */
+  const drawn = () => (drawing.of()?.pdf ?? null) === props.view.pdf;
+  const runs = createMemo(() => drawing.pages().flatMap((page) => page.runs));
 
   const [busy, setBusy] = createSignal(false);
 
@@ -132,8 +101,8 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
     home: () => document.getElementById("application-title"),
   });
 
-  const index = createMemo(() => indexRuns(pages().flatMap((page) => page.runs)));
-  const left = createMemo(() => textLeft(pages().flatMap((page) => page.runs)));
+  const index = createMemo(() => indexRuns(runs()));
+  const left = createMemo(() => textLeft(runs()));
   // Each change is a mark where it shows on the pages, or a chip under the bar.
   const placed = createMemo(() => {
     const marks: PlacedMark[] = [];
@@ -142,7 +111,7 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
       const place = marksHidden() ? null : item.spot && placeSpot(index(), item.spot);
       if (place) marks.push({ item, place });
       // While the pages are still being drawn, where a change goes isn't known.
-      else if (!item.spot || marksHidden() || drawnPdf() === props.view.pdf) chips.push(item);
+      else if (!item.spot || marksHidden() || drawn()) chips.push(item);
     }
     return { marks, chips };
   });
@@ -268,6 +237,11 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
   const over = () => {
     const page = sent() ? null : props.view.page;
     return page && !page.fits ? overText(page.linesOver, page.pageTarget ?? 0) : null;
+  };
+  const cut = (): Cut | null => {
+    const page = sent() ? null : props.view.page;
+    if (!page || page.pageTarget === null) return null;
+    return { after: page.pageTarget, state: page.fits ? "fits" : "over" };
   };
   const reviewing = () => review.items().length > 0;
 
@@ -402,23 +376,12 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
               </EmptyState>
             }
           >
-            <ResumeSheets
-              pages={pages()}
+            <Resume
+              drawing={drawing}
               label={`Resume for ${name()}, as it ${sent() ? "was sent" : "will print"}`}
-              pageTarget={sent() ? null : (props.view.page?.pageTarget ?? null)}
-              fits={props.view.page?.fits ?? true}
-              placeholder={
-                drawError()
-                  ? "The pages couldn’t be drawn. Download the PDF to see them."
-                  : undefined
-              }
-              overlay={(_page, pageIndex) => (
-                <MarkLayer
-                  page={pageIndex}
-                  marks={placed().marks}
-                  textLeft={left()}
-                  review={review}
-                />
+              cut={cut()}
+              marks={(page) => (
+                <MarkLayer page={page} marks={placed().marks} textLeft={left()} review={review} />
               )}
             />
           </Show>

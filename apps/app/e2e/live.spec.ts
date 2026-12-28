@@ -38,7 +38,7 @@ const openApplication = async (page: Page, id: string) => {
 
 const openProfile = async (page: Page, section = "basics") => {
   await page.goto(`/profile?sec=${section}`);
-  await expect(page.locator(".preview__page canvas, .section-editor__fab").first()).toBeVisible();
+  await expect(page.locator(".sheet canvas, .section-editor__fab").first()).toBeVisible();
   await keepAll(page);
 };
 

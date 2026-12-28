@@ -8,7 +8,7 @@ import { claude, expect, type Page, test } from "./tailory";
 test.beforeEach(() => ensureProfile(claude));
 
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 720;
-const canvases = (page: Page) => page.locator(".preview__page canvas");
+const canvases = (page: Page) => page.locator(".sheet canvas");
 const preview = (page: Page) => page.locator(".preview__scroll");
 const sectionLink = (page: Page, name: string) =>
   page

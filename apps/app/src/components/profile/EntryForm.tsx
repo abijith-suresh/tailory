@@ -321,6 +321,7 @@ function Lines(props: { entry: Entry; change: EntryChange; idPrefix: string; pat
                 variant="quiet"
                 icon
                 size="small"
+                class="entry-lines__remove"
                 aria-label={`Remove bullet ${index() + 1}`}
                 onClick={() => remove(line().id)}
               >

@@ -15,6 +15,8 @@ import {
   fitApplication,
   fitResume,
   fitTrail,
+  type InlineEntry,
+  inlineEntries,
   type MeasurePages,
   normalizeResume,
   PDF_FONT_FAMILY,
@@ -277,6 +279,8 @@ export interface PreviewBlock {
   section: string;
   /** The entry's id, for a block inside one entry. */
   item?: string;
+  /** The id of a bullet, or of a list that prints as a line, such as an entry's courses. */
+  line?: string;
 }
 
 /** A resume printed for the editor's preview, with where each part of it starts. */
@@ -289,6 +293,8 @@ export interface PrintedPreview {
   margins: [number, number, number, number];
   /** Every block that prints part of the resume, in reading order. */
   blocks: PreviewBlock[];
+  /** The entries that share their lines with others, such as skills: found by their text. */
+  inline: InlineEntry[];
 }
 
 const A4: [number, number] = [595.28, 841.89];
@@ -302,7 +308,8 @@ export async function printProfilePreview(profile: ResumeSchema): Promise<Printe
   const { resume } = resolveApplication(profile, { excluded: [], rewordings: [] });
   if (!normalizeResume(resume).basics.name) return null;
   return printPreview(
-    buildPdfDocument(resume, DEFAULT_TEMPLATE_ID, { sectionOrder: profileSectionOrder(profile) })
+    buildPdfDocument(resume, DEFAULT_TEMPLATE_ID, { sectionOrder: profileSectionOrder(profile) }),
+    resume
   );
 }
 
@@ -337,7 +344,7 @@ export async function printApplicationPreview(
     fitStep: fitted.fit.step,
     sectionOrder: fitted.sectionOrder,
   });
-  return { preview: await printPreview(doc), page, canTighten };
+  return { preview: await printPreview(doc, fitted.resume), page, canTighten };
 }
 
 /**
@@ -352,7 +359,10 @@ export async function applicationFitTrail(
   return fitTrail({ ...printed, template, autoFit: true }, measurePages);
 }
 
-async function printPreview(doc: TDocumentDefinitions): Promise<PrintedPreview> {
+async function printPreview(
+  doc: TDocumentDefinitions,
+  resume: ResumeSchema
+): Promise<PrintedPreview> {
   // The measure lays out a copy first: pdfmake writes into the nodes it prints.
   const layout = await measurePages(doc);
   const pdf = await (await loadPdfMake()).createPdf(doc).getBuffer();
@@ -371,5 +381,6 @@ async function printPreview(doc: TDocumentDefinitions): Promise<PrintedPreview> 
         ? (margins as [number, number, number, number])
         : [40, 40, 40, 40],
     blocks,
+    inline: inlineEntries(resume),
   };
 }

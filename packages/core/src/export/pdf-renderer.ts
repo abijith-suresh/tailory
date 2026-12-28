@@ -1,6 +1,7 @@
 import type { Content, Margins, TDocumentDefinitions } from "pdfmake/interfaces";
 import type {
   ResumeEntryModel,
+  ResumeLineModel,
   ResumeRenderModel,
   ResumeSectionModel,
 } from "../templates/render-model.ts";
@@ -18,8 +19,8 @@ import { textWidth } from "./text-width.ts";
 export const PDF_FONT_FAMILY = "Roboto";
 
 /**
- * Marks nodes with the part of the resume they print: a section key, or `section/itemId` for one
- * entry. A node already marked keeps its own mark. `buildPdfDocument` turns the marks into block
+ * Marks nodes with the part of the resume they print: a section key, `section/itemId` for one entry,
+ * or `section/itemId/lineId` for a line under it. A node already marked keeps its own mark. `buildPdfDocument` turns the marks into block
  * ids, so the preview can find them.
  */
 function mark(nodes: Content[], anchor: string): Content[] {
@@ -40,16 +41,31 @@ const hasBody = (entry: ResumeEntryModel) =>
   Boolean(entry.body || entry.details?.length || entry.bullets?.length || entry.address);
 
 function renderEntryBody(
+  section: ResumeSectionModel,
   entry: ResumeEntryModel,
   bulletStyle: string,
   bodyStyle: string
 ): Content[] {
+  const markLines = (lines: ResumeLineModel[] | undefined, nodes: Content[]) =>
+    nodes.flatMap((node, index) => {
+      const lineId = lines?.[index]?.lineId;
+      return entry.itemId && lineId
+        ? mark([node], `${entryAnchor(section, entry)}/${lineId}`)
+        : [node];
+    });
   return [
     ...(entry.body ? [{ text: entry.body, style: bodyStyle } satisfies Content] : []),
-    ...(entry.details ?? []).map(
-      (detail) => ({ text: detail, style: bodyStyle }) satisfies Content
+    ...markLines(
+      entry.details,
+      (entry.details ?? []).map(({ text }) => ({ text, style: bodyStyle }) satisfies Content)
     ),
-    ...renderBulletLines(entry.bullets, { marker: "-", style: bulletStyle }),
+    ...markLines(
+      entry.bullets,
+      renderBulletLines(
+        entry.bullets?.map(({ text }) => text),
+        { marker: "-", style: bulletStyle }
+      )
+    ),
     ...(entry.address ? [{ ...entry.address, style: "link" } satisfies Content] : []),
     ...(entry.spacerAfter ? [space(entry.spacerAfter)] : []),
   ];
@@ -74,7 +90,7 @@ function renderMinimalSection(section: ResumeSectionModel, model: ResumeRenderMo
                 titleLink: entry.titleLink,
                 titleStyle: "entryTitle",
               }),
-              ...renderEntryBody(entry, "body", "body"),
+              ...renderEntryBody(section, entry, "body", "body"),
             ],
             entryAnchor(section, entry)
           )
@@ -127,7 +143,7 @@ function renderModernSection(section: ResumeSectionModel, model: ResumeRenderMod
                 titleLink: entry.titleLink,
                 titleStyle: "entryTitle",
               }),
-              ...renderEntryBody(entry, "bullet", "body"),
+              ...renderEntryBody(section, entry, "bullet", "body"),
             ],
             entryAnchor(section, entry)
           )
@@ -157,7 +173,7 @@ function renderCompactSection(section: ResumeSectionModel, model: ResumeRenderMo
                 // A project's name stays bold with or without roles beside it.
                 titleStyle: entry.subtitle || section.id === "projects" ? "company" : "body",
               }),
-              ...renderEntryBody(entry, "body", "body"),
+              ...renderEntryBody(section, entry, "body", "body"),
             ],
             entryAnchor(section, entry)
           )

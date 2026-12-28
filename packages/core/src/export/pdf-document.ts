@@ -15,7 +15,8 @@ export interface PdfDocumentOptions {
 
 /**
  * The id pdfmake reports a block by. A block that prints part of the resume carries where it
- * came from after an `@`: `basics`, a section key, or `section/itemId` for one entry.
+ * came from after an `@`: `basics`, a section key, `section/itemId` for one entry, or
+ * `section/itemId/lineId` for one line under it.
  */
 export const blockId = (index: number, anchor?: string) =>
   anchor ? `block-${index}@${anchor}` : `block-${index}`;
@@ -26,14 +27,16 @@ export interface BlockAnchor {
   section: string;
   /** The entry's id, for a block inside one entry. */
   item?: string;
+  /** The line's id, for a bullet or a list such as an entry's courses. */
+  line?: string;
 }
 
 /** The part of the resume a block id names, or null for a block that names none. */
 export function readBlockAnchor(id: string): BlockAnchor | null {
   const at = id.indexOf("@");
   if (at < 0) return null;
-  const [section = "", item] = id.slice(at + 1).split("/");
-  return item ? { section, item } : { section };
+  const [section = "", item, line] = id.slice(at + 1).split("/");
+  return { section, ...(item && { item }), ...(line && { line }) };
 }
 
 /**

@@ -8,6 +8,7 @@ import type {
   ResumeInterest,
   ResumeLanguage,
   ResumeLocation,
+  ResumeSchema,
   ResumeSkill,
 } from "../types/resume.ts";
 
@@ -245,44 +246,47 @@ export function renderBulletLines(
   }));
 }
 
-export function formatSkillsText(skills: ResumeSkill[] | undefined): string | undefined {
-  if (!skills || skills.length === 0) return undefined;
+const listedText = ({ name, keywords }: { name?: string; keywords?: string[] }) =>
+  joinDefined([name, keywords?.join(", ")], ": ");
 
-  const parts = skills
-    .map((skill) => joinDefined([skill.name, skill.keywords?.join(", ")], ": "))
-    .filter(Boolean) as string[];
+const languageText = ({ language, fluency }: ResumeLanguage) => {
+  const name = language.trim();
+  const level = fluency?.trim();
+  return name && level ? `${name} (${level})` : name || level;
+};
 
-  return parts.length > 0 ? parts.join(SEPARATOR) : undefined;
+/** Entries on one line, with bars between them. */
+const inline = <T>(entries: T[] | undefined, print: (entry: T) => string | undefined) =>
+  entries?.map(print).filter(Boolean).join(SEPARATOR) || undefined;
+
+export const formatSkillsText = (skills: ResumeSkill[] | undefined) => inline(skills, listedText);
+
+export const formatLanguagesText = (languages: ResumeLanguage[] | undefined) =>
+  inline(languages, languageText);
+
+export const formatInterestsText = (interests: ResumeInterest[] | undefined) =>
+  inline(interests, listedText);
+
+/** An entry of a section that prints its entries one after another in the same lines. */
+export interface InlineEntry {
+  section: "skills" | "languages" | "interests";
+  item: string;
+  text: string;
 }
 
-export function formatLanguagesText(languages: ResumeLanguage[] | undefined): string | undefined {
-  if (!languages || languages.length === 0) return undefined;
-
-  const parts = languages
-    .map((language) => {
-      const name = language.language.trim();
-      const fluency = language.fluency?.trim();
-
-      if (!name) {
-        return fluency;
-      }
-
-      return fluency ? `${name} (${fluency})` : name;
-    })
-    .filter(Boolean) as string[];
-
-  return parts.length > 0 ? parts.join(SEPARATOR) : undefined;
-}
-
-export function formatInterestsText(interests: ResumeInterest[] | undefined): string | undefined {
-  if (!interests || interests.length === 0) return undefined;
-
-  const parts = interests
-    .map((interest) => joinDefined([interest.name, interest.keywords?.join(", ")], ": "))
-    .filter(Boolean) as string[];
-
-  return parts.length > 0 ? parts.join(SEPARATOR) : undefined;
-}
+/** Those entries in the order they print, with the text of each, to find them on the page by. */
+export const inlineEntries = (resume: ResumeSchema): InlineEntry[] => {
+  const of = <T extends { id: string }>(
+    section: InlineEntry["section"],
+    entries: T[] | undefined,
+    print: (entry: T) => string | undefined
+  ) => (entries ?? []).map((entry) => ({ section, item: entry.id, text: print(entry) ?? "" }));
+  return [
+    ...of("skills", resume.skills, listedText),
+    ...of("languages", resume.languages, languageText),
+    ...of("interests", resume.interests, listedText),
+  ].filter(({ text }) => text);
+};
 
 export function getContentWidth(pageMargins: PdfMargin): number {
   return A4_PAGE_WIDTH - pageMargins[0] - pageMargins[2];

@@ -67,8 +67,8 @@
     white-space: pre-wrap;
   }
 
-  .tailor-job__description .textarea {
-    min-height: 12rem;
+  .tailor-job__description {
+    --textarea-min: 12rem;
   }
 
   /* ── Keep ticks ───────────────────────────────────────────────────── */
@@ -234,7 +234,6 @@
 
   .reword__input {
     min-height: var(--control-height);
-    resize: none;
   }
 
   .reword__meta {
@@ -333,13 +332,6 @@
     font-weight: var(--weight-bold);
   }
 
-  .fit-bar__pages .segmented__option {
-    min-width: var(--control-height-small);
-    justify-content: center;
-    padding-inline: var(--space-2);
-    font-variant-numeric: tabular-nums;
-  }
-
   .fit-readout {
     display: inline-flex;
     align-items: center;
@@ -375,84 +367,6 @@
     color: var(--color-fits);
   }
 
-  /* ── The cut line on the page ─────────────────────────────────────── */
-
-  .tailor-cut {
-    position: absolute;
-    left: 0;
-    right: 0;
-    height: 0;
-    border-top: 2px dashed var(--paper-cut);
-    pointer-events: none;
-  }
-
-  /* The overflow below the cut, hatched like offcut cloth. */
-  .tailor-cut--over::before {
-    content: "";
-    position: absolute;
-    inset: 0 0 auto;
-    height: 40rem;
-    max-height: var(--offcut, 100vh);
-    background: repeating-linear-gradient(
-      -45deg,
-      color-mix(in srgb, var(--paper-cut) 9%, transparent) 0 6px,
-      transparent 6px 12px
-    );
-  }
-
-  .preview__page:has(> .tailor-cut--over) {
-    overflow: hidden;
-  }
-
-  .tailor-offcut {
-    position: absolute;
-    inset: 0;
-    background: repeating-linear-gradient(
-      -45deg,
-      color-mix(in srgb, var(--paper-cut) 9%, transparent) 0 6px,
-      transparent 6px 12px
-    );
-    pointer-events: none;
-  }
-
-  .tailor-cut__label {
-    position: absolute;
-    /* In sight in Close up too, which cuts off the side of the page. */
-    left: calc(var(--page-shift, 0px) + var(--space-3));
-    /* In the page's bottom margin, off the text. */
-    top: 0;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    height: 1.25rem;
-    padding-inline: var(--space-2);
-    border-radius: var(--radius-round);
-    background: var(--paper-cut);
-    color: var(--paper);
-    font: var(--type-note);
-    font-weight: var(--weight-bold);
-    white-space: nowrap;
-  }
-
-  .tailor-cut__label svg {
-    width: 0.8125rem;
-    height: 0.8125rem;
-  }
-
-  /* After a fit: the cut line becomes a solid green seam, drawn across from the left. */
-  .tailor-cut--fits {
-    border-top-style: solid;
-    border-top-color: var(--paper-fits);
-    transform-origin: left center;
-    animation: tailor-seam var(--duration-settle) var(--ease-out) both;
-  }
-
-  @keyframes tailor-seam {
-    from {
-      scale: 0 1;
-    }
-  }
-
   @media (max-width: 45rem) {
     .tailor-tick__label,
     .tailor-line__text,
@@ -468,18 +382,8 @@
       flex: 0 1 auto;
     }
 
-    .fit-bar__pages .segmented__option {
-      width: var(--control-height);
-      min-width: 1.75rem;
-      padding-inline: 0;
-    }
-
     .fit-bar__fit {
       min-width: var(--control-height);
-    }
-
-    .tailor .preview__zoom {
-      display: none;
     }
   }
 

@@ -15,6 +15,8 @@ type LinkFieldProps = Omit<
   /** What else is wrong. The field checks by itself that it holds an address, once it is left. */
   error?: string;
   optional?: boolean;
+  /** The label is for screen readers only. */
+  labelHidden?: boolean;
 };
 
 /**
@@ -22,7 +24,17 @@ type LinkFieldProps = Omit<
  * don't know shows Website. The name is read out with the field.
  */
 export function LinkField(props: LinkFieldProps) {
-  const rest = omit(props, "label", "value", "onInput", "error", "optional", "id", "class");
+  const rest = omit(
+    props,
+    "label",
+    "value",
+    "onInput",
+    "error",
+    "optional",
+    "id",
+    "class",
+    "labelHidden"
+  );
   const ids = fieldIds(props);
   const siteId = `${ids.id}-site`;
   // From the value the caller holds, so undo, reload and import move the name with the text.
@@ -34,7 +46,12 @@ export function LinkField(props: LinkFieldProps) {
 
   return (
     <div class={props.class ? `field ${props.class}` : "field"}>
-      <FieldHead for={ids.id} label={props.label} optional={props.optional} />
+      <FieldHead
+        for={ids.id}
+        label={props.label}
+        optional={props.optional}
+        hidden={props.labelHidden}
+      />
       <div
         class="link-input"
         data-invalid={error() ? "" : undefined}

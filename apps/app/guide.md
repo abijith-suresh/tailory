@@ -196,8 +196,14 @@ npm run test:smoke:global --workspace tailory  # pack, install -g into a temp pr
 - `src/server/tools.ts` runs the commands for the profile and the applications.
 - `src/server/render.ts` fits, prints and exports resumes with pdfmake, bundled into the build. The
   installed package has no dependencies.
-- Profile and Tailor share one section editor (`src/components/editor/SectionEditor.tsx`). The
-  preview is the same PDF a download gives, drawn with pdf.js.
+- Profile and Tailor share one section editor (`src/components/editor/SectionEditor.tsx`).
+- Profile, Tailor and an application show the resume with one component
+  (`src/components/resume/Resume.tsx`): the same PDF a download gives, drawn with pdf.js. The
+  server says where each section, entry and bullet starts (`print-map.ts`), so a click on the page
+  opens that part in the form. The form is what the keyboard uses, so nothing on the pages is a tab
+  stop. The agents' marks (`MarkLayer.tsx`) are a layer passed to `Resume`; a click on one is the
+  mark's. Pages that print the same keep their canvas, and only what the person edits here may
+  scroll them.
 
 Every page has the same frame: the header with its two tabs and the gear for Settings, then one to
 three panes (`src/styles/layout.css`). A pane, a page or a dialog starts with a `Bar`
@@ -214,7 +220,9 @@ file per concern, pulled in by `src/styles/index.css`. Every colour, text style,
 control height, duration and curve is a token in `tokens.css`; the colours match the website's.
 Controls are 36 px or 28 px, and 44 px under 45rem or on a touch screen. The bar's height, the
 gutter and the widths of the columns are tokens too. The layout changes at 45rem (phone) and 64rem
-(panes side by side) and nowhere else. `src/styles/styles.test.ts` holds the stylesheets to this.
+(panes side by side) and nowhere else. A file in `screens/` can place a shared component but not
+restyle it: a class that `components/` or `layout.css` defines is styled there and nowhere else.
+`src/styles/styles.test.ts` holds the stylesheets to this.
 With `prefers-reduced-motion`, the tokens drop movement and keep short fades. Pages swap at once;
 motion is for feedback inside a page (`src/lib/motion.ts`, `src/lib/toast.ts`).
 
