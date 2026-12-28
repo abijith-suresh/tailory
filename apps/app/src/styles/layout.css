@@ -165,19 +165,4 @@
   .form-error:empty {
     display: none;
   }
-
-  .divider {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    color: var(--color-fg-subtle);
-    font: var(--type-note);
-  }
-
-  .divider::before,
-  .divider::after {
-    content: "";
-    flex: 1;
-    border-top: 1px solid var(--color-line);
-  }
 }

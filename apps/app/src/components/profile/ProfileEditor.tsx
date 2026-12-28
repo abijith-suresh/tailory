@@ -24,7 +24,9 @@ import {
   type SentImport,
   sentImport,
   setSentImport,
+  setStartByHand,
   setUncheckedImport,
+  startByHand,
   uncheckedImport,
 } from "../../lib/import/sent";
 import { check, stopped, wrote } from "../../lib/live";
@@ -42,7 +44,6 @@ import {
 import type { ImportResult, ProfileState, SaveResult } from "../../server/profile-page";
 import type { PrintedPreview } from "../../server/render";
 import { undoLoggedChange } from "../../server/review-functions";
-import { AgentMessage } from "../AgentMessage";
 import { Bar } from "../Bar";
 import { Button } from "../Button";
 import { ConflictDialog, createConflict } from "../ConflictDialog";
@@ -124,7 +125,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
   const [status, setStatus] = createSignal<AutosaveStatus>("saved");
   const [busy, setBusy] = createSignal(false);
   const [importing, setImporting] = createSignal(false);
-  const [byHand, setByHand] = createSignal(false);
+  const [byHand, setByHand] = createSignal(untrack(startByHand));
   const [open, setOpen] = createSignal<string | null>(null);
   const [landed, setLanded] = createSignal<string | null>(null);
   /** What is open was clicked on the page, which stays where it is. */
@@ -135,6 +136,29 @@ export function ProfileEditor(props: { state: ProfileState }) {
   const unstarted = () => isUnstarted({ resume, review: waiting() });
   const conflict = createConflict<ProfileConflict>();
   const [params, setParams] = useSearchParams<{ sec?: string }>();
+  let importButton: HTMLButtonElement | undefined;
+
+  /** Where typing starts in an empty profile. */
+  const focusName = () =>
+    requestAnimationFrame(() =>
+      (
+        document.querySelector<HTMLElement>('[data-path="resume/basics/name"]') ??
+        document.getElementById("pane-title")
+      )?.focus()
+    );
+  /** After an import: the button or dialog that had focus is gone. */
+  const focusTitle = () =>
+    requestAnimationFrame(() => {
+      if (focusIsAdrift()) document.getElementById("pane-title")?.focus();
+    });
+
+  // An empty profile starts on the first thing to do.
+  onSettled(() => {
+    if (untrack(startByHand)) {
+      setStartByHand(false);
+      focusName();
+    } else if (untrack(unstarted)) importButton?.focus();
+  });
 
   // The profile the server has, as this page last saw it. Saves send it so the server can tell
   // when someone else changed the profile meanwhile.
@@ -389,7 +413,9 @@ export function ProfileEditor(props: { state: ProfileState }) {
       wrote();
       if (result.ok) show(result);
       else if (result.reason === "taken") showUnder(await getProfileState());
-      return finishImport(preview, result, replaces);
+      const done = finishImport(preview, result, replaces);
+      if (done) focusTitle();
+      return done;
     } catch {
       toast("Couldn’t import that file. Try again.", { tone: "error" });
       return false;
@@ -401,10 +427,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
     setSentImport(null);
     wrote();
     await getProfileState().then(showUnder, () => {});
-    if (!finishImport(preview, result)) return;
-    requestAnimationFrame(() => {
-      if (focusIsAdrift()) document.getElementById("pane-title")?.focus();
-    });
+    if (finishImport(preview, result)) focusTitle();
   };
   createEffect(sentImport, (sent) => {
     if (sent) void land(sent);
@@ -532,19 +555,26 @@ export function ProfileEditor(props: { state: ProfileState }) {
               <p class="profile-start__text">
                 Your profile is your whole career. Each application takes what it needs from it.
               </p>
-              <Button variant="primary" onClick={() => setImporting(true)}>
-                <Icon name="upload" />
-                Import a resume
-              </Button>
-              <div class="divider">or ask your agent</div>
-              <AgentMessage />
-              <Button
-                variant="quiet"
-                class="profile-start__by-hand"
-                onClick={() => setByHand(true)}
-              >
-                Fill it in by hand
-              </Button>
+              <div class="profile-start__actions">
+                <Button
+                  ref={(element: HTMLButtonElement) => {
+                    importButton = element;
+                  }}
+                  variant="primary"
+                  onClick={() => setImporting(true)}
+                >
+                  <Icon name="upload" />
+                  Import a resume
+                </Button>
+                <Button
+                  onClick={() => {
+                    setByHand(true);
+                    focusName();
+                  }}
+                >
+                  Fill it in by hand
+                </Button>
+              </div>
             </div>
           </>
         }

@@ -1,4 +1,4 @@
-import { createMemo, Loading, Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 
 import { Segmented } from "../../components/Segmented";
 import { stopped } from "../../lib/live";
@@ -18,27 +18,30 @@ export default function General() {
     return getVersion().catch(() => last ?? "");
   });
   return (
-    <div class="settings-rows">
-      <div class="settings-row">
-        <div class="settings-row__text">
-          <span class="settings-row__name" id="theme-label">
-            Theme
-          </span>
+    <section class="settings__group" aria-labelledby="settings-general">
+      <h2 class="settings__heading" id="settings-general">
+        General
+      </h2>
+      <div class="settings-rows">
+        <div class="settings-row">
+          <div class="settings-row__text">
+            <span class="settings-row__name" id="theme-label">
+              Theme
+            </span>
+          </div>
+          <Segmented label="Theme" options={OPTIONS} value={theme()} onChange={setTheme} />
         </div>
-        <Segmented label="Theme" options={OPTIONS} value={theme()} onChange={setTheme} />
-      </div>
-      <Loading>
         <Show when={version()}>
           <div class="settings-row">
             <div class="settings-row__text">
               <span class="settings-row__name">Version</span>
             </div>
-            <code class="settings-version" translate="no">
+            <span class="settings-version" translate="no">
               {version()}
-            </code>
+            </span>
           </div>
         </Show>
-      </Loading>
-    </div>
+      </div>
+    </section>
   );
 }

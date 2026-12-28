@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { localCommand } from "../shared/agent-prompt";
+import { localCommand } from "../shared/local-command";
 import { build, version } from "../shared/runtime";
 import { getDb } from "./state";
 

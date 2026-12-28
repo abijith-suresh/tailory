@@ -18,7 +18,7 @@ const presence: StartMiddleware = (event, next) =>
 const downloads: StartMiddleware = (event, next) =>
   pathOf(event.request).startsWith(DOWNLOAD_PATH) ? handleDownload(event.request) : next();
 
-/** The file a person picked in Settings › Data; see src/server/restore.ts. */
+/** The file a person picked in Settings; see src/server/restore.ts. */
 const restores: StartMiddleware = (event, next) =>
   pathOf(event.request) === RESTORE_PATH ? handleRestore(event.request) : next();
 

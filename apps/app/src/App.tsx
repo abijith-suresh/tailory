@@ -27,6 +27,7 @@ const Router = createRouter({
     { path: "/applications/:id/tailor", component: Tailor },
     { path: "/profile", component: Profile },
     {
+      // `page` is an old address: Settings had three pages.
       path: "/settings/:page?",
       component: Settings,
       matchFilters: { page: ["general", "agents", "data"] },

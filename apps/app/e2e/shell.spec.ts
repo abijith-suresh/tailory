@@ -134,14 +134,8 @@ test("moving between every page leaves nothing behind", async ({ page }, info) =
   await clickNav(page, "Profile");
   await expectSettled(page, PROFILE, "Shell check");
 
-  // Between the Settings pages, which keep the one Settings heading.
   await clickNav(page, "Settings");
   await expectSettled(page, SETTINGS, "Profile");
-  for (const name of ["Agents", "Data", "General"]) {
-    await page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name }).click();
-    await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
-    await expectSettled(page, SETTINGS);
-  }
   await expect(
     page.getByRole("navigation", { name: "Main" }).locator('a[aria-current="page"]')
   ).toHaveAttribute("href", "/settings");
@@ -169,9 +163,7 @@ test("a dialog closes with Escape, keeps Tab inside, and gives focus back", asyn
 for (const [name, path] of [
   ["applications", "/"],
   ["profile", "/profile"],
-  ["settings", "/settings/general"],
-  ["agents", "/settings/agents"],
-  ["data", "/settings/data"],
+  ["settings", "/settings"],
 ] as const) {
   test(`screenshot: ${name}`, async ({ page }, info) => {
     await page.goto(path);

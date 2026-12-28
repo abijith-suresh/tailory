@@ -1,5 +1,5 @@
 /*
- * The list in the side pane (the section editor and Settings). The current item has the neutral
+ * The list in the side pane (the section editor). The current item has the neutral
  * tint and a 2px cobalt bar on its left edge; the header nav marks it with a bar underneath.
  */
 @layer components {
@@ -43,7 +43,6 @@
   }
 
   /* The current row's tint is its mark, which slides. */
-  .sidenav__link[aria-current="page"],
   .sidenav__link[aria-current="true"] {
     background: none;
     color: var(--color-fg);
@@ -80,7 +79,6 @@
 
   /* On the tint, the faint ink would fall below 4.5:1. */
   .sidenav__link:hover .sidenav__count,
-  .sidenav__link[aria-current="page"] .sidenav__count,
   .sidenav__link[aria-current="true"] .sidenav__count {
     color: var(--color-fg-muted);
   }

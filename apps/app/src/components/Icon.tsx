@@ -4,6 +4,7 @@ export type IconName =
   | "plus"
   | "close"
   | "check"
+  | "copy"
   | "chevron-down"
   | "search"
   | "filter"
@@ -45,6 +46,10 @@ export function Icon(props: { name: IconName; class?: string }) {
         </Match>
         <Match when={props.name === "check"}>
           <path d="m3.5 8.5 3 3 6-7" />
+        </Match>
+        <Match when={props.name === "copy"}>
+          <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />
+          <path d="M10.5 3.5v-.25c0-.4-.35-.75-.75-.75H3.25c-.4 0-.75.35-.75.75v6.5c0 .4.35.75.75.75h.25" />
         </Match>
         <Match when={props.name === "chevron-down"}>
           <path d="m4 6 4 4 4-4" />

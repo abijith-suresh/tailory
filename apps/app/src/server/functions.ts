@@ -44,7 +44,7 @@ export async function getDownloadUrl(id: string, format: "pdf" | "json") {
   });
 }
 
-// ── Settings › Data ──────────────────────────────────────────────────────────────────────────
+// ── Settings ─────────────────────────────────────────────────────────────────────────────────
 
 /** The profile and every application, as one JSON file to save. */
 export async function exportAllData() {

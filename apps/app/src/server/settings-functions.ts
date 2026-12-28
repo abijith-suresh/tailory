@@ -3,17 +3,11 @@
 // Server functions for Settings and the first-run screen.
 
 import type { ExportSummary } from "../lib/restore";
-import { agentPrompt, localCommand } from "../shared/agent-prompt";
 import { version } from "../shared/runtime";
 import { holdsNothing, listApplications, readReplaced } from "./data";
 import { summarizeExport } from "./restore";
 import { isEmptyInstall } from "./settings";
 import { asUser, getConfig, getDb } from "./state";
-
-/** The message to give an agent, naming the command that runs this version of Tailory. */
-export async function getAgentPrompt(): Promise<string> {
-  return agentPrompt(localCommand(process.env, version));
-}
 
 /** The version that is running, in full. */
 export async function getVersion(): Promise<string> {
@@ -30,7 +24,7 @@ export type DataInfo = {
 };
 
 /**
- * What Settings › Data shows: the data folder, how many applications erasing removes, and what
+ * What Settings shows of the data: the data folder, how many applications erasing removes, and what
  * undoing a restore brings back.
  */
 export async function getDataInfo(): Promise<DataInfo> {

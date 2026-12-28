@@ -28,9 +28,9 @@ export async function openImport(page: Page) {
 
 export const FIRST_RUN = "Let’s get your resume in";
 
-/** Erases everything through Settings › Data, the way a person would. */
+/** Erases everything through Settings, the way a person would. */
 export async function eraseAll(page: Page) {
-  await page.goto("/settings/data");
+  await page.goto("/settings");
   await page.getByRole("button", { name: "Erase all data…" }).click();
   const dialog = page.getByRole("dialog", { name: "Erase all data?" });
   await dialog.getByLabel("Type erase to confirm").fill("erase");

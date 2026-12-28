@@ -115,18 +115,19 @@ describe("Segmented, Switch and SideNav", () => {
   it("marks the current side-nav item, and only it", () => {
     const doc = renderHtml(() => (
       <SideNav
-        label="Settings"
-        current="agents"
+        label="Profile sections"
+        current="work"
+        onSelect={() => {}}
         items={[
-          { key: "general", href: "#general", label: "General" },
-          { key: "agents", href: "#agents", label: "Agents", count: 2 },
+          { key: "basics", href: "#basics", label: "Basics" },
+          { key: "work", href: "#work", label: "Experience", count: 2 },
         ]}
       />
     ));
-    expect(doc.querySelector("nav")?.getAttribute("aria-label")).toBe("Settings");
+    expect(doc.querySelector("nav")?.getAttribute("aria-label")).toBe("Profile sections");
     expect([...doc.querySelectorAll("a")].map((a) => a.getAttribute("aria-current"))).toEqual([
       "false",
-      "page",
+      "true",
     ]);
   });
 });

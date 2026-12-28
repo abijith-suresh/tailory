@@ -50,7 +50,7 @@
     margin-top: calc((var(--control-height) - var(--control-height-small)) / 2);
   }
 
-  /* An empty profile: import, ask an agent, or fill it in by hand. */
+  /* An empty profile: import, or fill it in by hand. */
   .profile-start {
     display: grid;
     gap: var(--space-6);
@@ -58,17 +58,14 @@
     max-width: calc(35rem + var(--gutter) * 2);
   }
 
-  .profile-start > :not(.button) {
-    width: 100%;
-  }
-
-  /* A button without a border starts where the text above it does. */
-  .profile-start__by-hand {
-    margin-left: calc(var(--space-3) * -1);
-  }
-
   .profile-start__text {
     color: var(--color-fg-muted);
+  }
+
+  .profile-start__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
   }
 
   /* Import: drop a file, see what was found, confirm. */

@@ -1,13 +1,24 @@
-/* Settings (/settings/*): the pages beside the list of them. */
+/* Settings (/settings): one page of named groups of rows. */
 
 @layer screens {
   .settings {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: var(--space-8);
     max-width: calc(42.5rem + var(--gutter) * 2);
   }
 
-  .settings__text {
-    margin-bottom: var(--space-3);
+  .settings__group {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+
+  .settings__heading {
     color: var(--color-fg-muted);
+    font: var(--type-ui);
+    letter-spacing: 0;
   }
 
   /* A card of rows: a name and a line about it, with its control at the end. */
@@ -27,6 +38,15 @@
 
   .settings-rows > * + * {
     border-top: 1px solid var(--color-line);
+  }
+
+  /* The folder's box takes the line under its name. */
+  .settings-row--path > * {
+    flex-basis: 100%;
+  }
+
+  .settings-row--path {
+    row-gap: var(--space-2);
   }
 
   .settings-row__text {
@@ -55,22 +75,6 @@
     overflow-wrap: anywhere;
     color: var(--color-fg-muted);
     font: var(--type-ui);
-    font-family: var(--font-mono);
-  }
-
-  .settings-path {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-width: 0;
-    margin-top: var(--space-1);
-  }
-
-  .settings-path code {
-    min-width: 0;
-    overflow-wrap: anywhere;
-    font: var(--type-ui);
-    font-family: var(--font-mono);
   }
 
   .confirm-dialog__text {

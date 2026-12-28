@@ -168,7 +168,10 @@ try {
   check(!first.warnings.includes("Warning"), `starting printed a warning:\n${first.warnings}`);
   const homePage = await get(first.url);
   check(homePage.status === 200, `GET / answered ${homePage.status}`);
-  check(homePage.body.includes("Ask your agent"), "GET / is missing the first-run screen");
+  check(
+    homePage.body.includes("Let’s get your resume in"),
+    "GET / is missing the first-run screen"
+  );
   // Nothing but the app: no sign-in, OAuth, MCP or health endpoints.
   for (const target of [
     "/no-such-page",

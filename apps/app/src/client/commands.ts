@@ -20,7 +20,6 @@ import {
   PRESENCE_PATH,
   type Reply,
 } from "../protocol";
-import { localCommand } from "../shared/agent-prompt";
 import {
   COMMAND_NAMES,
   type CommandName,
@@ -29,6 +28,7 @@ import {
   type ServerCommand,
   whenUnsure,
 } from "../shared/commands";
+import { localCommand } from "../shared/local-command";
 import {
   build,
   type Config,

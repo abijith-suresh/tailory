@@ -13,3 +13,6 @@ export const [sentImport, setSentImport] = createSignal<SentImport | null>(null)
 
 /** A file the first-run screen read and didn't send: the Profile page's dialog checks it first. */
 export const [uncheckedImport, setUncheckedImport] = createSignal<ImportPreview | null>(null);
+
+/** "Fill it in by hand" was chosen on the first-run screen: the Profile page starts with its form. */
+export const [startByHand, setStartByHand] = createSignal(false);

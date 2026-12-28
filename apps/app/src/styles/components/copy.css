@@ -1,16 +1,11 @@
-/* Things to copy: copy buttons and code blocks. */
+/* Text to copy: a box with the text and its button (components/Copyable.tsx). */
 
 @layer components {
-  .copy-button {
-    flex: none;
-    height: var(--control-height-small);
-    padding-inline: var(--space-3);
-  }
-
-  .code-block {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-2);
+  .copyable {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--space-2);
     min-width: 0;
     border: 1px solid var(--color-line);
     border-radius: var(--radius-md);
@@ -18,19 +13,42 @@
     padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
   }
 
-  /* Holds a code block's place while its text loads: the box shows, the text doesn't. */
-  .code-block--wait > * {
-    visibility: hidden;
-  }
-
-  .code-block__pre {
-    flex: 1;
+  .copyable__text {
     min-width: 0;
-    margin: 0;
     padding-block: var(--space-1);
     font: var(--type-ui);
     font-family: var(--font-mono);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+
+  /* One cell for both words, so the button is as wide as the longer one. */
+  .copyable__words {
+    display: grid;
+    justify-items: center;
+  }
+
+  .copyable__words > * {
+    grid-area: 1 / 1;
+  }
+
+  .copyable__words > :last-child,
+  .copyable__words[data-copied] > :first-child {
+    visibility: hidden;
+  }
+
+  .copyable__words[data-copied] > :last-child {
+    visibility: visible;
+  }
+
+  .copyable__failed {
+    grid-column: 1 / -1;
+    padding-bottom: var(--space-1);
+    color: var(--color-danger);
+    font: var(--type-ui);
+  }
+
+  .copyable__failed:empty {
+    display: none;
   }
 }

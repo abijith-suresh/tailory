@@ -3,7 +3,7 @@ import { createEffect, For, onSettled, Show } from "solid-js";
 import { arrive, createGlide } from "../lib/motion";
 
 export type SideNavItem = {
-  /** Which item it is: `work`, or `general`. */
+  /** Which item it is: `work`, or `basics`. */
   key: string;
   href: string;
   label: string;
@@ -14,22 +14,19 @@ export type SideNavItem = {
 };
 
 type SideNavProps = {
-  /** Names the landmark: "Profile sections", "Settings". */
+  /** Names the landmark: "Profile sections". */
   label: string;
   items: readonly SideNavItem[];
   /** The key of the current item. */
   current: string;
-  /**
-   * For items that change what this page shows instead of going to another: the link is taken
-   * over and this is called.
-   */
-  onSelect?: (key: string) => void;
+  /** An item changes what this page shows, so its link is taken over and this is called. */
+  onSelect: (key: string) => void;
   class?: string;
   listClass?: string;
 };
 
 /**
- * The left navigation of the section editor and Settings. The current item has the neutral tint
+ * The left navigation of the section editor. The current item has the neutral tint
  * and a cobalt bar, which slide to the next; on phones it becomes a row of chips that scrolls
  * sideways. Each row carries its `data-flip-key`, so a list that re-orders can slide them.
  */
@@ -82,11 +79,8 @@ export function SideNav(props: SideNavProps) {
               <a
                 class="sidenav__link"
                 href={item().href}
-                aria-current={
-                  item().key !== props.current ? "false" : props.onSelect ? "true" : "page"
-                }
+                aria-current={item().key === props.current ? "true" : "false"}
                 onClick={(event) => {
-                  if (!props.onSelect) return;
                   event.preventDefault();
                   props.onSelect(item().key);
                 }}

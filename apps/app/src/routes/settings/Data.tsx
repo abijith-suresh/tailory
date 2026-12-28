@@ -1,17 +1,16 @@
-import { createSignal, Loading, Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 
 import { Button } from "../../components/Button";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { CopyButton } from "../../components/CopyButton";
+import { Copyable } from "../../components/Copyable";
 import { describeCopy, type Replacement, RestoreDialog } from "../../components/RestoreDialog";
-import { RowsSkeleton } from "../../components/Skeleton";
 import { fullTime } from "../../lib/applications";
 import { live } from "../../lib/live";
 import { MAX_EXPORT_BYTES, RESTORE_PATH, type RestoreReply, TOO_LARGE } from "../../lib/restore";
 import { plural } from "../../lib/review";
 import { toast } from "../../lib/toast";
 import { eraseAllData, exportAllData, undoLastRestore } from "../../server/functions";
-import { getDataInfo } from "../../server/settings-functions";
+import { type DataInfo, getDataInfo } from "../../server/settings-functions";
 
 /** Saves `data` as a JSON file through the browser's download. */
 export function saveJson(fileName: string, data: unknown) {
@@ -43,7 +42,23 @@ async function send(file: File, query: string): Promise<RestoreReply> {
 const reload = () => window.location.reload();
 
 export default function Data() {
-  const [info, askAgain] = live(() => "", getDataInfo);
+  let last: DataInfo | null = null;
+  // While Tailory isn't running the rest of the page still works, and these rows come once it does.
+  const [info, askAgain] = live(
+    () => "",
+    () =>
+      getDataInfo().then(
+        (next) => {
+          last = next;
+          return next;
+        },
+        (error) => {
+          // What fetch throws when nothing answers.
+          if (!(error instanceof TypeError)) throw error;
+          return last;
+        }
+      )
+  );
   const [exporting, setExporting] = createSignal(false);
   const [erasing, setErasing] = createSignal(false);
   const [reading, setReading] = createSignal(false);
@@ -129,121 +144,135 @@ export default function Data() {
     window.location.assign("/");
   };
 
-  const what = () => {
-    const count = info().applications;
-    return count === 0 ? "your profile" : `your profile and ${plural(count, "application")}`;
-  };
+  const what = (count: number) =>
+    count === 0 ? "your profile" : `your profile and ${plural(count, "application")}`;
 
   return (
-    <Loading fallback={<RowsSkeleton />}>
-      <div class="settings-rows">
-        <div class="settings-row">
-          <div class="settings-row__text">
-            <span class="settings-row__name">Stored on this computer</span>
-            <span class="settings-path">
-              <code translate="no">{info().folder}</code>
-              <CopyButton text={info().folder} label="Copy the folder path" />
-            </span>
-          </div>
-        </div>
-        <div class="settings-row">
-          <div class="settings-row__text">
-            <span class="settings-row__name">Export everything</span>
-            <span class="settings-row__desc">
-              Your profile, applications and recent changes, including deleted text, in one JSON
-              file.
-            </span>
-          </div>
-          <Button busy={exporting()} onClick={() => void exportEverything()}>
-            Export
-          </Button>
-        </div>
-        <div class="settings-row">
-          <div class="settings-row__text">
-            <span class="settings-row__name">Restore from an export</span>
-            <span class="settings-row__desc">Replaces what’s here with a file you exported.</span>
-          </div>
-          <Button busy={reading()} onClick={() => picker?.click()}>
-            Restore…
-          </Button>
-          <input
-            ref={(element) => {
-              picker = element;
-            }}
-            type="file"
-            accept=".json,application/json"
-            aria-label="Export file"
-            hidden
-            onChange={(event) => {
-              const [file] = event.currentTarget.files ?? [];
-              // Picking the same file again is a new pick.
-              event.currentTarget.value = "";
-              if (file) void pick(file);
-            }}
-          />
-        </div>
-        <Show when={info().replaced}>
-          {(replaced) => (
-            <div class="settings-row">
+    <Show when={info()}>
+      {(info) => (
+        <>
+          <section class="settings__group" aria-labelledby="settings-data">
+            <h2 class="settings__heading" id="settings-data">
+              Data
+            </h2>
+            <div class="settings-rows">
+              <div class="settings-row settings-row--path">
+                <span class="settings-row__name">Stored on this computer</span>
+                <Copyable text={info().folder} name="the folder path" />
+              </div>
+              <div class="settings-row">
+                <div class="settings-row__text">
+                  <span class="settings-row__name">Export everything</span>
+                  <span class="settings-row__desc">
+                    Your profile, applications and recent changes, including deleted text, in one
+                    JSON file.
+                  </span>
+                </div>
+                <Button busy={exporting()} onClick={() => void exportEverything()}>
+                  Export
+                </Button>
+              </div>
+              <div class="settings-row">
+                <div class="settings-row__text">
+                  <span class="settings-row__name">Restore from an export</span>
+                  <span class="settings-row__desc">
+                    Replaces what’s here with a file you exported.
+                  </span>
+                </div>
+                <Button busy={reading()} onClick={() => picker?.click()}>
+                  Restore…
+                </Button>
+                <input
+                  ref={(element) => {
+                    picker = element;
+                  }}
+                  type="file"
+                  accept=".json,application/json"
+                  aria-label="Export file"
+                  hidden
+                  onChange={(event) => {
+                    const [file] = event.currentTarget.files ?? [];
+                    // Picking the same file again is a new pick.
+                    event.currentTarget.value = "";
+                    if (file) void pick(file);
+                  }}
+                />
+              </div>
+              <Show when={info().replaced}>
+                {(replaced) => (
+                  <div class="settings-row">
+                    <div class="settings-row__text">
+                      <span class="settings-row__name">Undo the last restore</span>
+                      <span class="settings-row__desc">
+                        Brings back what was here until {fullTime(replaced().exportedAt)}.
+                      </span>
+                    </div>
+                    <Button
+                      onClick={() => {
+                        // The copy shown: `replaced()` may be another one by the time they confirm.
+                        const summary = replaced();
+                        ask({
+                          title: "Undo the last restore?",
+                          action: "Undo restore",
+                          summary,
+                          undo: info().empty ? null : "here",
+                          drops: null,
+                          timed: "Here until",
+                          run: () => undo(summary.exportedAt),
+                        });
+                      }}
+                    >
+                      Undo…
+                    </Button>
+                  </div>
+                )}
+              </Show>
+            </div>
+          </section>
+          {/* What can't be undone comes last, and apart. */}
+          <div class="settings-rows">
+            <div class="settings-row settings-row--danger">
               <div class="settings-row__text">
-                <span class="settings-row__name">Undo the last restore</span>
+                <span class="settings-row__name">Erase all data</span>
                 <span class="settings-row__desc">
-                  Brings back what was here until {fullTime(replaced().exportedAt)}.
+                  Deletes your profile and applications from this computer.
                 </span>
               </div>
-              <Button
-                onClick={() => {
-                  // The copy shown: `replaced()` may be another one by the time they confirm.
-                  const summary = replaced();
-                  ask({
-                    title: "Undo the last restore?",
-                    action: "Undo restore",
-                    summary,
-                    undo: info().empty ? null : "here",
-                    drops: null,
-                    timed: "Here until",
-                    run: () => undo(summary.exportedAt),
-                  });
-                }}
-              >
-                Undo…
+              <Button variant="danger" onClick={() => setErasing(true)}>
+                Erase all data…
               </Button>
             </div>
-          )}
-        </Show>
-        <div class="settings-row settings-row--danger">
-          <div class="settings-row__text">
-            <span class="settings-row__name">Erase all data</span>
-            <span class="settings-row__desc">
-              Deletes your profile and applications from this computer.
-            </span>
           </div>
-          <Button variant="danger" onClick={() => setErasing(true)}>
-            Erase all data…
-          </Button>
-        </div>
-      </div>
 
-      <ConfirmDialog
-        open={erasing()}
-        onClose={() => setErasing(false)}
-        title="Erase all data?"
-        word="erase"
-        action="Erase all data"
-        onConfirm={erase}
-      >
-        <p>This deletes {what()} for good. Export first if you might want them back.</p>
-        <Show when={info().replaced}>
-          {(replaced) => (
+          <ConfirmDialog
+            open={erasing()}
+            onClose={() => setErasing(false)}
+            title="Erase all data?"
+            word="erase"
+            action="Erase all data"
+            onConfirm={erase}
+          >
             <p>
-              The copy Undo holds goes too, and an export doesn’t include it:{" "}
-              {describeCopy(replaced())}.
+              This deletes {what(info().applications)} for good. Export first if you might want them
+              back.
             </p>
-          )}
-        </Show>
-      </ConfirmDialog>
+            <Show when={info().replaced}>
+              {(replaced) => (
+                <p>
+                  The copy Undo holds goes too, and an export doesn’t include it:{" "}
+                  {describeCopy(replaced())}.
+                </p>
+              )}
+            </Show>
+          </ConfirmDialog>
 
-      <RestoreDialog open={asking()} replacement={replacement()} onClose={() => setAsking(false)} />
-    </Loading>
+          <RestoreDialog
+            open={asking()}
+            replacement={replacement()}
+            onClose={() => setAsking(false)}
+          />
+        </>
+      )}
+    </Show>
   );
 }

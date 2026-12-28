@@ -20,8 +20,9 @@ The second command adds the skill your agent follows. It is a separate tool that
 usage data to its maker, unless you set `DISABLE_TELEMETRY=1`. Run the first two commands again to
 update.
 
-Import a resume in the browser, give your agent the message in Settings › Agents, then paste it a
-job posting and ask for a tailored resume.
+Import a resume in the browser and give your agent the message on the
+[setup page](https://tailory-nine.vercel.app/setup#agent). Then paste it a job posting and ask for a
+tailored resume.
 
 ## Where your data lives
 
