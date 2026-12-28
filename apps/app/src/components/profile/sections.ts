@@ -144,7 +144,7 @@ export const SECTIONS: SectionSpec[] = [
   },
   {
     key: "volunteer",
-    title: "Volunteering",
+    title: "Volunteer",
     one: "role",
     many: "roles",
     fields: [

@@ -15,10 +15,12 @@ import type { ResumeEntryModel, ResumeSectionModel } from "./render-model.ts";
 // What a resume prints, for every template: the sections, their order, and each field of each
 // entry. A template only says how they look.
 
+// Printed headings. A change here, or in a template's own titles, also reaches resumes already
+// sent, which must stay as they were sent.
 const TITLES: Record<ResumeSectionKey, string> = {
   summary: "Summary",
   work: "Experience",
-  volunteer: "Volunteering",
+  volunteer: "Volunteer",
   education: "Education",
   awards: "Awards",
   publications: "Publications",

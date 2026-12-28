@@ -91,7 +91,7 @@ test("sections list every part, with a count where there is something, and the p
     "Experience4",
     "Projects3",
     "Education2",
-    "Volunteering1",
+    "Volunteer1",
     "Awards1",
     "Certifications",
     "Skills3",

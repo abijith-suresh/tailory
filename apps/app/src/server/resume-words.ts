@@ -13,7 +13,7 @@ import {
 export const SECTION_LABELS: Record<ResumeSectionKey, string> = {
   summary: "Summary",
   work: "Experience",
-  volunteer: "Volunteering",
+  volunteer: "Volunteer",
   education: "Education",
   awards: "Awards",
   publications: "Publications",
