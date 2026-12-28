@@ -23,6 +23,7 @@ import {
   DataError,
   getApplication,
   getProfile,
+  refuseSent,
   updateProfile,
 } from "./data";
 import {
@@ -147,6 +148,7 @@ export const rewordInProfile = (
     (rewording) => rewording.itemId === itemId && rewording.field === field
   );
   try {
+    refuseSent(state.application);
     checkSeen(line, String(before ?? ""), [inProfile(line)]);
     if (own) checkSeen(line, own.text, [inApplication(applicationId, line)]);
   } catch (error) {

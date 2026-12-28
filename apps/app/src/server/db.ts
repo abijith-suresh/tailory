@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { HOST } from "../protocol.ts";
 import { databaseFile, explainFolderError, Problem, prepareDataDir } from "../shared/runtime.ts";
+import { keepSentResumes } from "./data/sent.ts";
 
 // One person's data in one SQLite file: a single profile, their applications, and the change log.
 
@@ -19,7 +20,7 @@ export class DataInUse extends Problem {}
  * and `before`) are JSON. In `change`, `seq` orders changes exactly, since
  * several can share a millisecond.
  */
-const SCHEMA_STEPS = [
+const SCHEMA_STEPS: (string | ((db: Db) => void))[] = [
   `
   CREATE TABLE profile (
     id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -89,6 +90,8 @@ const SCHEMA_STEPS = [
     restored TEXT
   ) STRICT;
   `,
+  // An application past drafting has the resume it was sent with in its `data`.
+  keepSentResumes,
 ];
 
 // SQLite's result codes: https://www.sqlite.org/rescode.html
@@ -140,7 +143,10 @@ const updateSchema = (db: Db, file: string) => {
   }
   // Nothing to write, so data on a full disk can still be read.
   if (user_version === SCHEMA_STEPS.length) return;
-  for (const step of SCHEMA_STEPS.slice(user_version)) db.exec(step);
+  for (const step of SCHEMA_STEPS.slice(user_version)) {
+    if (typeof step === "string") db.exec(step);
+    else step(db);
+  }
   db.exec(`PRAGMA user_version = ${SCHEMA_STEPS.length}`);
 };
 

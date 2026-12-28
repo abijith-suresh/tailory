@@ -1,7 +1,7 @@
 import type { TDocumentDefinitions } from "pdfmake/interfaces";
-import { type ResolvedApplication, resolveApplication } from "../applications/resolve.ts";
+import { printedResume, type ResolvedApplication } from "../applications/resolve.ts";
 import { buildPdfDocument } from "../export/pdf-document.ts";
-import type { Application, ResumeSectionKey } from "../types/application.ts";
+import type { Application, PrintedResume, ResumeSectionKey } from "../types/application.ts";
 import type { ResumeSchema } from "../types/resume.ts";
 import type { TemplateId } from "../types/template.ts";
 import type { MeasurePages, PageLayout } from "./measure.ts";
@@ -186,13 +186,12 @@ export async function fitTrail(input: FitInput, measure: MeasurePages): Promise<
 }
 
 /** An application's resume as it will print, and how it falls on its page target. */
-export interface FittedApplication extends ResolvedApplication {
+export interface FittedApplication extends PrintedResume, ResolvedApplication {
   fit: FitResult;
 }
 
 /**
- * Resolves an application against the profile and fits the result to the application's page
- * target, with its template and section order.
+ * What an application prints, fitted to its page target with its template and section order.
  */
 export async function fitApplication(
   profile: ResumeSchema,
@@ -200,17 +199,7 @@ export async function fitApplication(
   measure: MeasurePages,
   options: { accentColor?: string } = {}
 ): Promise<FittedApplication> {
-  const resolved = resolveApplication(profile, application);
-  const fit = await fitResume(
-    {
-      resume: resolved.resume,
-      template: application.templateId,
-      accentColor: options.accentColor,
-      sectionOrder: application.sectionOrder,
-      pageTarget: application.pageTarget,
-      autoFit: application.autoFit,
-    },
-    measure
-  );
-  return { ...resolved, fit };
+  const { templateId: template, ...printed } = printedResume(profile, application);
+  const fit = await fitResume({ ...printed, template, accentColor: options.accentColor }, measure);
+  return { ...printed, templateId: template, fit };
 }

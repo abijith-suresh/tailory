@@ -41,9 +41,11 @@ Reword from the new text, or send exactly the `profileText` to drop the rewordin
 ## Ask the person first
 
 - Before you change the profile with `tailory profile update`. Tailoring never changes it. A change
-  reaches the resume of every application, also one already sent: export a copy of that first.
+  reaches the resume of every application still in drafting.
 - Before you replace the whole profile. Do that only to set up an empty one, or when they ask.
-- Before you record anything with `tailory application update`: send only what they told you.
+- Before you record anything with `tailory application update`: send only what they told you. Once
+  the status leaves drafting, the resume stays as it was sent and can't be tailored. Moving it back
+  to drafting lets go of the sent resume, so do that only when they ask.
 - Before you export while changes wait for review (`pendingChanges` in `application get`), because
   the file includes them.
 - Before you add `--force` to an export, which replaces a file.

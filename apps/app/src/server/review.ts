@@ -17,7 +17,7 @@ import {
 import { z } from "zod";
 
 import { sectionSpec } from "../components/profile/sections";
-import { ORDER, type Path } from "../lib/edits";
+import { ORDER, type Path, sameJson } from "../lib/edits";
 import { plural, preview, quote, sentence } from "../lib/review";
 import {
   applicationTree,
@@ -142,30 +142,35 @@ const day = (iso: string) =>
 const statusText = (status: string, outcome: ApplicationOutcome | null) =>
   outcome ? `${sentence(status)}, ${outcome}` : sentence(status);
 
-const standingText = (standing: Standing) =>
+const standingText = (standing: Standing, resent = false) =>
   [
     statusText(standing.status, standing.outcome),
     standing.offer && "offer",
     standing.appliedAt && `applied ${day(standing.appliedAt)}`,
     standing.closedAt && `closed ${day(standing.closedAt)}`,
+    resent && "a new resume",
   ]
     .filter(Boolean)
     .join(" · ");
 
 const describeStanding = (was: Standing, now: Standing): Words => {
   const moved = was.status !== now.status || was.outcome !== now.outcome;
+  // Moved to drafting and out again, which keeps another resume.
+  const resent = Boolean(was.sent && now.sent) && !sameJson(was.sent, now.sent);
   const title = moved
     ? `moved it to ${statusText(now.status, now.outcome)}`
-    : was.offer !== now.offer
-      ? now.offer
-        ? "marked an offer"
-        : "cleared the offer"
-      : "changed its dates";
+    : resent
+      ? "sent it again with a new resume"
+      : was.offer !== now.offer
+        ? now.offer
+          ? "marked an offer"
+          : "cleared the offer"
+        : "changed its dates";
   return words("the status", {
     title,
     label: title,
     before: standingText(was),
-    after: standingText(now),
+    after: standingText(now, resent),
   });
 };
 

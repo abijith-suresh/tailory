@@ -6,6 +6,7 @@ import { listApplications } from "./applications";
 import { type DataContext, DataError } from "./context";
 import { appendChange, type LoggedChange, readLog } from "./log";
 import { getProfile } from "./profile";
+import { keepSentIn } from "./sent";
 import {
   type ApplicationRecord,
   type Pending,
@@ -17,7 +18,7 @@ import {
 
 export const EXPORT_FORMAT = "tailory-export";
 /** Goes up when what an export holds changes. */
-export const EXPORT_VERSION = 2;
+export const EXPORT_VERSION = 3;
 
 /**
  * Everything Tailory keeps, in one JSON value: the profile and every application, each with what
@@ -96,7 +97,7 @@ const readKept = (db: Db) => {
   const row = db.prepare("SELECT data, restored FROM replaced").get() as
     | { data: string; restored: string | null }
     | undefined;
-  return row ? { data: JSON.parse(row.data) as DataExport, restored: row.restored } : null;
+  return row ? { data: keepSentIn(JSON.parse(row.data)), restored: row.restored } : null;
 };
 
 const keep = (db: Db, data: DataExport | null, restored: string | null) => {

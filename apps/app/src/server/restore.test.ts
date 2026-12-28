@@ -116,13 +116,13 @@ const work = () => {
     basics: { ...profile.basics, label: "Analyst" },
   }));
   const mine = createApplication(you, { company: "Stripe", role: "Engineer" });
-  updateApplication(you, mine.id, { status: "applied", notes: "  Spoke to Grace\n" });
   const line = getProfile(you).resume.work?.[0]?.highlights?.[0]?.id as string;
   updateApplication(claude, mine.id, {
     excluded: [line],
     rewordings: [{ itemId: "basics", field: "name", text: "A. Lovelace", baseText: "Ada" }],
     pageTarget: 1,
   });
+  updateApplication(you, mine.id, { status: "applied", notes: "  Spoke to Grace\n" });
   const theirs = createApplication(claude, { company: "Linear", role: "Designer" });
   const gone = createApplication(you, { company: "Gone", role: "Writer" });
   deleteApplication(claude, gone.id);
@@ -397,15 +397,18 @@ describe("export, erase, restore", () => {
     expect(rows(db)).toEqual(before);
   });
 
-  it("still takes a version 2 export written earlier, as it is", async () => {
+  it("still takes a version 2 export written earlier, and keeps what was sent", async () => {
     // Don't write this file anew when it fails: people hold exports like it. A change to the
     // cleaning rules has to go on taking them.
     const file = readFileSync(new URL("./testing/export-v2.json", import.meta.url), "utf8");
 
     expect(await post(file)).toEqual({ ok: true });
-    const { exportedAt: _, ...again } = JSON.parse(exported(you));
+    const { exportedAt: _, ...again } = JSON.parse(exported(you), (key, value) =>
+      // What an application past drafting prints. Version 2 had none.
+      key === "sent" ? undefined : value
+    );
     const { exportedAt, ...was } = JSON.parse(file);
-    expect(again).toEqual(was);
+    expect(again).toEqual({ ...was, version: 3 });
   });
 });
 
@@ -440,7 +443,7 @@ describe("a refused file", () => {
     [
       "a newer export",
       edited((data) => {
-        data.version = 3;
+        data.version = 4;
         data.settings = {};
       }),
       "This export is from a newer Tailory, so update Tailory to restore it.",

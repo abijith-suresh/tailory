@@ -20,6 +20,16 @@ export const timeAgo = (iso: string, now = Date.now()) => {
   return "just now";
 };
 
+/** "15 Dec", with the year when it isn't this one. */
+export const shortDay = (iso: string, now = new Date()) => {
+  const at = new Date(iso);
+  return at.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    ...(at.getFullYear() !== now.getFullYear() && { year: "numeric" }),
+  });
+};
+
 /** A date and time to show in full, in a tooltip. */
 export const fullTime = (iso: string) =>
   new Date(iso).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });

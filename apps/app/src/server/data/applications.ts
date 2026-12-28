@@ -4,6 +4,7 @@ import {
   type ApplicationOutcome,
   type ApplicationStatus,
   ApplicationStatusError,
+  keepResume,
   moveApplication,
   createApplication as newApplication,
   normalizeApplication,
@@ -170,8 +171,9 @@ const describeChanges = (before: Application, after: Application) => {
 };
 
 /**
- * Applies `changes` to an application, normalized against `profile`. Throws `invalid` for a
- * status move that can't happen, such as closing without an outcome.
+ * Applies `changes` to an application, normalized against `profile`, and keeps what it prints when
+ * it leaves drafting. Throws `invalid` for a status move that can't happen, such as closing without
+ * an outcome.
  */
 export const applyChanges = (
   current: Application,
@@ -200,7 +202,9 @@ export const applyChanges = (
   if (rest.sectionOrder) {
     next.sectionOrder = normalizeSectionOrder(rest.sectionOrder, current.sectionOrder);
   }
-  return normalizeApplication(next, profile);
+  const after = normalizeApplication(next, profile);
+  if (after.status === "drafting" || after.sent) return after;
+  return { ...after, sent: keepResume(profile, after) };
 };
 
 /**

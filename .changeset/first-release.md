@@ -14,6 +14,7 @@ The first release. Tailory keeps one profile of your career and makes a tailored
 
 - A board from drafting to applied, interviewing and closed, with outcomes, offers, notes and the job posting.
 - Each application has its own resume: leave out entries and bullets or reword them, reorder sections, and pick a template and a page target. Tailory tightens the spacing to fit and says how far over the resume runs.
+- The resume you sent stays as you sent it. Move the application back to drafting and it follows your profile again.
 - Download a PDF with clickable links, or a JSON Resume file.
 
 **Coding agents**

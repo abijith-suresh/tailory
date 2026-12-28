@@ -28,6 +28,7 @@ import {
   getApplication,
   getProfile,
   listApplications,
+  refuseSent,
   updateApplication,
   updateProfile,
 } from "./data";
@@ -207,8 +208,11 @@ const measure = async (print: () => Promise<FittedResume & { staleRewordings?: u
   }
 };
 
+/** A resume that was sent can't be fitted any more, so nothing is said of its pages. */
 const measureApplication = (tool: ToolContext, application: ApplicationRecord) =>
-  measure(async () => fitApplicationResult(getProfile(dataFor(tool)).resume, application));
+  application.sent
+    ? {}
+    : measure(async () => fitApplicationResult(getProfile(dataFor(tool)).resume, application));
 
 /** The fields of an application, apart from the items it leaves out and rewords. */
 const DETAILS = [
@@ -372,7 +376,7 @@ const HANDLERS: Handlers = {
         autoFit: application.autoFit,
       },
       ...(whole && { resume: withoutBlanks(fitted.resume) }),
-      page: pageOf(fitted),
+      ...(!application.sent && { page: pageOf(fitted) }),
       pendingChanges: reviewApplication(ctx, id).length,
       url: applicationUrl(tool, id),
     };
@@ -380,9 +384,10 @@ const HANDLERS: Handlers = {
 
   "application tailor": ({ id, ...input }, tool) =>
     // Worked out inside the write, so it adds to a tick made in the browser meanwhile.
-    change(tool, id, (current, profile) => ({
-      changes: tailoringChanges(profile, current, input),
-    })),
+    change(tool, id, (current, profile) => {
+      refuseSent(current);
+      return { changes: tailoringChanges(profile, current, input) };
+    }),
 
   "application update": ({ id, ...changes }, tool) => change(tool, id, changes),
 
@@ -420,6 +425,14 @@ export const runTool = async (
     return await handler(checked, tool);
   } catch (error) {
     if (error instanceof DataError) {
+      if (error.code === "sent") {
+        const { id } = checked as { id: string };
+        throw new Problem(
+          "input",
+          "This resume was sent, so it stays as it is. Nothing was changed.",
+          `If the person wants to change it, move it back to drafting first: \`tailory application update ${id} --status drafting\`. It then follows the profile again, with its own tailoring.`
+        );
+      }
       throw error.code === "not_found"
         ? new Problem(
             "not-found",

@@ -1,3 +1,4 @@
+import type { ResumeSchema } from "./resume.ts";
 import type { TemplateId } from "./template.ts";
 
 /**
@@ -54,6 +55,13 @@ export interface PageFit {
   autoFit: boolean;
 }
 
+/** A resume with everything it prints by. */
+export interface PrintedResume extends PageFit {
+  resume: ResumeSchema;
+  templateId: TemplateId;
+  sectionOrder: ResumeSectionKey[];
+}
+
 /**
  * One job applied for, and the resume cut from the profile for it: which items it leaves out, how
  * it words them, and how it prints. Dates are ISO 8601 strings.
@@ -76,6 +84,11 @@ export interface Application extends PageFit {
   statusChangedAt: string;
   appliedAt: string | null;
   closedAt: string | null;
+  /**
+   * What it printed when it left drafting, and prints until it goes back there. Null while
+   * drafting, when it prints the profile by the fields below.
+   */
+  sent: PrintedResume | null;
   notes: string;
   /**
    * What this application leaves out of the profile: entry and bullet ids, contact keys

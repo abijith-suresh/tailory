@@ -261,6 +261,44 @@ describe("a command that changes nothing", () => {
   });
 });
 
+describe("an application that was sent", () => {
+  it("refuses tailoring, says what to do, and changes nothing", async () => {
+    await works("application tailor", { id: app, exclude: [ran] });
+    await works("application update", { id: app, status: "applied" });
+    const before = await stored();
+    for (const input of [
+      { exclude: [built] },
+      { include: [ran] },
+      { reword: [{ itemId: built, field: "text", text: "Made it" }] },
+      { sectionOrder: ["skills"] },
+      { template: "minimal" },
+      { pageTarget: 2 },
+      { autoFit: false },
+    ]) {
+      const answer = await refused("application tailor", { id: app, ...input });
+      expect(answer).toContain("This resume was sent, so it stays as it is. Nothing was changed.");
+      expect(answer).toContain(`tailory application update ${app} --status drafting`);
+    }
+    expect(await stored()).toEqual(before);
+  });
+
+  it("answers with the resume that was sent, until it is back in drafting", async () => {
+    await works("application update", { id: app, status: "applied" });
+    const { resume } = await works("application get", { id: app, resume: true });
+    await works("profile update", { remove: [built], basics: { name: "Maya F." } });
+    const sent = await works("application get", { id: app, resume: true });
+    expect(sent.resume).toEqual(resume);
+    expect(sent).not.toHaveProperty("page");
+
+    expect(await works("application update", { id: app, status: "drafting" })).toHaveProperty(
+      "page"
+    );
+    const drafting = await works("application get", { id: app, resume: true });
+    expect(drafting.resume.basics.name).toBe("Maya F.");
+    await works("application tailor", { id: app, exclude: [ran] });
+  });
+});
+
 describe("what a write says it changed", () => {
   const tailor = async (input: object) =>
     (await works("application tailor", { id: app, ...input })).changed;

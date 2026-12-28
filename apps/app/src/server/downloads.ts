@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { ResumeExportValidationError } from "@tailory/core";
+import { printedResume, ResumeExportValidationError } from "@tailory/core";
 
 import { DataError, getApplication, getProfile } from "./data";
 import { renderJsonResume, renderPdf } from "./render";
@@ -93,7 +93,8 @@ export const exportFile = async (applicationId: string | null, format: DownloadF
   const ctx = { db: getDb() };
   const application = applicationId ? getApplication(ctx, applicationId) : null;
   const { resume: profile } = getProfile(ctx);
-  const name = slug(profile.basics.name, application?.company, application?.role);
+  const { basics } = application ? printedResume(profile, application).resume : profile;
+  const name = slug(basics.name, application?.company, application?.role);
   const body =
     format === "pdf"
       ? await renderPdf(profile, application)

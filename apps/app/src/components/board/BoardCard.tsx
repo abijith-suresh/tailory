@@ -37,7 +37,7 @@ export const cardLinkSelector = (id: string) => `[data-flip-key="${id}"] .board-
 
 /**
  * One application on the board: page one of its resume, the company and role, how it ended or
- * an offer, its page result, when it last moved, and the agent's changes waiting for review.
+ * an offer, its page result while drafting, when it last moved, and the agent's changes waiting for review.
  * The company is the link to the application; the whole card takes the click.
  */
 export function BoardCard(props: BoardCardProps) {
@@ -90,8 +90,10 @@ export function BoardCard(props: BoardCardProps) {
           </p>
         </Show>
         <p class="board-card__foot">
-          <Show when={print()} fallback={<span class="page-fit page-fit--none">Fitting…</span>}>
-            {(shown) => <PageFit page={shown().page} />}
+          <Show when={props.row.status === "drafting"}>
+            <Show when={print()} fallback={<span class="page-fit page-fit--none">Fitting…</span>}>
+              {(shown) => <PageFit page={shown().page} />}
+            </Show>
           </Show>
           <time
             class="board-card__moved"

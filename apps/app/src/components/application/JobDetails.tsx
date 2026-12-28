@@ -113,6 +113,7 @@ export function JobDetails(props: JobDetailsProps) {
     const said = [createdAt, appliedAt, closedAt].map((at) => at && shortDate(at));
     return said.includes(shortDate(statusChangedAt)) ? null : statusChangedAt;
   };
+  const editHref = () => `/applications/${app().id}/tailor?sec=job`;
   let description: HTMLElement | undefined;
   const [cut, setCut] = createSignal(false);
   createEffect(
@@ -131,29 +132,31 @@ export function JobDetails(props: JobDetailsProps) {
 
   return (
     <aside class="job" aria-label="Job details">
-      <section class="job__section" aria-labelledby="job-fit">
-        <h2 class="job__title" id="job-fit">
-          Page fit
-        </h2>
-        <div class="job__fit">
-          <Segmented
-            label="Pages"
-            options={targets()}
-            value={app().pageTarget === null ? "" : String(app().pageTarget)}
-            onChange={(value) => props.onFit({ pageTarget: Number(value) })}
-          />
-          <Switch
-            label="Tighten"
-            checked={app().autoFit}
-            disabled={app().pageTarget === null}
-            onChange={(event) => props.onFit({ autoFit: event.currentTarget.checked })}
-          />
-        </div>
-        {/* Over the target, the bar above the resume says so; this says only what fits. */}
-        <Show when={props.page?.fits ? props.page : null}>
-          {(page) => <p class="job__fit-result">{readout(page()).text}</p>}
-        </Show>
-      </section>
+      <Show when={!app().sent}>
+        <section class="job__section" aria-labelledby="job-fit">
+          <h2 class="job__title" id="job-fit">
+            Page fit
+          </h2>
+          <div class="job__fit">
+            <Segmented
+              label="Pages"
+              options={targets()}
+              value={app().pageTarget === null ? "" : String(app().pageTarget)}
+              onChange={(value) => props.onFit({ pageTarget: Number(value) })}
+            />
+            <Switch
+              label="Tighten"
+              checked={app().autoFit}
+              disabled={app().pageTarget === null}
+              onChange={(event) => props.onFit({ autoFit: event.currentTarget.checked })}
+            />
+          </div>
+          {/* Over the target, the bar above the resume says so; this says only what fits. */}
+          <Show when={props.page?.fits ? props.page : null}>
+            {(page) => <p class="job__fit-result">{readout(page()).text}</p>}
+          </Show>
+        </section>
+      </Show>
 
       <section class="job__section" aria-labelledby="job-posting">
         <h2 class="job__title" id="job-posting">
@@ -171,8 +174,8 @@ export function JobDetails(props: JobDetailsProps) {
         <Show
           when={app().jobDescription}
           fallback={
-            <Show when={!app().postingUrl}>
-              <a class="job__more" href={`/applications/${app().id}/tailor?sec=job`}>
+            <Show when={!app().postingUrl && !app().sent}>
+              <a class="job__more" href={editHref()}>
                 Add job posting
               </a>
             </Show>
@@ -202,6 +205,12 @@ export function JobDetails(props: JobDetailsProps) {
               </Show>
             </>
           )}
+        </Show>
+        {/* Tailor, where the job is edited while drafting, has no button once it is sent. */}
+        <Show when={app().sent}>
+          <a class="job__more" href={editHref()}>
+            Edit job
+          </a>
         </Show>
       </section>
 

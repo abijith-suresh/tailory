@@ -11,6 +11,7 @@ import {
   formatDateRange,
   indexProfileItems,
   listLines,
+  printedResume,
   type ResumeSchema,
   readProfileText,
   resolveResumeDesignSettings,
@@ -86,9 +87,10 @@ const printOrder = (profile: ResumeSchema, application: Application, resume: Res
   const excluded = new Set(application.excluded);
   // Entry titles as the template prints them, read from its render model.
   const titles = new Map<string, string>();
+  const { templateId, sectionOrder } = printedResume(profile, application);
   const model = buildResumeRenderModel(
     resume,
-    resolveResumeDesignSettings({ template: application.templateId })
+    resolveResumeDesignSettings({ template: templateId })
   );
   for (const section of model.sections) {
     const entries = (resume[section.id as EntrySection] ?? []) as { id: string }[];
@@ -102,7 +104,7 @@ const printOrder = (profile: ResumeSchema, application: Application, resume: Res
   for (const contact of contactItems(profile.basics)) {
     order.push({ id: contact.key, text: null, start: false });
   }
-  for (const key of application.sectionOrder) {
+  for (const key of sectionOrder) {
     if (key === "summary") {
       const text = excluded.has(SUMMARY_KEY) ? null : printed("basics", "summary");
       order.push({ id: SUMMARY_KEY, text, start: false });
@@ -190,9 +192,10 @@ export const getApplicationPage = async (
 
   const { resume, page, pdf, problem } = await printed(profile, application);
 
-  const allLeftOut = problem !== null && validateResumeForExport(profile).ok;
+  const { sent } = application;
+  const allLeftOut = problem !== null && !sent && validateResumeForExport(profile).ok;
   let tightenFits: boolean | null = null;
-  if (pdf && !page.fits && !application.autoFit) {
+  if (pdf && !page.fits && !application.autoFit && !sent) {
     tightenFits = (await printed(profile, { ...application, autoFit: true })).page.fits;
   }
 
@@ -208,9 +211,11 @@ export const getApplicationPage = async (
     pdf,
     printError: allLeftOut
       ? "Everything is left out."
-      : updatedAt === null
-        ? "Your profile is empty."
-        : problem,
+      : problem && sent
+        ? "It was empty when it was sent."
+        : updatedAt === null
+          ? "Your profile is empty."
+          : problem,
     allLeftOut,
     tightenFits,
     review,

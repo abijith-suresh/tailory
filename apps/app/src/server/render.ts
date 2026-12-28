@@ -19,6 +19,7 @@ import {
   normalizeResume,
   PDF_FONT_FAMILY,
   type PdfLayoutRuntime,
+  printedResume,
   profileSectionOrder,
   ResumeExportValidationError,
   type ResumeSchema,
@@ -116,6 +117,7 @@ export interface FittedResume {
 export interface FittedApplicationResume extends FittedResume {
   /** Rewordings whose profile text has changed since they were made. They still print. */
   staleRewordings: Rewording[];
+  sectionOrder: Application["sectionOrder"];
 }
 
 /** How the bare profile prints. It has no page target unless the caller gives one. */
@@ -167,9 +169,10 @@ export async function fitApplicationResult(
   const fitted = await fitApplication(profile, application, measure);
   return {
     resume: fitted.resume,
-    template: application.templateId,
+    template: fitted.templateId,
+    sectionOrder: fitted.sectionOrder,
     staleRewordings: fitted.staleRewordings,
-    page: pageResult(fitted.fit, application.autoFit),
+    page: pageResult(fitted.fit, fitted.autoFit),
     fit: fitted.fit,
   };
 }
@@ -250,7 +253,7 @@ export async function printApplication(
   await pause?.();
   const pdf = await printPdf(fitted.resume, fitted.template, {
     step: fitted.fit.step,
-    sectionOrder: application.sectionOrder,
+    sectionOrder: fitted.sectionOrder,
   });
   return { ...fitted, pdf };
 }
@@ -260,7 +263,9 @@ export function renderJsonResume(
   profile: ResumeSchema,
   application: Application | null
 ): Record<string, unknown> {
-  const { resume } = resolveApplication(profile, application ?? { excluded: [], rewordings: [] });
+  const { resume } = application
+    ? printedResume(profile, application)
+    : resolveApplication(profile, { excluded: [], rewordings: [] });
   return exportJsonResumeDocument(resume);
 }
 
@@ -326,10 +331,11 @@ export async function printApplicationPreview(
   const canTighten =
     !page.fits &&
     !application.autoFit &&
+    !application.sent &&
     (await fitApplicationResult(profile, { ...application, autoFit: true })).page.fits;
   const doc = buildPdfDocument(fitted.resume, fitted.template, {
     fitStep: fitted.fit.step,
-    sectionOrder: application.sectionOrder,
+    sectionOrder: fitted.sectionOrder,
   });
   return { preview: await printPreview(doc), page, canTighten };
 }
@@ -342,17 +348,8 @@ export async function applicationFitTrail(
   profile: ResumeSchema,
   application: Application
 ): Promise<FitTrailStep[]> {
-  const { resume } = resolveApplication(profile, application);
-  return fitTrail(
-    {
-      resume,
-      template: application.templateId,
-      sectionOrder: application.sectionOrder,
-      pageTarget: application.pageTarget,
-      autoFit: true,
-    },
-    measurePages
-  );
+  const { templateId: template, ...printed } = printedResume(profile, application);
+  return fitTrail({ ...printed, template, autoFit: true }, measurePages);
 }
 
 async function printPreview(doc: TDocumentDefinitions): Promise<PrintedPreview> {

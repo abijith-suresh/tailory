@@ -174,7 +174,18 @@ export const driveResumeFlow = async (server: TestServer, folder: string) => {
     appliedAt: expect.any(String),
     notes: "Referred",
   });
-  expect(applied).toMatchObject({ page: { fits: true }, staleRewordings: 1 });
+  // What was sent is kept, so there is nothing to fit or to reword any more.
+  expect(applied).toEqual({ changed: applied.changed, url });
+  await works("profile update", {
+    change: [{ id: first.id, fields: { name: "Renamed since" } }],
+  });
+  const sent = await works("application get", { id, resume: true });
+  expect(sent).not.toHaveProperty("page");
+  expect(sent.resume.work[0].name).toBe(first.name);
+  expect(sent.tailoring.rewordings[0]).not.toHaveProperty("profileText");
+  expect(await refused("application tailor", { id, pageTarget: 2 })).toContain(
+    `application update ${id} --status drafting`
+  );
 
   const waiting = await works("application list", { status: ["applied", "interviewing"] });
   expect(waiting.applications).toEqual([
