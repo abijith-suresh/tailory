@@ -62,10 +62,11 @@ Every write goes through the data layer (`src/server/data`) and logs a change, w
 before it, in the same transaction. The log keeps the last 30 changes. Any of them can be undone, a
 Keep or an Undo included, and what changed again since stays.
 
-A write that leaves one address as both the website (`basics.url`) and a link keeps it once
-(`withOneWebsite` in core): a site with a name, such as GitHub, stays with the links, and any other
-stays the website. The profile's Website field shows `basics.url`, or else the first link to a
-personal site, which keeps its place in the links.
+An import, or an agent's write of the website or the links, that leaves one address as both the
+website (`basics.url`) and a link keeps it once (`withOneWebsite` in core): a site with a name, such
+as GitHub, stays with the links, and any other stays the website. What the person types in the
+browser is kept as typed. The profile's Website field shows `basics.url`, or else the first link to
+a personal site, which keeps its place in the links.
 
 While an agent's change waits for review, the profile or application also keeps the version you last
 accepted. What waits is the difference between the two, field by field (`src/lib/edits.ts`). Keep

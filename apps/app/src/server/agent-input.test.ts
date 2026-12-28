@@ -11,7 +11,7 @@ import {
   undoChange,
 } from "./data";
 import { editApplication } from "./pages";
-import { importProfile } from "./profile-page";
+import { importProfile, saveProfile } from "./profile-page";
 import { refused, startTestServer, type TestServer, works } from "./testing/server";
 import { runTool } from "./tools";
 
@@ -468,6 +468,29 @@ describe("replacing the profile", () => {
     undoChange(you, removal?.id as string);
     expect(await printed()).toEqual(before);
   });
+});
+
+it("keeps one address once when an agent writes the website or a link", async () => {
+  const kept = () => {
+    const { url, profiles = [] } = getProfile(you).resume.basics;
+    return { url, links: profiles.map((link) => link.url) };
+  };
+  const both = RESUME.basics.profiles.map((link) => link.url);
+  await works("profile update", { basics: { url: "maya.dev" } });
+  expect(kept()).toEqual({ url: "https://maya.dev", links: ["https://github.com/maya"] });
+
+  await works("profile update", {
+    basics: { url: "github.com/maya", profiles: RESUME.basics.profiles },
+  });
+  expect(kept()).toEqual({ url: undefined, links: both });
+
+  // What the person put in both places stays through a write about something else.
+  const base = getProfile(you).resume;
+  const typed = structuredClone(base);
+  typed.basics.url = "maya.dev";
+  saveProfile(you, base, typed);
+  await works("profile update", { basics: { label: "Staff engineer" } });
+  expect(kept()).toEqual({ url: "https://maya.dev", links: both });
 });
 
 it("keeps the ticks made in the browser while an agent tailors", async () => {

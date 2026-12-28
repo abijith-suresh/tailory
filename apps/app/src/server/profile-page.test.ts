@@ -74,6 +74,21 @@ describe("the Profile page's server side", () => {
       expect(summaries()).toHaveLength(1);
     });
 
+    it.each([
+      // Paused on the way from "ada.dev/blog" to "ada.dev/cv".
+      ["ada.dev/", "https://ada.dev"],
+      // A named site's address typed into Website.
+      ["github.com/ada", "https://github.com/ada"],
+    ])("keeps %s as the website where a link has it too", (url, stored) => {
+      const draft = resume("Ada");
+      draft.basics.url = url;
+      draft.basics.profiles = [{ id: "link", network: "", username: "", url: stored }];
+      const saved = ok(saveProfile(you, json(loadProfile(you).resume), json(draft)));
+
+      expect(saved.resume.basics.url).toBe(stored);
+      expect(saved.resume.basics.profiles).toMatchObject([{ id: "link", url: stored }]);
+    });
+
     /** What is stored, a page that had it before `theirs` was written, and its save of `mine`. */
     const both = (theirs: (draft: ResumeSchema) => void, mine: (draft: ResumeSchema) => void) => {
       replaceProfile(you, resume("Ada", ["Built", "Shipped"]));
