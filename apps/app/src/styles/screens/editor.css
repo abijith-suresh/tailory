@@ -426,11 +426,12 @@
     transition: background-color var(--duration-hover) var(--ease-out);
   }
 
-  .entry-row__button:hover {
+  /* A row that opens is a button; one that doesn't is not, and answers nothing. */
+  .entry-row__button:where(button):hover {
     background: var(--color-tint-hover);
   }
 
-  .entry-row__button:active {
+  .entry-row__button:where(button):active {
     background: var(--color-tint-press);
   }
 
