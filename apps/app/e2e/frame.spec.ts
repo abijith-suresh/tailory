@@ -1,6 +1,5 @@
-import type { Browser } from "@playwright/test";
-
 import { NORTHWIND, PROFILE } from "./agent";
+import { down, expectNotFound, expectStillHeader, open, pagesFor, rounded } from "./frame";
 import { claude, expect, type Page, test } from "./tailory";
 
 /**
@@ -16,43 +15,10 @@ const LONG = {
 const create = async (job: { company: string; role: string }) =>
   ((await claude.call("application create", job)) as { id: string }).id;
 
-const pagesFor = (id: string) => ({
-  applications: "/",
-  profile: "/profile?sec=work",
-  settings: "/settings",
-  application: `/applications/${id}`,
-  tailor: `/applications/${id}/tailor`,
-});
-
-const open = async (page: Page, path: string) => {
-  await page.goto(path);
-  await expect(page.locator("main h1")).toBeVisible();
-};
-
-/** The page that isn't there answers 404, which the browser logs. */
-const expectNotFound = (pageErrors: string[]) =>
-  expect(pageErrors.splice(0).filter((error) => !error.includes("404"))).toEqual([]);
-
-const rounded = (page: Page, selector: string) =>
-  page.locator(selector).evaluateAll((elements) =>
-    elements.map((element) => {
-      const { x, y, width, height } = element.getBoundingClientRect();
-      return [x, y, width, height].map((value) => Math.round(value * 10) / 10);
-    })
-  );
-
-const HEADER = ".app-header a, .app-header a svg";
-
 const sideways = (page: Page) =>
   page.evaluate(() => {
     const root = document.scrollingElement as Element;
     return root.scrollWidth - root.clientWidth;
-  });
-/** How far the window can scroll down. */
-const down = (page: Page) =>
-  page.evaluate(() => {
-    const root = document.scrollingElement as Element;
-    return root.scrollHeight - root.clientHeight;
   });
 
 let id = "";
@@ -100,38 +66,11 @@ test.describe("in a wide window", () => {
     }
   });
 
-  for (const scrollbars of ["hidden", "shown"] as const) {
-    test(`nothing in the header moves between pages, scrollbars ${scrollbars}`, async ({
-      playwright,
-      baseURL,
-    }) => {
-      // Playwright hides scrollbars; shown, they take room from the page, as on Windows and Linux.
-      const browser: Browser = await playwright.chromium.launch(
-        scrollbars === "shown" ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {}
-      );
-      try {
-        const page = await browser.newPage({ baseURL, viewport: { width: 1440, height: 800 } });
-        // Applications is short, an application is long, and in Profile and Tailor the panes scroll.
-        const places: Record<string, unknown> = {};
-        for (const [name, path] of Object.entries({ ...pagesFor(id), missing: "/nope" })) {
-          await open(page, path);
-          if (name === "application") {
-            await expect(page.locator(".sheet canvas").first()).toBeVisible();
-            expect(await down(page)).toBeGreaterThan(0);
-          }
-          places[name] = await rounded(page, HEADER);
-        }
-        const first = places.applications;
-        expect(places).toEqual(
-          Object.fromEntries(Object.keys(places).map((name) => [name, first]))
-        );
-        // The mark, two tabs and the gear, and the two pictures among them.
-        expect(first).toHaveLength(4 + 2);
-      } finally {
-        await browser.close();
-      }
-    });
-  }
+  // The same with scrollbars that take room is in scrollbars.spec.ts.
+  test("nothing in the header moves between pages", async ({ page, pageErrors }) => {
+    await expectStillHeader(page, id);
+    expectNotFound(pageErrors);
+  });
 
   test("pointing at a tab changes its colour alone, over the whole height of the header", async ({
     page,
