@@ -386,6 +386,14 @@
     justify-self: start;
   }
 
+  /* Scrolled to, a bullet stops clear of the Preview button that floats over the pane's foot. */
+  @media (max-width: 63.99rem) {
+    .entry-lines__line,
+    .entry-lines__add {
+      scroll-margin-bottom: calc(var(--button-height) + var(--space-8));
+    }
+  }
+
   /* ── Entry rows: one per entry; the open one edits in place ───────── */
 
   .entry-rows {

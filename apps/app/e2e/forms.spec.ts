@@ -96,7 +96,14 @@ test.describe("a role's form", () => {
       // Each from the top of the list, with nothing open or scrolled.
       await page.goto("/profile?sec=work");
       await openRow(page, name);
-      await expect(form(page).getByLabel("Bullet 1", { exact: true })).toBeInViewport({ ratio: 1 });
+      const bullet = form(page).getByLabel("Bullet 1", { exact: true });
+      await expect(bullet).toBeInViewport({ ratio: 1 });
+      // On a narrow screen the Preview button floats over the foot of the form: clear of it too.
+      const preview = page.getByRole("button", { name: /^Preview/ });
+      if (await preview.isVisible()) {
+        const [text, over] = [await bullet.boundingBox(), await preview.boundingBox()];
+        expect((text?.y ?? 0) + (text?.height ?? 0)).toBeLessThanOrEqual(over?.y ?? 0);
+      }
     }
   });
 
