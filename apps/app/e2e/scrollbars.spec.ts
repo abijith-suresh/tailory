@@ -6,10 +6,7 @@ import { claude, expect, test } from "./tailory";
 // A browser is started with them or without, so these tests are a file of their own.
 test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
 
-test.skip(
-  ({ viewport, colorScheme }) => (viewport?.width ?? 0) < 720 || colorScheme === "dark",
-  "the header is the same in the dark, and a phone's scrollbars take no room"
-);
+test.skip(({ viewport }) => (viewport?.width ?? 0) < 720, "a phone's scrollbars take no room");
 
 // The space for one is kept on the page either way, which frame.spec.ts checks there.
 test.skip(

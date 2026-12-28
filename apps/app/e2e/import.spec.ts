@@ -11,9 +11,8 @@ import { expect, type Page, test } from "./test";
 
 const fixtures = join(import.meta.dirname, "..", "src", "lib", "import", "fixtures");
 
-// The readers don't depend on the screen or the colours, so one project is enough.
+// The readers don't depend on the screen, so one project is enough.
 test.skip(({ viewport }) => (viewport?.width ?? 0) < 720, "Reading a file is the same on a phone");
-test.skip(({ colorScheme }) => colorScheme === "dark", "Reading a file is the same in the dark");
 
 // The other specs share this profile and only write it when it has no work.
 test.beforeAll(() => runCommand("Claude", "profile update", { replace: PROFILE }));
