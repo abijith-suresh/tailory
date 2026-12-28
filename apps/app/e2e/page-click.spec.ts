@@ -280,10 +280,7 @@ test("the keyboard does the same from the list, and the pages add nothing to Tab
   await expect(canvases(page).first()).toBeVisible();
   await expect.poll(() => scrolled(page)).toBeGreaterThan(0);
   const top = await scrolled(page);
-  // Nothing is in Awards, so it is under "Add section".
-  await page.getByRole("button", { name: "Add section" }).focus();
-  await page.keyboard.press("Enter");
-  await page.getByRole("menuitem", { name: "Awards" }).focus();
+  await sectionLink(page, "Awards").focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("#pane-title")).toHaveText("Awards");
   await expect(page.locator(".sheet__here")).toHaveCount(0);
