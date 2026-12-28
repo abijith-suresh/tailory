@@ -35,7 +35,10 @@ test("the small text on the selected side bar row reads at 4.5:1", async ({ page
   if ((await count.count()) === 0) {
     await page.getByRole("button", { name: "Add role" }).first().click();
     const dialog = page.getByRole("dialog", { name: "Add role" });
-    await dialog.getByLabel("Company").fill("Cartwheel");
+    await dialog.getByLabel("Role", { exact: true }).fill("Engineer");
+    await dialog.getByLabel("Company", { exact: true }).fill("Cartwheel");
+    await dialog.getByRole("button", { name: /^Start/ }).click();
+    await page.getByRole("button", { name: /^January / }).click();
     await dialog.getByRole("button", { name: "Add role" }).click();
     await expect(dialog).toBeHidden();
   }
