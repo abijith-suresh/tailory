@@ -12,6 +12,8 @@ export type IconName =
   | "link"
   | "globe"
   | "grip"
+  | "arrow-up"
+  | "arrow-down"
   | "scissors"
   | "download"
   | "external"
@@ -75,6 +77,12 @@ export function Icon(props: { name: IconName; class?: string }) {
         </Match>
         <Match when={props.name === "grip"}>
           <path d="M6 4h.01M10 4h.01M6 8h.01M10 8h.01M6 12h.01M10 12h.01" stroke-width="2.25" />
+        </Match>
+        <Match when={props.name === "arrow-up"}>
+          <path d="M8 13V3M4 7l4-4 4 4" />
+        </Match>
+        <Match when={props.name === "arrow-down"}>
+          <path d="M8 3v10M4 9l4 4 4-4" />
         </Match>
         <Match when={props.name === "scissors"}>
           <circle cx="4.5" cy="4.5" r="2" />
