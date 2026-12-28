@@ -118,7 +118,11 @@ test("says when it was sent, and is edited once it is back in Drafting", async (
 
   // The job is still edited, and nothing else is offered there.
   await page.goto(`/applications/${id}/tailor`);
+  await expect(page.locator(".sidenav__link")).toHaveText(["Job"]);
+  // A phone shows the resume, and the note over it, once asked to.
+  if (isPhone(page)) await page.getByRole("button", { name: "Preview" }).click();
   await expect(note).toBeVisible();
+  if (isPhone(page)) await page.keyboard.press("Escape");
   const role = page.getByLabel("Role", { exact: true });
   await role.fill("Lead engineer");
   await expect
