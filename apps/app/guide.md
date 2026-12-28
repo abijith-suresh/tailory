@@ -196,9 +196,12 @@ npm run test:smoke:global --workspace tailory  # pack, install -g into a temp pr
 In dev, `/dev/components` shows every shared component and the motion demos.
 
 Styles are plain CSS in cascade layers (`reset, tokens, base, layout, components, screens`), one
-file per concern, pulled in by `src/styles/index.css`. Every colour, duration and curve is a token
-in `tokens.css`; the colours match the website's. With `prefers-reduced-motion`, the tokens drop
-movement and keep short fades. Pages swap at once; motion is for feedback inside a page
+file per concern, pulled in by `src/styles/index.css`. Every colour, text style, space, corner,
+control height, duration and curve is a token in `tokens.css`; the colours match the website's.
+Controls are 36 px or 28 px, and 44 px under 45rem or on a touch screen. The layout changes at
+45rem (phone) and 64rem (panes side by side) and nowhere else. `src/styles/styles.test.ts` holds
+the stylesheets to this. With `prefers-reduced-motion`, the tokens drop movement and keep short
+fades. Pages swap at once; motion is for feedback inside a page
 (`src/lib/motion.ts`, `src/lib/toast.ts`).
 
 `*.test.tsx` renders components on the server and queries the HTML. `*.dom.test.tsx` mounts them
