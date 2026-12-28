@@ -1,6 +1,7 @@
 import { Title } from "@solidjs/meta";
 import { createSignal, For } from "solid-js";
 
+import { Bar } from "../components/Bar";
 import { Button, LinkButton } from "../components/Button";
 import { Checkbox } from "../components/Checkbox";
 import { CountryPicker } from "../components/Combobox";
@@ -119,8 +120,7 @@ export default function Components() {
   return (
     <>
       <Title>Components · Tailory</Title>
-      <div class="page-head">
-        <h1 class="page-title">Components</h1>
+      <Bar title="Components" level={1}>
         <Segmented
           label="Theme"
           value={theme()}
@@ -131,8 +131,8 @@ export default function Components() {
             { value: "dark", label: "Dark" },
           ]}
         />
-      </div>
-      <div class="stack">
+      </Bar>
+      <div class="pane-body stack">
         <Section id="c-buttons" title="Buttons">
           <div class="dev-row-wrap">
             <Button variant="primary">

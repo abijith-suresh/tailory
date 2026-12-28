@@ -1,13 +1,13 @@
 /*
- * Side navigation (the section editor and Settings). The current item has the neutral
+ * The list in the side pane (the section editor and Settings). The current item has the neutral
  * tint and a 2px cobalt bar on its left edge; the header nav marks it with a bar underneath.
  */
 @layer components {
-  /* ── Side navigation ────────────────────────────────────────────── */
-
+  /* A row reaches past its label on both sides, so the label starts at the gutter. */
   .sidenav__list {
     display: grid;
     gap: 1px;
+    padding: 0 var(--gutter-right) var(--space-4) calc(var(--gutter-left) - var(--space-3));
     list-style: none;
   }
 
@@ -83,52 +83,22 @@
     vertical-align: 1px;
   }
 
-  /* Phones: a row of chips that scrolls sideways. */
+  /* Phones: one row that scrolls sideways. The tint alone says which is open. */
   @media (max-width: 45rem) {
     .sidenav {
-      margin: calc(var(--space-2) * -1) calc(var(--space-4) * -1);
-      padding-block: var(--space-2);
       overflow-x: auto;
       scrollbar-width: none;
     }
 
     .sidenav__list {
       display: flex;
-      gap: var(--space-2);
+      gap: var(--space-1);
       width: max-content;
-      padding-inline: var(--space-4);
+      padding-bottom: var(--space-2);
     }
 
     .sidenav__link {
-      height: 2rem;
-      padding-inline: var(--space-3);
-      border-radius: var(--radius-round);
-      background: var(--color-canvas-deep);
-      gap: var(--space-2);
-    }
-
-    /* The chip is 32 px high, its target 44. */
-    .sidenav__link::after {
-      content: "";
-      position: absolute;
-      inset: -0.375rem 0;
-    }
-
-    .sidenav__link[aria-current="page"],
-    .sidenav__link[aria-current="true"] {
-      background: var(--color-fg);
-      color: var(--color-canvas);
-    }
-
-    .sidenav__link[aria-current="page"] .sidenav__count,
-    .sidenav__link[aria-current="true"] .sidenav__count {
-      color: inherit;
-      opacity: 0.7;
-    }
-
-    .sidenav__link[aria-current="page"] .sidenav__changed,
-    .sidenav__link[aria-current="true"] .sidenav__changed {
-      background: currentColor;
+      white-space: nowrap;
     }
 
     .sidenav__link[aria-current="page"]::before,

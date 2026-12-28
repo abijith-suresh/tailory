@@ -4,66 +4,7 @@
  */
 
 @layer screens {
-  /* ── Head ───────────────────────────────────────────────────────── */
-
-  .back-link {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    height: var(--control-height-small);
-    margin-left: calc(var(--space-1) * -1);
-    padding: 0 var(--space-2) 0 var(--space-1);
-    border-radius: var(--radius-md);
-    color: var(--color-fg-muted);
-    font: var(--type-ui);
-    text-decoration: none;
-    transition:
-      background-color var(--duration-hover),
-      color var(--duration-hover);
-  }
-
-  .back-link:hover {
-    background: var(--color-tint-hover);
-    color: var(--color-fg);
-  }
-
-  .back-link__icon {
-    width: 0.875rem;
-    height: 0.875rem;
-    rotate: 90deg;
-    transition: translate var(--duration-hover) var(--ease-out);
-  }
-
-  .back-link:hover .back-link__icon {
-    translate: -2px 0;
-  }
-
-  .app-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: var(--space-4) var(--space-6);
-    margin: var(--space-2) 0 var(--space-6);
-  }
-
-  .app-head__name {
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .app-head__role {
-    margin-top: 2px;
-    color: var(--color-fg-muted);
-    font: var(--type-body);
-  }
-
-  .app-head__actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-  }
+  /* ── The bar ────────────────────────────────────────────────────── */
 
   .status-pill {
     gap: var(--space-2);
@@ -79,23 +20,16 @@
     color: var(--color-fg-subtle);
   }
 
-  .app-head__icon {
-    width: 1rem;
-    height: 1rem;
-  }
-
   /* ── Layout: the page is the hero, the job sits beside it ───────── */
 
   .app-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 20rem;
+    grid-template-columns: minmax(0, 1fr) var(--aside);
     gap: var(--space-8);
     align-items: start;
   }
 
   .stage {
-    /* A4 at 96 dpi, as wide as the page prints. */
-    --sheet-width: 49.625rem;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
@@ -104,19 +38,18 @@
   }
 
   /*
-   * The bars stick under the header as one solid block: the canvas fills the space above them
+   * The bars stick under the page's bar as one solid block: the canvas fills the space above them
    * and between them, so the page never shows through while it scrolls underneath.
    */
   .stage__bars {
     position: sticky;
-    top: var(--header-height);
+    top: calc(var(--header) + var(--bar));
     z-index: var(--layer-stuck);
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
-    width: min(100%, var(--sheet-width));
-    margin-top: calc(var(--space-3) * -1);
-    padding-block: var(--space-3) var(--space-2);
+    width: min(100%, var(--sheet));
+    padding-bottom: var(--space-2);
     background: var(--color-canvas);
     /* Wider than the page too, over the margin marks that sit just outside its edge. */
     box-shadow:
@@ -129,7 +62,7 @@
   }
 
   .sent-note {
-    width: min(100%, var(--sheet-width, 100%));
+    width: min(100%, var(--sheet));
     color: var(--color-fg-muted);
     font: var(--type-ui);
   }
@@ -149,7 +82,7 @@
   .sheets {
     display: grid;
     gap: var(--space-6);
-    width: min(100%, var(--sheet-width));
+    width: min(100%, var(--sheet));
   }
 
   .sheet {
@@ -168,8 +101,10 @@
     text-align: center;
   }
 
+  /* The grey lines take no more room than the page they stand for. */
   .sheet--drawing {
     padding: 0;
+    overflow: hidden;
   }
 
   .sheet__canvas,
@@ -481,33 +416,6 @@
   }
 
   @media (max-width: 45rem) {
-    .back-link {
-      margin-block: calc(var(--space-2) * -1);
-    }
-
-    /* The name with More beside it, then what to do with it. */
-    .app-head {
-      gap: var(--space-2);
-      margin-bottom: var(--space-4);
-      justify-content: flex-start;
-    }
-
-    .app-head__name {
-      flex: 1 1 calc(100% - 4rem);
-    }
-
-    .app-head__actions {
-      display: contents;
-    }
-
-    .app-head__actions > :not(.app-head__more) {
-      order: 1;
-    }
-
-    .app-head__icon {
-      display: none;
-    }
-
     /* The page has the screen to itself: the bar scrolls away with what is above it. */
     .stage__bars {
       position: static;

@@ -70,7 +70,7 @@ export function NewApplication() {
         }}
       >
         <Icon name="plus" />
-        <span class="new-application__label">New application</span>
+        <span class="button__label">New application</span>
       </Button>
       <Dialog
         open={open()}

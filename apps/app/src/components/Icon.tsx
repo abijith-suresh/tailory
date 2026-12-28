@@ -20,7 +20,8 @@ export type IconName =
   | "chevron-left"
   | "chevron-right"
   | "upload"
-  | "eye";
+  | "eye"
+  | "gear";
 
 /** A 16px line icon in the text colour. Decorative: label the control, not the icon. */
 export function Icon(props: { name: IconName; class?: string }) {
@@ -103,6 +104,10 @@ export function Icon(props: { name: IconName; class?: string }) {
         </Match>
         <Match when={props.name === "eye"}>
           <path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8Z" />
+          <circle cx="8" cy="8" r="2" />
+        </Match>
+        <Match when={props.name === "gear"}>
+          <path d="M6.82 3.55L6.94 1.84L9.06 1.84L9.18 3.55L10.31 4.02L11.61 2.9L13.1 4.39L11.98 5.69L12.45 6.82L14.16 6.94L14.16 9.06L12.45 9.18L11.98 10.31L13.1 11.61L11.61 13.1L10.31 11.98L9.18 12.45L9.06 14.16L6.94 14.16L6.82 12.45L5.69 11.98L4.39 13.1L2.9 11.61L4.02 10.31L3.55 9.18L1.84 9.06L1.84 6.94L3.55 6.82L4.02 5.69L2.9 4.39L4.39 2.9L5.69 4.02Z" />
           <circle cx="8" cy="8" r="2" />
         </Match>
       </Switch>

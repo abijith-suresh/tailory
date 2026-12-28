@@ -1,19 +1,7 @@
-/* The Applications board (/): the head, four columns of cards, dragging, the outcome question. */
+/* The Applications board (/): the search, four columns of cards, dragging, the outcome question. */
 
 @layer screens {
-  /* ── Head: title, search, View, New application ─────────────────── */
-
-  .board-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-3);
-    margin-bottom: var(--space-4);
-  }
-
-  .board-head .page-title {
-    margin-right: auto;
-  }
+  /* ── Search ─────────────────────────────────────────────────────── */
 
   .board-search {
     position: relative;
@@ -101,20 +89,14 @@
   }
 
   .board-none {
-    margin-bottom: var(--space-4);
+    padding: 0 var(--gutter-right) var(--space-4) var(--gutter-left);
     color: var(--color-fg-muted);
   }
 
   /* ── Columns ────────────────────────────────────────────────────── */
 
-  /* The columns reach the foot of the window, whatever stands above them. */
-  .app-main:has(> .board) {
-    display: flex;
-    flex-direction: column;
-    min-height: calc(100dvh - var(--header-height) - 1px);
-  }
-
   .board {
+    /* The columns reach the foot of the window, whatever stands above them. */
     flex: 1 0 auto;
     /* Keep .visually-hidden in off-screen columns clipped inside the horizontal scroller. */
     position: relative;
@@ -122,9 +104,8 @@
     grid-auto-flow: column;
     grid-auto-columns: minmax(14.5rem, 1fr);
     gap: var(--space-3);
-    margin-inline: calc(var(--space-6) * -1);
-    padding: 0 var(--space-6) var(--space-3);
-    scroll-padding-inline: var(--space-6);
+    padding: 0 var(--gutter-right) var(--gutter) var(--gutter-left);
+    scroll-padding-inline: var(--gutter-left) var(--gutter-right);
     overflow-x: auto;
     scrollbar-width: thin;
   }
@@ -511,33 +492,16 @@
   /* ── Phones: one column and a bit, swiped with snap ─────────────── */
 
   @media (max-width: 45rem) {
-    .board-head .page-title {
-      width: 100%;
-    }
-
     .board-search {
       flex: 1;
-      width: auto;
     }
 
-    .board-search__key,
-    .board-head__label,
-    .new-application__label {
+    .board-search__key {
       display: none;
-    }
-
-    .board-view,
-    .new-application {
-      width: var(--control-height);
-      padding: 0;
-      justify-content: center;
     }
 
     .board {
       grid-auto-columns: 84%;
-      margin-inline: calc(var(--space-4) * -1);
-      padding-inline: var(--space-4);
-      scroll-padding-inline: var(--space-4);
       scroll-snap-type: x mandatory;
     }
 

@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { type Agent, connectAgent, ensureProfile } from "./agent";
+import { openImport } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 /**
@@ -23,7 +24,7 @@ async function openSection(page: Page, name: string) {
   await sidebar(page)
     .getByRole("link", { name: new RegExp(`^${name}`) })
     .click();
-  await expect(page.locator(".pane-head__title")).toHaveText(name);
+  await expect(page.locator("#pane-title")).toHaveText(name);
 }
 
 let tailorUrl = "";
@@ -58,7 +59,7 @@ test.afterAll(async () => {
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/profile");
-  await page.getByRole("button", { name: "Import a resume" }).first().click();
+  await openImport(page);
   const dialog = page.getByRole("dialog", { name: "Import a resume" });
   await dialog.locator('input[type="file"]').setInputFiles(fixture("maya.json"));
   await dialog.getByRole("button", { name: "Replace my profile" }).click();
@@ -76,12 +77,14 @@ test.beforeEach(async ({ page }) => {
   await page.waitForURL(/\/applications\/[^/]+$/);
   tailorUrl = `${new URL(page.url()).pathname}/tailor`;
   await page.goto(tailorUrl);
-  await expect(page.locator(".pane-head__title")).toHaveText("Experience");
+  await expect(page.locator("#pane-title")).toHaveText("Experience");
 });
 
 test("the header links back, and the sidebar counts what each section keeps", async ({ page }) => {
-  const back = page.locator(".tailor-back");
-  await expect(back).toContainText("Northwind Payments");
+  const back = page.locator(".bar__back");
+  await expect(page.locator(".pane--side .bar")).toHaveText(
+    "Northwind PaymentsStaff frontend engineer"
+  );
   await expect(back).toHaveAttribute("href", tailorUrl.replace(/\/tailor$/, ""));
   await expect(sidebar(page).getByRole("link")).toHaveText([
     "Job",
@@ -96,7 +99,6 @@ test("the header links back, and the sidebar counts what each section keeps", as
     "Skills3/3",
     "Languages3/3",
   ]);
-  await expect(page.locator(".pane-head__sub")).toHaveText("4 of 4 on this resume");
 
   // The job description is a panel on every section, and its own item.
   await page.locator(".jd-peek__summary").click();
@@ -108,7 +110,7 @@ test("the header links back, and the sidebar counts what each section keeps", as
   const save = saved(page);
   await page.getByLabel("Role").fill("Principal frontend engineer");
   await save;
-  await expect(back).toContainText("Principal frontend engineer");
+  await expect(page.locator(".pane--side .bar")).toContainText("Principal frontend engineer");
 });
 
 test("entries, bullets and contact details are left out and put back, and stay visible", async ({
@@ -355,7 +357,7 @@ test("leaving and coming back leaves nothing behind", async ({ page }) => {
     .getByRole("navigation", { name: "Main" })
     .getByRole("link", { name: "Profile" })
     .click();
-  await expect(page.locator(".section-editor__title")).toHaveText("Profile");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Profile");
   const leftovers = () =>
     page.evaluate(() => ({
       toasts: document.querySelectorAll(".toast").length,
@@ -372,14 +374,14 @@ test("leaving and coming back leaves nothing behind", async ({ page }) => {
   expect(await leftovers()).toEqual({ toasts: 0, cut: 0, running: 0 });
 
   await page.goBack();
-  await expect(page.locator(".pane-head__title")).toHaveText("Experience");
+  await expect(page.locator("#pane-title")).toHaveText("Experience");
   await expect(page.locator(".tailor-cut--fits")).toHaveCount(0);
   expect((await leftovers()).toasts).toBe(0);
 });
 
 test("the preview bar stays on one row, with nothing over anything else", async ({ page }) => {
   const phone = isPhone(page);
-  const bar = page.locator(".preview__bar");
+  const bar = page.locator(".section-editor__preview .bar");
   if (phone) await page.locator(".section-editor__fab").click();
   await page.getByRole("switch", { name: "Tighten" }).uncheck();
   await page.getByRole("radiogroup", { name: "Pages" }).getByText("2", { exact: true }).click();

@@ -1,9 +1,10 @@
-/** The app's main navigation, in order. `short` is the label on phones. */
-export const NAV_ITEMS = [
-  { href: "/", label: "Applications", short: "Apps" },
-  { href: "/profile", label: "Profile", short: "Profile" },
-  { href: "/settings", label: "Settings", short: "Settings" },
+/** The app's main navigation, in order: the two tabs, and Settings behind the gear. */
+export const TABS = [
+  { href: "/", label: "Applications" },
+  { href: "/profile", label: "Profile" },
 ] as const;
+
+export const SETTINGS = { href: "/settings", label: "Settings" } as const;
 
 /**
  * Whether a nav item is the current section. Applications is the home screen, so it also owns the

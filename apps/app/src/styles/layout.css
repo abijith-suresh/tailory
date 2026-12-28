@@ -1,52 +1,152 @@
-/* Page frame: the container, the main region, page headings and panels. */
+/*
+ * The frame every page shares: a header, then one to three panes. Each pane starts with a Bar
+ * (components/bar.css), then its body. Beside the resume the panes scroll; elsewhere the window
+ * does, and the bars and the side pane stick.
+ */
 @layer layout {
-  /* The page container: full width up to --container-page, with the side gutter inside. */
-  .page-x {
-    --page-gutter-x: var(--space-6);
-    margin-inline: auto;
-    width: 100%;
-    max-width: var(--container-page);
-    padding-left: max(var(--page-gutter-x), env(safe-area-inset-left));
-    padding-right: max(var(--page-gutter-x), env(safe-area-inset-right));
+  :root {
+    /* What a pane is drawn on, for the parts of it that cover what scrolls. */
+    --pane: var(--color-canvas);
+    /* Where a bar sticks in what scrolls it: under the header, or at the top of its pane. */
+    --bar-top: var(--header);
+    /* Room kept at the end of a bar, and under a pane's last line. */
+    --bar-end: 0px;
+    --pane-end: var(--space-12);
   }
 
-  @media (max-width: 45rem) {
-    .page-x {
-      --page-gutter-x: var(--space-4);
+  /*
+   * Room for the scrollbar, whether or not the page is long enough to have one. Where the panes
+   * scroll the window has none, so there the header alone keeps the room (shell.css) and nothing in
+   * it moves from one page to the next.
+   */
+  html {
+    scrollbar-gutter: stable;
+    scroll-padding-top: calc(var(--header) + var(--bar));
+  }
+
+  @media (min-width: 64rem) {
+    html:has(.frame--resume) {
+      scrollbar-gutter: auto;
     }
   }
 
   .app-main {
-    padding-block: var(--space-6) var(--space-12);
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - var(--header));
   }
 
   .app-main:focus {
     outline: none;
   }
 
-  .page-head {
+  .pane-body {
+    padding: 0 var(--gutter-right) var(--pane-end) var(--gutter-left);
+  }
+
+  /* ── Side by side ───────────────────────────────────────────────── */
+
+  .frame {
+    display: grid;
+    flex: 1 0 auto;
+    grid-template-columns: var(--side) minmax(0, 1fr);
+  }
+
+  /* Each pane holds its own hidden labels: left to the page, they scroll the window. */
+  .pane {
+    position: relative;
+    min-width: 0;
+  }
+
+  .pane--side {
+    --bar-top: 0px;
+    --gutter-right: var(--space-3);
+    position: sticky;
+    top: var(--header);
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-4);
-    margin-bottom: var(--space-6);
+    flex-direction: column;
+    height: calc(100dvh - var(--header));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    border-right: 1px solid var(--color-line);
   }
 
-  .page-title {
-    font: var(--type-title);
-    letter-spacing: -0.03em;
+  .pane--main {
+    --gutter-left: var(--gutter);
   }
 
-  .page-title:focus {
-    outline: none;
+  .pane--desk {
+    --pane: var(--color-canvas-deep);
+    background: var(--pane);
   }
 
-  @media (max-width: 45rem) {
-    .app-main {
-      padding-block: var(--space-4) var(--space-12);
+  @media (min-width: 64rem) {
+    /* The section being edited beside the resume. The resume gets the most. */
+    .frame--resume {
+      flex: none;
+      grid-template-columns: var(--side) minmax(22.5rem, 2fr) minmax(0, 3fr);
+      grid-template-rows: minmax(0, 1fr);
+      height: calc(100dvh - var(--header));
+    }
+
+    .frame--resume > .pane {
+      --bar-top: 0px;
+      position: relative;
+      top: 0;
+      height: 100%;
+      min-height: 0;
+    }
+
+    .frame--resume > .pane--main {
+      --gutter-right: var(--gutter);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scroll-padding-top: var(--bar);
+      scrollbar-gutter: stable;
+      border-right: 1px solid var(--color-line);
+    }
+
+    .frame--resume > .pane--desk {
+      --gutter-left: var(--gutter);
+      display: flex;
+      flex-direction: column;
     }
   }
+
+  /* Phones: one column, the side pane a strip that stays along the top. */
+  @media (max-width: 45rem) {
+    /* What is scrolled to stops under the strip: its bar, its row of links and the line below. */
+    html:has(.pane--side) {
+      scroll-padding-top: calc(var(--header) + var(--bar) + var(--control-height) + var(--space-3));
+    }
+
+    .frame {
+      display: block;
+    }
+
+    .pane--side {
+      --gutter-right: inherit;
+      z-index: var(--layer-stuck);
+      height: auto;
+      overflow: visible;
+      border-right: 0;
+      border-bottom: 1px solid var(--color-line);
+      background: var(--pane);
+    }
+
+    .pane--main {
+      --gutter-left: inherit;
+    }
+
+    /* The strip says where you are, so the section's own bar scrolls away under it. */
+    .pane--main > .bar {
+      position: relative;
+      top: 0;
+    }
+  }
+
+  /* ── Forms ──────────────────────────────────────────────────────── */
 
   .form-row {
     display: grid;

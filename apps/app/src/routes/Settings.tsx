@@ -2,6 +2,7 @@ import { Title } from "@solidjs/meta";
 import { useParams } from "@solidjs/router";
 import { Match, Show, Switch } from "solid-js";
 
+import { Bar } from "../components/Bar";
 import { SideNav } from "../components/SideNav";
 import NotFound from "./NotFound";
 import Agents from "./settings/Agents";
@@ -25,27 +26,30 @@ export default function Settings() {
       {(item) => (
         <>
           <Title>{`${item().label} · Settings · Tailory`}</Title>
-          <div class="settings">
-            <div class="settings__nav">
-              <h1 class="settings__heading">Settings</h1>
+          <div class="frame">
+            <div class="pane pane--side">
+              <Bar title="Settings" level={1} />
               <SideNav
                 label="Settings"
                 current={`/settings/${item().id}`}
                 items={PAGES.map(({ id, label }) => ({ href: `/settings/${id}`, label }))}
               />
             </div>
-            <div class="settings__pane">
-              <Switch>
-                <Match when={item().id === "general"}>
-                  <General />
-                </Match>
-                <Match when={item().id === "agents"}>
-                  <Agents />
-                </Match>
-                <Match when={item().id === "data"}>
-                  <Data />
-                </Match>
-              </Switch>
+            <div class="pane pane--main">
+              <Bar title={item().label} />
+              <div class="pane-body settings">
+                <Switch>
+                  <Match when={item().id === "general"}>
+                    <General />
+                  </Match>
+                  <Match when={item().id === "agents"}>
+                    <Agents />
+                  </Match>
+                  <Match when={item().id === "data"}>
+                    <Data />
+                  </Match>
+                </Switch>
+              </div>
             </div>
           </div>
         </>

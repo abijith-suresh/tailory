@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 
 import { connectAgent } from "./agent";
+import { openImport } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 /** The entry forms: what they show first, what they suggest, and where a website goes. */
@@ -43,11 +44,9 @@ const RESUME = {
 async function importResume(page: Page, resume: object = RESUME) {
   await page.goto("/profile");
   const byHand = page.getByRole("button", { name: "Fill it in by hand" });
-  const open = page.getByRole("button", { name: "Import a resume" }).first();
-  await expect(open).toBeVisible();
+  await openImport(page);
   // An empty profile takes the file at once; another is replaced.
   const empty = await byHand.isVisible();
-  await open.click();
   const dialog = page.getByRole("dialog", { name: "Import a resume" });
   await dialog.locator('input[type="file"]').setInputFiles({
     name: "resume.json",
@@ -62,7 +61,7 @@ async function openSection(page: Page, name: string) {
   await sidebar(page)
     .getByRole("link", { name: new RegExp(`^${name}`) })
     .click();
-  await expect(page.locator(".pane-head__title")).toHaveText(name);
+  await expect(page.locator("#pane-title")).toHaveText(name);
 }
 
 const openRow = (page: Page, name: string) =>
@@ -92,12 +91,19 @@ test.describe("a role's form", () => {
   test("shows the first bullet when the role opens, wherever the role is in the list", async ({
     page,
   }) => {
-    for (const name of ["Principal", "Senior", "Junior"]) {
+    for (const name of ["Principal", "Senior", "Junior", "Junior, then Principal"]) {
       // Each from the top of the list, with nothing open or scrolled.
       await page.goto("/profile?sec=work");
-      await openRow(page, name);
+      for (const row of name.split(", then ")) await openRow(page, row);
       const bullet = form(page).getByLabel("Bullet 1", { exact: true });
       await expect(bullet).toBeInViewport({ ratio: 1 });
+      // Clear of the bars that stay over the top of the form.
+      const covered = () =>
+        bullet.evaluate((element) => {
+          const { x, y, width } = element.getBoundingClientRect();
+          return !element.contains(document.elementFromPoint(x + width / 2, y + 2));
+        });
+      await expect.poll(covered).toBe(false);
       // On a narrow screen the Preview button floats over the foot of the form: clear of it too.
       const preview = page.getByRole("button", { name: /^Preview/ });
       if (await preview.isVisible()) {

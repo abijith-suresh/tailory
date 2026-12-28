@@ -7,6 +7,10 @@
   /* ── Dialog ─────────────────────────────────────────────────────── */
 
   .dialog {
+    --pane: var(--color-surface);
+    --bar-top: 0px;
+    --gutter-left: var(--gutter);
+    --gutter-right: var(--gutter);
     width: min(40rem, calc(100vw - var(--space-8)));
     max-height: calc(100dvh - var(--space-12));
     overflow: auto;
@@ -67,19 +71,6 @@
     }
   }
 
-  .dialog__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    padding: var(--space-6) var(--space-6) 0;
-  }
-
-  .dialog__title {
-    font: var(--type-heading);
-    letter-spacing: -0.015em;
-  }
-
   .dialog__close {
     flex: none;
     margin-right: calc(var(--space-2) * -1);
@@ -88,7 +79,7 @@
   .dialog__body {
     display: grid;
     gap: var(--space-4);
-    padding: var(--space-4) var(--space-6);
+    padding: var(--space-2) var(--gutter) var(--gutter);
   }
 
   .dialog__foot {
@@ -98,7 +89,7 @@
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: var(--space-2);
-    padding: var(--space-4) var(--space-6);
+    padding: var(--space-4) var(--gutter);
     border-top: 1px solid var(--color-line);
     background: var(--color-surface);
   }
@@ -129,13 +120,8 @@
       }
     }
 
-    .dialog__head,
-    .dialog__body {
-      padding-inline: var(--space-4);
-    }
-
     .dialog__foot {
-      padding: var(--space-3) var(--space-4) max(var(--space-4), env(safe-area-inset-bottom));
+      padding-block: var(--space-3) max(var(--space-4), env(safe-area-inset-bottom));
     }
 
     .dialog__foot > .button {

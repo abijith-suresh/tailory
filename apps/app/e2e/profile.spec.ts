@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { connectAgent, ensureProfile } from "./agent";
+import { openImport } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 /**
@@ -17,7 +18,7 @@ const rows = (page: Page) => page.locator(".entry-row__title");
 const sidebar = (page: Page) => page.getByRole("navigation", { name: "Profile sections" });
 
 async function importFile(page: Page, name: string) {
-  await page.getByRole("button", { name: "Import a resume" }).first().click();
+  await openImport(page);
   const dialog = page.getByRole("dialog", { name: "Import a resume" });
   await dialog.locator('input[type="file"]').setInputFiles(fixture(name));
   await expect(dialog.getByText(`Found in ${name}`)).toBeVisible();
@@ -30,7 +31,7 @@ async function openSection(page: Page, name: string) {
   await sidebar(page)
     .getByRole("link", { name: new RegExp(`^${name}`) })
     .click();
-  await expect(page.locator(".pane-head__title")).toHaveText(name);
+  await expect(page.locator("#pane-title")).toHaveText(name);
 }
 
 /**
@@ -129,7 +130,7 @@ test("sections list every part, with a count where there is something, and the p
 
   // A reload lands on the same section.
   await page.reload();
-  await expect(page.locator(".pane-head__title")).toHaveText("Experience");
+  await expect(page.locator("#pane-title")).toHaveText("Experience");
 });
 
 test("keeps the spaces typed in every text field of an entry, across a save", async ({ page }) => {
@@ -372,7 +373,7 @@ async function checkDrawer(page: Page) {
   await button.click();
   const drawer = page.getByRole("dialog", { name: "Preview" });
   await expect(drawer).toHaveAttribute("aria-modal", "true");
-  for (const behind of [".app-header", ".section-editor__side", ".section-editor__main"]) {
+  for (const behind of [".app-header", ".section-editor__side", ".pane--main"]) {
     await expect(page.locator(behind)).toHaveAttribute("inert", "");
   }
   // Tab and Shift+Tab go round inside it.
@@ -419,7 +420,7 @@ test("leaving and coming back leaves nothing behind", async ({ page }) => {
   expect(await leftovers()).toEqual({ dialogs: 0, popovers: 0, editor: 0 });
 
   await page.goBack();
-  await expect(page.locator(".pane-head__title")).toHaveText("Experience");
+  await expect(page.locator("#pane-title")).toHaveText("Experience");
   await expect(page.locator(".entry-row--open")).toHaveCount(0);
   expect((await leftovers()).popovers).toBe(0);
 });
@@ -432,7 +433,7 @@ test("an imported street, postcode and skill level survive a save and an export"
     basics: { name: "Sam Okafor", location },
     skills: [{ name: "Tools", level: "Expert", keywords: ["SQL"] }],
   };
-  await page.getByRole("button", { name: "Import a resume" }).first().click();
+  await openImport(page);
   const dialog = page.getByRole("dialog", { name: "Import a resume" });
   await dialog.locator('input[type="file"]').setInputFiles({
     name: "sam.json",

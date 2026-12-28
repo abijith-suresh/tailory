@@ -7,6 +7,7 @@ import { JobDetails, type StatusMove } from "../components/application/JobDetail
 import { MarkLayer, type PlacedMark } from "../components/application/MarkLayer";
 import { ResumeSheets } from "../components/application/ResumeSheets";
 import { SentNote } from "../components/application/SentNote";
+import { Bar } from "../components/Bar";
 import { Button, LinkButton } from "../components/Button";
 import { Dialog } from "../components/Dialog";
 import { EmptyState } from "../components/EmptyState";
@@ -273,74 +274,72 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
   return (
     <>
       <Title>{`${app().company || "Application"} · Tailory`}</Title>
-      <a class="back-link" href="/">
-        <Icon name="chevron-down" class="back-link__icon" />
-        Applications
-      </a>
-      <div class="app-head">
-        <div class="app-head__name">
-          <h1 class="page-title" id="application-title" tabindex="-1">
-            {app().company || "No company"}
-          </h1>
-          <p class="app-head__role">{app().role}</p>
-        </div>
-        <div class="app-head__actions">
-          <Menu
-            items={statusItems()}
-            triggerClass="button button--secondary status-pill"
-            triggerLabel={`Status: ${statusWords(app().status, app().outcome)}${app().offer ? ", offer" : ""}`}
-            trigger={
-              <>
-                <StatusTag status={app().status} />
-                <Show when={app().status === "closed" && app().outcome}>
-                  {(outcome) => <OutcomeTag outcome={outcome()} />}
-                </Show>
-                <Show when={app().offer}>
-                  <OfferTag />
-                </Show>
-                <Icon name="chevron-down" class="status-pill__chevron" />
-              </>
-            }
-          />
-          <Show when={!sent()}>
-            <LinkButton href={tailorHref()}>
-              <Icon name="scissors" class="app-head__icon" />
-              Tailor
-            </LinkButton>
-          </Show>
-          <Button
-            // The one main button is in the bar while there is a bar.
-            variant={reviewing() || over() ? "secondary" : "primary"}
-            disabled={!props.view.pdf}
-            onClick={() => void download("pdf")}
-          >
-            <Icon name="download" class="app-head__icon" />
-            Download PDF
-          </Button>
-          <Menu
-            align="end"
-            triggerLabel="More actions"
-            triggerClass="button button--secondary button--icon app-head__more"
-            trigger={<Icon name="more" />}
-            items={[
-              ...(review.items().some((item) => item.spot)
-                ? [
-                    {
-                      label: marksHidden() ? "Show marks" : "Hide marks",
-                      onSelect: () => setMarksHidden(!marksHidden()),
-                    },
-                  ]
-                : []),
-              { label: "Download JSON", onSelect: () => void download("json") },
-              { label: app().archived ? "Unarchive" : "Archive", onSelect: () => void archive() },
-              { kind: "separator" },
-              { label: "Delete application", danger: true, onSelect: () => setConfirmDelete(true) },
-            ]}
-          />
-        </div>
-      </div>
+      <Bar
+        title={app().company || "No company"}
+        detail={app().role}
+        level={1}
+        id="application-title"
+        back={{ href: "/", label: "Applications" }}
+        below={
+          <>
+            <Menu
+              items={statusItems()}
+              triggerClass="button button--secondary status-pill"
+              triggerLabel={`Status: ${statusWords(app().status, app().outcome)}${app().offer ? ", offer" : ""}`}
+              trigger={
+                <>
+                  <StatusTag status={app().status} />
+                  <Show when={app().status === "closed" && app().outcome}>
+                    {(outcome) => <OutcomeTag outcome={outcome()} />}
+                  </Show>
+                  <Show when={app().offer}>
+                    <OfferTag />
+                  </Show>
+                  <Icon name="chevron-down" class="status-pill__chevron" />
+                </>
+              }
+            />
+            <Show when={!sent()}>
+              <LinkButton href={tailorHref()}>
+                <Icon name="scissors" />
+                Tailor
+              </LinkButton>
+            </Show>
+            <Button
+              // The one main button is in the bar while there is a bar.
+              variant={reviewing() || over() ? "secondary" : "primary"}
+              disabled={!props.view.pdf}
+              onClick={() => void download("pdf")}
+            >
+              <Icon name="download" />
+              Download PDF
+            </Button>
+          </>
+        }
+      >
+        <Menu
+          align="end"
+          triggerLabel="More actions"
+          triggerClass="button button--secondary button--icon"
+          trigger={<Icon name="more" />}
+          items={[
+            ...(review.items().some((item) => item.spot)
+              ? [
+                  {
+                    label: marksHidden() ? "Show marks" : "Hide marks",
+                    onSelect: () => setMarksHidden(!marksHidden()),
+                  },
+                ]
+              : []),
+            { label: "Download JSON", onSelect: () => void download("json") },
+            { label: app().archived ? "Unarchive" : "Archive", onSelect: () => void archive() },
+            { kind: "separator" },
+            { label: "Delete application", danger: true, onSelect: () => setConfirmDelete(true) },
+          ]}
+        />
+      </Bar>
 
-      <div class="app-grid">
+      <div class="pane-body app-grid">
         <section
           class="stage"
           aria-label={sent() ? "Resume as it was sent" : "Resume as it prints"}
@@ -393,7 +392,6 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
             fallback={
               <EmptyState
                 title={sent() ? "Nothing to print" : "Nothing to print yet"}
-                level={2}
                 actions={
                   props.view.allLeftOut || sent() ? undefined : (
                     <LinkButton href="/profile">Go to your profile</LinkButton>

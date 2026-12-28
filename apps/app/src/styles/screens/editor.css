@@ -1,74 +1,13 @@
 /*
- * The section editor (Profile, Tailor): sections | the current section | the live preview.
- * Under 64rem the preview is a drawer from the right, opened from a floating button; under 45rem
- * the sections become chips along the top and the preview opens full screen.
+ * The section editor (Profile, Tailor): sections | the current section | the live preview, in the
+ * frame's three panes (layout.css). Under 64rem the preview is a drawer from the right, opened from
+ * a floating button; under 45rem it opens full screen.
  */
 @layer screens {
-  /* The editor runs edge to edge under the header, with its own scrolling panes. */
-  .app-main:has(> .section-editor) {
-    max-width: none;
-    padding: 0;
-  }
-
-  .section-editor {
-    display: grid;
-    grid-template-columns: 14rem minmax(26rem, 1fr) minmax(0, 1.15fr);
-    height: calc(100dvh - var(--header-height) - 1px);
-  }
-
-  /* Each pane holds its own hidden labels: left to the page, they scroll the window. */
-  .section-editor__side,
-  .section-editor__main {
-    position: relative;
-  }
-
-  .section-editor__side {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    min-height: 0;
-    padding: var(--space-6) var(--space-3) var(--space-4);
-    border-right: 1px solid var(--color-line);
-  }
-
-  .section-editor__head {
-    padding-inline: var(--space-3);
-  }
-
-  .section-editor__title {
-    font: var(--type-title);
-    letter-spacing: -0.02em;
-  }
-
-  .section-editor__nav {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-  }
-
-  .section-editor__foot:empty {
-    display: none;
-  }
-
-  .section-editor__foot .button {
-    width: 100%;
-  }
-
-  .section-editor__main {
-    min-width: 0;
-    min-height: 0;
-    overflow-y: auto;
-    padding: var(--space-6) var(--space-6) var(--space-12);
-    border-right: 1px solid var(--color-line);
-    scrollbar-gutter: stable;
-  }
-
-  .section-editor__preview {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    min-height: 0;
-    background: var(--color-canvas-deep);
+  .section-editor__foot {
+    margin-top: auto;
+    padding: var(--space-4) var(--gutter-right) var(--space-4)
+      calc(var(--gutter-left) - var(--space-3));
   }
 
   .section-editor__scrim,
@@ -79,19 +18,21 @@
 
   /* ── Under 64rem: the preview is a drawer ─────────────────────────── */
   @media (max-width: 63.99rem) {
+    /* Room to scroll the end of a section clear of the button that floats over it. */
     .section-editor {
-      grid-template-columns: 14rem minmax(0, 1fr);
+      --pane-end: calc(var(--space-12) + var(--space-12));
     }
 
-    .section-editor__main {
-      border-right: 0;
-      padding-bottom: calc(var(--space-12) + var(--space-12));
+    /* The page stays where it is behind the open drawer. */
+    html:has([data-preview-open]) {
+      overflow: hidden;
     }
 
     .section-editor__preview {
+      --bar-top: 0px;
       position: fixed;
       z-index: var(--layer-drawer);
-      top: calc(var(--header-height) + 1px);
+      top: var(--header);
       right: 0;
       bottom: 0;
       width: min(40rem, 100vw);
@@ -113,7 +54,7 @@
       display: block;
       position: fixed;
       z-index: var(--layer-scrim);
-      inset: calc(var(--header-height) + 1px) 0 0;
+      inset: var(--header) 0 0;
       background: var(--color-scrim);
       opacity: 0;
       visibility: hidden;
@@ -174,53 +115,23 @@
     }
   }
 
-  /* ── Phones: chips along the top, the preview full screen ─────────── */
+  /* ── Phones: the sections along the top, the preview full screen ──── */
   @media (max-width: 45rem) {
-    .section-editor {
-      display: block;
-      height: auto;
-    }
-
-    .section-editor__side {
-      position: sticky;
-      top: calc(var(--header-height) + 1px);
+    /* Download, the icon alone, at the end of the bar above. */
+    .section-editor__foot {
+      position: absolute;
       z-index: var(--layer-stuck);
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      grid-template-areas:
-        "head foot"
-        "nav nav";
-      gap: var(--space-2);
-      padding: var(--space-3) var(--space-4);
-      border-right: 0;
-      border-bottom: 1px solid var(--color-line);
-      background: color-mix(in srgb, var(--color-canvas) 94%, transparent);
-      backdrop-filter: blur(10px);
-    }
-
-    .section-editor__head {
-      grid-area: head;
-      align-self: center;
-      min-width: 0;
+      top: calc((var(--bar) - var(--control-height)) / 2);
+      right: var(--gutter-right);
       padding: 0;
     }
 
-    .section-editor__nav {
-      grid-area: nav;
-      overflow-y: visible;
-    }
-
-    .section-editor__foot {
-      grid-area: foot;
-    }
-
-    .section-editor__main {
-      overflow: visible;
-      padding: var(--space-4) var(--space-4)
-        calc(var(--space-12) + var(--space-12) + var(--space-6));
+    .section-editor__side:has(> .section-editor__foot) {
+      --bar-end: calc(var(--control-height) + var(--space-2));
     }
 
     .section-editor__preview {
+      --gutter-left: inherit;
       top: 0;
       z-index: var(--layer-top);
       width: 100vw;
@@ -239,6 +150,7 @@
     .section-editor__fab {
       right: auto;
       left: 50%;
+      width: max-content;
       bottom: max(var(--space-4), env(safe-area-inset-bottom));
       translate: -50% 0;
     }
@@ -246,41 +158,7 @@
 
   /* ── The middle pane ──────────────────────────────────────────────── */
 
-  .pane-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--space-3);
-    margin-bottom: var(--space-4);
-  }
-
-  .pane-head__text {
-    min-width: 0;
-  }
-
-  .pane-head__title {
-    font: var(--type-heading);
-    letter-spacing: -0.025em;
-  }
-
-  .pane-head__title:focus {
-    outline: none;
-  }
-
-  .pane-head__sub {
-    margin-top: 2px;
-    color: var(--color-fg-muted);
-    font: var(--type-ui);
-  }
-
-  .pane-head__actions {
-    display: flex;
-    flex: none;
-    gap: var(--space-2);
-    margin-top: calc(var(--space-1) * -1);
-  }
-
-  .pane-head__order {
+  .section-moves {
     display: inline-flex;
     gap: var(--space-1);
   }
@@ -557,29 +435,9 @@
     min-height: 0;
   }
 
-  .preview__bar {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: 3.25rem;
-    padding: var(--space-2) var(--space-4);
-    border-bottom: 1px solid var(--color-line);
-    background: var(--color-canvas);
-  }
-
-  .preview__grow {
-    flex: 1;
-  }
-
-  .preview__title {
-    color: var(--color-fg-muted);
-    font: var(--type-ui);
-    font-weight: var(--weight-bold);
-  }
-
   .preview__status {
     color: var(--color-fg-muted);
-    font: var(--type-note);
+    font: var(--type-ui);
     font-variant-numeric: tabular-nums;
   }
 
@@ -593,7 +451,7 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
-    padding: var(--space-6);
+    padding: 0 var(--gutter-right) var(--gutter) var(--gutter-left);
     overscroll-behavior: contain;
   }
 
@@ -654,7 +512,8 @@
 
   .preview__number {
     position: absolute;
-    right: 0;
+    /* Close up, the page's side margins are off the pane: it ends where the text does. */
+    right: max(0px, var(--page-shift, 0px));
     bottom: calc(var(--space-6) * -1);
     color: var(--color-fg-subtle);
     font: var(--type-note);
@@ -685,15 +544,5 @@
     width: 3px;
     border-radius: var(--radius-sm);
     background: var(--paper-mark);
-  }
-
-  @media (max-width: 45rem) {
-    .preview__bar {
-      padding: var(--space-2) var(--space-3);
-    }
-
-    .preview__scroll {
-      padding: var(--space-4) var(--space-3);
-    }
   }
 }

@@ -8,13 +8,13 @@ import { toast } from "../../lib/toast";
 import { Button } from "../Button";
 import { CountryPicker } from "../Combobox";
 import { Dialog } from "../Dialog";
+import { type SectionMoves, SectionPane } from "../editor/SectionPane";
 import { Field, TextArea } from "../Field";
 import { Icon } from "../Icon";
 import { LinkField } from "../LinkField";
 import { type EntryChange, EntryForm } from "./EntryForm";
 import {
   blankEntry,
-  countOf,
   type Entry,
   entriesOf,
   entryProblem,
@@ -28,61 +28,8 @@ import {
 
 export type Edit = (change: (draft: ResumeSchema) => void) => void;
 
-/** Moving a whole section up or down the page. */
-export type SectionMoves = { up?: () => void; down?: () => void; label: string };
-
-/** The heading of the middle pane: title, a line under it, and its actions. */
-export function PaneHead(props: {
-  title: string;
-  sub?: string;
-  moves?: SectionMoves;
-  children?: JSX.Element;
-}) {
-  return (
-    <div class="pane-head">
-      <div class="pane-head__text">
-        <h2 class="pane-head__title" id="pane-title" tabindex="-1">
-          {props.title}
-        </h2>
-        <Show when={props.sub}>
-          <p class="pane-head__sub">{props.sub}</p>
-        </Show>
-      </div>
-      <div class="pane-head__actions">
-        <Show when={props.moves}>
-          {(moves) => (
-            <div class="pane-head__order" role="group" aria-label="Section order">
-              <Button
-                size="small"
-                icon
-                disabled={!moves().up}
-                aria-label={`Move ${moves().label} up the page`}
-                title="Move up the page"
-                onClick={() => moves().up?.()}
-              >
-                <Icon name="arrow-up" />
-              </Button>
-              <Button
-                size="small"
-                icon
-                disabled={!moves().down}
-                aria-label={`Move ${moves().label} down the page`}
-                title="Move down the page"
-                onClick={() => moves().down?.()}
-              >
-                <Icon name="arrow-down" />
-              </Button>
-            </div>
-          )}
-        </Show>
-        {props.children}
-      </div>
-    </div>
-  );
-}
-
 /** Name, headline, contact details and links. Every field saves as you type. */
-export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
+export function BasicsPane(props: { resume: ResumeSchema; edit: Edit; above?: JSX.Element }) {
   const basics = () => props.resume.basics;
   const set = (key: "name" | "label" | "email" | "phone" | "url", value: string) =>
     props.edit((draft) => {
@@ -122,8 +69,7 @@ export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
   };
 
   return (
-    <div class="pane">
-      <PaneHead title="Basics" />
+    <SectionPane title="Basics" above={props.above}>
       <div class="entry-form__grid">
         <div class="entry-form__cell entry-form__cell--wide">
           <Field
@@ -214,7 +160,7 @@ export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
         website={websiteLink()?.id}
         onTyped={(id) => listed.add(id)}
       />
-    </div>
+    </SectionPane>
   );
 }
 
@@ -327,10 +273,14 @@ function Links(props: {
 }
 
 /** The summary: one text box that grows with its text. */
-export function SummaryPane(props: { resume: ResumeSchema; edit: Edit; moves: SectionMoves }) {
+export function SummaryPane(props: {
+  resume: ResumeSchema;
+  edit: Edit;
+  moves: SectionMoves;
+  above?: JSX.Element;
+}) {
   return (
-    <div class="pane">
-      <PaneHead title="Summary" moves={props.moves} />
+    <SectionPane title="Summary" moves={props.moves} above={props.above}>
       <TextArea
         label="Summary"
         data-path="resume/basics/summary"
@@ -343,7 +293,7 @@ export function SummaryPane(props: { resume: ResumeSchema; edit: Edit; moves: Se
           });
         }}
       />
-    </div>
+    </SectionPane>
   );
 }
 
@@ -352,6 +302,8 @@ type ListPaneProps = {
   resume: ResumeSchema;
   edit: Edit;
   moves: SectionMoves;
+  /** What agents changed here, over the section. */
+  above?: JSX.Element;
   /** The entry open for editing, if any. */
   open: string | null;
   onOpen: (id: string | null) => void;
@@ -507,29 +459,28 @@ export function ListPane(props: ListPaneProps) {
   };
 
   return (
-    <div
-      class="pane"
+    <SectionPane
       ref={(element) => {
         pane = element;
       }}
-    >
-      <PaneHead
-        title={props.spec.title}
-        sub={
-          rows().length > 0
-            ? `${countOf(props.spec, rows().length)}${props.spec.dates ? ", newest first" : ""}`
-            : undefined
-        }
-        moves={rows().length > 0 ? props.moves : undefined}
-      >
+      title={props.spec.title}
+      moves={rows().length > 0 ? props.moves : undefined}
+      actions={
         <Show when={rows().length > 0}>
-          <Button size="small" data-add-entry onClick={openAdd}>
+          <Button
+            size="small"
+            data-add-entry
+            aria-label={`Add ${props.spec.one}`}
+            onClick={openAdd}
+          >
             <Icon name="plus" />
-            Add {props.spec.one}
+            Add
+            <span class="bar__more">{props.spec.one}</span>
           </Button>
         </Show>
-      </PaneHead>
-
+      }
+      above={props.above}
+    >
       <Show
         when={rows().length > 0}
         fallback={
@@ -649,6 +600,6 @@ export function ListPane(props: ListPaneProps) {
           }}
         />
       </Dialog>
-    </div>
+    </SectionPane>
   );
 }

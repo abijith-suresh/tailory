@@ -6,7 +6,7 @@ import { renderHtml } from "./render.testing";
 
 const render = (pathname: string) => renderHtml(() => <AppHeader pathname={pathname} />);
 
-const label = (a: Element) => a.querySelector(".app-nav__long")?.textContent;
+const label = (a: Element) => a.getAttribute("aria-label") ?? a.textContent;
 const currentLinks = (doc: Document) =>
   [...doc.querySelectorAll('nav a[aria-current="page"]')].map(label);
 
@@ -20,14 +20,15 @@ describe("AppHeader", () => {
     expect(currentLinks(render("/no-such-page"))).toEqual([]);
   });
 
-  it("has the three main sections, with short labels for phones", () => {
+  it("has a tab for each main section, and Settings behind the gear", () => {
     const doc = render("/");
     const nav = doc.querySelector("nav");
     expect(nav?.getAttribute("aria-label")).toBe("Main");
     const links = [...(nav?.querySelectorAll("a") ?? [])];
     expect(links.map((a) => a.getAttribute("href"))).toEqual(["/", "/profile", "/settings"]);
     expect(links.map(label)).toEqual(["Applications", "Profile", "Settings"]);
-    expect(links[0].querySelector(".app-nav__short")?.textContent).toBe("Apps");
+    expect(links[2].title).toBe("Settings");
+    expect(links[2].querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
     // Every other link says it isn't current, so the router never marks one by its address.
     expect(links.slice(1).map((a) => a.getAttribute("aria-current"))).toEqual(["false", "false"]);
   });

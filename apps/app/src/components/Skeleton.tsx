@@ -1,6 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { For } from "solid-js";
 
+import { Bar } from "./Bar";
+
 // Placeholders shaped like the screen that is loading, so the layout doesn't jump when it lands.
 // They fade in after a short delay (see skeleton.css): a fast load shows nothing at all.
 
@@ -84,6 +86,15 @@ export function DrawingPage() {
   );
 }
 
+/** The search under the board's name on a phone. Wider, it is in the bar, where it moves nothing. */
+export function SearchSkeleton() {
+  return (
+    <div class="skeleton skeleton-search" aria-hidden="true">
+      <Bone width="100%" height="var(--control-height)" />
+    </div>
+  );
+}
+
 /** The board: four columns of cards. */
 export function BoardSkeleton() {
   return (
@@ -114,19 +125,22 @@ export function BoardSkeleton() {
 export function ApplicationSkeleton() {
   return (
     <Screen>
-      <Bone width="6rem" class="bone--text skeleton-app__back" />
-      <div class="app-head">
-        <div class="skeleton-app__name">
-          <Bone width="14rem" height="1.75rem" />
-          <Bone width="10rem" class="bone--text" />
-        </div>
-        <div class="skeleton-app__actions">
-          <Bone width="6.5rem" height="var(--control-height)" />
-          <Bone width="5.5rem" height="var(--control-height)" />
-          <Bone width="9rem" height="var(--control-height)" />
-        </div>
-      </div>
-      <div class="app-grid">
+      <Bar
+        start={
+          <div class="skeleton-app__name">
+            <Bone width="12rem" height="1.25rem" />
+            <Bone width="9rem" class="bone--text" />
+          </div>
+        }
+        below={
+          <>
+            <Bone width="6.5rem" height="var(--control-height)" />
+            <Bone width="5.5rem" height="var(--control-height)" />
+            <Bone width="9rem" height="var(--control-height)" />
+          </>
+        }
+      />
+      <div class="pane-body app-grid">
         <div class="stage">
           <Sheet />
         </div>
@@ -146,21 +160,36 @@ export function ApplicationSkeleton() {
 }
 
 /** Profile and Tailor: sections, the section's fields, and the preview. */
-export function EditorSkeleton() {
+export function EditorSkeleton(props: { title?: string }) {
   return (
     <Screen class="skeleton--editor">
-      <div class="section-editor">
-        <aside class="section-editor__side">
-          <div class="section-editor__head">
-            <Bone width="45%" height="1.75rem" />
+      <div class="section-editor frame frame--resume">
+        <div class="pane pane--side">
+          {/* Not a heading: the page brings its own. */}
+          <Bar
+            start={
+              props.title ? (
+                <span class="skeleton-editor__title">{props.title}</span>
+              ) : (
+                <Bone width="80%" height="1.25rem" />
+              )
+            }
+          />
+          <div class="sidenav">
+            <div class="sidenav__list">
+              <For each={range(9)}>
+                {() => (
+                  <span class="sidenav__link">
+                    <Bone class="bone--text" width="6rem" />
+                  </span>
+                )}
+              </For>
+            </div>
           </div>
-          <div class="skeleton-editor__nav">
-            <For each={range(9)}>{() => <Bone class="bone--text skeleton-editor__item" />}</For>
-          </div>
-        </aside>
-        <div class="section-editor__main">
-          <Bone width="30%" height="1.5rem" />
-          <div class="skeleton-editor__fields">
+        </div>
+        <div class="pane pane--main">
+          <Bar start={<Bone width="6rem" height="1.125rem" />} />
+          <div class="pane-body skeleton-editor__fields">
             <For each={range(4)}>
               {() => (
                 <div class="skeleton-editor__field">
@@ -171,8 +200,11 @@ export function EditorSkeleton() {
             </For>
           </div>
         </div>
-        <div class="section-editor__preview skeleton-editor__preview">
-          <Sheet />
+        <div class="section-editor__preview pane pane--desk">
+          <Bar start={<Bone width="4rem" class="bone--text" />} />
+          <div class="pane-body skeleton-editor__preview">
+            <Sheet />
+          </div>
         </div>
       </div>
     </Screen>

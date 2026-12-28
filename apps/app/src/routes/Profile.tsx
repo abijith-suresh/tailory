@@ -11,7 +11,7 @@ export default function Profile() {
   return (
     <>
       <Title>Profile · Tailory</Title>
-      <Loading fallback={<EditorSkeleton />}>
+      <Loading fallback={<EditorSkeleton title="Profile" />}>
         <ProfileEditor state={state()} />
       </Loading>
     </>

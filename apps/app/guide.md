@@ -199,16 +199,24 @@ npm run test:smoke:global --workspace tailory  # pack, install -g into a temp pr
 - Profile and Tailor share one section editor (`src/components/editor/SectionEditor.tsx`). The
   preview is the same PDF a download gives, drawn with pdf.js.
 
+Every page has the same frame: the header with its two tabs and the gear for Settings, then one to
+three panes (`src/styles/layout.css`). A pane, a page or a dialog starts with a `Bar`
+(`src/components/Bar.tsx`): its name, a way back, its buttons. The page's name is the `h1` and
+starts at the same place on every page, 24 px from the left; a long one is cut short, with the whole
+of it as its tooltip. Beside the resume the panes scroll; elsewhere the window does, and the bars
+stick. Room for the scrollbar is always kept, so nothing in the header moves from page to page.
+`e2e/frame.spec.ts` holds the pages to this.
+
 In dev, `/dev/components` shows every shared component and the motion demos.
 
 Styles are plain CSS in cascade layers (`reset, tokens, base, layout, components, screens`), one
 file per concern, pulled in by `src/styles/index.css`. Every colour, text style, space, corner,
 control height, duration and curve is a token in `tokens.css`; the colours match the website's.
-Controls are 36 px or 28 px, and 44 px under 45rem or on a touch screen. The layout changes at
-45rem (phone) and 64rem (panes side by side) and nowhere else. `src/styles/styles.test.ts` holds
-the stylesheets to this. With `prefers-reduced-motion`, the tokens drop movement and keep short
-fades. Pages swap at once; motion is for feedback inside a page
-(`src/lib/motion.ts`, `src/lib/toast.ts`).
+Controls are 36 px or 28 px, and 44 px under 45rem or on a touch screen. The bar's height, the
+gutter and the widths of the columns are tokens too. The layout changes at 45rem (phone) and 64rem
+(panes side by side) and nowhere else. `src/styles/styles.test.ts` holds the stylesheets to this.
+With `prefers-reduced-motion`, the tokens drop movement and keep short fades. Pages swap at once;
+motion is for feedback inside a page (`src/lib/motion.ts`, `src/lib/toast.ts`).
 
 `*.test.tsx` renders components on the server and queries the HTML. `*.dom.test.tsx` mounts them
 in jsdom for focus, keys and timers. `src/client/commands.test.ts` drives the whole resume flow

@@ -18,30 +18,27 @@ export default function General() {
     return getVersion().catch(() => last ?? "");
   });
   return (
-    <>
-      <h2 class="settings__title">General</h2>
-      <div class="settings-rows">
-        <div class="settings-row">
-          <div class="settings-row__text">
-            <span class="settings-row__name" id="theme-label">
-              Theme
-            </span>
-          </div>
-          <Segmented label="Theme" options={OPTIONS} value={theme()} onChange={setTheme} />
+    <div class="settings-rows">
+      <div class="settings-row">
+        <div class="settings-row__text">
+          <span class="settings-row__name" id="theme-label">
+            Theme
+          </span>
         </div>
-        <Loading>
-          <Show when={version()}>
-            <div class="settings-row">
-              <div class="settings-row__text">
-                <span class="settings-row__name">Version</span>
-              </div>
-              <code class="settings-version" translate="no">
-                {version()}
-              </code>
-            </div>
-          </Show>
-        </Loading>
+        <Segmented label="Theme" options={OPTIONS} value={theme()} onChange={setTheme} />
       </div>
-    </>
+      <Loading>
+        <Show when={version()}>
+          <div class="settings-row">
+            <div class="settings-row__text">
+              <span class="settings-row__name">Version</span>
+            </div>
+            <code class="settings-version" translate="no">
+              {version()}
+            </code>
+          </div>
+        </Show>
+      </Loading>
+    </div>
   );
 }

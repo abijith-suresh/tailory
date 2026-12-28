@@ -1,4 +1,5 @@
 import { PROFILE, runCommand } from "./agent";
+import { openImport } from "./helpers";
 import { expect, test } from "./test";
 
 // The other specs share this profile and only write it when it has no work.
@@ -13,7 +14,7 @@ test("a file that doesn't say which name is the company lets you swap them", asy
   const file = { name: "cv.pdf", mimeType: "application/pdf", buffer: await page.pdf() };
 
   await page.goto("/profile");
-  await page.getByRole("button", { name: "Import a resume" }).click();
+  await openImport(page);
   const dialog = page.getByRole("dialog", { name: "Import a resume" });
   await dialog.locator('input[type="file"]').setInputFiles(file);
   const rows = dialog.getByRole("row");
@@ -46,7 +47,7 @@ test("a file without jobs says so, and names the section it had no field for", a
   const file = { name: "cv.pdf", mimeType: "application/pdf", buffer: await page.pdf() };
 
   await page.goto("/profile");
-  await page.getByRole("button", { name: "Import a resume" }).click();
+  await openImport(page);
   const dialog = page.getByRole("dialog", { name: "Import a resume" });
   await dialog.locator('input[type="file"]').setInputFiles(file);
   await expect(dialog.getByText("Not found: any work experience.")).toBeVisible();

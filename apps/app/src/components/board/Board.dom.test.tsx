@@ -148,7 +148,7 @@ describe("Board", () => {
     press(" ");
     await settle();
     const dialog = [...document.querySelectorAll("dialog")].find(
-      (element) => element.querySelector(".dialog__title")?.textContent === "How did it end?"
+      (element) => element.querySelector(".bar__title")?.textContent === "How did it end?"
     );
     expect(dialog?.hasAttribute("open")).toBe(true);
     expect(server.changeApplication).not.toHaveBeenCalled();
@@ -188,7 +188,7 @@ describe("Board", () => {
     const search = document.querySelector<HTMLInputElement>('input[type="search"]');
     press("/", {}, document.body);
     expect(document.activeElement).toBe(search);
-    const live = document.querySelector('.board-head ~ [aria-live="polite"]');
+    const live = document.querySelector('.bar ~ [aria-live="polite"]');
     expect(live?.textContent).toBe("");
     type(search as HTMLInputElement, "lumen");
     await settle();

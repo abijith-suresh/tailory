@@ -54,10 +54,9 @@ async function expectSettled(page: Page, stop: Stop, previous?: string) {
 }
 
 async function clickNav(page: Page, name: string) {
-  const short = name === "Applications" ? "Apps" : name;
   await page
     .getByRole("navigation", { name: "Main" })
-    .getByRole("link", { name: new RegExp(`^(${name}|${short})$`) })
+    .getByRole("link", { name, exact: true })
     .click();
 }
 

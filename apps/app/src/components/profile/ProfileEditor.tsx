@@ -42,16 +42,19 @@ import type { ImportResult, ProfileState, SaveResult } from "../../server/profil
 import type { PrintedPreview } from "../../server/render";
 import { undoLoggedChange } from "../../server/review-functions";
 import { AgentMessage } from "../AgentMessage";
+import { Bar } from "../Bar";
 import { Button } from "../Button";
 import { ConflictDialog, createConflict } from "../ConflictDialog";
 import { ResumePreview } from "../editor/ResumePreview";
 import { type EditorSection, flipSections, SectionEditor } from "../editor/SectionEditor";
+import type { SectionMoves } from "../editor/SectionPane";
 import { Icon } from "../Icon";
+import { Menu } from "../Menu";
 import { ChangePopover } from "../review/ChangePopover";
 import { createReview, type Run } from "../review/create-review";
 import { ReviewBar } from "../review/ReviewBar";
 import { ImportDialog } from "./ImportDialog";
-import { BasicsPane, type Edit, ListPane, type SectionMoves, SummaryPane } from "./ProfilePanes";
+import { BasicsPane, type Edit, ListPane, SummaryPane } from "./ProfilePanes";
 import { isProfileSection, OPTIONAL_SECTIONS, sectionSpec } from "./sections";
 
 /** A JSON copy: server function arguments must be plain JSON, and resumes hold undefined fields. */
@@ -461,6 +464,11 @@ export function ProfileEditor(props: { state: ProfileState }) {
   };
 
   const target = () => ({ section: current(), item: open() ?? landed() });
+  const waitingBar = () => (
+    <div class="profile-review">
+      <ReviewBar review={review} chips={chips()} />
+    </div>
+  );
   const previewButton = () => {
     const p = printed();
     return p ? `Preview · ${plural(p.pages, "page")}` : "Preview";
@@ -471,39 +479,37 @@ export function ProfileEditor(props: { state: ProfileState }) {
       <Show
         when={!unstarted() || byHand()}
         fallback={
-          <div class="profile-start">
-            <h1 class="profile-start__title">Start your profile</h1>
-            <p class="profile-start__text">
-              Your profile is your whole career. Each application takes what it needs from it.
-            </p>
-            <Button
-              variant="primary"
-              class="profile-start__import"
-              onClick={() => setImporting(true)}
-            >
-              <Icon name="upload" />
-              Import a resume
-            </Button>
-            <div class="divider">or ask your agent</div>
-            <AgentMessage />
-            <Button variant="quiet" onClick={() => setByHand(true)}>
-              Fill it in by hand
-            </Button>
-          </div>
+          <>
+            <Bar title="Start your profile" level={1} look="greeting" />
+            <div class="pane-body profile-start">
+              <p class="profile-start__text">
+                Your profile is your whole career. Each application takes what it needs from it.
+              </p>
+              <Button variant="primary" onClick={() => setImporting(true)}>
+                <Icon name="upload" />
+                Import a resume
+              </Button>
+              <div class="divider">or ask your agent</div>
+              <AgentMessage />
+              <Button variant="quiet" onClick={() => setByHand(true)}>
+                Fill it in by hand
+              </Button>
+            </div>
+          </>
         }
       >
         <SectionEditor
           label="Profile sections"
-          head={<h1 class="section-editor__title">Profile</h1>}
-          foot={
-            <Button
-              class="profile-import"
-              onClick={() => setImporting(true)}
-              aria-label="Import a resume"
-            >
-              <Icon name="upload" />
-              <span class="profile-import__label">Import a resume</span>
-            </Button>
+          head={
+            <Bar title="Profile" level={1}>
+              <Menu
+                align="end"
+                triggerLabel="More"
+                triggerClass="button button--quiet button--icon"
+                trigger={<Icon name="more" />}
+                items={[{ label: "Import a resume", onSelect: () => setImporting(true) }]}
+              />
+            </Bar>
           }
           sections={sections()}
           current={current()}
@@ -519,33 +525,34 @@ export function ProfileEditor(props: { state: ProfileState }) {
             />
           }
         >
-          <div class="profile-review">
-            <ReviewBar review={review} chips={chips()} />
-          </div>
-          <div class="profile-pane" data-still="">
-            <Show when={current() === "basics"}>
-              <BasicsPane resume={resume} edit={edit} />
-            </Show>
-            <Show when={current() === "summary"}>
-              <SummaryPane resume={resume} edit={edit} moves={moves("summary", "Summary")} />
-            </Show>
-            <Show when={sectionSpec(current())} keyed>
-              {(spec) => (
-                <ListPane
-                  spec={spec}
-                  resume={resume}
-                  edit={edit}
-                  moves={moves(spec.key, spec.title)}
-                  open={open()}
-                  onOpen={setOpen}
-                  onLanded={markLanded}
-                  waiting={(id) =>
-                    review.items().flatMap(({ path }) => (path[1] === id ? [path[2] ?? ""] : []))
-                  }
-                />
-              )}
-            </Show>
-          </div>
+          <Show when={current() === "basics"}>
+            <BasicsPane resume={resume} edit={edit} above={waitingBar()} />
+          </Show>
+          <Show when={current() === "summary"}>
+            <SummaryPane
+              resume={resume}
+              edit={edit}
+              moves={moves("summary", "Summary")}
+              above={waitingBar()}
+            />
+          </Show>
+          <Show when={sectionSpec(current())} keyed>
+            {(spec) => (
+              <ListPane
+                spec={spec}
+                resume={resume}
+                edit={edit}
+                moves={moves(spec.key, spec.title)}
+                above={waitingBar()}
+                open={open()}
+                onOpen={setOpen}
+                onLanded={markLanded}
+                waiting={(id) =>
+                  review.items().flatMap(({ path }) => (path[1] === id ? [path[2] ?? ""] : []))
+                }
+              />
+            )}
+          </Show>
         </SectionEditor>
       </Show>
 

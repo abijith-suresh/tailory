@@ -34,12 +34,13 @@ import type { PrintedPreview } from "../../server/render";
 import { previewTailored, saveRewordToProfile } from "../../server/tailor-functions";
 import type { TailorPreview, TailorState } from "../../server/tailor-page";
 import { SentNote } from "../application/SentNote";
+import { Bar } from "../Bar";
 import { Button } from "../Button";
 import { ConflictDialog, createConflict } from "../ConflictDialog";
 import { ResumePreview } from "../editor/ResumePreview";
 import { type EditorSection, flipSections, SectionEditor } from "../editor/SectionEditor";
+import type { SectionMoves } from "../editor/SectionPane";
 import { Icon } from "../Icon";
-import type { SectionMoves } from "../profile/ProfilePanes";
 import { isProfileSection, OPTIONAL_SECTIONS, sectionSpec } from "../profile/sections";
 import { Segmented } from "../Segmented";
 import { Switch } from "../Switch";
@@ -429,11 +430,6 @@ export function TailorEditor(props: { state: TailorState }) {
     return { label, up: go(-1), down: go(1) };
   };
 
-  const subOf = (key: ResumeSectionKey) => {
-    const { kept, total } = keptOf(key);
-    return total > 0 ? `${kept} of ${total} on this resume` : "";
-  };
-
   // ── Fitting ──────────────────────────────────────────────────────────────────────────────
   let momentRun = 0;
   let momentTimer: ReturnType<typeof setTimeout> | undefined;
@@ -645,23 +641,22 @@ export function TailorEditor(props: { state: TailorState }) {
         class="tailor"
         label="Application sections"
         head={
-          <a class="tailor-back" href={`/applications/${id}`}>
-            <Icon name="chevron-left" class="tailor-back__icon" />
-            <div class="tailor-back__text">
-              <h1 class="tailor-back__company">{tailoring.company || "No company"}</h1>
-              <span class="tailor-back__role">{tailoring.role}</span>
-            </div>
-          </a>
+          <Bar
+            title={tailoring.company || "No company"}
+            detail={tailoring.role}
+            level={1}
+            back={{ href: `/applications/${id}`, label: "Back to the application" }}
+          />
         }
         foot={
           <Button
-            class="tailor-download"
+            block
             disabled={printed()?.preview === null}
             onClick={() => void download()}
             aria-label="Download PDF"
           >
             <Icon name="download" />
-            <span class="tailor-download__label">Download PDF</span>
+            <span class="button__label">Download PDF</span>
           </Button>
         }
         sections={sections()}
@@ -761,7 +756,6 @@ export function TailorEditor(props: { state: TailorState }) {
               tailoring={tailoring}
               actions={actions}
               moves={moves(spec.key, spec.title)}
-              sub={subOf(spec.key)}
               peek={peek()}
               open={open()}
               onOpen={setOpen}

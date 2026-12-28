@@ -4,10 +4,10 @@ import { createSignal, createUniqueId, For, Show } from "solid-js";
 
 import { plural } from "../../lib/review";
 import { Checkbox } from "../Checkbox";
+import { type SectionMoves, SectionPane } from "../editor/SectionPane";
 import { Field, TextArea } from "../Field";
 import { Icon } from "../Icon";
 import { LinkField } from "../LinkField";
-import { PaneHead, type SectionMoves } from "../profile/ProfilePanes";
 import { type Entry, type SectionSpec, sortEntries } from "../profile/sections";
 import { findWording, isStale, SUMMARY_KEY, type Tailoring } from "./tailoring";
 
@@ -59,8 +59,7 @@ export function JobPane(props: {
   onChange: (field: "company" | "role" | "postingUrl" | "jobDescription", value: string) => void;
 }) {
   return (
-    <div class="pane">
-      <PaneHead title="Job" />
+    <SectionPane title="Job">
       <div class="entry-form__grid">
         <div class="entry-form__cell">
           <Field
@@ -101,7 +100,7 @@ export function JobPane(props: {
           />
         </div>
       </div>
-    </div>
+    </SectionPane>
   );
 }
 
@@ -262,8 +261,7 @@ function BasicsWording(
 export function TailorBasicsPane(props: PaneProps) {
   const items = () => contactItems(props.profile.basics);
   return (
-    <div class="pane">
-      <PaneHead title="Basics" />
+    <SectionPane title="Basics">
       <div class="tailor-basics">
         <BasicsWording {...props} field="label" label="Headline" rows={1} />
         <fieldset class="tailor-ticks">
@@ -306,7 +304,7 @@ export function TailorBasicsPane(props: PaneProps) {
           </Show>
         </fieldset>
       </div>
-    </div>
+    </SectionPane>
   );
 }
 
@@ -314,8 +312,7 @@ export function TailorBasicsPane(props: PaneProps) {
 export function TailorSummaryPane(props: PaneProps & { moves: SectionMoves; peek: JSX.Element }) {
   const included = () => !isOut(props.tailoring, SUMMARY_KEY);
   return (
-    <div class="pane">
-      <PaneHead title="Summary" moves={props.moves} />
+    <SectionPane title="Summary" moves={props.moves}>
       {props.peek}
       <Show
         when={(props.profile.basics.summary ?? "").trim()}
@@ -347,14 +344,13 @@ export function TailorSummaryPane(props: PaneProps & { moves: SectionMoves; peek
           </Show>
         </div>
       </Show>
-    </div>
+    </SectionPane>
   );
 }
 
 type ListProps = PaneProps & {
   spec: SectionSpec;
   moves: SectionMoves;
-  sub?: string;
   peek: JSX.Element;
   open: string | null;
   onOpen: (id: string | null) => void;
@@ -370,12 +366,7 @@ export function TailorListPane(props: ListProps) {
   const [editing, setEditing] = createSignal<string | null>(null);
 
   return (
-    <div class="pane">
-      <PaneHead
-        title={props.spec.title}
-        sub={props.sub}
-        moves={entries().length > 0 ? props.moves : undefined}
-      />
+    <SectionPane title={props.spec.title} moves={entries().length > 0 ? props.moves : undefined}>
       {props.peek}
       <Show
         when={entries().length > 0}
@@ -558,6 +549,6 @@ export function TailorListPane(props: ListProps) {
           </For>
         </ul>
       </Show>
-    </div>
+    </SectionPane>
   );
 }
