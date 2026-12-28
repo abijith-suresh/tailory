@@ -348,13 +348,13 @@ export default function Components() {
           <div class="dev-split">
             <SideNav
               label="Sections"
-              current="#work"
+              current="work"
               items={[
-                { href: "#basics", label: "Basics" },
-                { href: "#summary", label: "Summary" },
-                { href: "#work", label: "Work", count: 5 },
-                { href: "#projects", label: "Projects", count: 3 },
-                { href: "#education", label: "Education", count: 2 },
+                { key: "basics", href: "#basics", label: "Basics" },
+                { key: "summary", href: "#summary", label: "Summary" },
+                { key: "work", href: "#work", label: "Work", count: 5 },
+                { key: "projects", href: "#projects", label: "Projects", count: 3 },
+                { key: "education", href: "#education", label: "Education", count: 2 },
               ]}
             />
           </div>

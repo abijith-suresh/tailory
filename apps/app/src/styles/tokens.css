@@ -137,6 +137,12 @@
     --side: 14rem; /* the list of sections */
     --aside: 20rem; /* the job beside a resume */
     --sheet: 49.625rem; /* a page of the resume at its real size: A4 at 96 dpi */
+    /*
+     * The room the header and the page keep at their right for a scrollbar: its width, less the one
+     * that is there. `--scrollbar` is measured in the browser (lib/scrollbar.ts).
+     */
+    --scrollbar: 0px;
+    --scrollbar-room: calc(var(--scrollbar) - (100vw - 100%));
     /* The header and the line under it: where the panes start, and where a bar sticks. */
     --header: calc(var(--bar) + 1px);
 
@@ -164,6 +170,7 @@
      */
     --duration-press: 90ms; /* a control going down under the pointer */
     --duration-hover: 150ms; /* colour and tint changes */
+    --duration-fade: 150ms; /* what a page or a section brings, coming in */
     --duration-exit: 150ms; /* menus, dialogs and toasts leaving */
     --duration-enter: 220ms; /* menus, dialogs and toasts arriving */
     --duration-move: 320ms; /* things changing place: list rows, switches, sheets */
@@ -227,6 +234,7 @@
       --duration-press: 0ms;
       --duration-move: 0ms;
       --duration-settle: 0ms;
+      --duration-fade: 120ms;
       --duration-enter: 120ms;
       --duration-exit: 100ms;
       --motion-rise: 0px;

@@ -67,7 +67,8 @@ export function setTheme(next: Theme) {
 
 /**
  * Runs in <head> before the first paint, so a pinned theme never flashes the other one. Kept
- * tiny and dependency-free; it reads the same key as readTheme. The theme-color tags come later
- * in the page, so it recolours them once the document has been read.
+ * tiny and dependency-free; it reads the same key as readTheme. The theme-color tags and the
+ * Theme control of Settings come later in the page, and the server drew both for "system", so it
+ * sets them once the document has been read.
  */
-export const THEME_SCRIPT = `try{var t=localStorage.getItem(${JSON.stringify(THEME_KEY)});if(t==="light"||t==="dark"){var c=${JSON.stringify(THEME_COLORS)}[t],d=document;d.documentElement.dataset.theme=t;d.addEventListener("DOMContentLoaded",function(){d.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.content=c})})}}catch(e){}`;
+export const THEME_SCRIPT = `try{var t=localStorage.getItem(${JSON.stringify(THEME_KEY)});if(t==="light"||t==="dark"){var c=${JSON.stringify(THEME_COLORS)}[t],d=document;d.documentElement.dataset.theme=t;d.addEventListener("DOMContentLoaded",function(){d.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.content=c});var i=d.querySelector('[aria-label="Theme"] input[value="'+t+'"]');if(i)i.checked=true})}}catch(e){}`;

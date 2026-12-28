@@ -38,6 +38,24 @@
     }
   }
 
+  /*
+   * The mark of where you are: a line or a tint. Every tab, row and option holds one and only the
+   * current one shows it, so the server draws it in place and resizing needs no script. `glide` in
+   * lib/motion.ts slides it from the last one. It takes no clicks on its way over the others.
+   */
+  .here {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+    transform-origin: 0 0;
+  }
+
+  [aria-current="page"] > .here,
+  [aria-current="true"] > .here,
+  :checked ~ .here {
+    opacity: 1;
+  }
+
   .motion-landed {
     animation: motion-landed 1200ms var(--ease-out);
   }

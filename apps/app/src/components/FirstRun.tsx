@@ -3,6 +3,7 @@ import { useNavigate } from "@solidjs/router";
 import { createEffect, createSignal, For, Show } from "solid-js";
 
 import { setSentImport, setUncheckedImport } from "../lib/import/sent";
+import { arrive } from "../lib/motion";
 import { UNREACHABLE } from "../lib/toast";
 import { importProfileFile } from "../server/profile-functions";
 import { AgentMessage } from "./AgentMessage";
@@ -60,7 +61,7 @@ export function FirstRun() {
     <>
       <Title>Welcome · Tailory</Title>
       <Bar title="Let’s get your resume in" level={1} look="greeting" />
-      <div class="pane-body first-run">
+      <div ref={arrive} class="pane-body first-run">
         <div class="first-run__board" aria-hidden="true">
           <For each={COLUMNS}>{(column) => <div class="first-run__column">{column}</div>}</For>
         </div>

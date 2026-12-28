@@ -5,9 +5,7 @@ import {
   createContext,
   createEffect,
   createSignal,
-  For,
   onCleanup,
-  onSettled,
   Show,
   useContext,
 } from "solid-js";
@@ -16,21 +14,15 @@ import { trapTab } from "../../lib/focus";
 import { flip } from "../../lib/motion";
 import { Button } from "../Button";
 import { Icon } from "../Icon";
+import { SideNav, type SideNavItem } from "../SideNav";
 
 // The section editor's shell, shared by Profile and Tailor: sections on the left, the chosen
 // section in the middle, the live preview on the right. What goes in each pane is the caller's;
 // the shell owns the layout, the section list and how the preview opens on smaller screens.
 // See the editor overview in apps/app/guide.md.
 
-export type EditorSection = {
-  /** `basics`, `summary`, a section key, or anything the mode adds, such as `job`. */
-  key: string;
-  label: string;
-  /** Beside the label: entries in the section ("4"), or kept of total in Tailor ("3/4"). */
-  count?: string | number;
-  /** An agent changed it, and that waits for the person. */
-  changed?: boolean;
-};
+/** A row of the section list. Its key is `basics`, `summary`, a section key, or a mode's own. */
+export type EditorSection = Omit<SideNavItem, "href">;
 
 export type SectionEditorProps = {
   /** Names the section list for screen readers: "Profile sections". */
@@ -155,15 +147,6 @@ export function SectionEditor(props: SectionEditorProps) {
     });
   };
 
-  // On phones the sections are a row of chips: bring the current one into view.
-  onSettled(() => {
-    const nav = document.querySelector<HTMLElement>(".section-editor__nav");
-    const current = nav?.querySelector<HTMLElement>('[aria-current="true"]');
-    if (nav && current && nav.scrollWidth > nav.clientWidth) {
-      nav.scrollLeft = current.offsetLeft - nav.clientWidth / 2 + current.offsetWidth / 2;
-    }
-  });
-
   if (typeof window !== "undefined") {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || !open() || event.defaultPrevented) return;
@@ -201,41 +184,14 @@ export function SectionEditor(props: SectionEditorProps) {
       >
         <aside class="section-editor__side pane pane--side" inert={open()}>
           {props.head}
-          <nav class="sidenav section-editor__nav" aria-label={props.label}>
-            <ul class={`sidenav__list ${SECTION_LIST}`}>
-              <For each={props.sections} keyed={(section) => section.key}>
-                {(section) => (
-                  <li data-flip-key={section().key}>
-                    <a
-                      class="sidenav__link"
-                      href={`?sec=${section().key}`}
-                      aria-current={section().key === props.current ? "true" : "false"}
-                      onClick={(event) => {
-                        event.preventDefault();
-                        pick(section().key);
-                        event.currentTarget.scrollIntoView?.({
-                          block: "nearest",
-                          inline: "nearest",
-                        });
-                      }}
-                    >
-                      <span>
-                        {section().label}
-                        <Show when={section().changed}>
-                          <span class="sidenav__changed">
-                            <span class="visually-hidden"> changes to review</span>
-                          </span>
-                        </Show>
-                      </span>
-                      <Show when={section().count !== undefined && section().count !== ""}>
-                        <span class="sidenav__count">{section().count}</span>
-                      </Show>
-                    </a>
-                  </li>
-                )}
-              </For>
-            </ul>
-          </nav>
+          <SideNav
+            label={props.label}
+            class="section-editor__nav"
+            listClass={SECTION_LIST}
+            items={props.sections.map((section) => ({ ...section, href: `?sec=${section.key}` }))}
+            current={props.current}
+            onSelect={pick}
+          />
           <Show when={foot.toArray().length > 0}>
             <div class="section-editor__foot">{foot()}</div>
           </Show>

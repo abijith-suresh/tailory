@@ -28,6 +28,7 @@ import {
 } from "../components/StatusTag";
 import { fitsText, overText } from "../components/tailor/fit";
 import { check, live, wrote } from "../lib/live";
+import { arrive } from "../lib/motion";
 import { indexRuns, placeSpot, textLeft } from "../lib/pdf-marks";
 import { toast, UNREACHABLE } from "../lib/toast";
 import { deleteApplicationById, getApplicationPageView } from "../server/application-functions";
@@ -313,7 +314,7 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
         />
       </Bar>
 
-      <div class="pane-body app-grid">
+      <div ref={arrive} class="pane-body app-grid">
         <section
           class="stage"
           aria-label={sent() ? "Resume as it was sent" : "Resume as it prints"}

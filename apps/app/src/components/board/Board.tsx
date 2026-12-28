@@ -17,7 +17,7 @@ import {
 
 import { COLUMNS, columnsOf, moveTo, type Preview, type Standing } from "../../lib/board";
 import { wrote } from "../../lib/live";
-import { flip, play, prefersReducedMotion } from "../../lib/motion";
+import { arrive, flip, play, prefersReducedMotion } from "../../lib/motion";
 import { toast, UNREACHABLE } from "../../lib/toast";
 import { keepUnsaved } from "../../lib/unsaved";
 import { changeApplication } from "../../server/functions";
@@ -659,6 +659,7 @@ export function Board(props: { rows: ApplicationRow[] }) {
         </p>
       </Show>
       <div
+        ref={arrive}
         id={boardId}
         class={["board", { "board--moving": moving() }]}
         role="region"

@@ -189,6 +189,8 @@
   /* ── Segmented control ──────────────────────────────────────────── */
 
   .segmented {
+    /* The chosen one's surface lies behind the words and over this box. */
+    isolation: isolate;
     display: inline-flex;
     gap: 2px;
     margin: 0;
@@ -213,9 +215,7 @@
     user-select: none;
     transition:
       background-color var(--duration-hover) var(--ease-out),
-      color var(--duration-hover) var(--ease-out),
-      box-shadow var(--duration-hover) var(--ease-out),
-      var(--press-transition);
+      color var(--duration-hover) var(--ease-out);
   }
 
   .segmented__option:hover {
@@ -225,13 +225,19 @@
 
   .segmented__option:active {
     background: var(--color-tint-press);
-    translate: 0 var(--motion-press-y);
-    --press-transition: translate var(--duration-press) var(--ease-out);
   }
 
   .segmented__option:has(:checked) {
-    background: var(--color-surface);
+    background: none;
     color: var(--color-fg);
+  }
+
+  /* The chosen one's surface is its mark, which slides. */
+  .segmented__option > .here {
+    z-index: -1;
+    inset: 0;
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
     box-shadow: 0 1px 2px var(--color-shadow-deep);
   }
 
