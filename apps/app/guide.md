@@ -1,8 +1,8 @@
 # How Tailory works
 
 For installing and first use, see the [README](../../README.md#start). `npx tailory@dev ui` tries
-Tailory without installing it. Commands below say `tailory`; if you started it with npx, type the
-command from Settings › Agents in its place.
+Tailory without installing it. Commands below say `tailory`; if you run it with npx, type
+`npx tailory@dev` in its place.
 
 ## The server
 
@@ -97,7 +97,7 @@ the profile reaches it.
 
 ## Export and restore
 
-Settings › Data exports everything as one JSON file: the profile, the applications, what waits for
+Settings exports everything as one JSON file: the profile, the applications, what waits for
 review and the change log. Restore takes such a file back. It checks the whole file first, with
 core's normalizers as the rules, then replaces everything in one transaction, or nothing. An export
 is written through the same rules, so what an earlier build stored comes back too. A change to them
@@ -214,7 +214,11 @@ stick. Room for the scrollbar is always kept, so nothing moves from page to page
 page keep it, not the window, so that the header's line reaches the edge; `src/lib/scrollbar.ts`
 measures a scrollbar before the first paint. `e2e/frame.spec.ts` holds the pages to this.
 
-The list of sections in Profile, Tailor and Settings is one component, `src/components/SideNav.tsx`.
+The list of sections in Profile and Tailor is one component, `src/components/SideNav.tsx`. Text to
+copy, such as the data folder, is shown by `src/components/Copyable.tsx`.
+
+Settings is one page. `/settings/general`, `/settings/agents` and `/settings/data`, which it once
+had, lead to it. Nothing in the app says how to set up an agent: the website's setup page does.
 
 In dev, `/dev/components` shows every shared component and the motion demos.
 

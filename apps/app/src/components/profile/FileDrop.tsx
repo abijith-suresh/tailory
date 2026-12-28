@@ -44,7 +44,8 @@ export function FileDrop(props: { onFile: (file: File) => void }) {
       }}
     >
       <Icon name="upload" class="import-drop__icon" />
-      <span class="import-drop__title">Drop your resume here, or choose a file</span>
+      <span class="import-drop__title">Drop your resume here</span>
+      <span class="button button--primary">Choose a file</span>
       <span class="import-drop__text">PDF, Word (.docx) or JSON Resume</span>
       <input
         type="file"

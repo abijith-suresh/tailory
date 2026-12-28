@@ -428,7 +428,7 @@ test("an imported street, postcode and skill level survive a save and an export"
   await page.getByRole("button", { name: "Done" }).click();
   await save;
 
-  await page.goto("/settings/data");
+  await page.goto("/settings");
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export" }).click();
   // CI connects to a remote browser, where a download has no path().

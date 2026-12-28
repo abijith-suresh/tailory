@@ -67,7 +67,7 @@ const rows = (db: Db) => {
   };
 };
 
-/** The file Settings › Data saves. */
+/** The file Settings saves. */
 const exported = (ctx: DataContext) => JSON.stringify(exportFile(ctx).data, null, 2);
 
 const post = async (body: string | Uint8Array, query = "") => {

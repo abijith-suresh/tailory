@@ -18,9 +18,10 @@ const create = (input: Record<FieldName, string>) =>
 
 /**
  * "New application", for people who don't use an agent: a button that opens a dialog asking for
- * the job, then goes to the new application.
+ * the job, then goes to the new application. In a bar it is the icon alone on a phone; `written`
+ * keeps the words.
  */
-export function NewApplication() {
+export function NewApplication(props: { written?: boolean }) {
   const [open, setOpen] = createSignal(false);
   const [error, setError] = createSignal("");
   // A server error that names a field shows on that field instead.
@@ -70,7 +71,7 @@ export function NewApplication() {
         }}
       >
         <Icon name="plus" />
-        <span class="button__label">New application</span>
+        <span class={props.written ? undefined : "button__label"}>New application</span>
       </Button>
       <Dialog
         open={open()}

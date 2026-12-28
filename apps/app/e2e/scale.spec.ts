@@ -8,7 +8,7 @@ test.beforeEach(({ viewport }) => {
 });
 
 const height = async (page: Page) => {
-  await page.goto("/settings/data");
+  await page.goto("/settings");
   const button = page.getByRole("button", { name: "Erase all data…" });
   return (await button.boundingBox())?.height;
 };

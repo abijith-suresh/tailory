@@ -25,7 +25,7 @@ The first release. Tailory keeps one profile of your career and makes a tailored
 **Your data**
 
 - Tailory answers only on this computer and keeps your data in your system's data folder. Your agent sends what it reads to its own model provider.
-- Settings › Data exports everything, restores an export, and erases it all.
+- Settings exports everything, restores an export, and erases it all.
 
 **Install**
 

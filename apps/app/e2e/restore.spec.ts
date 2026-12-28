@@ -5,7 +5,7 @@ import { eraseAll, FIRST_RUN, fillProfile, holdSaves } from "./helpers";
 import { expect, type Page, test } from "./test";
 
 /**
- * Restoring from an export in Settings › Data. Every test starts from the state it needs, because
+ * Restoring from an export in Settings. Every test starts from the state it needs, because
  * the projects share one database.
  */
 
@@ -25,9 +25,9 @@ const answers = async (agent: Agent, id: string) => ({
   application: await agent.call("application get", { id }),
 });
 
-/** Saves an export through Settings › Data, and returns where. */
+/** Saves an export through Settings, and returns where. */
 async function exportTo(page: Page, path: string) {
-  await page.goto("/settings/data");
+  await page.goto("/settings");
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export" }).click();
   // CI connects to a remote browser, where a download has no path().
@@ -46,7 +46,7 @@ const picker = (page: Page) => page.getByLabel("Export file");
 
 /** Picks `file` with the Restore button, the way a person would. */
 async function pick(page: Page, file: string) {
-  await page.goto("/settings/data");
+  await page.goto("/settings");
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: "Restore…" }).click();
   await (await chooser).setFiles(file);
@@ -69,7 +69,7 @@ test("export, erase, restore gives back the same data, with the agent's changes 
   const file = await exportTo(page, testInfo.outputPath("export.json"));
   await eraseAll(page);
 
-  await page.goto("/settings/data");
+  await page.goto("/settings");
   await expect(
     page.getByText(
       "Your profile, applications and recent changes, including deleted text, in one JSON file."
@@ -175,7 +175,7 @@ test("the copy Undo holds goes only when the person has been told", async ({
 
   // This tab shows one copy while another one puts a second in its place.
   const other = await context.newPage();
-  await other.goto("/settings/data");
+  await other.goto("/settings");
   await page.getByRole("button", { name: "Undo…" }).click();
   await expect(undoDialog(page).getByRole("definition").first()).toHaveText("My Name");
   await pick(other, right);
@@ -251,7 +251,7 @@ test("other open tabs show what a restore, its undo and an erase leave", async (
     return tab;
   };
   const [board, profile, application, settings] = await Promise.all(
-    ["/", "/profile", `/applications/${id}`, "/settings/data"].map(open)
+    ["/", "/profile", `/applications/${id}`, "/settings"].map(open)
   );
   const card = board.getByRole("link", { name: NORTHWIND.company });
   const name = profile.getByLabel("Name", { exact: true }).first();

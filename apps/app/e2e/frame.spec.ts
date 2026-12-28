@@ -236,7 +236,6 @@ test("long names and every section there is fit", async ({
       ...pagesFor(long),
       references: "/profile?sec=references",
       certificates: "/profile?sec=certificates",
-      data: "/settings/data",
       missing: "/nope",
     })) {
       await open(page, path);
@@ -264,8 +263,6 @@ test("on a phone nothing scrolls sideways, and the tabs are written out", async 
   test.skip((viewport?.width ?? 0) >= 720, "the phone's frame");
   for (const [name, path] of Object.entries({
     ...pagesFor(id),
-    agents: "/settings/agents",
-    data: "/settings/data",
     missing: "/nope",
   })) {
     await open(page, path);

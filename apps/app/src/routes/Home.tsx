@@ -36,17 +36,16 @@ function Applications() {
           fallback={
             <>
               <Bar title="Applications" level={1}>
-                <NewApplication />
+                <Show when={board().profileWaits}>
+                  <NewApplication />
+                </Show>
               </Bar>
               <div ref={arrive} class="pane-body">
                 <Show
                   when={board().profileWaits}
                   fallback={
-                    <EmptyState
-                      title="No applications yet"
-                      actions={<LinkButton href="/settings/agents">Set up your agent</LinkButton>}
-                    >
-                      <p>Ask your agent to tailor your resume for a job, or add one yourself.</p>
+                    <EmptyState title="No applications yet" actions={<NewApplication written />}>
+                      <p>Add a job you’re applying for. Its resume starts from your profile.</p>
                     </EmptyState>
                   }
                 >

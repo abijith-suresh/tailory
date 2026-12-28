@@ -5,6 +5,7 @@ import { Bar } from "../components/Bar";
 import { Button, LinkButton } from "../components/Button";
 import { Checkbox } from "../components/Checkbox";
 import { CountryPicker } from "../components/Combobox";
+import { Copyable } from "../components/Copyable";
 import { Dialog } from "../components/Dialog";
 import { EmptyState } from "../components/EmptyState";
 import { Field, TextArea } from "../components/Field";
@@ -110,6 +111,7 @@ export default function Components() {
   const [website, setWebsite] = createSignal("");
   const [current, setCurrent] = createSignal(true);
   const [busy, setBusy] = createSignal(false);
+  const [section, setSection] = createSignal("work");
 
   const applyTheme = (value: "system" | "light" | "dark") => {
     setTheme(value);
@@ -230,6 +232,10 @@ export default function Components() {
           </div>
         </Section>
 
+        <Section id="c-copy" title="Text to copy">
+          <Copyable text="/home/ada/.local/share/tailory" name="the folder path" />
+        </Section>
+
         <Section id="c-overlays" title="Dialog, menu and toast">
           <div class="dev-row-wrap">
             <Button variant="primary" onClick={() => setDialogOpen(true)}>
@@ -348,7 +354,8 @@ export default function Components() {
           <div class="dev-split">
             <SideNav
               label="Sections"
-              current="work"
+              current={section()}
+              onSelect={setSection}
               items={[
                 { key: "basics", href: "#basics", label: "Basics" },
                 { key: "summary", href: "#summary", label: "Summary" },

@@ -35,8 +35,8 @@ Run the first two commands again to update.
 Then:
 
 1. Import a PDF, Word or JSON Resume file into your profile, or let your agent set it up.
-2. Give your agent the message on the first screen, or in Settings › Agents. It names the command
-   to run.
+2. Give your agent the message on the
+   [setup page](https://tailory-nine.vercel.app/setup#agent). It names the command to start with.
 3. Ask for a tailored resume.
 
 `tailory server stop` stops Tailory. It also stops by itself after 30 minutes with no Tailory tab in

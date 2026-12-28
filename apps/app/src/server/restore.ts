@@ -304,7 +304,7 @@ const readBody = async (request: Request) => {
 export const handleRestore = async (request: Request): Promise<Response> => {
   // A page on another site can't send this type without asking first, and nothing here allows it.
   if (request.method !== "POST" || request.headers.get("content-type") !== "application/json") {
-    return answer(405, { ok: false, error: "Restore from Settings › Data." });
+    return answer(405, { ok: false, error: "Restore from Settings." });
   }
   const body = await readBody(request);
   if (!body) return answer(413, { ok: false, error: TOO_LARGE });

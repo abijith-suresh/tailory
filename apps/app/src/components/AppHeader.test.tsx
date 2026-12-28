@@ -15,7 +15,6 @@ describe("AppHeader", () => {
     expect(currentLinks(render("/"))).toEqual(["Applications"]);
     expect(currentLinks(render("/profile"))).toEqual(["Profile"]);
     expect(currentLinks(render("/applications/a1"))).toEqual(["Applications"]);
-    expect(currentLinks(render("/settings/agents"))).toEqual(["Settings"]);
     expect(currentLinks(render("/settings"))).toEqual(["Settings"]);
     expect(currentLinks(render("/no-such-page"))).toEqual([]);
   });
