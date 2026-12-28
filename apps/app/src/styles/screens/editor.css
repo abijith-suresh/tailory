@@ -133,8 +133,9 @@
     .section-editor__preview {
       --gutter-left: inherit;
       top: 0;
+      left: 0;
       z-index: var(--layer-top);
-      width: 100vw;
+      width: auto;
       box-shadow: none;
       translate: 0 100%;
     }

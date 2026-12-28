@@ -280,6 +280,28 @@ test("on a phone nothing scrolls sideways, and the tabs are written out", async 
   expectNotFound(pageErrors);
 });
 
+test("on a phone the section's bar scrolls away under the page's own", async ({
+  page,
+  viewport,
+}) => {
+  test.skip((viewport?.width ?? 0) >= 720, "the phone's frame");
+  await open(page, "/profile?sec=work");
+  const name = page.locator("main h1");
+  const section = page.locator("#pane-title");
+  await expect(section).toBeInViewport();
+  const top = await name.evaluate((element) => element.getBoundingClientRect().top);
+  await page.locator(".entry-row__button").first().click();
+  await page.evaluate(() => window.scrollTo(0, 400));
+  await expect(section).not.toBeInViewport();
+  expect(await name.evaluate((element) => element.getBoundingClientRect().top)).toBe(top);
+  // Nothing lies over it.
+  const over = await name.evaluate((element) => {
+    const { left, top, height } = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(left + 4, top + height / 2));
+  });
+  expect(over).toBe(true);
+});
+
 test("on a phone with text at twice the size, both tabs and the gear show", async ({
   page,
   context,

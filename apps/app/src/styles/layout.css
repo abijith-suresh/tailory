@@ -141,8 +141,9 @@
 
     /* The strip says where you are, so the section's own bar scrolls away under it. */
     .pane--main > .bar {
-      position: relative;
-      top: 0;
+      --bar-position: relative;
+      --bar-layer: 0;
+      --bar-top: 0px;
     }
   }
 
