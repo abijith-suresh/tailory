@@ -23,6 +23,20 @@ const env = Object.fromEntries(
 const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } };
 const phone = { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } };
 
+// These test what is saved, sent or moved, not how it looks, so the light runs cover the dark too.
+// A test skipped by itself would still start and reset the app for nothing.
+const sameInTheDark = [
+  "clicks",
+  "import",
+  "import-swap",
+  "live",
+  "motion",
+  "restore",
+  "scrollbars",
+  "sent",
+  "stopped",
+].map((name) => `**/${name}.spec.ts`);
+
 export default defineConfig({
   testDir: "e2e",
   reporter: [["list"], ["html", { open: "never" }]],
@@ -31,9 +45,17 @@ export default defineConfig({
   use: { baseURL, trace: "retain-on-failure" },
   projects: [
     { name: "desktop-light", use: { ...desktop, colorScheme: "light" } },
-    { name: "desktop-dark", use: { ...desktop, colorScheme: "dark" } },
+    {
+      name: "desktop-dark",
+      testIgnore: sameInTheDark,
+      use: { ...desktop, colorScheme: "dark" },
+    },
     { name: "phone-light", use: { ...phone, colorScheme: "light" } },
-    { name: "phone-dark", use: { ...phone, colorScheme: "dark" } },
+    {
+      name: "phone-dark",
+      testIgnore: sameInTheDark,
+      use: { ...phone, colorScheme: "dark" },
+    },
   ],
   webServer: {
     command: `node dist/cli.js server run --port ${port}`,

@@ -9,8 +9,6 @@ import { claude, expect, type Page, test } from "./tailory";
  * nothing waits for it.
  */
 
-test.skip(({ colorScheme }) => colorScheme === "dark", "the dark moves the same way");
-
 let id = "";
 test.beforeEach(async () => {
   await claude.call("profile update", { replace: PROFILE });

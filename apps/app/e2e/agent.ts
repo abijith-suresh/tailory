@@ -206,10 +206,11 @@ export async function profileIds(agent: Agent) {
   return { profile, work, bullet };
 }
 
-/** Sets up the profile once; later calls leave it as it is. */
+/** Sets up the profile, unless it is there already. Another spec may have left one of its own. */
 export async function ensureProfile(agent: Agent) {
   const { profile } = (await agent.call("profile get")) as { profile: Partial<Profile> };
-  if (profile.work) return;
+  const there = profile.work?.map(({ name }) => name);
+  if (PROFILE.work.every(({ name }) => there?.includes(name))) return;
   await agent.call("profile update", { replace: PROFILE });
 }
 
