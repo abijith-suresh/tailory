@@ -433,13 +433,8 @@
     min-width: 0;
   }
 
-  .entry-row__title {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  /* A list of skills takes a second line before it is cut. */
+  /* A long title or a list of skills takes a second line before it is cut. */
+  .entry-row__title,
   .entry-row__sub {
     display: -webkit-box;
     overflow: hidden;
