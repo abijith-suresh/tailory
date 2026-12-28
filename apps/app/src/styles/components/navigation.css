@@ -193,6 +193,8 @@
     color: var(--color-fg);
     box-shadow: var(--shadow-popover);
     translate: none;
+    /* At once: while a surface fades in, the row it passes over shows through. */
+    transition: none;
   }
 
   html.side-dragging,
@@ -208,11 +210,14 @@
 
   /* ── In the dialog ──────────────────────────────────────────────── */
 
-  /* The rows reach into the dialog's edges, so their labels start under its name. */
+  /*
+   * The rows reach into the dialog's left edge, so their labels start under its name. The right
+   * edge keeps its room, for a finger's grip to reach past its row.
+   */
   .sidenav--dialog {
     --gutter-left: var(--space-3);
     --gutter-right: 0px;
-    margin-inline: calc(var(--space-3) * -1);
+    margin-inline: calc(var(--space-3) * -1) 0;
     padding-bottom: 0;
   }
 

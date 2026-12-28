@@ -361,6 +361,8 @@ test.describe("on a phone", () => {
       const dialog = page.getByRole("dialog", { name: "Reorder sections" });
       const box = await dialog.getByRole("button", { name: "Move Projects" }).boundingBox();
       expect([box?.width, box?.height]).toEqual([44, 44]);
+      // All of it is in the dialog, which has nothing to scroll to sideways.
+      expect(await dialog.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
       await dialog.getByRole("button", { name: "Move Projects" }).click();
       await page.getByRole("menuitem", { name: "Move up" }).click();
       await expect.poll(printed).toEqual(PROJECTS_PRINT_FIRST);
