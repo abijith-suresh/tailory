@@ -126,12 +126,26 @@ describe("the stylesheets keep to one scale", () => {
     expect(others).toEqual([]);
   });
 
+  const code = [...sheets.map(({ text }) => text), ...files(source, /\.tsx?$/).map(read)].join(
+    "\n"
+  );
+
+  it("name no property that nothing sets", () => {
+    // Set in a stylesheet, registered with @property, or set from a component.
+    const set = new Set(
+      [
+        ...code.matchAll(/(--[\w-]+)["']?\s*:|(?:@property\s+|setProperty\(\s*["'])(--[\w-]+)/g),
+      ].map((match) => match[1] ?? match[2])
+    );
+    const missing = [...code.matchAll(/var\(\s*(--[\w-]+)\s*\)/g)]
+      .map((match) => match[1] ?? "")
+      .filter((name) => !set.has(name));
+    expect([...new Set(missing)]).toEqual([]);
+  });
+
   it("have no token that is unused or another's alias", () => {
     const tokens = declarations.filter(
       (rule) => rule.file === "tokens.css" && rule.property.startsWith("--")
-    );
-    const code = [...sheets.map(({ text }) => text), ...files(source, /\.tsx?$/).map(read)].join(
-      "\n"
     );
     const unused = tokens.filter(
       ({ property }) => !new RegExp(`var\\(\\s*${property}(?![\\w-])`).test(code)

@@ -131,13 +131,12 @@
   .sent-note {
     width: min(100%, var(--sheet-width, 100%));
     color: var(--color-fg-muted);
-    font-size: var(--text-sm);
-    line-height: var(--text-sm--lh);
+    font: var(--type-ui);
   }
 
   .sent-note b {
     color: var(--color-fg);
-    font-weight: var(--weight-semibold);
+    font-weight: var(--weight-bold);
   }
 
   .stage-bar--over {
