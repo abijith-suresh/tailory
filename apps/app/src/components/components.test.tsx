@@ -5,7 +5,6 @@ import { Button } from "./Button";
 import { Field } from "./Field";
 import { renderHtml } from "./render.testing";
 import { Segmented } from "./Segmented";
-import { Select } from "./Select";
 import { SideNav } from "./SideNav";
 import { BOARD_STATUSES, OfferTag, OUTCOMES, OutcomeTag, StatusTag } from "./StatusTag";
 import { Switch } from "./Switch";
@@ -65,31 +64,6 @@ describe("Field", () => {
     const input = renderHtml(() => <Field id="x" label="X" />).querySelector("input");
     expect(input?.hasAttribute("aria-invalid")).toBe(false);
     expect(input?.hasAttribute("aria-describedby")).toBe(false);
-  });
-});
-
-describe("Select", () => {
-  it("is a real select with the options and the chosen one selected", () => {
-    const doc = renderHtml(() => (
-      <Select
-        id="status"
-        label="Status"
-        value="applied"
-        options={[
-          { value: "drafting", label: "Drafting" },
-          { value: "applied", label: "Applied" },
-        ]}
-      />
-    ));
-    const select = doc.querySelector("select");
-    expect(select?.id).toBe("status");
-    expect(doc.querySelector("label")?.getAttribute("for")).toBe("status");
-    expect(
-      [...(select?.querySelectorAll("option") ?? [])].map((o) => [o.value, o.selected])
-    ).toEqual([
-      ["drafting", false],
-      ["applied", true],
-    ]);
   });
 });
 

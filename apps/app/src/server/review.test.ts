@@ -96,7 +96,7 @@ describe("what waits, in words", () => {
     updateProfile(agent, (resume) => ({ ...resume, work: resume.work?.toReversed() }));
     expect(reviewProfile(you)).toMatchObject([
       {
-        title: "changed the order of work",
+        title: "changed the order of experience",
         before: "Engineer, Acme\nEngineer, Globex",
         after: "Engineer, Globex\nEngineer, Acme",
       },
@@ -114,7 +114,7 @@ describe("what waits, in words", () => {
     updateProfile(agent, (resume) => ({ ...resume, work: resume.work?.toReversed() }));
     expect(reviewProfile(you)).toMatchObject([
       {
-        title: "changed the order of work",
+        title: "changed the order of experience",
         before: "Dev, Acme, 2015\nDev, Acme, 2021",
         after: "Dev, Acme, 2021\nDev, Acme, 2015",
       },

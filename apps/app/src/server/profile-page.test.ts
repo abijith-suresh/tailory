@@ -55,7 +55,7 @@ describe("the Profile page's server side", () => {
       expect(saved.resume.basics.name).toBe("Ada");
       expect(saved.resume.work?.[0]?.highlights).toEqual([{ id: "b0", text: "Built" }]);
       expect(getProfile(you).resume).toEqual(saved.resume);
-      expect(summaries()).toEqual(["Edited the basics and work"]);
+      expect(summaries()).toEqual(["Edited the basics and experience"]);
       expect(saved.review).toEqual([]);
     });
 
@@ -65,7 +65,7 @@ describe("the Profile page's server side", () => {
       const next = json(base);
       next.work?.[0]?.highlights?.push({ id: "new", text: "Shipped" });
       ok(saveProfile(you, json(base), next));
-      expect(summaries()).toEqual(["Edited work", "Edited the basics and work"]);
+      expect(summaries()).toEqual(["Edited experience", "Edited the basics and experience"]);
     });
 
     it("writes and logs nothing when an edit changes nothing", () => {
@@ -104,7 +104,7 @@ describe("the Profile page's server side", () => {
       expect(saved.merged).toBe(true);
       expect(saved.resume.basics).toMatchObject({ name: "Ada Lovelace", label: "Staff engineer" });
       expect(lines(saved.resume).map(({ text }) => text)).toEqual(["Built it", "Shipped", "Hired"]);
-      expect(summaries()[0]).toBe("Edited the basics and work");
+      expect(summaries()[0]).toBe("Edited the basics and experience");
       // What the agent changed still waits.
       expect(saved.review.map(({ label }) => label)).toEqual([
         "added the headline",
