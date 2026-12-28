@@ -132,6 +132,28 @@ test("sections list every part, with a count where there is something, and the p
   await expect(page.locator(".pane-head__title")).toHaveText("Work");
 });
 
+test("keeps the spaces typed in every text field of an entry, across a save", async ({ page }) => {
+  test.setTimeout(60_000);
+  await openSection(page, "Work");
+  await page.getByRole("button", { name: /Frontend engineer Fernway/ }).click();
+  const typed = page.locator(".entry-form__grid").getByRole("textbox", {
+    name: /^(Role|Company|Location|About the company|Summary)$/,
+  });
+  await expect(typed).toHaveCount(5);
+  for (const field of await typed.all()) {
+    await field.fill("");
+    // Key by key, as a person types: fill() puts the whole text in at once.
+    const save = saved(page);
+    await field.pressSequentially("Lead ");
+    await save;
+    await field.pressSequentially("web engineer");
+    await expect(field).toHaveValue("Lead web engineer");
+  }
+  await saved(page);
+  await page.reload();
+  await expect(rows(page).filter({ hasText: "Lead web engineer" })).toHaveCount(1);
+});
+
 test("Add asks for what's missing, then the entry lands in date order", async ({ page }) => {
   await openSection(page, "Work");
   await page.getByRole("button", { name: "Add role" }).first().click();

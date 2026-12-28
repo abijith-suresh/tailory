@@ -34,6 +34,11 @@ export function EntryForm(props: EntryFormProps) {
   const id = (key: string) => `${props.idPrefix}-${key}`;
   const path = (key: string) => props.path && `${props.path}/${key}`;
   const value = (key: string) => props.entry[key];
+  /** As typed. Trimmed here, a space would go before the next letter comes. */
+  const typed = (key: string) => {
+    const now = value(key);
+    return typeof now === "string" ? now : "";
+  };
   const set = (key: string, next: unknown) =>
     props.change((entry) => {
       entry[key] = next;
@@ -53,7 +58,7 @@ export function EntryForm(props: EntryFormProps) {
               label={spec.label}
               data-path={path(spec.key)}
               autocomplete="off"
-              value={text(value(spec.key))}
+              value={typed(spec.key)}
               error={error(spec.key)}
               onInput={(event) => set(spec.key, event.currentTarget.value)}
             />
@@ -65,7 +70,7 @@ export function EntryForm(props: EntryFormProps) {
               label={spec.label}
               data-path={path(spec.key)}
               rows={2}
-              value={text(value(spec.key))}
+              value={typed(spec.key)}
               onInput={(event) => set(spec.key, event.currentTarget.value)}
             />
           </Match>
@@ -84,7 +89,7 @@ export function EntryForm(props: EntryFormProps) {
               label={spec.label}
               data-path={path(spec.key)}
               placeholder="https://"
-              value={text(value(spec.key))}
+              value={typed(spec.key)}
               onInput={(next) => set(spec.key, next)}
             />
           </Match>
