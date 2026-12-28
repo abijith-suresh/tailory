@@ -115,7 +115,7 @@ test("a tab from before an update keeps its text, and Try again saves it", async
   newerBuild,
 }) => {
   await page.goto("/profile");
-  const headline = page.getByLabel("Headline");
+  const headline = page.getByLabel("Headline", { exact: true });
   await expect(page.locator(".sheet canvas, .section-editor__fab").first()).toBeVisible();
   // Only the person saves here: the tab doesn't get to notice that Tailory is back.
   await page.route("**/presence", (route) => route.abort());
@@ -144,12 +144,12 @@ test("a tab nobody is using moves to the new build by itself", async ({
   newerBuild,
 }) => {
   await page.goto("/profile");
-  await expect(page.getByLabel("Headline")).toHaveValue(PROFILE.basics.label);
+  await expect(page.getByLabel("Headline", { exact: true })).toHaveValue(PROFILE.basics.label);
   await tailory.stop();
   await expect(notice(page)).toBeVisible();
   await tailory.start(newerBuild);
   await expect(page.locator('script[src*="newer-"], link[href*="newer-"]').first()).toBeAttached();
-  await expect(page.getByLabel("Headline")).toHaveValue(PROFILE.basics.label);
+  await expect(page.getByLabel("Headline", { exact: true })).toHaveValue(PROFILE.basics.label);
 });
 
 test("a tab where only text was clicked moves to the new build too", async ({
@@ -170,7 +170,7 @@ test("a tab that is being typed in says that Tailory was updated", async ({
   newerBuild,
 }) => {
   await page.goto("/profile");
-  const headline = page.getByLabel("Headline");
+  const headline = page.getByLabel("Headline", { exact: true });
   await headline.click();
   await tailory.stop();
   await tailory.start(newerBuild);

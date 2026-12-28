@@ -1,4 +1,5 @@
 import { NORTHWIND, PROFILE, profileIds } from "./agent";
+import { bar, keepAll } from "./review";
 import { claude, expect, type Page, test } from "./tailory";
 
 /**
@@ -44,7 +45,12 @@ const EVERY = {
   references: [{ name: "Ines Prata", reference: "Maya is a joy to work with." }],
 };
 
-test.beforeEach(() => claude.call("profile update", { replace: EVERY }));
+// Kept, as what waits for review has marks on the pages that take a click of their own.
+test.beforeEach(async ({ page }) => {
+  await claude.call("profile update", { replace: EVERY });
+  await page.goto("/profile");
+  await keepAll(page);
+});
 
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 720;
 const resume = (page: Page) => page.locator(".preview__scroll");
@@ -324,9 +330,15 @@ test("the page redraws in place while the person types, and comes back only if i
   expect(await canvases(page).count()).toBeGreaterThan(1);
   expect(await later?.evaluate((canvas) => canvas.isConnected)).toBe(true);
 
-  // Someone else's change doesn't move the page, wherever it is.
+  // Someone else's change doesn't move the page, wherever it is, though the review bar joins it.
   await resume(page).evaluate((element) => element.scrollTo(0, element.scrollHeight));
   const far = await scrolled(page);
+  const sheetTop = () =>
+    page
+      .locator(".sheet")
+      .last()
+      .evaluate((sheet) => Math.round(sheet.getBoundingClientRect().top));
+  const top = await sheetTop();
   const { swaps } = await seen(page);
   await page.locator("#pane-title").focus();
   const { work } = await profileIds(claude);
@@ -334,8 +346,9 @@ test("the page redraws in place while the person types, and comes back only if i
     change: [{ id: work("Cartwheel").id, fields: { location: "Porto" } }],
   });
   await expect.poll(async () => (await seen(page)).swaps).toBeGreaterThan(swaps);
+  await expect(bar(page)).toBeVisible();
   await page.waitForTimeout(300);
-  expect(await scrolled(page)).toBe(far);
+  expect(await sheetTop()).toBe(top);
 
   // What is typed out of view comes into it.
   await page.locator(".entry-lines__text").first().press("End");

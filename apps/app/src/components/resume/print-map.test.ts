@@ -110,3 +110,42 @@ describe("what is at a place", () => {
     expect(map.at(0, 0.5, 0.02)).toBeNull();
   });
 });
+
+describe("where a change to a part shows", () => {
+  const place = (spot: Parameters<typeof map.place>[0]) => {
+    const found = map.place(spot);
+    if (!found) return null;
+    const at = (top: number) => Math.round(top * 100);
+    return found.kind === "point"
+      ? [found.kind, found.page, at(found.top)]
+      : [found.kind, ...found.boxes.map((box) => [box.page, at(box.top)])];
+  };
+  const a = { section: "work", item: "a" };
+
+  it("is on its own words, in its own part and not where they print before", () => {
+    expect(place({ part: a, edge: "on", texts: ["words"] })).toEqual(["line", [0, 26]]);
+    expect(place({ part: { ...a, line: "a1" }, edge: "on", texts: ["words words"] })).toEqual([
+      "line",
+      [0, 32],
+      [0, 36],
+    ]);
+    expect(
+      place({ part: { section: "skills", item: "data" }, edge: "on", texts: ["SQL"] })
+    ).toEqual(["line", [1, 36]]);
+    expect(place({ part: a, edge: "on", texts: ["SQL"] })).toBeNull();
+  });
+
+  it("falls back to the next text where the first isn't printed", () => {
+    expect(place({ part: a, edge: "on", texts: ["https://a.dev", "words"] })).toEqual([
+      "line",
+      [0, 26],
+    ]);
+  });
+
+  it("is all of a new entry, and the margin beside what is gone", () => {
+    expect(place({ part: a, edge: "on" })).toEqual(["block", [0, 24]]);
+    expect(place({ part: a, edge: "after" })).toEqual(["point", 0, 42]);
+    expect(place({ part: a, edge: "before" })).toEqual(["point", 0, 24]);
+    expect(place({ part: { section: "awards" }, edge: "after" })).toBeNull();
+  });
+});

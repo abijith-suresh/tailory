@@ -21,12 +21,15 @@ const skippedRadio = (element: HTMLElement) => {
 };
 
 /**
- * What Tab reaches inside `root`, in order, leaving out anything hidden or inert, and the radios
- * of a group other than its checked one, as the browser does.
+ * What Tab reaches inside `root`, in order, leaving out anything hidden, inert or in a closed
+ * popover, and the radios of a group other than its checked one, as the browser does.
  */
 export const focusables = (root: HTMLElement) =>
   [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-    (element) => !element.closest("[hidden], [inert]") && !skippedRadio(element)
+    (element) =>
+      !element.closest("[hidden], [inert]") &&
+      element.closest<HTMLElement>("[popover]")?.matches(":popover-open") !== false &&
+      !skippedRadio(element)
   );
 
 /** Keeps Tab inside `root`: past the last item it wraps to the first, and back again. */
@@ -65,26 +68,36 @@ export const textField = () => {
     : null;
 };
 
+/** What scrolls `element`: the pane it is in, or the page. */
+export const scrollerOf = (element: Element) => {
+  let at = element.parentElement;
+  while (at && !/auto|scroll/.test(getComputedStyle(at).overflowY)) at = at.parentElement;
+  return at ?? document.documentElement;
+};
+
 /**
  * Makes a change to the page that leaves what the person looks at where it is on the screen: the
- * field they are in, or else what the page marks with `data-still`, whatever comes in above it.
+ * field they are in, and in every other pane what the page marks with `data-still`, whatever comes
+ * in above it.
  */
 export const inPlace = (change: () => void) => {
   const at = document.activeElement;
-  const still = document.querySelector("[data-still]");
-  const watched = [!still || textField() || still.contains(at) ? at : null, still].flatMap(
-    (element) => (element ? [{ element, top: element.getBoundingClientRect().top }] : [])
+  const stills = [...document.querySelectorAll("[data-still]")];
+  const holds = stills.length === 0 || textField() || stills.some((still) => still.contains(at));
+  const watched = [holds ? at : null, ...stills].flatMap((element) =>
+    element ? [{ element, top: element.getBoundingClientRect().top }] : []
   );
   change();
   flush();
-  const kept = watched.find(({ element }) => element.isConnected);
-  if (!kept) return;
-  let scroller = kept.element.parentElement;
-  while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) {
-    scroller = scroller.parentElement;
+  const kept = new Set<Element>();
+  for (const { element, top } of watched) {
+    if (!element.isConnected) continue;
+    const scroller = scrollerOf(element);
+    if (kept.has(scroller)) continue;
+    kept.add(scroller);
+    const moved = element.getBoundingClientRect().top - top;
+    if (moved) scroller.scrollTop += moved;
   }
-  const moved = kept.element.getBoundingClientRect().top - kept.top;
-  if (moved) (scroller ?? document.documentElement).scrollTop += moved;
 };
 
 /**

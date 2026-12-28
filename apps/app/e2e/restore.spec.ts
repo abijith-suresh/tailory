@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import { type Agent, connectAgent, ensureProfile, firstPass, NORTHWIND, profileIds } from "./agent";
 import { eraseAll, FIRST_RUN, fillProfile, holdSaves } from "./helpers";
+import { bar } from "./review";
 import { expect, type Page, test } from "./test";
 
 /**
@@ -102,7 +103,7 @@ test("export, erase, restore gives back the same data, with the agent's changes 
   expect(await contents(after)).toEqual(await contents(file));
   for (const path of ["/profile", `/applications/${id}`]) {
     await page.goto(path);
-    await expect(page.getByRole("group", { name: "Changes to review" })).toBeVisible();
+    await expect(bar(page)).toBeAttached();
   }
 });
 
@@ -130,7 +131,7 @@ test("a restore can be undone, with what was waiting still waiting", async ({
   await confirm(page, undoDialog(page), "Undo restore");
   expect(await answers(agent, mine)).toEqual(kept);
   await page.goto(`/applications/${mine}`);
-  await expect(page.getByRole("group", { name: "Changes to review" })).toBeVisible();
+  await expect(bar(page)).toBeAttached();
 });
 
 test("the copy Undo holds goes only when the person has been told", async ({

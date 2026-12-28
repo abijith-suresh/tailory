@@ -121,6 +121,39 @@ describe("the Application page's server side", () => {
     ]);
   });
 
+  it("takes what is left out at one gap as one step, and each rewording as its own", async () => {
+    const { id } = createApplication(ada, { company: "Stripe", role: "Engineer" });
+    updateApplication(agent, id, {
+      excluded: [ids.b2, ids.b3],
+      rewordings: [
+        { itemId: ids.b1, field: "text", text: "Shipped it", baseText: "Shipped the engine" },
+      ],
+    });
+    const review = (await getApplicationPage(ada, id))?.review ?? [];
+    const steps = new Map(review.map(({ label, step }) => [label, step]));
+    expect(steps.size).toBe(3);
+    expect(steps.get("left out: Wrote the first program")).toBe(
+      steps.get("left out: Ran the numbers")
+    );
+    expect(new Set(steps.values()).size).toBe(2);
+  });
+
+  it("marks a moved section on its heading, and has no place for what doesn't print", async () => {
+    const { id } = createApplication(ada, { company: "Stripe", role: "Engineer" });
+    updateApplication(ada, id, { sectionOrder: ["skills", "work"] });
+    updateApplication(agent, id, {
+      sectionOrder: ["work", "skills"],
+      notes: "Ask about the team.",
+      status: "applied",
+      pageTarget: 1,
+    });
+    const page = await getApplicationPage(ada, id);
+    expect(page?.review.filter(({ spot }) => spot).map(({ spot }) => spot)).toEqual([
+      expect.objectContaining({ text: "Experience", edge: "on" }),
+    ]);
+    expect(page?.review).toHaveLength(4);
+  });
+
   it("says whether tightening would fit a resume that runs over", async () => {
     const { id } = createApplication(ada, { company: "Stripe", role: "Engineer" });
     updateApplication(ada, id, { pageTarget: 1, autoFit: false });

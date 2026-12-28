@@ -1,14 +1,11 @@
-import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
-import { type Box, joinMarks, type Mark, type MarkPlace } from "../../lib/pdf-marks";
-import { listWords } from "../../lib/review";
-import type { PlacedItem } from "../../server/application-page";
+import { type Box, joinMarks, startOf } from "../../lib/pdf-marks";
+import { describeChanges } from "../../lib/review";
+import type { Reviewable, Step } from "../../lib/review-steps";
 import { Icon } from "../Icon";
 import type { Review } from "../review/create-review";
 import { markKeys } from "../review/mark-focus";
-
-/** A change and where it landed on the pages. */
-export type PlacedMark = { item: PlacedItem; place: MarkPlace };
 
 /** The least a mark takes up under a pointer, in pixels. The marks' styles say the same. */
 const REACH = { fine: 24, coarse: 44 };
@@ -22,23 +19,33 @@ const boxStyle = (box: Box) => ({
   height: pct(box.height),
 });
 
-/** What a mark's button says to a screen reader. */
-const markLabel = (items: readonly PlacedItem[]) => {
-  const said = items.map((item) => `${listWords(item.who)} ${item.label}`);
-  return said.length === 1 ? said[0] : `${said.length} changes: ${said.join("; ")}`;
+const downStyle = ({ top, height }: Pick<Box, "top" | "height">) => ({
+  top: pct(top),
+  height: pct(height),
+});
+
+/** A mark as it shows on this page. */
+type Shown<Item> = {
+  key: string;
+  steps: Step<Item>[];
+  lines: Box[];
+  blocks: Box[];
+  cut: number | null;
+  /** It starts on this page, which has its button. Elsewhere only a pointer opens it. */
+  begins: boolean;
 };
 
 /**
- * The agents' marks on one page: changed lines highlighted with a bar in the margin, and a scissors
- * tab in the margin where something was left out, one for everything at the same spot. Each mark is
- * one button (its first line); the rest of its lines open the same popover on a click or tap.
+ * The agents' marks on one page: changed lines highlighted with a bar in the margin, a bar beside
+ * an entry that is new, and a scissors tab where something was left out or removed. Each mark is
+ * one button, where it starts; the rest of it opens the same popover on a click or tap. A click in
+ * a new entry's text is still the entry's: only the bar beside it is the mark's.
  */
-export function MarkLayer(props: {
+export function MarkLayer<Item extends Reviewable>(props: {
   page: number;
-  marks: readonly PlacedMark[];
+  review: Review<Item>;
   /** The text's left edge, as a fraction of the page: the margin marks sit just left of it. */
   textLeft: number;
-  review: Review<PlacedItem>;
 }) {
   let layer: HTMLDivElement | undefined;
   // How much of the page a pointer needs, which grows as the page gets smaller.
@@ -55,36 +62,39 @@ export function MarkLayer(props: {
     return () => observer.disconnect();
   });
 
-  /** The marks on this page. A line that began on the page before has its button there. */
-  const here = createMemo(() =>
-    joinMarks(props.marks, reach()).flatMap(({ items, place }) => {
-      if (place.kind === "point") {
-        return place.page === props.page
-          ? [{ items, boxes: [], begins: true, top: place.top }]
-          : [];
-      }
-      const boxes = place.boxes.filter((box) => box.page === props.page);
-      const top = Math.min(...boxes.map((box) => box.top));
-      return boxes.length > 0 ? [{ items, boxes, begins: boxes[0] === place.boxes[0], top }] : [];
-    })
-  );
+  const here = createMemo(() => {
+    const placed = props.review
+      .steps()
+      .filter(({ places }) => places.length > 0)
+      .map((step) => ({ item: step, places: step.places }));
+    return joinMarks(placed, reach()).flatMap(({ items: steps, places }): Shown<Item>[] => {
+      const boxes = (kind: "line" | "block") =>
+        places.flatMap((place) =>
+          place.kind === kind ? place.boxes.filter(({ page }) => page === props.page) : []
+        );
+      const [lines, blocks] = [boxes("line"), boxes("block")];
+      const cut = places.find((place) => place.kind === "point" && place.page === props.page);
+      const [first] = places;
+      if (!first || (lines.length === 0 && blocks.length === 0 && !cut)) return [];
+      return [
+        {
+          key: steps[0]?.key ?? "",
+          steps,
+          lines,
+          blocks,
+          cut: cut ? startOf(cut).top : null,
+          begins: startOf(first).page === props.page,
+        },
+      ];
+    });
+  });
 
-  // Every redraw makes new buttons, so focus that was on one finds its way back.
-  createEffect(
-    () => (props.review.open() ? null : here()),
-    (shown) => {
-      if (shown) props.review.focus.restore();
-    }
-  );
-
-  const active = ({ items }: Pick<Mark<PlacedItem>, "items">) =>
-    props.review.open()?.items[0]?.key === items[0]?.key;
-  const open =
-    ({ items }: Pick<Mark<PlacedItem>, "items">) =>
-    (event: MouseEvent & { currentTarget: HTMLElement }) => {
-      event.stopPropagation();
-      props.review.toggle({ items, anchor: event.currentTarget, marked: true });
-    };
+  /** Opens the change a mark is for. Again on one that stands for several opens the next. */
+  const openIn = (steps: readonly Step<Item>[]) => {
+    const at = steps.findIndex(({ key }) => key === props.review.open()?.key);
+    const step = steps[(at + 1) % steps.length];
+    if (step) props.review.toggle(step);
+  };
 
   return (
     <div
@@ -95,73 +105,104 @@ export function MarkLayer(props: {
       }}
     >
       {/* Room to tap around each line, under every line's own box so that it never covers one. */}
-      <For each={here()}>
+      <For each={here()} keyed={(mark) => mark.key}>
         {(mark) => (
-          <For each={mark.boxes}>
+          <For each={mark().lines} keyed={false}>
             {(box) => (
               <span
                 class="mark-reach"
                 aria-hidden="true"
-                style={boxStyle(box)}
-                onClick={open(mark)}
+                style={boxStyle(box())}
+                onClick={() => openIn(mark().steps)}
               />
             )}
           </For>
         )}
       </For>
-      <For each={here()}>
+      {/* By key, so that a redraw moves a mark and doesn't take focus off it. */}
+      <For each={here()} keyed={(mark) => mark.key}>
         {(mark) => {
-          const button = {
-            type: "button",
-            "aria-label": markLabel(mark.items),
-            "aria-haspopup": "dialog",
-            "data-mark": markKeys(mark.items),
-            onClick: open(mark),
-          } as const;
-          const expanded = () => (active(mark) ? "true" : "false");
-          if (mark.boxes.length === 0) {
-            return (
+          const items = () => mark().steps.flatMap((step) => step.items);
+          const active = () => mark().steps.some(({ key }) => key === props.review.open()?.key);
+          const open = () => openIn(mark().steps);
+          /** The button where the mark starts, and a plain target for the rest of it. */
+          const Target = (own: { class: string; box: Record<string, string>; first: boolean }) => (
+            <Show
+              when={own.first && mark().begins}
+              fallback={
+                <span
+                  class={[own.class, { "is-active": active() }]}
+                  aria-hidden="true"
+                  style={own.box}
+                  onClick={open}
+                />
+              }
+            >
               <button
-                {...button}
-                class={[
-                  "mark-cut",
-                  { "is-active": active(mark), "mark-cut--many": mark.items.length > 1 },
-                ]}
-                style={{ top: pct(mark.top) }}
-                aria-expanded={expanded()}
-              >
-                <Icon name="scissors" />
-                <Show when={mark.items.length > 1}>{mark.items.length}</Show>
-              </button>
-            );
-          }
-          const bottom = Math.max(...mark.boxes.map((box) => box.top + box.height));
+                type="button"
+                class={[own.class, { "is-active": active() }]}
+                style={own.box}
+                aria-label={describeChanges(items())}
+                aria-haspopup="dialog"
+                aria-expanded={active() ? "true" : "false"}
+                data-mark={markKeys(items())}
+                onClick={open}
+              />
+            </Show>
+          );
+          const span = () => {
+            const top = Math.min(...mark().lines.map((box) => box.top));
+            const bottom = Math.max(...mark().lines.map((box) => box.top + box.height));
+            return { top, height: bottom - top };
+          };
           return (
             <>
-              <span
-                class={["mark-bar", { "is-active": active(mark) }]}
-                aria-hidden="true"
-                style={{ top: pct(mark.top), height: pct(bottom - mark.top) }}
-              />
-              <For each={mark.boxes}>
-                {(box, index) =>
-                  mark.begins && index() === 0 ? (
-                    <button
-                      {...button}
-                      class={["mark-line", { "is-active": active(mark) }]}
-                      style={boxStyle(box)}
-                      aria-expanded={expanded()}
-                    />
-                  ) : (
+              <Show when={mark().lines.length > 0}>
+                <span
+                  class={["mark-bar", { "is-active": active() }]}
+                  aria-hidden="true"
+                  style={downStyle(span())}
+                />
+              </Show>
+              <For each={mark().blocks} keyed={false}>
+                {(box, index) => (
+                  <>
                     <span
-                      class={["mark-line", { "is-active": active(mark) }]}
+                      class={["mark-wash", { "is-active": active() }]}
                       aria-hidden="true"
-                      style={boxStyle(box)}
-                      onClick={open(mark)}
+                      style={boxStyle(box())}
                     />
-                  )
-                }
+                    <Target class="mark-block" box={downStyle(box())} first={index === 0} />
+                  </>
+                )}
               </For>
+              <For each={mark().lines} keyed={false}>
+                {(box, index) => (
+                  <Target
+                    class="mark-line"
+                    box={boxStyle(box())}
+                    first={index === 0 && mark().blocks.length === 0}
+                  />
+                )}
+              </For>
+              <Show when={mark().cut !== null}>
+                <button
+                  type="button"
+                  class={[
+                    "mark-cut",
+                    { "is-active": active(), "mark-cut--many": items().length > 1 },
+                  ]}
+                  style={{ top: pct(mark().cut ?? 0) }}
+                  aria-label={describeChanges(items())}
+                  aria-haspopup="dialog"
+                  aria-expanded={active() ? "true" : "false"}
+                  data-mark={markKeys(items())}
+                  onClick={open}
+                >
+                  <Icon name="scissors" />
+                  <Show when={items().length > 1}>{items().length}</Show>
+                </button>
+              </Show>
             </>
           );
         }}

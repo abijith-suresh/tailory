@@ -8,6 +8,7 @@ import {
   REWORDS,
   secondPass,
 } from "./agent";
+import { bar, popover } from "./review";
 import { expect, type Page, test } from "./test";
 
 /**
@@ -27,9 +28,7 @@ test.afterAll(async () => {
   await agent?.close();
 });
 
-const bar = (page: Page) => page.getByRole("group", { name: "Changes to review" });
 const toast = (page: Page) => page.locator(".toast:not([data-leaving])");
-const popover = (page: Page) => page.locator(".change-pop:popover-open");
 
 /** Waits for the pages to be drawn. */
 async function drawn(page: Page) {
@@ -57,7 +56,7 @@ async function seed(page: Page, company = NORTHWIND.company) {
 async function keepAll(page: Page) {
   await expect(page.locator(".stage-bar")).toHaveCount(1);
   await expect(bar(page)).toContainText("over 1 page");
-  await expect(page.locator(".stage .button--primary")).toHaveText("Keep all");
+  await expect(page.locator(".stage .button--primary")).toHaveText("Review");
   await bar(page).getByRole("button", { name: "Keep all" }).click();
   await expect(bar(page)).toHaveCount(0);
   await expect(page.locator(".stage-bar .button--primary")).toHaveCount(1);
@@ -72,7 +71,6 @@ test("marks the agent's changes on the printed lines and reviews them one by one
   await seed(page);
   await expect(page.locator("button.mark-line[data-mark]")).toHaveCount(3);
   await expect(page.locator("button.mark-cut")).toHaveCount(2);
-  await expect(page.locator(".stage-missing")).toHaveCount(0);
 
   // Each highlight sits inside a page.
   const sheet = await page.locator(".sheet").first().boundingBox();
@@ -144,13 +142,17 @@ test("the popover gives focus back to its mark, or the next one once it's gone",
   await page.keyboard.press("Escape");
   await expect(mark(page, REWORDS.lead)).toBeFocused();
 
-  // Undo takes the mark away: focus lands on another mark, and stays once it reloads.
+  // Undo takes the mark away and goes on: closed there, focus is on that one's mark.
   await mark(page, "Built an interactive route map").focus();
   await page.keyboard.press("Enter");
   await popover(page).getByRole("button", { name: "Undo" }).press("Enter");
   await expect(toast(page)).toContainText("Undone");
   await expect(mark(page, "Built an interactive route map")).toHaveCount(0);
+  await expect(popover(page)).toBeFocused();
+  await expect(popover(page)).toContainText("contrast-cli");
+  await page.keyboard.press("Escape");
   await expect.poll(focusedMark).not.toBeNull();
+  await expect(mark(page, "contrast-cli")).toBeFocused();
 });
 
 test("leaves a line alone when it changed again since, and says so", async ({ page }) => {
@@ -182,9 +184,9 @@ test("edits a reworded line for this application", async ({ page }) => {
   const box = popover(page).getByRole("textbox", { name: "Wording for this application" });
   await box.fill("Cut the checkout bundle by 38%, lifting completed checkouts by 6%.");
   await box.press("Enter");
-  await expect(popover(page)).toHaveCount(0);
-  // Editing the line counts as reviewing it.
+  // Editing the line counts as reviewing it, and goes on to the next.
   await expect(bar(page)).toContainText("reworded 2 bullets and left out 2");
+  await expect(popover(page)).toContainText("Rebuilt the booking flow");
 });
 
 test("downloading doesn't keep the changes, or ask about a resume that runs over", async ({
@@ -195,7 +197,7 @@ test("downloading doesn't keep the changes, or ask about a resume that runs over
   await expect(bar(page)).toContainText("over 1 page");
   // One bar and one main button, whatever there is to say.
   await expect(page.locator(".stage-bar")).toHaveCount(1);
-  await expect(page.locator(".button--primary:visible")).toHaveText(["Keep all"]);
+  await expect(page.locator(".button--primary:visible")).toHaveText(["Review"]);
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download PDF" }).click();
   expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
@@ -338,7 +340,7 @@ test("offers only leaving things out when even the tightest spacing won't fit", 
   await expect(leaveOut).toHaveAttribute("href", `/applications/${id}/tailor`);
 });
 
-test("the review bars stay under the page's bar without a gap, and scroll away on a phone", async ({
+test("the review bars stay in view over the resume, under the page's bar without a gap", async ({
   page,
 }) => {
   const id = await firstPass(
@@ -351,13 +353,11 @@ test("the review bars stay under the page's bar without a gap, and scroll away o
   await drawn(page);
   await page.locator(".cut-line").scrollIntoViewIfNeeded();
   const stack = await page.locator(".stage__bars").boundingBox();
-  const bar = await page.locator("main > .bar").boundingBox();
-  if ((page.viewportSize()?.width ?? 0) < 720) {
-    expect((stack?.y ?? 0) + (stack?.height ?? 0)).toBeLessThan(0);
-    return;
-  }
-  // Stuck right under the bar, with no gap for the page to show through.
-  expect(Math.abs((stack?.y ?? 0) - ((bar?.y ?? 0) + (bar?.height ?? 0)))).toBeLessThan(2);
+  const header = await page.locator("main > .bar").boundingBox();
+  // Right under the bar, with no gap for the page to show through. A phone's bar scrolls away.
+  const top = await page.getByRole("banner").boundingBox();
+  const under = Math.max(...[top, header].map((box) => (box?.y ?? 0) + (box?.height ?? 0)));
+  expect(Math.abs((stack?.y ?? 0) - under)).toBeLessThan(2);
   const backing = await page
     .locator(".stage__bars")
     .evaluate((element) => getComputedStyle(element).backgroundColor);

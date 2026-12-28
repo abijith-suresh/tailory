@@ -347,3 +347,63 @@ describe("an entry's lists and the fields beside them, in words", () => {
     expect(reviewProfile(you)).toHaveLength(6);
   });
 });
+
+describe("new facts", () => {
+  let you: DataContext;
+  let agent: DataContext;
+
+  beforeEach(() => {
+    const db = freshDatabase();
+    you = { db, actor: { kind: "user" } };
+    agent = { db, actor: { kind: "agent", client: "Claude" } };
+  });
+
+  const reword = (id: string, text: string) => ({
+    rewordings: [{ itemId: id, field: "text", text, baseText: "Joined Acme" }],
+  });
+  const firstLine = () => getProfile(you).resume.work?.[0]?.highlights?.[0]?.id ?? "";
+
+  it("are what the person never kept, in the profile and in an application's wording", () => {
+    replaceProfile(you, profile());
+    updateProfile(agent, (resume) => {
+      const [line] = resume.work?.[0]?.highlights ?? [];
+      if (line) line.text = "Joined Acme and cut costs by 12%";
+      resume.work?.push({ id: "", name: "Initech", position: "Engineer", highlights: [] });
+      return resume;
+    });
+    const facts = () => reviewProfile(you).map(({ title, facts }) => [title, facts]);
+    expect(facts()).toEqual([
+      ["reworded this bullet", ["12%"]],
+      ["added Engineer, Initech", ["Initech"]],
+    ]);
+
+    // An application's wording may not lean on what still waits in the profile.
+    const { id } = createApplication(you, { company: "Stripe", role: "Engineer" });
+    updateApplication(agent, id, reword(firstLine(), "Cut costs at Acme by 12% for Stripe"));
+    expect(reviewApplication(you, id)).toMatchObject([{ facts: ["12%"] }]);
+
+    const items = reviewProfile(you).map(({ path, version }) => ({ path: [...path], version }));
+    answerReview(you, "keep", { target: { kind: "profile" }, items });
+    expect(reviewApplication(you, id)).toMatchObject([{ facts: [] }]);
+  });
+
+  it("aren't pointed out once the person kept them in the wording before", () => {
+    replaceProfile(you, profile());
+    const { id } = createApplication(you, { company: "Stripe", role: "Engineer" });
+    updateApplication(you, id, reword(firstLine(), "Joined Acme, 12% cheaper"));
+    updateApplication(agent, id, reword(firstLine(), "Made Acme 12% cheaper and 30% faster"));
+    expect(reviewApplication(you, id)).toMatchObject([{ facts: ["30%"] }]);
+  });
+
+  it("aren't pointed out in a first profile, or in a section that is new", () => {
+    updateProfile(agent, profile);
+    expect(reviewProfile(you).flatMap(({ facts }) => facts)).toEqual([]);
+
+    updateProfile(you, profile);
+    updateProfile(agent, (resume) => ({
+      ...resume,
+      awards: [{ id: "", title: "Engineer of 2021", awarder: "Initech" }],
+    }));
+    expect(reviewProfile(you).flatMap(({ facts }) => facts)).toEqual([]);
+  });
+});

@@ -1,9 +1,10 @@
+import { createMemo } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DrawnPage } from "../../lib/pdf-pages";
 import { mount } from "../../testing/dom";
 import type { Drawing } from "./drawing";
-import type { Part } from "./print-map";
+import { mapPrint, type Part } from "./print-map";
 import { Resume } from "./Resume";
 
 // A page of 100 by 100, on the screen and on paper: one entry, from 20 down.
@@ -17,15 +18,16 @@ const drawing = (): Drawing => {
     runs: [run],
     look: "",
   };
+  const print: Parameters<typeof mapPrint>[0] = {
+    pageSize: [100, 100],
+    margins: [20, 10, 20, 10],
+    blocks: [{ page: 1, top: 30, section: "work", item: "a" }],
+    inline: [],
+  };
   return {
     pages: () => [page],
-    of: () => ({
-      pdf: "",
-      pageSize: [100, 100],
-      margins: [20, 10, 20, 10],
-      blocks: [{ page: 1, top: 30, section: "work", item: "a" }],
-      inline: [],
-    }),
+    of: () => ({ pdf: "", ...print }),
+    map: createMemo(() => mapPrint(print, [run])),
     failed: () => false,
     showAt: () => {},
   };
@@ -57,18 +59,21 @@ afterEach(() => {
 
 describe("a click on the resume", () => {
   const resume = (onOpen?: (part: Part) => void) =>
-    mount(() => (
-      <Resume
-        drawing={drawing()}
-        label="Resume"
-        marks={() => (
-          <div class="marks">
-            <button type="button">A change</button>
-          </div>
-        )}
-        onOpen={onOpen}
-      />
-    )).container;
+    mount(() => {
+      const drawn = drawing();
+      return (
+        <Resume
+          drawing={drawn}
+          label="Resume"
+          marks={() => (
+            <div class="marks">
+              <button type="button">A change</button>
+            </div>
+          )}
+          onOpen={onOpen}
+        />
+      );
+    }).container;
 
   it("opens the entry there, but leaves a mark over it to the mark", () => {
     const opened: Part[] = [];

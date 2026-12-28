@@ -10,6 +10,7 @@ import {
 } from "../server/data";
 import { renderPdf } from "../server/render";
 import { freshDatabase } from "../server/testing/database";
+import { readRuns } from "../testing/pdf-runs";
 import {
   boxesFor,
   findText,
@@ -85,18 +86,18 @@ describe("finding text in a PDF's runs", () => {
 describe("joining marks at the same spot", () => {
   const cut = (item: string, page: number, top: number) => ({
     item,
-    place: { kind: "point" as const, page, top },
+    places: [{ kind: "point" as const, page, top }],
   });
   const line = (item: string, top: number, left: number, width: number) => ({
     item,
-    place: { kind: "line" as const, boxes: [{ page: 0, left, top, width, height: 0.02 }] },
+    places: [{ kind: "line" as const, boxes: [{ page: 0, left, top, width, height: 0.02 }] }],
   });
   const joined = (...marks: Parameters<typeof joinMarks<string>>[0]) =>
     joinMarks(marks, 0.05).map((mark) => mark.items);
 
-  it("gives cuts too close to tap apart one tab, down the pages", () => {
+  it("gives cuts too close to tap apart one tab", () => {
     expect(
-      joined(cut("d", 1, 0.1), cut("c", 0, 0.16), cut("b", 0, 0.13), cut("a", 0, 0.1))
+      joined(cut("a", 0, 0.1), cut("b", 0, 0.13), cut("c", 0, 0.16), cut("d", 1, 0.1))
     ).toEqual([["a", "b"], ["c"], ["d"]]);
   });
 
@@ -110,43 +111,21 @@ describe("joining marks at the same spot", () => {
       ["c"],
     ]);
   });
+
+  it("keeps every place of a change that shows in more than one", () => {
+    const wide = line("a", 0.1, 0.1, 0.2);
+    const more = line("a", 0.4, 0.1, 0.2);
+    const marks = joinMarks(
+      [{ item: "a", places: [...wide.places, ...more.places] }, line("b", 0.4, 0.2, 0.2)],
+      0.05
+    );
+    expect(marks).toEqual([{ items: ["a", "b"], places: [...wide.places, ...more.places] }]);
+  });
 });
 
 describe("marks on a printed resume", () => {
   const LONG =
     "Cut the checkout bundle by 38% and median interaction latency from 210 ms to 90 ms by moving to route-level code splitting.";
-
-  /** Reads the text runs of a PDF with pdf.js, as the page does in the browser. */
-  const readRuns = async (pdf: Uint8Array) => {
-    const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-    const task = pdfjs.getDocument({ data: pdf });
-    const document = await task.promise;
-    const runs: TextRun[] = [];
-    for (let number = 1; number <= document.numPages; number++) {
-      const page = await document.getPage(number);
-      const { width, height } = page.getViewport({ scale: 1 });
-      const content = await page.getTextContent();
-      for (const item of content.items as {
-        str: string;
-        transform: number[];
-        width: number;
-        height: number;
-      }[]) {
-        if (!item.str) continue;
-        const [, , , , x = 0, baseline = 0] = item.transform;
-        runs.push({
-          page: number - 1,
-          text: item.str,
-          left: x / width,
-          top: (height - baseline - item.height * 0.93) / height,
-          width: item.width / width,
-          height: (item.height * 1.17) / height,
-        });
-      }
-    }
-    await task.destroy();
-    return runs;
-  };
 
   it("finds a wrapped bullet on the lines it prints on, in order", async () => {
     const profile = normalizeResume({

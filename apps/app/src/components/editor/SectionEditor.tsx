@@ -7,6 +7,7 @@ import {
   createSignal,
   onCleanup,
   Show,
+  untrack,
   useContext,
 } from "solid-js";
 
@@ -43,6 +44,10 @@ export type SectionEditorProps = {
   preview: JSX.Element;
   /** The button that opens the preview on smaller screens: "Preview · 2 pages". */
   previewButton: string;
+  /** Something waits in the preview, so its button is the page's main one. */
+  previewWaits?: boolean;
+  /** The person opened the preview with its button, and it is all in view. */
+  onPreview?: () => void;
 };
 
 type Shell = {
@@ -105,7 +110,9 @@ export function SectionEditor(props: SectionEditorProps) {
   let main: HTMLElement | undefined;
 
   // The open preview is an entry in history, so Back closes it.
+  let asked = false;
   const openPreview = () => {
+    asked = true;
     navigate(location.pathname + location.search, { state: { preview: true }, scroll: false });
   };
   const closePreview = () => {
@@ -125,9 +132,14 @@ export function SectionEditor(props: SectionEditorProps) {
       setOpen(preview && !window.matchMedia(WIDE).matches);
       if (preview) {
         onClosed = undefined;
-        requestAnimationFrame(() =>
-          pane?.querySelector<HTMLElement>(".section-editor__close")?.focus()
-        );
+        const byButton = asked;
+        asked = false;
+        requestAnimationFrame(async () => {
+          pane?.querySelector<HTMLElement>(".section-editor__close")?.focus();
+          if (!byButton) return;
+          await Promise.allSettled(pane?.getAnimations().map(({ finished }) => finished) ?? []);
+          if (untrack(open)) props.onPreview?.();
+        });
       } else if (was) {
         // The button is hidden while the preview is open; focus it once it shows again.
         const then = onClosed ?? (() => fab?.focus());
@@ -150,7 +162,8 @@ export function SectionEditor(props: SectionEditorProps) {
   if (typeof window !== "undefined") {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || !open() || event.defaultPrevented) return;
-      if (document.querySelector("dialog[open]")) return;
+      // Escape is theirs first.
+      if (document.querySelector("dialog[open], :popover-open")) return;
       event.preventDefault();
       closePreview();
     };
@@ -226,7 +239,7 @@ export function SectionEditor(props: SectionEditorProps) {
             fab = element;
           }}
           type="button"
-          class="section-editor__fab press"
+          class={["section-editor__fab press", { "section-editor__fab--main": props.previewWaits }]}
           aria-expanded={open() ? "true" : "false"}
           onClick={openPreview}
         >

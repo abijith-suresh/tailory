@@ -30,7 +30,7 @@ import {
 import type { WriteResult } from "./pages";
 import { printed } from "./prints";
 import type { PageResult } from "./render";
-import { entriesOf, isEntrySection, itemText, str } from "./resume-words";
+import { entriesOf, isEntrySection, itemText, movedSection, str } from "./resume-words";
 import { type ReviewItem, reviewApplication } from "./review";
 
 type ReadContext = Pick<DataContext, "db">;
@@ -51,7 +51,11 @@ export type Spot = {
 };
 
 /** An agent's change, and where it shows. Null for one that isn't about a line, like a status. */
-export type PlacedItem = ReviewItem & { spot: Spot | null };
+export type PlacedItem = ReviewItem & {
+  spot: Spot | null;
+  /** What is decided together: everything left out at one gap has the same. */
+  step: string;
+};
 
 export type ApplicationPage = {
   application: ApplicationRecord;
@@ -100,6 +104,7 @@ const printOrder = (profile: ResumeSchema, application: Application, resume: Res
     });
   }
 
+  const headings = new Map(model.sections.map(({ id, title }) => [id, title]));
   const order: Placed[] = [{ id: "basics:name", text: str(profile.basics.name), start: true }];
   for (const contact of contactItems(profile.basics)) {
     order.push({ id: contact.key, text: null, start: false });
@@ -143,22 +148,32 @@ const printOrder = (profile: ResumeSchema, application: Application, resume: Res
       }
     }
   }
-  return order;
+  return { order, headings };
 };
+
+type Order = ReturnType<typeof printOrder>;
+type Where = Pick<PlacedItem, "spot" | "step">;
 
 /** The gap where a left-out item was: after the nearest thing before it that prints. */
-const gapFor = (order: Placed[], id: string): Spot => {
+const gapFor = (order: Placed[], id: string): Where => {
   const at = order.findIndex((placed) => placed.id === id);
-  for (let index = at - 1; index >= 0; index--) {
-    const placed = order[index] as Placed;
-    if (placed.text) return spotAt(placed, "after");
-  }
-  const next = order.slice(at + 1).find((placed) => placed.text);
-  if (next) return spotAt(next, "before");
-  return spotAt(order[0] as Placed, "after");
+  const last = order.slice(0, Math.max(at, 0)).findLast((placed) => placed.text);
+  const next = last ? undefined : order.slice(at + 1).find((placed) => placed.text);
+  const beside = last ?? next ?? (order[0] as Placed);
+  const edge = next ? "before" : "after";
+  return { spot: spotAt(beside, edge), step: `${edge} ${beside.id}` };
 };
 
-const spotFor = (item: ReviewItem, order: Placed[], profile: ResumeSchema): Spot | null => {
+const whereIs = (item: ReviewItem, places: Order, profile: ResumeSchema): Where => {
+  if (item.group === "left out") return gapFor(places.order, item.path[1] ?? "");
+  return { spot: spotFor(item, places, profile), step: item.key };
+};
+
+const spotFor = (
+  item: ReviewItem,
+  { order, headings }: Order,
+  profile: ResumeSchema
+): Spot | null => {
   if (item.wording) {
     const line = order.find((placed) => placed.id === item.wording?.itemId);
     // Only a list line has `after`.
@@ -168,8 +183,12 @@ const spotFor = (item: ReviewItem, order: Placed[], profile: ResumeSchema): Spot
     const printed = /date$/i.test(item.wording?.field ?? "") ? formatDateRange(text) : text;
     return { text: printed ?? "", edge: "on", start: false };
   }
-  const [, id = ""] = item.path;
-  if (item.group === "left out") return gapFor(order, id);
+  const [key, id = ""] = item.path;
+  if (key === "sectionOrder") {
+    const section = movedSection(item);
+    const heading = section && headings.get(section);
+    return heading ? { text: heading, edge: "on", start: true, whole: true } : null;
+  }
   if (item.group !== "put back") return null;
   const placed = order.find((other) => other.id === id);
   if (placed?.text) return spotAt(placed, "on");
@@ -199,10 +218,10 @@ export const getApplicationPage = async (
     tightenFits = (await printed(profile, { ...application, autoFit: true })).page.fits;
   }
 
-  const order = printOrder(profile, application, resume);
+  const places = printOrder(profile, application, resume);
   const review = reviewApplication(ctx, id).map((item) => ({
     ...item,
-    spot: spotFor(item, order, profile),
+    ...whereIs(item, places, profile),
   }));
 
   return {

@@ -14,8 +14,6 @@ type SectionPaneProps = {
   moves?: SectionMoves;
   /** The section's own buttons, such as "Add role". */
   actions?: JSX.Element;
-  /** What comes and goes over the section. The section stays where it is on the screen. */
-  above?: JSX.Element;
   children?: JSX.Element;
   ref?: (element: HTMLDivElement) => void;
 };
@@ -53,7 +51,6 @@ export function SectionPane(props: SectionPaneProps) {
         </Show>
         {props.actions}
       </Bar>
-      {props.above}
       <div
         ref={(element) => {
           arrive(element);

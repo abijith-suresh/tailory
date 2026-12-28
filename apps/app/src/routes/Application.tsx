@@ -1,6 +1,6 @@
 import { Title } from "@solidjs/meta";
 import { useNavigate, useParams } from "@solidjs/router";
-import { createEffect, createMemo, createSignal, Loading, Show } from "solid-js";
+import { createMemo, createSignal, Loading, Show } from "solid-js";
 
 import { JobDetails, type StatusMove } from "../components/application/JobDetails";
 import { SentNote } from "../components/application/SentNote";
@@ -12,7 +12,7 @@ import { Icon } from "../components/Icon";
 import { Menu, type MenuEntry } from "../components/Menu";
 import { Missing } from "../components/Missing";
 import { createDrawing } from "../components/resume/drawing";
-import { MarkLayer, type PlacedMark } from "../components/resume/MarkLayer";
+import { MarkLayer } from "../components/resume/MarkLayer";
 import { type Cut, Resume } from "../components/resume/Resume";
 import { ChangePopover, type LineEdit } from "../components/review/ChangePopover";
 import { createReview, type Run } from "../components/review/create-review";
@@ -68,8 +68,8 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
     const { pdf } = props.view;
     return pdf === null ? null : { pdf };
   });
-  /** The pages on screen are the ones the marks are about. */
-  const drawn = () => (drawing.of()?.pdf ?? null) === props.view.pdf;
+  /** The pages on screen are the ones the marks are about, or there will be none. */
+  const drawn = () => drawing.failed() || (drawing.of()?.pdf ?? null) === props.view.pdf;
   const runs = createMemo(() => drawing.pages().flatMap((page) => page.runs));
 
   const [busy, setBusy] = createSignal(false);
@@ -93,38 +93,20 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
   };
 
   // ── What agents changed ────────────────────────────────────────────────────────────────────
-  const [marksHidden, setMarksHidden] = createSignal(false);
+  const index = createMemo(() => indexRuns(runs()));
+  const left = createMemo(() => textLeft(runs()));
   const review = createReview<PlacedItem>({
     target: () => ({ kind: "application", id: id() }),
     items: () => props.view.review,
+    placeOf: ({ spot }) =>
+      spot ? (placeSpot(index(), spot) ?? (drawn() ? null : undefined)) : null,
     busy,
     run,
     home: () => document.getElementById("application-title"),
   });
-
-  const index = createMemo(() => indexRuns(runs()));
-  const left = createMemo(() => textLeft(runs()));
-  // Each change is a mark where it shows on the pages, or a chip under the bar.
-  const placed = createMemo(() => {
-    const marks: PlacedMark[] = [];
-    const chips: PlacedItem[] = [];
-    for (const item of review.items()) {
-      const place = marksHidden() ? null : item.spot && placeSpot(index(), item.spot);
-      if (place) marks.push({ item, place });
-      // While the pages are still being drawn, where a change goes isn't known.
-      else if (!item.spot || marksHidden() || drawn()) chips.push(item);
-    }
-    return { marks, chips };
-  });
-
-  // The marks are drawn anew when one settles and when the view reloads: focus that was on one
-  // (or in its popover) finds its way back.
-  createEffect(
-    () => (review.open() ? null : placed()),
-    (shown) => {
-      if (shown) review.focus.restore();
-    }
-  );
+  const [marksHidden, setMarksHidden] = createSignal(false);
+  /** Hidden to read the page. A change that is open shows where it is all the same. */
+  const showMarks = () => !marksHidden() || review.open() !== null;
 
   const editWording = async (line: LineEdit) =>
     (await run(() => changeApplication(id(), { type: "reword", ...line }))) !== null;
@@ -322,43 +304,38 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
           <Show when={sent()}>
             <SentNote at={app().appliedAt} />
           </Show>
-          <div class="stage__bars">
+          <div class="over-resume stage__bars">
             <Show when={!reviewing() && over()}>
               {(words) => (
                 <div class="stage-bar stage-bar--over">
-                  <p class="stage-bar__text">
-                    <b>{words()}.</b>
-                    <Show when={!canTighten()}> Tightening won’t fit it.</Show>
-                  </p>
-                  <Show
-                    when={canTighten()}
-                    fallback={
-                      <LinkButton size="small" variant="primary" href={tailorHref()}>
-                        Choose what to leave out
-                      </LinkButton>
-                    }
-                  >
-                    <Button
-                      size="small"
-                      variant="primary"
-                      disabled={busy()}
-                      onClick={() => void tighten()}
+                  <div class="stage-bar__row">
+                    <p class="stage-bar__text">
+                      <b>{words()}.</b>
+                      <Show when={!canTighten()}> Tightening won’t fit it.</Show>
+                    </p>
+                    <Show
+                      when={canTighten()}
+                      fallback={
+                        <LinkButton size="small" variant="primary" href={tailorHref()}>
+                          Choose what to leave out
+                        </LinkButton>
+                      }
                     >
-                      Tighten to fit
-                    </Button>
-                  </Show>
+                      <Button
+                        size="small"
+                        variant="primary"
+                        disabled={busy()}
+                        onClick={() => void tighten()}
+                      >
+                        Tighten to fit
+                      </Button>
+                    </Show>
+                  </div>
                 </div>
               )}
             </Show>
-            <ReviewBar review={review} chips={placed().chips}>
-              <Show when={over()}>
-                {(words) => (
-                  <>
-                    {" · "}
-                    <span class="stage-bar__over">{words()}</span>
-                  </>
-                )}
-              </Show>
+            <ReviewBar review={review}>
+              <Show when={over()}>{(words) => <span class="stage-bar__over">{words()}</span>}</Show>
             </ReviewBar>
           </div>
 
@@ -382,7 +359,9 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
               label={`Resume for ${name()}, as it ${sent() ? "was sent" : "will print"}`}
               cut={cut()}
               marks={(page) => (
-                <MarkLayer page={page} marks={placed().marks} textLeft={left()} review={review} />
+                <Show when={showMarks()}>
+                  <MarkLayer page={page} textLeft={left()} review={review} />
+                </Show>
               )}
             />
           </Show>

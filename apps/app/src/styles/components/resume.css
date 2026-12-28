@@ -181,6 +181,54 @@
     opacity: 1;
   }
 
+  /* The text of what is new as a whole. A click in it is the entry's, not the mark's. */
+  .mark-wash {
+    position: absolute;
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--paper-mark) 5%, transparent);
+    pointer-events: none;
+    transition: background-color var(--duration-hover);
+  }
+
+  .mark-wash.is-active {
+    background: color-mix(in srgb, var(--paper-mark) 14%, transparent);
+  }
+
+  /* The bar beside it, in as much of the margin as there is. */
+  .mark-block {
+    position: absolute;
+    left: max(0px, calc(var(--text-left) - 1.5rem));
+    width: min(1.5rem, var(--text-left));
+    padding: 0;
+    border: 0;
+    background: transparent;
+    pointer-events: auto;
+    cursor: pointer;
+  }
+
+  .mark-block::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    right: calc(0.625rem - 3px);
+    width: 3px;
+    border-radius: var(--radius-sm);
+    background: var(--paper-mark);
+    opacity: 0.8;
+    transition: width var(--duration-hover) var(--ease-out);
+  }
+
+  .mark-block:hover::before,
+  .mark-block.is-active::before {
+    width: 5px;
+    opacity: 1;
+  }
+
+  .mark-block:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
   .mark-cut {
     position: absolute;
     right: calc(100% - var(--text-left) + 0.75rem);

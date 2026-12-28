@@ -10,9 +10,17 @@ import { type Edit, merge, type Path, sameJson, type Tree, valueAt } from "../li
 import { isUnstarted } from "../lib/profile";
 import { listWords } from "../lib/review";
 import { type Clash, Clashed, type Conflict, conflictOf } from "./conflicts";
-import { type DataContext, DataError, getProfile, listChanges, updateProfile } from "./data";
+import {
+  acceptedProfile,
+  type DataContext,
+  DataError,
+  getProfile,
+  listChanges,
+  updateProfile,
+} from "./data";
+import { type PlacedInProfile, placeInProfile } from "./profile-spots";
 import { SECTION_NAMES } from "./resume-words";
-import { describeProfileEdit as describeEdit, type ReviewItem, reviewProfile } from "./review";
+import { describeProfileEdit as describeEdit, reviewProfile } from "./review";
 
 // What the Profile page reads and writes, on top of the data layer. The "use server" functions in
 // profile-functions.ts check who is calling and hand these a context that acts as that user.
@@ -41,7 +49,7 @@ export type ProfileState = {
   resume: ResumeSchema;
   updatedAt: string | null;
   /** What agents changed that waits for the person. */
-  review: ReviewItem[];
+  review: PlacedInProfile[];
 };
 
 /** What both changed, and where. */
@@ -96,10 +104,13 @@ export const describeProfileEdit = (before: ResumeSchema, after: ResumeSchema) =
 };
 
 /** The profile, and what waits for the person in it. */
-export const loadProfile = (ctx: Pick<DataContext, "db">): ProfileState => ({
-  ...getProfile(ctx),
-  review: reviewProfile(ctx),
-});
+export const loadProfile = (ctx: Pick<DataContext, "db">): ProfileState => {
+  const profile = getProfile(ctx);
+  return {
+    ...profile,
+    review: placeInProfile(reviewProfile(ctx), profile.resume, acceptedProfile(ctx)),
+  };
+};
 
 const describeClash = ({ path, before, after }: Edit, profile: ResumeSchema): ProfileClash => {
   const said = describeEdit({ path, before, after }, profile);

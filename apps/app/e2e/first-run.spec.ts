@@ -1,6 +1,7 @@
 import { join } from "node:path";
-
+import { PROFILE } from "./agent";
 import { FIRST_RUN, openImport } from "./helpers";
+import { bar, popover, review, undoAll } from "./review";
 import { claude, expect, type Page, test } from "./tailory";
 
 /** Imports into an empty profile, on the first-run screen and in the dialog, on a fresh install. */
@@ -54,7 +55,7 @@ test("a profile an agent sets up while the file is read is asked about", async (
   expect(await nameNow()).toBe("Ada Quill");
   await importDialog(page).getByRole("button", { name: "Close" }).click();
   await expect(name(page)).toHaveValue("Ada Quill");
-  await expect(page.getByRole("group", { name: "Changes to review" })).toBeVisible();
+  await expect(bar(page)).toBeAttached();
 });
 
 test("a profile typed by hand while the file is read is asked about", async ({ page }) => {
@@ -136,7 +137,7 @@ test("a profile an agent emptied is not a fresh install", async ({ page }) => {
 
   await page.goto("/");
   await page.getByRole("link", { name: "Review your profile" }).click();
-  await expect(page.getByRole("group", { name: "Changes to review" })).toBeVisible();
+  await expect(bar(page)).toBeAttached();
   await openImport(page);
   await importDialog(page).locator('input[type="file"]').setInputFiles(RESUME);
   await expect(
@@ -144,6 +145,33 @@ test("a profile an agent emptied is not a fresh install", async ({ page }) => {
   ).toBeVisible();
   await importDialog(page).getByRole("button", { name: "Close" }).click();
 
-  await page.getByRole("button", { name: "Undo all" }).click();
+  await undoAll(page);
   await expect.poll(nameNow).toBe(before);
+});
+
+test("an agent's first setup is reviewed a section at a time, each to look into", async ({
+  page,
+}) => {
+  await claude.call("profile update", { replace: PROFILE });
+  await page.goto("/profile");
+  await review(page);
+  // The basics, the summary and six sections, whatever is in them. None of it is news.
+  const count = bar(page).locator(".stage-bar__count");
+  await expect(count).toHaveText("1 of 8");
+  await expect(bar(page)).not.toContainText("new fact");
+  const changes = popover(page).getByRole("listitem");
+  await expect(changes.first()).toContainText("Added the name");
+
+  await bar(page).getByRole("button", { name: "Next change" }).click();
+  await bar(page).getByRole("button", { name: "Next change" }).click();
+  await expect(changes).toHaveCount(PROFILE.work.length);
+  await changes
+    .filter({ hasText: "Northbeam Labs" })
+    .getByRole("button", { name: "Undo", exact: true })
+    .click();
+  await expect(changes).toHaveCount(PROFILE.work.length - 1);
+  await popover(page).getByRole("button", { name: "Keep all 3" }).click();
+  await expect(count).toHaveText("3 of 7");
+  const { profile } = (await claude.call("profile get")) as { profile: { work: unknown[] } };
+  expect(profile.work).toHaveLength(3);
 });
