@@ -31,7 +31,10 @@ const choose = async (page: Page, status: string) => {
 const downloads = async (page: Page) => {
   const save = async (press: () => Promise<void>) => {
     const [file] = await Promise.all([page.waitForEvent("download"), press()]);
-    return readFileSync(await file.path(), "latin1");
+    // Saved, not read where the browser put it: in CI the browser runs elsewhere.
+    const path = test.info().outputPath(file.suggestedFilename());
+    await file.saveAs(path);
+    return readFileSync(path, "latin1");
   };
   const pdf = await save(() => page.getByRole("button", { name: "Download PDF" }).click());
   const json = await save(async () => {
