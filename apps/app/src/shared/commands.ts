@@ -147,6 +147,7 @@ A new entry goes where its dates put it, newest first.
 
 ${SECTION_ORDER_NOTE}
 
+What you change waits for review, also in a profile that was empty.
 All changes are saved together, or none is. Clear a text with "". Ids come from tailory profile get.`;
 
 const PORT: Field = {
@@ -298,8 +299,8 @@ EOF`,
     fields: { resume: { type: "switch", help: "Include the wording of the resume" } },
     answers: `the job's fields without the empty ones, tailoring, page, pendingChanges and url.
 page is there while drafting. Later the resume is the one that was sent.
-pendingChanges counts the changes to this application waiting for review. Changes to the profile
-can wait too, and aren't counted. A rewording has profileText if the profile's text changed after it
+pendingChanges counts what waits for review: starting the application, each thing left out, put back
+or reworded, and each detail set. Changes to the profile can wait too, and aren't counted. A rewording has profileText if the profile's text changed after it
 was written`,
     example: "tailory application get <id>",
   },
@@ -329,7 +330,8 @@ Ids come from tailory profile get. These can be left out too: basics:summary, co
 contact:phone, contact:url, contact:location, and contact:profile:<link id>. A school's courses and a
 project's roles and keywords print as a line each, to leave out or reword like a bullet, with commas
 between the items: <entry id>:courses, <entry id>:roles and <entry id>:keywords. To reword the
-summary or the headline, use the itemId basics and the field summary or label. Rewording to the
+summary or the headline, or give this resume one the profile doesn't have, use the itemId basics and
+the field summary or label. Rewording to the
 profile's own text takes the rewording away. The profile never changes.
 
 ${SECTION_ORDER_NOTE}`,
