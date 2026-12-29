@@ -109,6 +109,8 @@ test("has one main button in every state, for what comes next", async ({ page })
 
   // An agent's changes come before all of it, until the last is answered.
   await secondPass(claude, id);
+  // Both of its changes are in: Keep covers what the page shows, and leaves what comes after.
+  await expect(bar(page)).toContainText(/reworded 3 .*left out 2|left out 2 .*reworded 3/);
   await expect(mains(page)).toHaveText(["Review"]);
   await bar(page).getByRole("button", { name: "Review" }).click();
   await expect(mains(page)).toHaveCount(1);
