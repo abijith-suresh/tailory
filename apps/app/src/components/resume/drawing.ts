@@ -37,15 +37,15 @@ const KEPT = 4;
 const kept = new Map<string, Drawn>();
 
 /**
- * Keeps the pages as a picture, and nothing to go by: the next print draws them again, and only
- * then says where anything is on them.
+ * Keeps the pages as a picture of no print: it has no text to find anything by, so nothing is
+ * placed on it, or taken as drawn, until the print is drawn again.
  */
-const keep = (key: string, { pages, of }: Drawn) => {
+const keep = (key: string, { pages }: Drawn) => {
   kept.delete(key);
-  if (!of || pages.length === 0) return;
+  if (pages.length === 0) return;
   kept.set(key, {
     pages: pages.map((page) => ({ ...page, runs: [], look: "" })),
-    of: { pdf: of.pdf },
+    of: null,
     failed: false,
   });
   for (const old of [...kept.keys()].slice(0, -KEPT)) kept.delete(old);

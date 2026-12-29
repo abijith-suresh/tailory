@@ -148,6 +148,8 @@
     min-width: var(--count);
     text-align: center;
     font-variant-numeric: tabular-nums;
+    /* A second click on an arrow or "Review" would select a word of it. */
+    user-select: none;
   }
 
   /* On a phone the answers have a line of their own. Large text takes one more. */
