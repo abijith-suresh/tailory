@@ -78,6 +78,25 @@
     font-weight: var(--weight-bold);
   }
 
+  .job__step {
+    font: var(--type-body);
+    font-weight: var(--weight-medium);
+    overflow-wrap: anywhere;
+  }
+
+  .job__step-day {
+    display: block;
+    color: var(--color-fg-muted);
+    font: var(--type-ui);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .job__step-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-6);
+  }
+
   .job__fit {
     display: flex;
     flex-wrap: wrap;

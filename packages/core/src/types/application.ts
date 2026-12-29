@@ -62,6 +62,13 @@ export interface PrintedResume extends PageFit {
   sectionOrder: ResumeSectionKey[];
 }
 
+/** What the person does next for an application, in a few words, and the day of it when there is one. */
+export interface NextStep {
+  text: string;
+  /** As `dayOf` reads it. Any day: one that has passed says so. */
+  at: string | null;
+}
+
 /**
  * One job applied for, and the resume cut from the profile for it: which items it leaves out, how
  * it words them, and how it prints. Times are ISO 8601 strings.
@@ -86,6 +93,8 @@ export interface Application extends PageFit {
   appliedAt: string | null;
   /** The day it closed, the same way. Null until then, or when not known. */
   closedAt: string | null;
+  /** Null for none. A closed application never has one. */
+  nextStep: NextStep | null;
   /**
    * What it printed when it left drafting, and prints until it goes back there. Null while
    * drafting, when it prints the profile by the fields below.

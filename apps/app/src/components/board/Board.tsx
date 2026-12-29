@@ -3,6 +3,7 @@ import {
   APPLICATION_OUTCOMES,
   type ApplicationOutcome,
   type ApplicationStatus,
+  type Day,
 } from "@tailory/core";
 import {
   createMemo,
@@ -21,11 +22,13 @@ import { followPointer } from "../../lib/drag";
 import { wrote } from "../../lib/live";
 import { arrive, flip, play, prefersReducedMotion } from "../../lib/motion";
 import { toast, UNREACHABLE } from "../../lib/toast";
+import { createToday } from "../../lib/today";
 import { keepUnsaved } from "../../lib/unsaved";
 import { changeApplication } from "../../server/functions";
 import type { ApplicationRow, EditOutcome, WriteResult } from "../../server/pages";
 import { undoLoggedChange } from "../../server/review-functions";
 import { EditDetails } from "../application/EditDetails";
+import { EditNextStep, type StepTask, stepSaid } from "../application/EditNextStep";
 import { Bar } from "../Bar";
 import { Button } from "../Button";
 import { Dialog } from "../Dialog";
@@ -38,10 +41,17 @@ import { BoardCard, cardLinkSelector } from "./BoardCard";
 type Moved = Standing & Omit<EditOutcome, "changeId">;
 
 /** Where the server last said a card stands, to go back to. */
-const standingOf = ({ statusChangedAt, appliedAt, closedAt, waiting }: ApplicationRow) => ({
+const standingOf = ({
   statusChangedAt,
   appliedAt,
   closedAt,
+  nextStep,
+  waiting,
+}: ApplicationRow) => ({
+  statusChangedAt,
+  appliedAt,
+  closedAt,
+  nextStep,
   waiting,
 });
 
@@ -67,7 +77,12 @@ type Drag = {
  * move shows at once and saves in the background; a toast offers Undo, and a failed save puts
  * the card back and says so. Search and archive filter here, on the cards already loaded.
  */
-export function Board(props: { rows: ApplicationRow[] }) {
+export function Board(props: {
+  rows: ApplicationRow[];
+  /** The day the server drew the board with. */
+  today: Day;
+}) {
+  const day = createToday(() => props.today);
   const navigate = useNavigate();
   const helpId = createUniqueId();
   const boardId = createUniqueId();
@@ -302,6 +317,36 @@ export function Board(props: { rows: ApplicationRow[] }) {
     });
   };
 
+  // ── The next step ─────────────────────────────────────────────────────────────────────────
+
+  const [stepping, setStepping] = createSignal<{ id: string; task: StepTask } | null>(null);
+  /** The card whose step is being changed. Kept while the dialog goes. */
+  const stepped = createMemo((last?: ApplicationRow) => {
+    const id = stepping()?.id;
+    return (id && rowOf(id)) || last;
+  });
+
+  /** Shows the step on the card, which slides to where it belongs now. */
+  const onStepSaved = async (id: string, { changeId, ...now }: EditOutcome) => {
+    const row = rowOf(id);
+    if (!row) return;
+    wrote();
+    const before = standingOf(row);
+    const name = nameOf(id);
+    toast(`${stepSaid(before.nextStep !== null, now.nextStep !== null)} for ${name}`, {
+      action: changeId
+        ? { label: "Undo", run: () => void undo(id, changeId, before, name) }
+        : undefined,
+    });
+    const focused = document.activeElement as HTMLElement | null;
+    await animate(() => {
+      patch(id, now);
+      flush();
+      // Moving a card in the page takes focus off it.
+      if (focused?.isConnected && document.activeElement !== focused) focused.focus();
+    });
+  };
+
   // ── The outcome question ──────────────────────────────────────────────────────────────────
 
   const chooseOutcome = (outcome: ApplicationOutcome) => {
@@ -373,7 +418,7 @@ export function Board(props: { rows: ApplicationRow[] }) {
         return;
       case "ArrowUp":
       case "ArrowDown":
-        // The order in a column is by when cards moved, so up and down have nowhere to go.
+        // The next step and when a card moved say the order, so up and down have nowhere to go.
         event.preventDefault();
     }
   };
@@ -704,6 +749,7 @@ export function Board(props: { rows: ApplicationRow[] }) {
                   {(row) => (
                     <BoardCard
                       row={row()}
+                      today={day()}
                       lifted={lifted() === row().id}
                       slot={dragging() === row().id}
                       describedBy={helpId}
@@ -714,6 +760,7 @@ export function Board(props: { rows: ApplicationRow[] }) {
                       }}
                       onOpen={() => navigate(`/applications/${row().id}`)}
                       onDetails={() => setEditing(row().id)}
+                      onStep={(task) => setStepping({ id: row().id, task })}
                       onMove={(to) => void move(row().id, to)}
                       onArchive={(archived) => void mark(row().id, "archived", archived)}
                       onOffer={(offer) => void mark(row().id, "offer", offer)}
@@ -737,6 +784,21 @@ export function Board(props: { rows: ApplicationRow[] }) {
             details={row()}
             onClose={() => setEditing(null)}
             onSaved={(outcome, job) => onDetailsSaved(row().id, job, outcome)}
+          />
+        )}
+      </Show>
+      <Show when={stepped()}>
+        {(row) => (
+          <EditNextStep
+            task={stepping()?.task ?? null}
+            application={row()}
+            onClose={() => setStepping(null)}
+            onSaved={(outcome) => void onStepSaved(row().id, outcome)}
+            onError={(message) =>
+              toast(`Couldn’t clear the next step for ${nameOf(row().id)}. ${message}`, {
+                tone: "error",
+              })
+            }
           />
         )}
       </Show>

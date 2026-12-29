@@ -21,6 +21,7 @@ const row = (
   postingUrl: null,
   appliedAt: null,
   closedAt: null,
+  nextStep: null,
   updatedAt: new Date().toISOString(),
   waiting: null,
   print: id,
@@ -41,6 +42,7 @@ describe("BoardCard", () => {
       <ul>
         <BoardCard
           row={row("a", "applied", overrides)}
+          today="2026-12-29"
           lifted={false}
           slot={false}
           describedBy="help"
@@ -49,6 +51,7 @@ describe("BoardCard", () => {
           onLinkClick={() => {}}
           onOpen={() => {}}
           onDetails={() => {}}
+          onStep={() => {}}
           onMove={() => {}}
           onArchive={() => {}}
           onOffer={() => {}}
@@ -56,7 +59,7 @@ describe("BoardCard", () => {
       </ul>
     ));
 
-  it("links the company to the application and shows the role and last move", () => {
+  it("links the company to the application and shows the role", () => {
     const doc = card({});
     const link = doc.querySelector(".board-card__link");
     expect(link?.getAttribute("href")).toBe("/applications/a");
@@ -65,9 +68,51 @@ describe("BoardCard", () => {
     expect(doc.querySelector(".board-card__role")?.textContent).toBe("Engineer");
     // It was sent, so its page isn't fitted any more.
     expect(doc.querySelector(".page-fit")).toBeNull();
-    expect(doc.querySelector(".board-card__moved")?.textContent).toBe("Moved just now");
     expect(doc.querySelector(".board-card__agent")).toBeNull();
     expect(doc.querySelector(".board-card__tags")).toBeNull();
+  });
+
+  it("says when it was applied for or closed, where nothing comes next", () => {
+    const foot = (overrides: Partial<ApplicationRow>) =>
+      card(overrides).querySelector(".board-card__foot")?.textContent;
+    const appliedAt = "2026-12-16T00:00:00.000Z";
+    const closedAt = "2026-12-28T00:00:00.000Z";
+    expect(foot({ appliedAt })).toBe("Applied 13 days ago");
+    expect(foot({ appliedAt, status: "interviewing" })).toBe("Applied 13 days ago");
+    expect(foot({ appliedAt, closedAt, status: "closed" })).toBe("Closed yesterday");
+    // Without the date there is nothing to say, and a draft says how it fits.
+    expect(foot({})).toBeUndefined();
+    expect(foot({ appliedAt, status: "closed" })).toBeUndefined();
+    expect(foot({ status: "drafting" })).toBe("Fitting…");
+  });
+
+  it("shows the next step and its day in place of that, and not once closed", () => {
+    const appliedAt = "2026-12-16T00:00:00.000Z";
+    const step = (at: string | null, overrides: Partial<ApplicationRow> = {}) =>
+      card({ appliedAt, nextStep: { text: "Interview", at }, ...overrides }).querySelector(
+        ".board-card__body"
+      )?.textContent;
+    expect(step("2027-01-05T00:00:00.000Z")).toBe("Company aEngineerInterview, Tue 5 Jan");
+    expect(step("2026-12-28T00:00:00.000Z")).toBe(
+      "Company aEngineerInterview, Mon 28 Dec has passed"
+    );
+    expect(step(null)).toBe("Company aEngineerInterview");
+    expect(step(null, { status: "drafting" })).toBe("Company aEngineerInterviewFitting…");
+    expect(step(null, { status: "closed", outcome: null })).toBe("Company aEngineer");
+  });
+
+  it("offers to set, change and clear the next step in its menu, and not once closed", () => {
+    const steps = (overrides: Partial<ApplicationRow>) =>
+      [...card(overrides).querySelectorAll('[role="menuitem"]')]
+        .map((item) => item.textContent)
+        .filter((label) => label?.includes("next step"));
+    const nextStep = { text: "Interview", at: null };
+    expect(steps({})).toEqual(["Set next step"]);
+    expect(steps({ status: "drafting", nextStep })).toEqual([
+      "Change next step",
+      "Clear next step",
+    ]);
+    expect(steps({ status: "closed", outcome: "rejected" })).toEqual([]);
   });
 
   it("says how its page fits while drafting", () => {

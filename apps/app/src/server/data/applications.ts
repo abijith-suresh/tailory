@@ -10,8 +10,10 @@ import {
   keptDay,
   localDay,
   moveApplication,
+  type NextStep,
   createApplication as newApplication,
   normalizeApplication,
+  normalizeNextStep,
   normalizeSectionOrder,
   profileSectionOrder,
   type ResumeSchema,
@@ -121,6 +123,13 @@ export type ApplicationChanges = {
   /** Any date, kept as its day; null clears it. Refused where `checkDates` says it can't be. */
   appliedAt?: string | null;
   closedAt?: string | null;
+  /**
+   * The next step's text, which starts a new step: without `nextStepAt` it has no day. Empty or
+   * null clears the step and its day.
+   */
+  nextStep?: string | null;
+  /** The day of the next step, any day. Alone, it moves the step there is; null leaves it without. */
+  nextStepAt?: string | null;
   notes?: string;
   excluded?: string[];
   rewordings?: Rewording[];
@@ -130,7 +139,10 @@ export type ApplicationChanges = {
   autoFit?: boolean;
 };
 
-const FIELD_NAMES: Record<keyof ApplicationChanges, string> = {
+/** What an application's fields are called. The next step and its day are one. */
+type FieldName = Exclude<keyof ApplicationChanges, "nextStepAt">;
+
+const FIELD_NAMES: Record<FieldName, string> = {
   company: "company",
   role: "role",
   postingUrl: "posting URL",
@@ -141,6 +153,7 @@ const FIELD_NAMES: Record<keyof ApplicationChanges, string> = {
   archived: "archived",
   appliedAt: "applied date",
   closedAt: "closed date",
+  nextStep: "next step",
   notes: "notes",
   excluded: "left-out items",
   rewordings: "wording",
@@ -156,7 +169,7 @@ const where = (application: Application) =>
   application.status === "closed" ? `closed (${application.outcome})` : application.status;
 
 const describeChanges = (before: Application, after: Application) => {
-  const changed = (Object.keys(FIELD_NAMES) as (keyof ApplicationChanges)[]).filter(
+  const changed = (Object.keys(FIELD_NAMES) as FieldName[]).filter(
     (key) => !sameJson(before[key], after[key])
   );
   if (changed.length === 1 && changed[0] === "archived") {
@@ -167,10 +180,14 @@ const describeChanges = (before: Application, after: Application) => {
       ? `Marked an offer from ${label(after)}`
       : `Cleared the offer flag of ${label(after)}`;
   }
-  if (
-    (changed.includes("status") || changed.includes("outcome")) &&
-    changed.every((key) => STATUS_FIELDS.has(key))
-  ) {
+  if (changed.length === 1 && changed[0] === "nextStep") {
+    const verb = !before.nextStep ? "Set" : after.nextStep ? "Changed" : "Cleared";
+    return `${verb} the next step of ${label(after)}`;
+  }
+  // Closing clears the next step by itself.
+  const goesWithMove = (key: FieldName) =>
+    STATUS_FIELDS.has(key) || (key === "nextStep" && after.status === "closed");
+  if ((changed.includes("status") || changed.includes("outcome")) && changed.every(goesWithMove)) {
     return `Moved ${label(after)} to ${where(after)}`;
   }
   return `Changed the ${changed.map((key) => FIELD_NAMES[key]).join(", ")} of ${label(after)}`;
@@ -219,10 +236,47 @@ const kept = (date: string | null) => {
   return day && keptDay(day);
 };
 
+/** A next step is a few words: a card shows two lines of it. */
+const STEP_LENGTH = 120;
+
+type StepChanges = Pick<ApplicationChanges, "nextStep" | "nextStepAt">;
+
+/**
+ * The next step of `next` once `given` is made of it. Refuses, whoever gives them, a day without a
+ * text, a text that is no few words, and either on a closed application.
+ */
+const nextStepOf = (next: Application, given: StepChanges): NextStep | null => {
+  const { nextStep: text, nextStepAt: at } = given;
+  const refuse = (field: keyof StepChanges, message: string): never => {
+    throw new DataError("invalid", message, field);
+  };
+  const was = next.nextStep;
+  const step = normalizeNextStep({
+    text: text === undefined ? was?.text : text,
+    at: at === undefined && text === undefined ? was?.at : at,
+  });
+  if (next.status === "closed" && (step || at)) {
+    refuse(
+      text ? "nextStep" : "nextStepAt",
+      "A closed application has no next step. Set its status too, or leave it out."
+    );
+  }
+  const day = dayOf(at);
+  if (at && !day) refuse("nextStepAt", "The day of the next step isn't a date.");
+  if (day && !step) {
+    refuse("nextStep", `Say what comes next on ${dayText(day)}.`);
+  }
+  if (step && step.text.length > STEP_LENGTH) {
+    refuse("nextStep", `The next step can be up to ${STEP_LENGTH} characters.`);
+  }
+  return step;
+};
+
 /**
  * Applies `changes` to an application, normalized against `profile`, and keeps what it prints when
  * it leaves drafting. `today` is the person's day, for the dates a move sets. Throws `invalid` for
- * a status move that can't happen, such as closing without an outcome, and for dates that can't be.
+ * a status move that can't happen, such as closing without an outcome, and for dates and a next step
+ * that can't be.
  */
 export const applyChanges = (
   current: Application,
@@ -230,7 +284,7 @@ export const applyChanges = (
   profile: ResumeSchema,
   today = localDay(new Date())
 ): Application => {
-  const { status, outcome, offer, appliedAt, closedAt, ...rest } = changes;
+  const { status, outcome, offer, appliedAt, closedAt, nextStep, nextStepAt, ...rest } = changes;
   let next: Application = {
     ...current,
     ...rest,
@@ -253,6 +307,7 @@ export const applyChanges = (
   const [applied, closed] = [dayOf(next.appliedAt), dayOf(next.closedAt)];
   if (moved && applied && closed && closed < applied) next.appliedAt = next.closedAt;
   checkDates(next, { appliedAt, closedAt }, today);
+  next.nextStep = nextStepOf(next, { nextStep, nextStepAt });
   if (rest.sectionOrder) {
     next.sectionOrder = normalizeSectionOrder(rest.sectionOrder, current.sectionOrder);
   }

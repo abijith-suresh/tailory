@@ -158,6 +158,12 @@ const withoutBlanks = (resume: ResumeSchema): object =>
     return Object.keys(full).length ? full : undefined;
   }) ?? {};
 
+/** A next step by the names it is given by. */
+const stepFields = (step: Application["nextStep"]) => ({
+  nextStep: step?.text ?? null,
+  nextStepAt: step?.at ?? null,
+});
+
 const summary = ({
   id,
   company,
@@ -169,6 +175,7 @@ const summary = ({
   postingUrl,
   appliedAt,
   closedAt,
+  nextStep,
   updatedAt,
 }: ApplicationRecord) =>
   withoutEmpty({
@@ -182,6 +189,7 @@ const summary = ({
     postingUrl,
     appliedAt,
     closedAt,
+    ...stepFields(nextStep),
     updatedAt,
   });
 
@@ -228,6 +236,7 @@ const DETAILS = [
   "archived",
   "appliedAt",
   "closedAt",
+  "nextStep",
   "notes",
   "sectionOrder",
   "templateId",
@@ -241,7 +250,11 @@ const shorten = (value: unknown) =>
 /** The named fields as an answer gives them. */
 const detailsOf = (application: Application, names: (typeof DETAILS)[number][]) =>
   Object.fromEntries(
-    names.map((name) => [name === "templateId" ? "template" : name, shorten(application[name])])
+    names.flatMap((name) =>
+      name === "nextStep"
+        ? Object.entries(stepFields(application.nextStep))
+        : [[name === "templateId" ? "template" : name, shorten(application[name])]]
+    )
   );
 
 const wordingKey = ({ itemId, field }: Pick<Rewording, "itemId" | "field">) =>

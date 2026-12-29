@@ -1,6 +1,6 @@
 // Shared by the Applications screens and the server: how times and days read.
 
-import { type Day, dayOf, localDay } from "@tailory/core";
+import { type Day, dayOf, localDay, type NextStep } from "@tailory/core";
 
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["year", 365 * 24 * 60 * 60],
@@ -30,6 +30,43 @@ export const dayText = (day: Day, today?: Day) =>
     month: "short",
     ...(day.slice(0, 4) !== today?.slice(0, 4) && { year: "numeric" }),
   });
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const daysBetween = (from: Day, to: Day) =>
+  Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
+
+/**
+ * "13 days ago", "yesterday", "today": how long ago a day was, in days for less than two weeks. One
+ * still to come here, as it was set where it is later, is today.
+ */
+export const daysAgo = (day: Day, today: Day) => {
+  const days = Math.max(0, daysBetween(day, today));
+  if (days < 14) return relative.format(-days, "day");
+  const seconds = (days * DAY_MS) / 1000;
+  const [unit, size] = UNITS.find(([, size]) => seconds >= size) as (typeof UNITS)[number];
+  return relative.format(-Math.round(seconds / size), unit);
+};
+
+/** "Tue 6 Jan", "Today": the day of a next step, which says so when it has passed. */
+export const stepDayText = (day: Day, today: Day) => {
+  const away = daysBetween(today, day);
+  if (away === 0) return "Today";
+  if (away === 1) return "Tomorrow";
+  const weekday = new Date(day).toLocaleDateString("en-GB", { timeZone: "UTC", weekday: "short" });
+  // The year only where the day alone could be of another.
+  const said = `${weekday} ${dayText(day, Math.abs(away) < 180 ? day : today)}`;
+  return away < 0 ? `${said} has passed` : said;
+};
+
+/** "Interview, 6 Jan 2026": a next step whole, for a change and a conflict. Empty for none. */
+export const stepText = (step: NextStep | null | undefined) => {
+  const day = dayOf(step?.at);
+  return [step?.text, day && dayText(day)].filter(Boolean).join(", ");
+};
+
+/** A next step as one text, to tell the version a page has seen from another. */
+export const stepVersion = (step: NextStep | null | undefined) =>
+  step ? `${dayOf(step.at) ?? ""} ${step.text}` : "";
 
 /** The day of the date an application was applied for or closed on, for a field. Empty for none. */
 export const dayIn = (date: string | null) => dayOf(date) ?? "";

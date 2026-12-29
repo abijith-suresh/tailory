@@ -79,7 +79,15 @@ Tell them how many entries and bullets it holds and what `ignoredFields` lists, 
 ## Export and track
 
 `tailory application export <id>` writes the PDF in the current folder and answers with its path.
-`tailory application update <id>` records the status, the outcome, an offer and notes.
+`tailory application update <id>` records the status, the outcome, an offer, notes and the one next
+step, which the person sees first on the board:
+
+```sh
+tailory application update <id> --next-step "Interview with Sam" --next-step-at 2027-01-06
+```
+
+A next step can go without a day. `--next-step ""` clears it once it is done, and closing the
+application clears it too.
 
 ## When something fails
 

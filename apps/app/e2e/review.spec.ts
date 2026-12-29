@@ -292,6 +292,16 @@ const UPDATE_WRITES: Record<string, Write> = {
     input: () => ({ offer: true }),
     says: "marked an offer",
   },
+  "sets the next step": {
+    first: () => ({ nextStep: "Send the task" }),
+    input: () => ({ nextStep: "Interview", nextStepAt: "2199-01-08" }),
+    says: "changed the next step",
+  },
+  "closes it with a next step": {
+    first: () => ({ status: "interviewing", nextStep: "Interview", nextStepAt: "2199-01-08" }),
+    input: () => ({ status: "closed", outcome: "rejected" }),
+    says: "moved it to Closed, rejected",
+  },
   "archives it": { input: () => ({ archived: true }), says: "archived it" },
   "changes the job": {
     input: () => ({

@@ -1,8 +1,8 @@
 /**
- * The dates an application was applied for and closed on are days of the person's calendar, not
- * moments. A day is kept as its midnight in UTC, "2026-12-15T00:00:00.000Z", and reads the same
- * wherever it is read. Any other time is a moment, which earlier builds kept for a move on the
- * board: its day is the one it had here.
+ * The dates an application was applied for and closed on, and the day of its next step, are days of
+ * the person's calendar, not moments. A day is kept as its midnight in UTC,
+ * "2026-12-15T00:00:00.000Z", and reads the same wherever it is read. Any other time is a moment,
+ * which earlier builds kept for a move on the board: its day is the one it had here.
  */
 
 /** A day, as "2026-12-15". */

@@ -1,3 +1,4 @@
+import { localDay } from "@tailory/core";
 import { flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -27,6 +28,7 @@ vi.mock("@solidjs/router", () => ({
 const { Board } = await import("./Board");
 
 const day = 24 * 60 * 60 * 1000;
+const TODAY = localDay(new Date());
 const row = (id: string, company: string, overrides: Partial<ApplicationRow> = {}) => ({
   id,
   company,
@@ -39,6 +41,7 @@ const row = (id: string, company: string, overrides: Partial<ApplicationRow> = {
   postingUrl: null,
   appliedAt: null,
   closedAt: null,
+  nextStep: null,
   updatedAt: new Date(Date.now() - day).toISOString(),
   waiting: null,
   print: id,
@@ -90,7 +93,7 @@ describe("Board", () => {
   });
 
   it("moves a card with the keyboard, saves it, and offers Undo", async () => {
-    mount(() => <Board rows={ROWS} />);
+    mount(() => <Board rows={ROWS} today={TODAY} />);
     link("Orbital Maps").focus();
     press(" ");
     expect(document.querySelector(".board-card--lifted")).not.toBeNull();
@@ -115,7 +118,7 @@ describe("Board", () => {
   });
 
   it("puts a card back with Escape", async () => {
-    mount(() => <Board rows={ROWS} />);
+    mount(() => <Board rows={ROWS} today={TODAY} />);
     link("Orbital Maps").focus();
     press(" ");
     press("ArrowRight");
@@ -128,7 +131,7 @@ describe("Board", () => {
 
   it("snaps the card back and says why when the save fails", async () => {
     server.changeApplication.mockResolvedValue({ ok: false, error: "Couldn't reach Tailory." });
-    mount(() => <Board rows={ROWS} />);
+    mount(() => <Board rows={ROWS} today={TODAY} />);
     link("Lumen Health").focus();
     press(" ");
     press("ArrowRight");
@@ -143,7 +146,7 @@ describe("Board", () => {
   });
 
   it("asks how it ended before closing, and cancelling leaves it where it was", async () => {
-    mount(() => <Board rows={ROWS} />);
+    mount(() => <Board rows={ROWS} today={TODAY} />);
     link("Lumen Health").focus();
     press(" ");
     press("ArrowRight");
@@ -189,7 +192,7 @@ describe("Board", () => {
   });
 
   it("searches with /, and shows archived cards from View", async () => {
-    mount(() => <Board rows={ROWS} />);
+    mount(() => <Board rows={ROWS} today={TODAY} />);
     const search = document.querySelector<HTMLInputElement>('input[type="search"]');
     press("/", {}, document.body);
     expect(document.activeElement).toBe(search);
@@ -226,7 +229,7 @@ describe("Board", () => {
 
   it("keeps the search and Show archived in the address", async () => {
     router.params = { q: "quarry", archived: "1" };
-    mount(() => <Board rows={ROWS} />);
+    mount(() => <Board rows={ROWS} today={TODAY} />);
     const search = document.querySelector<HTMLInputElement>('input[type="search"]');
     expect(search?.value).toBe("quarry");
     expect(document.querySelectorAll(".board-card")).toHaveLength(1);
@@ -240,7 +243,7 @@ describe("Board", () => {
   });
 
   it("clears the search with its button, and puts the caret back", async () => {
-    mount(() => <Board rows={ROWS} />);
+    mount(() => <Board rows={ROWS} today={TODAY} />);
     const search = document.querySelector<HTMLInputElement>('input[type="search"]');
     expect(document.querySelector('[aria-label="Clear search"]')).toBeNull();
     type(search as HTMLInputElement, "lumen");
@@ -257,7 +260,7 @@ describe("Board", () => {
   });
 
   it("archives from the card's menu, with Undo", async () => {
-    mount(() => <Board rows={ROWS} />);
+    mount(() => <Board rows={ROWS} today={TODAY} />);
     const more = document.querySelector<HTMLButtonElement>(
       '[aria-label="Actions for Orbital Maps"]'
     );

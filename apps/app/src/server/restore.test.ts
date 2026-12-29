@@ -123,6 +123,8 @@ const work = () => {
     pageTarget: 1,
   });
   updateApplication(you, mine.id, { status: "applied", notes: "  Spoke to Grace\n" });
+  updateApplication(you, mine.id, { nextStep: "Interview", nextStepAt: "2027-01-06" });
+  updateApplication(claude, mine.id, { nextStep: "Call Grace" });
   const theirs = createApplication(claude, { company: "Linear", role: "Designer" });
   const gone = createApplication(you, { company: "Gone", role: "Writer" });
   deleteApplication(claude, gone.id);
@@ -217,8 +219,8 @@ describe("export, erase, restore", () => {
           name: "Ada Lovelace",
           entries: 1,
           applications: 3,
-          // The headline, the application Linear, and Stripe's left-out line, wording and page target.
-          waiting: 5,
+          // The headline, the application Linear, and Stripe's left-out line, wording, page target and next step.
+          waiting: 6,
           exportedAt: JSON.parse(file).exportedAt,
         },
         // Nothing is here, so there is nothing to keep or to lose.
@@ -404,11 +406,23 @@ describe("export, erase, restore", () => {
 
     expect(await post(file)).toEqual({ ok: true });
     const { exportedAt: _, ...again } = JSON.parse(exported(you), (key, value) =>
-      // What an application past drafting prints. Version 2 had none.
-      key === "sent" ? undefined : value
+      // What an application past drafting prints, and a next step. Version 2 had neither.
+      key === "sent" || key === "nextStep" ? undefined : value
     );
     const { exportedAt, ...was } = JSON.parse(file);
-    expect(again).toEqual({ ...was, version: 3 });
+    expect(again).toEqual({ ...was, version: 4 });
+  });
+
+  it("takes an export from before there was a next step", async () => {
+    const { mine } = work();
+    const file = JSON.parse(exported(you), (key, value) =>
+      key === "nextStep" ? undefined : value
+    );
+    eraseEverything(db);
+
+    expect(await post(JSON.stringify({ ...file, version: 3 }))).toEqual({ ok: true });
+    const application = listApplications(you).find(({ id }) => id === mine);
+    expect(application).toMatchObject({ company: "Stripe", status: "applied", nextStep: null });
   });
 });
 
@@ -443,7 +457,7 @@ describe("a refused file", () => {
     [
       "a newer export",
       edited((data) => {
-        data.version = 4;
+        data.version = 5;
         data.settings = {};
       }),
       "This export is from a newer Tailory, so update Tailory to restore it.",
@@ -478,6 +492,11 @@ describe("a refused file", () => {
     ],
     ["one id on two changes", edited((data) => (data.changes[1].id = data.changes[0].id)), DAMAGED],
     ["a status there is not", edited((data) => (stripe(data).status = "hired")), DAMAGED],
+    [
+      "a next step that is a day alone",
+      edited((data) => (stripe(data).nextStep = { text: "", at: "2027-01-06T00:00:00.000Z" })),
+      DAMAGED,
+    ],
     ["an offer while applied", edited((data) => (stripe(data).offer = true)), DAMAGED],
     ["a wording that is no text", edited((data) => (stripe(data).rewordings[0].text = 1)), DAMAGED],
     [

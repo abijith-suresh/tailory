@@ -104,8 +104,9 @@ const target = z.discriminatedUnion("kind", [
 
 const exportShape = z.strictObject({
   format: z.literal(EXPORT_FORMAT),
-  // In version 2, applications past drafting didn't have the resume they were sent with.
-  version: z.literal([2, EXPORT_VERSION]),
+  // In version 2, applications past drafting didn't have the resume they were sent with. In version
+  // 3, applications had no next step.
+  version: z.literal([2, 3, EXPORT_VERSION]),
   exportedAt: time,
   profile: z.strictObject({ resume: record, updatedAt: time.nullable(), pending }),
   applications: z.array(z.looseObject({ id, updatedAt: time, pending })),

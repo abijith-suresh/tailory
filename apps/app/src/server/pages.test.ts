@@ -96,6 +96,7 @@ describe("the Applications screens' server side", () => {
         archived: false,
         postingUrl: null,
         appliedAt: null,
+        nextStep: null,
         closedAt: null,
         statusChangedAt: expect.any(String),
         updatedAt: expect.any(String),

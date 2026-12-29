@@ -32,6 +32,7 @@ const sameInTheDark = [
   "job",
   "live",
   "motion",
+  "next-step",
   "order",
   "restore",
   "scrollbars",

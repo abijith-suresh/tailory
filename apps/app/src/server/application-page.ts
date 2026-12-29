@@ -6,6 +6,7 @@ import {
   type Application,
   buildResumeRenderModel,
   contactItems,
+  type Day,
   DEFAULT_TEMPLATE_ID,
   type EntrySection,
   findRewording,
@@ -13,6 +14,7 @@ import {
   indexProfileItems,
   isExcludable,
   listLines,
+  localDay,
   printedResume,
   profileSectionOrder,
   type ResumeSchema,
@@ -74,6 +76,8 @@ export type ApplicationPage = {
   tightenFits: boolean | null;
   /** What agents changed that waits for the person. */
   review: PlacedItem[];
+  /** The day here, which the page is drawn with until the browser says its own. */
+  today: Day;
 };
 
 type Placed = Omit<Spot, "text" | "edge"> & { id: string; text: string | null };
@@ -259,6 +263,7 @@ export const getApplicationPage = async (
     tailored: isTailored(profile, application),
     tightenFits,
     review,
+    today: localDay(new Date()),
   };
 };
 

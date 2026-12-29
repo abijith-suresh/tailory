@@ -7,7 +7,7 @@ import {
 } from "@tailory/core";
 import { createEffect, createSignal, onSettled, Show, untrack } from "solid-js";
 
-import { dayText, fullTime } from "../../lib/applications";
+import { dayText, fullTime, stepDayText } from "../../lib/applications";
 import { createAutosave } from "../../lib/autosave";
 import { arrive } from "../../lib/motion";
 import { createSeen } from "../../lib/seen";
@@ -21,6 +21,7 @@ import { Icon } from "../Icon";
 import { Segmented } from "../Segmented";
 import { Switch } from "../Switch";
 import { readout } from "../tailor/fit";
+import type { StepTask } from "./EditNextStep";
 
 export type StatusMove = {
   status: ApplicationStatus;
@@ -30,6 +31,10 @@ export type StatusMove = {
 
 type JobDetailsProps = {
   application: ApplicationRecord;
+  /** The day it is where the person is. */
+  today: Day;
+  /** Sets or changes the next step, or clears it. */
+  onStep: (task: StepTask) => void;
   page: PageResult | null;
   onFit: (fit: { pageTarget?: number | null; autoFit?: boolean }) => void;
   /** Saves the notes, over any of those in `seen`. */
@@ -52,8 +57,8 @@ const host = (url: string) => {
 };
 
 /**
- * The job beside the resume: page fit, the posting, notes and a short timeline. Status lives in
- * the header's menu, the one place it changes.
+ * The job beside the resume: the next step, page fit, the posting, notes and a short timeline.
+ * Status lives in the header's menu, the one place it changes.
  */
 export function JobDetails(props: JobDetailsProps) {
   const app = () => props.application;
@@ -123,6 +128,7 @@ export function JobDetails(props: JobDetailsProps) {
     return said.includes(dayAt(statusChangedAt)) ? null : statusChangedAt;
   };
   const editHref = () => `/applications/${app().id}/tailor?sec=job`;
+  let stepButton: HTMLButtonElement | undefined;
   let description: HTMLElement | undefined;
   // Open, it was too long to show whole.
   const [cut, setCut] = createSignal(untrack(() => props.open));
@@ -143,6 +149,60 @@ export function JobDetails(props: JobDetailsProps) {
 
   return (
     <div ref={arrive} class="pane-body job">
+      <Show when={app().status !== "closed"}>
+        <section class="job__section" aria-labelledby="job-step">
+          <h3 class="job__title" id="job-step">
+            Next step
+          </h3>
+          <Show when={app().nextStep}>
+            {(step) => (
+              <p class="job__step">
+                {step().text}
+                <Show when={dayOf(step().at)}>
+                  {(day) => (
+                    <>
+                      <span class="visually-hidden">, </span>
+                      <time class="job__step-day" datetime={day()} title={dayText(day())}>
+                        {stepDayText(day(), props.today)}
+                      </time>
+                    </>
+                  )}
+                </Show>
+              </p>
+            )}
+          </Show>
+          <div class="job__step-actions">
+            {/* One button, so that focus stays on it when the step comes or goes. */}
+            <button
+              ref={(element) => {
+                stepButton = element;
+              }}
+              type="button"
+              class="job__more"
+              onClick={() => props.onStep("edit")}
+            >
+              {app().nextStep ? "Change" : "Set next step"}
+              <Show when={app().nextStep}>
+                <span class="visually-hidden"> next step</span>
+              </Show>
+            </button>
+            <Show when={app().nextStep}>
+              <button
+                type="button"
+                class="job__more"
+                onClick={() => {
+                  stepButton?.focus({ preventScroll: true });
+                  props.onStep("clear");
+                }}
+              >
+                Clear
+                <span class="visually-hidden"> next step</span>
+              </button>
+            </Show>
+          </div>
+        </section>
+      </Show>
+
       <Show when={!app().sent}>
         <section class="job__section" aria-labelledby="job-fit">
           <h3 class="job__title" id="job-fit">
@@ -232,7 +292,7 @@ export function JobDetails(props: JobDetailsProps) {
           data-path="application/notes"
           class="input textarea job__notes"
           rows={4}
-          placeholder="Interview dates, people, salary…"
+          placeholder="People, salary, what you talked about…"
           value={notes()}
           onInput={(event) => {
             setNotes(event.currentTarget.value);
