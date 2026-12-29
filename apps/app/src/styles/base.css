@@ -150,10 +150,6 @@
     text-decoration-color: var(--color-primary);
   }
 
-  .muted {
-    color: var(--color-fg-muted);
-  }
-
   .visually-hidden {
     position: absolute;
     width: 1px;
