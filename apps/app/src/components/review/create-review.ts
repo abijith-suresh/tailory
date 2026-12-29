@@ -60,6 +60,8 @@ export function createReview<Item extends Reviewable>(page: Page<Item>) {
   const [settling, setSettling] = createSignal<ReadonlySet<string>>(new Set());
   /** The changes the popover opened with, by key: steps are made anew as the page changes. */
   const [opened, setOpened] = createSignal<readonly string[] | null>(null);
+  /** How often a step was opened. */
+  const [shows, setShows] = createSignal(0);
   /** Those it had open last, which is where previous and next go on from. */
   const [last, setLast] = createSignal<readonly string[]>([]);
   const [seen, setSeen] = createSignal<ReadonlySet<string>>(new Set());
@@ -123,6 +125,7 @@ export function createReview<Item extends Reviewable>(page: Page<Item>) {
       setOpened(null);
       return;
     }
+    setShows((count) => count + 1);
     setOpened(keysOf(step.items));
     setLast(keysOf(step.items));
     setSeen(new Set([...seen(), ...step.items.map(version)]));
@@ -220,6 +223,7 @@ export function createReview<Item extends Reviewable>(page: Page<Item>) {
     steps,
     busy,
     open,
+    shows,
     focus,
     known: createMemo(known),
     /** Where the review is among the steps, from 0, or -1 when that step is gone. */

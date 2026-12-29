@@ -168,6 +168,21 @@ describe("reviewing", () => {
     expect(document.activeElement).toBe(mark("b"));
   });
 
+  it("stays closed when the page changes just as it is dismissed", async () => {
+    mount(() => <Harness />);
+    openFrom("b");
+    popover().hidePopover();
+    // Before the browser has said so.
+    arrive([...THREE, reworded("d")]);
+    flush();
+    expect(isOpen()).toBe(false);
+    await settle();
+    expect(isOpen()).toBe(false);
+    expect(document.activeElement).toBe(mark("b"));
+    openFrom("b");
+    expect(isOpen()).toBe(true);
+  });
+
   it("goes on to the next change on Keep and on Undo, round to the first, until none is left", async () => {
     mount(() => <Harness />);
     openFrom("b");

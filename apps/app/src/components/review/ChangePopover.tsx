@@ -152,11 +152,12 @@ export function ChangePopover<Item extends Reviewable>(props: {
   createEffect(
     () => ({
       open: props.review.open(),
+      shows: props.review.shows(),
       busy: props.review.busy(),
       // The marks are where these say, so a change to them moves what this is beside.
       steps: props.review.steps(),
     }),
-    ({ open, busy, steps }, before) => {
+    ({ open, shows, busy, steps }, before) => {
       if (!element) return;
       const was = before?.open;
       if (!open) {
@@ -165,8 +166,10 @@ export function ChangePopover<Item extends Reviewable>(props: {
         if (was) props.review.focus.restore(element);
         return;
       }
-      // The browser hides it on Escape before the state says so: opened again by then, it is new.
+      // The browser hides it on Escape before the state says so. Opened again by then, it is new;
+      // any other change to the page leaves it closed.
       const hidden = !element.matches(":popover-open");
+      if (hidden && was && shows === before.shows) return;
       if (hidden) element.showPopover();
       const has = (list: readonly Item[], { key }: Item) => list.some((item) => item.key === key);
       const opening = hidden || !was?.items.some((item) => has(open.items, item));
