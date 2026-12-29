@@ -115,6 +115,7 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
     placeOf: ({ spot }) =>
       spot ? (placeSpot(index(), spot) ?? (drawn() ? null : undefined)) : null,
     busy,
+    drawn,
     run,
     home: () => document.getElementById("application-title"),
   });

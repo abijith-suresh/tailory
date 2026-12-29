@@ -516,6 +516,48 @@ test("undoing a profile change keeps what the person edited since", async ({ pag
   await expect(page.getByLabel("Phone", { exact: true })).toHaveValue(PROFILE.basics.phone);
 });
 
+/** Every place down the window the popover is put, which leaves out the movement of its opening. */
+const watchTops = async (page: Page) => {
+  await page.evaluate(() => {
+    const popover = document.querySelector(".change-pop") as HTMLElement;
+    const tops = new Set<string>();
+    const look = () => {
+      if (popover.matches(":popover-open")) tops.add(popover.style.top);
+      requestAnimationFrame(look);
+    };
+    look();
+    Object.assign(window, { popoverTops: () => [...tops] });
+  });
+  return () =>
+    page.evaluate(() => (window as unknown as { popoverTops: () => string[] }).popoverTops());
+};
+
+test("the popover opens where its change will be, and doesn't travel with the page", async ({
+  page,
+}) => {
+  const id = await newApplication(page, "Tidewater");
+  const { work } = await profileIds(agent);
+  await claude("application tailor", { id, exclude: [work("Pixelmint Studio").id] });
+  await openApplication(page, id);
+  await page.setViewportSize({ width: page.viewportSize()?.width ?? 0, height: 420 });
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  const tops = await watchTops(page);
+  await bar(page).getByRole("button", { name: "Review" }).click();
+  await expect(popover(page)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+  await expect(marks(page)).toBeInViewport({ ratio: 0.9 });
+  await page.waitForFunction(
+    () =>
+      new Promise((done) => {
+        const { scrollY } = window;
+        setTimeout(() => done(window.scrollY === scrollY), 150);
+      })
+  );
+  // A pixel, for where the page can stop between two.
+  const all = (await tops()).map(Number.parseFloat);
+  expect(Math.max(...all) - Math.min(...all)).toBeLessThanOrEqual(1);
+});
+
 test("the popover stays where it is while an answer draws the page again", async ({ page }) => {
   const id = await newApplication(page, "Tidewater");
   const { work, bullet } = await profileIds(agent);
@@ -528,23 +570,11 @@ test("the popover stays where it is while an answer draws the page again", async
   await marks(page).click();
   const undo = popover(page).getByRole("button", { name: "Undo", exact: true });
   await expect(undo).toHaveCount(2);
-  // Where it is put, which leaves out the movement of its opening.
-  await page.evaluate(() => {
-    const popover = document.querySelector(".change-pop") as HTMLElement;
-    const tops = new Set<string>();
-    const look = () => {
-      tops.add(popover.style.top);
-      requestAnimationFrame(look);
-    };
-    look();
-    Object.assign(window, { popoverTops: () => [...tops] });
-  });
+  const tops = await watchTops(page);
   await undo.first().click();
   await expect(undo).toHaveCount(1);
   await expect(marks(page)).not.toHaveAttribute("data-mark", both as string);
   await expect(page.locator(".sheet canvas").first()).toBeVisible();
-  const tops = () =>
-    page.evaluate(() => (window as unknown as { popoverTops: () => string[] }).popoverTops());
   expect(await tops()).toHaveLength(1);
   await undo.click();
   await expect(bar(page)).toHaveCount(0);

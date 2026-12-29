@@ -369,6 +369,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
       return drawing.map()?.place(spot) ?? (drawn() ? null : undefined);
     },
     busy,
+    drawn,
     run,
     // Under 64rem the pages lie over the form, which can't take focus then.
     home: () =>

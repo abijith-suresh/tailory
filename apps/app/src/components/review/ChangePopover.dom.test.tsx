@@ -1,4 +1,4 @@
-import { createSignal, For } from "solid-js";
+import { createSignal, For, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MarkPlace } from "../../lib/pdf-marks";
@@ -62,7 +62,11 @@ const placeOf = ({ key }: Reviewable): MarkPlace | null =>
       };
 
 /** Whether the page is being drawn, and so doesn't say where anything on it shows. */
-let drawing = false;
+const [drawing, setDrawn] = createSignal(false);
+const setDrawing = (value: boolean) => {
+  setDrawn(value);
+  flush();
+};
 
 /** Takes what an agent writes next. */
 let arrive: (items: Reviewable[]) => void;
@@ -75,8 +79,9 @@ function Harness(own: { items?: Reviewable[] }) {
   const review = createReview({
     target: () => ({ kind: "profile" }),
     items,
-    placeOf: (item) => (drawing && item.key.length === 1 ? undefined : placeOf(item)),
+    placeOf: (item) => (drawing() && item.key.length === 1 ? undefined : placeOf(item)),
     busy,
+    drawn: () => !drawing(),
     home: () => null,
     run: async (work) => {
       setBusy(true);
@@ -145,11 +150,11 @@ afterEach(() => dispose());
 beforeEach(() => {
   vi.clearAllMocks();
   clearToasts();
-  drawing = false;
+  setDrawing(false);
   server.keepChanges.mockResolvedValue(answered());
   server.undoChanges.mockResolvedValue(answered());
   // jsdom doesn't scroll.
-  Element.prototype.scrollBy = vi.fn();
+  Element.prototype.scrollTo = vi.fn();
 });
 
 describe("reviewing", () => {
@@ -383,7 +388,7 @@ describe("stepping", () => {
   it("stays open on what is left of a step while the page is drawn again", async () => {
     mount(() => <Harness items={MIXED} />);
     openFrom("a");
-    drawing = true;
+    setDrawing(true);
     click(popover().querySelector("li button"));
     await settle();
     expect(texts()).toEqual(["BeforeOld b"]);
@@ -392,16 +397,35 @@ describe("stepping", () => {
   });
 
   it("goes on once the page is drawn, from an answer given before it was", async () => {
-    drawing = true;
+    setDrawing(true);
     mount(() => <Harness items={MIXED} />);
     click(button("1 not on the page", bar()));
     click(button("Undo"));
     await settle();
     expect(isOpen()).toBe(false);
-    drawing = false;
+    setDrawing(false);
     arrive(MIXED.slice(0, 3));
     await settle();
     expect(texts()).toEqual(["BeforeOld a", "BeforeOld b"]);
+  });
+
+  it("takes the next answer once the page is drawn, or doesn't get drawn", async () => {
+    mount(() => <Harness />);
+    openFrom("a");
+    setDrawing(true);
+    click(button("Keep"));
+    await settle();
+    expect(texts()).toEqual(["BeforeOld b"]);
+    expect(button("Keep")?.disabled).toBe(true);
+    setDrawing(false);
+    await settle();
+    expect(button("Keep")?.disabled).toBe(false);
+
+    setDrawing(true);
+    click(button("Keep"));
+    await settle();
+    expect(button("Keep")?.disabled).toBe(true);
+    await vi.waitFor(() => expect(button("Keep")?.disabled).toBe(false), 2000);
   });
 
   it("asks for Undo and Keep only, with one change", async () => {
