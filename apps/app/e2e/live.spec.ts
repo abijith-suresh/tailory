@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { ensureProfile, firstPass, profileIds, REWORDS } from "./agent";
+import { firstPass, profileIds, REWORDS, setProfile } from "./agent";
 import { holdSaves, openImport } from "./helpers";
 import { bar, keepAll, popover, review } from "./review";
 import { claude, expect, type Page, test } from "./tailory";
@@ -10,7 +10,7 @@ import { claude, expect, type Page, test } from "./tailory";
  * leave the person where they were. The commands and the server are the real ones.
  */
 
-test.beforeEach(() => ensureProfile(claude));
+test.beforeEach(() => setProfile(claude));
 
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 720;
 const card = (page: Page, company: string) =>

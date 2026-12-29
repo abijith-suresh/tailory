@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { type Agent, connectAgent, ensureProfile } from "./agent";
+import { connectAgent, setProfile } from "./agent";
 import { openImport } from "./helpers";
 import { expect, type Page, test } from "./test";
 
@@ -29,33 +29,8 @@ async function openSection(page: Page, name: string) {
 
 let tailorUrl = "";
 
-// The specs share one database. These tests import their own profile and change it; the profile
-// that was there goes back afterwards, for the specs that run after these.
-let agent: Agent;
-let before: unknown;
-
-test.beforeAll(async ({ baseURL }) => {
-  agent = await connectAgent(baseURL as string);
-  before = (await agent.call("profile get")).profile;
-  await ensureProfile(agent);
-});
-
-/** A profile as profile get gives it, as the JSON Resume `replace` reads: lines as text. */
-const asJsonResume = (profile: unknown) =>
-  JSON.parse(JSON.stringify(profile), (key, value) =>
-    key === "highlights" && Array.isArray(value)
-      ? value.map((line: { text?: string } | string) =>
-          typeof line === "string" ? line : (line.text ?? "")
-        )
-      : value
-  );
-
-test.afterAll(async () => {
-  // An empty profile can't be written back; the next spec sets up its own.
-  const had = before as { basics?: { name?: string } } | undefined;
-  if (had?.basics?.name) await agent.call("profile update", { replace: asJsonResume(before) });
-  await agent?.close();
-});
+// The import replaces a profile there is. An empty one takes the file without asking.
+test.beforeAll(async ({ baseURL }) => setProfile(await connectAgent(baseURL as string)));
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/profile");

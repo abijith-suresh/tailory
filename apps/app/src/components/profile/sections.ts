@@ -1,9 +1,4 @@
-import {
-  formatDateRange,
-  monthRank,
-  type ResumeSchema,
-  type ResumeSectionKey,
-} from "@tailory/core";
+import { formatDateRange, monthRank, type ResumeSchema } from "@tailory/core";
 
 import { linkProblem } from "../../lib/link-site";
 import type { ProfileSection } from "../../server/profile-page";
@@ -346,9 +341,5 @@ export function entryProblem(spec: SectionSpec, entry: Entry): [string, string] 
   }
   return null;
 }
-
-/** Sections other than the basics, as the section order names them. */
-export const isProfileSection = (key: ResumeSectionKey | string): key is ProfileSection =>
-  SECTIONS.some((spec) => spec.key === key);
 
 /** A comma-separated line as a list, blanks dropped. */

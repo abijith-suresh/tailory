@@ -26,10 +26,14 @@ Status: dev builds only (`<next version>-dev.<date>.<run number>` on npm `dev`).
 
 ## UI standard
 
-- The resume comes first: it is the largest thing on any screen that shows one.
+- The resume comes first: it is the largest thing on any screen that shows one. It prints whole, at
+  its real size at most.
+- One frame: a header, then panes that each start with a bar, all from one left gutter. The layout
+  changes at 45rem and 64rem only.
+- Motion shows where you went, and nothing waits for it. No View Transitions.
 - No text that restates what the screen already shows.
 - One main button in a view.
-- Shared tokens and components, never one-off values.
+- Shared components and one scale (`apps/app/src/styles/tokens.css`), never one-off values.
 - 44 px targets on a phone.
 
 ## Terms

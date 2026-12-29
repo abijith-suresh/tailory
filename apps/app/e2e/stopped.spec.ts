@@ -1,4 +1,4 @@
-import { ensureProfile, firstPass, PROFILE } from "./agent";
+import { firstPass, PROFILE, setProfile } from "./agent";
 import { claude, expect, type Page, test } from "./tailory";
 
 /**
@@ -6,7 +6,7 @@ import { claude, expect, type Page, test } from "./tailory";
  * typed, and carry on when it is back.
  */
 
-test.beforeEach(() => ensureProfile(claude));
+test.beforeEach(() => setProfile(claude));
 
 // The browser itself logs each request that finds no server, and the page what it couldn't show.
 test.afterEach(({ pageErrors }) => {

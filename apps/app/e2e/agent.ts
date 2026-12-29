@@ -209,11 +209,8 @@ export async function profileIds(agent: Agent) {
   return { profile, work, bullet };
 }
 
-/** Sets up the profile, unless it is there already. Another spec may have left one of its own. */
-export async function ensureProfile(agent: Agent) {
-  const { profile } = (await agent.call("profile get")) as { profile: Partial<Profile> };
-  const there = profile.work?.map(({ name }) => name);
-  if (PROFILE.work.every(({ name }) => there?.includes(name))) return;
+/** Makes the profile PROFILE, whatever an earlier spec left on the server they share. */
+export async function setProfile(agent: Agent) {
   await agent.call("profile update", { replace: PROFILE });
 }
 

@@ -79,7 +79,7 @@ export const scrollerOf = (element: Element) => {
  * Makes a change to the page that leaves what the person looks at where it is on the screen: the
  * field they are in, or the control if it is marked with `data-hold-place` around it, and in every
  * other pane what the page marks with `data-still`, whatever comes in above it. What such a control
- * brings in at the top of the page pushes the rest down, where it would cover it.
+ * brings in at the top of the page pushes the rest down, where it would cover it. Focus stays too.
  */
 export const inPlace = (change: () => void) => {
   const at = document.activeElement;
@@ -93,6 +93,10 @@ export const inPlace = (change: () => void) => {
   );
   change();
   flush();
+  // Without `moveBefore`, a row that changes places is taken out to be put in, and loses focus.
+  if (at instanceof HTMLElement && at.isConnected && focusIsAdrift()) {
+    at.focus({ preventScroll: true });
+  }
   const kept = new Set<Element>();
   for (const { element, top } of watched) {
     if (!element.isConnected) continue;

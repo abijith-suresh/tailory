@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-import { ensureProfile, NORTHWIND } from "./agent";
+import { NORTHWIND, setProfile } from "./agent";
 import { openImport } from "./helpers";
 import { claude, expect, type Page, test } from "./tailory";
 
@@ -18,7 +18,7 @@ const create = async (company: string) => {
 };
 
 test("in Tailor only the checkbox leaves an entry out, whatever the section", async ({ page }) => {
-  await ensureProfile(claude);
+  await setProfile(claude);
   const { id } = (await claude.call("application create", NORTHWIND)) as { id: string };
   await page.goto(`/applications/${id}/tailor`);
   const sections = page.getByRole("navigation", { name: "Application sections" });
@@ -38,7 +38,7 @@ test("in Tailor only the checkbox leaves an entry out, whatever the section", as
 });
 
 test("a search finds archived applications and says they are archived", async ({ page }) => {
-  await ensureProfile(claude);
+  await setProfile(claude);
   await create("Lumen");
   await claude.call("application update", { id: await create("Harbour Bank"), archived: true });
   await page.goto("/");
@@ -83,7 +83,7 @@ test("a first import that can't place everything asks before it goes in", async 
 });
 
 test("Undo for a removed entry and for an import stays until it is used", async ({ page }) => {
-  await ensureProfile(claude);
+  await setProfile(claude);
   await page.clock.install();
   await page.goto("/profile?sec=work");
   const sections = page.getByRole("navigation", { name: "Profile sections" });
@@ -115,7 +115,7 @@ test("Undo for a removed entry and for an import stays until it is used", async 
 
 test("a card held over its own column shows that nothing will change", async ({ page }) => {
   test.skip(isPhone(page), "A mouse drags on wide screens");
-  await ensureProfile(claude);
+  await setProfile(claude);
   await create("Older");
   await create("Newer");
   await page.goto("/");
@@ -143,7 +143,7 @@ test("a card held over its own column shows that nothing will change", async ({ 
 });
 
 test("returning to the board shows the pages at once", async ({ page }) => {
-  await ensureProfile(claude);
+  await setProfile(claude);
   await create("Lumen");
   await page.goto("/");
   const picture = card(page, "Lumen").locator(".board-thumb img");
@@ -165,7 +165,7 @@ test("returning to the board shows the pages at once", async ({ page }) => {
 });
 
 test("an almost empty board doesn't scroll", async ({ page }) => {
-  await ensureProfile(claude);
+  await setProfile(claude);
   await create("Lumen");
   await page.goto("/");
   await expect(page.locator(".board-thumb img")).toHaveCount(1);
@@ -185,7 +185,7 @@ test("an almost empty board doesn't scroll", async ({ page }) => {
 });
 
 test("Offer can be set and cleared from the card's menu", async ({ page }) => {
-  await ensureProfile(claude);
+  await setProfile(claude);
   await create("Drafted");
   await claude.call("application update", { id: await create("Lumen"), status: "interviewing" });
   await page.goto("/");

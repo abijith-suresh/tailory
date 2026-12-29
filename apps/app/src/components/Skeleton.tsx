@@ -169,7 +169,7 @@ export function ApplicationSkeleton() {
 /** Profile and Tailor: sections, the section's fields, and the preview. */
 export function EditorSkeleton(props: { title?: string }) {
   return (
-    <Screen class="skeleton--editor">
+    <Screen>
       <div class="section-editor frame frame--resume">
         <div class="pane pane--side">
           {/* Not a heading: the page brings its own. */}

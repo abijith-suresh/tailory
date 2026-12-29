@@ -61,7 +61,6 @@ export function NewApplication(props: { written?: boolean }) {
     <>
       <Button
         variant="primary"
-        class="new-application"
         aria-label="New application"
         aria-haspopup="dialog"
         onClick={() => {
