@@ -1,7 +1,7 @@
 import { normalizeResume } from "@tailory/core";
 import { describe, expect, it } from "vitest";
 
-import { include, isStale, leftOutNote, reword, SUMMARY_KEY } from "./tailoring";
+import { include, isStale, leftOutNote, reword, SUMMARY_KEY, savedToProfile } from "./tailoring";
 
 describe("include", () => {
   it("adds and removes an id once", () => {
@@ -44,6 +44,30 @@ describe("reword", () => {
     expect(isStale(rewording, "Cut the bundle  by 38%.")).toBe(false);
     expect(isStale(rewording, "Cut the bundle by 40%.")).toBe(true);
     expect(isStale(undefined, "anything")).toBe(false);
+  });
+});
+
+describe("savedToProfile", () => {
+  const before = "Cut the bundle.";
+  const saved = "Cut the bundle by 38%.";
+  const other = { itemId: "b2", field: "text", text: "Other", baseText: "Another" };
+  const own = (text: string) => [other, ...reword([], "b1", "text", text, before)];
+
+  it("drops the application's own words when they are the ones saved", () => {
+    expect(savedToProfile(own(saved), "b1", "text", saved, before)).toEqual([other]);
+  });
+
+  it("keeps words typed since, based on what the profile says now", () => {
+    const newer = "Cut the bundle by 38% in a week.";
+    expect(savedToProfile(own(newer), "b1", "text", saved, before)).toEqual([
+      other,
+      { itemId: "b1", field: "text", text: newer, baseText: saved },
+    ]);
+    // Typed back to what the profile said: no words of its own until the profile changes.
+    expect(savedToProfile([other], "b1", "text", saved, before)).toEqual([
+      other,
+      { itemId: "b1", field: "text", text: before, baseText: saved },
+    ]);
   });
 });
 

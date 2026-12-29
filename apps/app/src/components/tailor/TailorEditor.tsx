@@ -56,7 +56,15 @@ import {
   TailorListPane,
   TailorSummaryPane,
 } from "./TailorPanes";
-import { findWording, hasContent, include, leftOutNote, reword, type Tailoring } from "./tailoring";
+import {
+  findWording,
+  hasContent,
+  include,
+  leftOutNote,
+  reword,
+  savedToProfile,
+  type Tailoring,
+} from "./tailoring";
 
 /** A JSON copy: server function arguments must be plain JSON. */
 const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -233,14 +241,13 @@ export function TailorEditor(props: { state: TailorState }) {
       if (save.kind === "app") return;
       texts.settle(keyOf(save), save.text);
       if (save.kind === "details" || !save.toProfile) return;
-      // The profile has the words now; the application no longer needs its own.
+      const { itemId, field, text } = save;
+      const before = profileTextOf(profile, itemId, field);
       setProfile((draft) => {
-        writeProfileText(draft, save.itemId, save.field, save.text);
+        writeProfileText(draft, itemId, field, text);
       });
       update((draft) => {
-        draft.rewordings = draft.rewordings.filter(
-          (r) => !(r.itemId === save.itemId && r.field === save.field)
-        );
+        draft.rewordings = savedToProfile(draft.rewordings, itemId, field, text, before);
       });
       printSoon();
     },
