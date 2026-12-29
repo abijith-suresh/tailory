@@ -6,6 +6,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 
 import { DEFAULT_PORT } from "../protocol";
 
+import { dataIn } from "../testing/data-home";
 import { Problem, readServer, resolveConfig, serverFile, standardDataDir } from "./runtime";
 
 describe("standardDataDir", () => {
@@ -48,6 +49,20 @@ describe("standardDataDir", () => {
     expect(standardDataDir("win32", { LOCALAPPDATA: "   " }, "C:\\Users\\ada")).toBe(
       "C:\\Users\\ada\\AppData\\Local\\Tailory"
     );
+  });
+});
+
+describe("dataIn", () => {
+  it("keeps tests and development out of the person's data on every system", () => {
+    for (const [platform, home] of [
+      ["linux", "/tmp/own"],
+      ["darwin", "/tmp/own"],
+      ["win32", "C:\\Temp\\own"],
+    ] as const) {
+      const env = dataIn(home);
+      expect(standardDataDir(platform, env, env.HOME).startsWith(home), platform).toBe(true);
+      expect(standardDataDir(platform, {}, "/home/ada").startsWith(home), platform).toBe(false);
+    }
   });
 });
 

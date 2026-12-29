@@ -191,7 +191,7 @@ start-up. They last an hour, and stop working when Tailory stops.
 ## Develop
 
 ```sh
-npm run dev --workspace tailory          # vite dev on :4413, data in apps/app/.data
+npm run dev --workspace tailory          # vite dev on :4413, data in apps/app/.data or $TAILORY_DEV_HOME
 npm run test --workspace tailory
 npm run test:e2e --workspace tailory     # the built app in Chromium; npm run build first
 npm run pack:check                       # pack once, then run the three tests below on that file

@@ -4,17 +4,17 @@ import { join } from "node:path";
 
 import { defineConfig, devices } from "@playwright/test";
 
+import { dataIn } from "./src/testing/data-home";
+
 // Runs the built app (npm run build first) on a private port and a fresh data
 // folder, so a run never touches the user's data folder. Set PLAYWRIGHT_PORT to move it. The
-// folder goes in XDG_DATA_HOME for the test workers too, so the agent's `tailory` commands reach
-// the same server.
+// folder goes in TAILORY_E2E_DATA_HOME for the test workers too, so the agent's `tailory` commands
+// reach the same server.
 const port = Number(process.env.PLAYWRIGHT_PORT ?? 4473);
 const baseURL = `http://127.0.0.1:${port}`;
 // Workers load this file again; they inherit the runner's folder instead of making their own.
-process.env.XDG_DATA_HOME = process.env.TAILORY_E2E_DATA_HOME ??= mkdtempSync(
-  join(tmpdir(), "tailory-e2e-")
-);
-const dataHome = process.env.XDG_DATA_HOME;
+process.env.TAILORY_E2E_DATA_HOME ??= mkdtempSync(join(tmpdir(), "tailory-e2e-"));
+const dataHome = process.env.TAILORY_E2E_DATA_HOME;
 
 const env = Object.fromEntries(
   Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined)
@@ -59,8 +59,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `node dist/cli.js server run --port ${port}`,
-    env: { ...env, XDG_DATA_HOME: dataHome },
+    command: `"${process.execPath}" dist/cli.js server run --port ${port}`,
+    env: { ...env, ...dataIn(dataHome) },
     url: baseURL,
     reuseExistingServer: false,
     timeout: 60_000,

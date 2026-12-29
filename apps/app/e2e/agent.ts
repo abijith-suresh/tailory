@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 
 import { argumentsFor } from "../src/server/testing/arguments";
 import { COMMANDS, type CommandName, PROFILE_FIELDS } from "../src/shared/commands";
+import { dataIn } from "../src/testing/data-home";
 
 // An agent for the browser tests: it runs `tailory <command>` the way Claude Code does on this
 // computer, against the server Playwright started, so its writes wait for review on the
@@ -24,8 +25,10 @@ export async function runCommand(
   input?: Record<string, unknown>
 ): Promise<Record<string, unknown>> {
   const args = [bin, ...command.split(" "), ...argumentsFor(command, input)];
-  // The data folder Playwright gave the server; see playwright.config.ts.
-  const env = { ...process.env, TAILORY_AGENT: name };
+  // The data folder of the server Playwright started, or of the test's own; see playwright.config.ts.
+  const home = process.env.TAILORY_E2E_DATA_HOME;
+  if (!home) throw new Error("Run this from Playwright: it would use your own data.");
+  const env = { ...process.env, ...dataIn(home), TAILORY_AGENT: name };
   const { stdout } = await run(process.execPath, args, { env }).catch((error) => error);
   const answer = JSON.parse(stdout);
   if (!answer.ok) throw new Error(`${command}: ${answer.error.message}`);
