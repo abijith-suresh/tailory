@@ -7,8 +7,12 @@ import { Resume, type ResumeProps } from "./Resume";
 /** The resume in the section editor's right pane: a bar, and the pages scrolling under it. */
 export function ResumePane(
   props: Omit<ResumeProps, "scroller" | "picks" | "covered"> & {
-    /** In the bar: "2 pages", or Tailor's fit controls. */
+    /** In the bar: "2 pages". */
     bar?: JSX.Element;
+    /** In its place, Tailor's fit controls, which take a line of their own on a phone. */
+    controls?: JSX.Element;
+    /** At the end of the bar: what can be done with these pages. */
+    actions?: JSX.Element;
     /** What stays over the pages while they scroll under it: the review bar. */
     over?: JSX.Element;
   }
@@ -18,7 +22,8 @@ export function ResumePane(
   let over: HTMLDivElement | undefined;
   return (
     <div class="preview">
-      <Bar start={props.bar}>
+      <Bar start={props.bar} below={props.controls}>
+        {props.actions}
         <PreviewClose />
       </Bar>
       <div

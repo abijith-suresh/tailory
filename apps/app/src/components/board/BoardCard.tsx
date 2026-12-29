@@ -23,6 +23,7 @@ export type BoardCardProps = {
   onLinkKeyDown: (event: KeyboardEvent) => void;
   onLinkClick: (event: MouseEvent) => void;
   onOpen: () => void;
+  onDetails: () => void;
   onMove: (status: ApplicationStatus) => void;
   onArchive: (archived: boolean) => void;
   onOffer: (offer: boolean) => void;
@@ -120,6 +121,7 @@ export function BoardCard(props: BoardCardProps) {
         align="end"
         items={[
           { label: "Open", onSelect: () => props.onOpen() },
+          { label: "Edit details", onSelect: () => props.onDetails() },
           { kind: "separator" },
           { kind: "label", label: "Move to" },
           ...COLUMNS.map((status) => ({

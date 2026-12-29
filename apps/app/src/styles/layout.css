@@ -9,8 +9,7 @@
     --pane: var(--color-canvas);
     /* Where a bar sticks in what scrolls it: under the header, or at the top of its pane. */
     --bar-top: var(--header);
-    /* Room kept at the end of a bar, and under a pane's last line. */
-    --bar-end: 0px;
+    /* Room kept under a pane's last line. */
     --pane-end: var(--space-12);
   }
 
@@ -54,15 +53,21 @@
     grid-template-columns: var(--side) minmax(0, 1fr);
   }
 
+  /* The resume, and the job it is for beside it. */
+  .frame--aside {
+    grid-template-columns: minmax(0, 1fr) var(--aside);
+  }
+
   /* Each pane holds its own hidden labels: left to the page, they scroll the window. */
   .pane {
     position: relative;
     min-width: 0;
   }
 
-  .pane--side {
+  /* The panes beside the page's own, which stay while it scrolls. */
+  .pane--side,
+  .pane--aside {
     --bar-top: 0px;
-    --gutter-right: var(--space-3);
     position: sticky;
     top: var(--header);
     display: flex;
@@ -71,7 +76,16 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
+  }
+
+  .pane--side {
+    --gutter-right: var(--space-3);
     border-right: 1px solid var(--color-line);
+  }
+
+  .pane--aside {
+    --gutter-left: var(--gutter);
+    border-left: 1px solid var(--color-line);
   }
 
   .pane--main {
@@ -113,6 +127,23 @@
       --gutter-left: var(--gutter);
       display: flex;
       flex-direction: column;
+    }
+  }
+
+  /* Without the room for both, the job goes under the resume and the page scrolls it all. */
+  @media (max-width: 63.99rem) {
+    .frame--aside {
+      display: block;
+    }
+
+    .pane--aside {
+      --bar-top: var(--header);
+      --gutter-left: inherit;
+      position: relative;
+      top: 0;
+      height: auto;
+      overflow: visible;
+      border-left: 0;
     }
   }
 

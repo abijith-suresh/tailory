@@ -29,15 +29,14 @@ test("nothing in the header moves between pages with scrollbars that take room",
   expectNotFound(pageErrors);
 });
 
-test("the header's line runs to the edge of the window, and the page's buttons stay put", async ({
+test("the header's line runs to the edge of the window, and what ends a page stays put", async ({
   page,
 }) => {
   await claude.call("profile update", { replace: PROFILE });
   const { id } = (await claude.call("application create", NORTHWIND)) as { id: string };
   const room = () => window.innerWidth - document.documentElement.clientWidth;
-  /** Where the bar's buttons end. */
-  const buttons = async () => {
-    const box = await page.locator("main .bar__actions").first().boundingBox();
+  const endOf = async (selector: string) => {
+    const box = await page.locator(selector).first().boundingBox();
     return (box?.x ?? 0) + (box?.width ?? 0);
   };
 
@@ -59,11 +58,12 @@ test("the header's line runs to the edge of the window, and the page's buttons s
     return [720, 1439].map((x) => context.getImageData(x, 0, 1, 1).data.join());
   }, shot.toString("base64"));
   expect(end).toBe(middle);
-  const still = await buttons();
+  const still = await endOf("main .bar__actions");
 
   // An application is long: the scrollbar comes, into the room that was kept for it.
   await page.goto(`/applications/${id}`);
   await expect(page.locator(".sheet canvas").first()).toBeVisible();
   expect(await page.evaluate(room)).toBeGreaterThan(0);
-  expect(await buttons()).toBeCloseTo(still, 0);
+  // The job is what is at the end of it.
+  expect(await endOf(".pane--aside textarea")).toBeCloseTo(still, 0);
 });

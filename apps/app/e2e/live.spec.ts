@@ -311,7 +311,7 @@ for (const leave of ["the field", "the window"]) {
     });
     await expect(bar(page)).toContainText(/changed .*the notes/);
     await expect(page.getByRole("button", { name: /^Claude Code reworded:/ })).toBeVisible();
-    await expect(page.locator("main > .bar")).toContainText("Interviewing");
+    await expect(page.locator(".pane--desk > .bar")).toContainText("Interviewing");
     await expect(notes).toHaveValue("Call Maria on Monday");
     await expect(notes).toBeFocused();
 

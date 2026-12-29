@@ -3,8 +3,17 @@
 
 import { type DataContext, lastWriter, type Source } from "./data";
 
-/** Something the two changed differently, as text. Null for a side without it. */
-export type Clash = { name: string; yours: string | null; theirs: string | null };
+/**
+ * Something the two changed differently, as text. Null for a side without it. A clash over a field
+ * of an application's details says which, and what it holds `now`.
+ */
+export type Clash = {
+  name: string;
+  yours: string | null;
+  theirs: string | null;
+  field?: string;
+  now?: string;
+};
 
 /** `who` wrote the other version. Null when that isn't one, or isn't known any more. */
 export type Conflict<C extends Clash = Clash> = { who: string | null; clashes: C[] };

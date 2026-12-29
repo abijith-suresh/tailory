@@ -4,6 +4,7 @@
 
 import {
   type ApplicationOutcome,
+  dayOf,
   ENTRY_SECTIONS,
   type EntrySection,
   formatDateRange,
@@ -19,6 +20,7 @@ import {
 import { z } from "zod";
 
 import { sectionSpec } from "../components/profile/sections";
+import { dayText } from "../lib/applications";
 import { ORDER, type Path, sameJson } from "../lib/edits";
 import { factKind, type Known, knownFrom, newFacts } from "../lib/facts";
 import { plural, preview, quote, sentence } from "../lib/review";
@@ -143,8 +145,7 @@ const sectionOrders = (before: unknown, after: unknown, profile: ResumeSchema) =
 
 // ── An application ───────────────────────────────────────────────────────────────────────────
 
-const day = (iso: string) =>
-  new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const day = (date: string) => dayText(dayOf(date) ?? date);
 
 const statusText = (status: string, outcome: ApplicationOutcome | null) =>
   outcome ? `${sentence(status)}, ${outcome}` : sentence(status);
@@ -194,6 +195,8 @@ export const APPLICATION_FIELDS: Record<
   postingUrl: { name: "the posting link" },
   jobDescription: { name: "the job description" },
   notes: { name: "the notes" },
+  appliedAt: { name: "the applied date" },
+  closedAt: { name: "the closed date" },
   templateId: {
     name: "the template",
     text: (id) => TEMPLATE_OPTIONS.find((template) => template.id === id)?.label ?? str(id),

@@ -326,6 +326,13 @@
     }
   }
 
+  /* Beside the fit controls there is little room. On a phone they have a line of their own. */
+  @container (max-width: 32rem) {
+    .tailor-download__label {
+      display: none;
+    }
+  }
+
   .fit-bar__label {
     color: var(--color-fg-muted);
     font: var(--type-ui);
@@ -372,6 +379,10 @@
     .tailor-line__text,
     .reword__use {
       min-height: var(--control-height);
+    }
+
+    .tailor-download__label {
+      display: inline;
     }
 
     .fit-bar {

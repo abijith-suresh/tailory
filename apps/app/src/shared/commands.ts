@@ -354,8 +354,16 @@ EOF`,
         help: "An offer waits for the person's answer. Only while interviewing",
       },
       notes: { type: "long", help: "Your notes, in place of the ones there" },
-      appliedAt: { type: "date", clears: true, help: "Set by --status applied if left out" },
-      closedAt: { type: "date", clears: true, help: "Set by --status closed if left out" },
+      appliedAt: {
+        type: "date",
+        clears: true,
+        help: "The day they applied. Set on leaving drafting if left out: today, or an earlier --closed-at",
+      },
+      closedAt: {
+        type: "date",
+        clears: true,
+        help: "The day it closed. Set to today by --status closed if left out",
+      },
       archived: { type: "switch", off: true, help: "Hide it from the board" },
       company: { type: "text", help: "Who is hiring" },
       role: { type: "text", help: "The job's title" },
@@ -364,7 +372,11 @@ EOF`,
     },
     notes: `Leaving drafting keeps the resume as it prints then, with changes that still wait for review,
 and later changes to the profile don't reach it. Moving it back to drafting lets go of that resume:
-it follows the profile again, with its own tailoring.`,
+it follows the profile again, with its own tailoring.
+
+The applied and closed dates are days, and can't be in the future. The closed date can't be before
+the applied date. A date that was cleared stays empty until the application is moved to drafting or
+reopened, and out again.`,
     answers: "changed and url, and page while drafting",
     example: "tailory application update <id> --status closed --outcome declined",
   },

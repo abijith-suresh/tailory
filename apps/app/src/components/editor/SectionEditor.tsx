@@ -1,7 +1,6 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import {
-  children,
   createContext,
   createEffect,
   createSignal,
@@ -34,8 +33,6 @@ export type SectionEditorProps = {
   class?: string;
   /** The left pane's bar: the page's name. */
   head: JSX.Element;
-  /** Bottom of the left pane: Download PDF. On phones it sits in the bar. */
-  foot?: JSX.Element;
   sections: readonly EditorSection[];
   /** The key of the section the middle pane shows. */
   current: string;
@@ -143,8 +140,6 @@ export function SectionEditor(props: SectionEditorProps) {
   const [reordered, setReordered] = createSignal(false);
   const location = useLocation();
   const navigate = useNavigate();
-  // Resolved once: reading a JSX prop twice builds it twice and upsets hydration.
-  const foot = children(() => props.foot);
   let fab: HTMLButtonElement | undefined;
   let pane: HTMLElement | undefined;
   let main: HTMLElement | undefined;
@@ -258,9 +253,6 @@ export function SectionEditor(props: SectionEditorProps) {
               props.onAdd?.(key);
             }}
           />
-          <Show when={foot.toArray().length > 0}>
-            <div class="section-editor__foot">{foot()}</div>
-          </Show>
         </aside>
         <section
           ref={(element) => {

@@ -1,4 +1,6 @@
-// Shared by the Applications screens: how times read.
+// Shared by the Applications screens and the server: how times and days read.
+
+import { type Day, dayOf, localDay } from "@tailory/core";
 
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["year", 365 * 24 * 60 * 60],
@@ -20,15 +22,20 @@ export const timeAgo = (iso: string, now = Date.now()) => {
   return "just now";
 };
 
-/** "15 Dec", with the year when it isn't this one. */
-export const shortDay = (iso: string, now = new Date()) => {
-  const at = new Date(iso);
-  return at.toLocaleDateString("en-GB", {
+/** "15 Dec 2026". `today` leaves out the year when it is this one. */
+export const dayText = (day: Day, today?: Day) =>
+  new Date(day).toLocaleDateString("en-GB", {
+    timeZone: "UTC",
     day: "numeric",
     month: "short",
-    ...(at.getFullYear() !== now.getFullYear() && { year: "numeric" }),
+    ...(day.slice(0, 4) !== today?.slice(0, 4) && { year: "numeric" }),
   });
-};
+
+/** The day of the date an application was applied for or closed on, for a field. Empty for none. */
+export const dayIn = (date: string | null) => dayOf(date) ?? "";
+
+/** The day it is where the person is. */
+export const today = () => localDay(new Date());
 
 /** A date and time to show in full, in a tooltip. */
 export const fullTime = (iso: string) =>

@@ -77,14 +77,18 @@ export const scrollerOf = (element: Element) => {
 
 /**
  * Makes a change to the page that leaves what the person looks at where it is on the screen: the
- * field they are in, and in every other pane what the page marks with `data-still`, whatever comes
- * in above it.
+ * field they are in, or the control if it is marked with `data-hold-place` around it, and in every
+ * other pane what the page marks with `data-still`, whatever comes in above it. What such a control
+ * brings in at the top of the page pushes the rest down, where it would cover it.
  */
 export const inPlace = (change: () => void) => {
   const at = document.activeElement;
   const stills = [...document.querySelectorAll("[data-still]")];
-  const holds = stills.length === 0 || textField() || stills.some((still) => still.contains(at));
-  const watched = [holds ? at : null, ...stills].flatMap((element) =>
+  const own = at?.closest("[data-hold-place]");
+  const holds =
+    stills.length === 0 || own || textField() || stills.some((still) => still.contains(at));
+  const held = own ? stills.filter((still) => scrollerOf(still).scrollTop > 0) : stills;
+  const watched = [holds ? at : null, ...held].flatMap((element) =>
     element ? [{ element, top: element.getBoundingClientRect().top }] : []
   );
   change();

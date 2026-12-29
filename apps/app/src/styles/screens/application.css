@@ -16,14 +16,7 @@
     color: var(--color-fg-subtle);
   }
 
-  /* ── Layout: the page is the hero, the job sits beside it ───────── */
-
-  .app-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) var(--aside);
-    gap: var(--space-8);
-    align-items: start;
-  }
+  /* ── The resume ─────────────────────────────────────────────────── */
 
   .stage {
     display: grid;
@@ -45,6 +38,11 @@
     font: var(--type-ui);
   }
 
+  /* Close to a bar under it: together they push the resume down. */
+  .sent-note:has(+ .stage__bars .stage-bar) {
+    margin-bottom: calc(var(--space-3) * -1);
+  }
+
   .sent-note b {
     color: var(--color-fg);
     font-weight: var(--weight-bold);
@@ -57,9 +55,9 @@
 
   /* ── Job details ────────────────────────────────────────────────── */
 
-  /* Scrolls with the page. Pinned, it outgrew short windows and the page seemed to scroll twice. */
   .job {
     display: grid;
+    align-content: start;
     gap: var(--space-4);
   }
 
@@ -88,7 +86,9 @@
     gap: var(--space-3);
   }
 
+  /* Its line is there without words too, so what is under it never moves. */
   .job__fit-result {
+    min-height: 1lh;
     color: var(--color-fg-muted);
     font: var(--type-ui);
   }
@@ -184,13 +184,9 @@
     color: var(--color-fg-subtle);
   }
 
-  /* ── Narrower: the job goes under the page ──────────────────────── */
+  /* ── Narrower: the job is under the resume ──────────────────────── */
 
   @media (max-width: 63.99rem) {
-    .app-grid {
-      grid-template-columns: minmax(0, 1fr);
-    }
-
     .job {
       grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
       align-items: start;

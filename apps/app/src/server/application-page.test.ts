@@ -2,7 +2,13 @@ import { EMPTY_RESUME, type ResumeSchema } from "@tailory/core";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { getApplicationPage, removeApplication } from "./application-page";
-import { createApplication, type DataContext, replaceProfile, updateApplication } from "./data";
+import {
+  createApplication,
+  type DataContext,
+  getApplication,
+  replaceProfile,
+  updateApplication,
+} from "./data";
 import { freshDatabase } from "./testing/database";
 
 const LINE = "Led a cross-team migration of the billing pipeline to an event-driven design";
@@ -160,6 +166,37 @@ describe("the Application page's server side", () => {
     const page = await getApplicationPage(ada, id);
     expect(page?.page?.fits).toBe(false);
     expect(page?.tightenFits).toEqual(expect.any(Boolean));
+  });
+
+  it("is tailored once something was chosen for the job, and not by what is left of an entry", async () => {
+    const skilled = { ...profile(), skills: [{ id: "", name: "Mathematics", keywords: [] }] };
+    const [work] = replaceProfile(ada, skilled).resume.work ?? [];
+    const [b1 = "", b2 = ""] = (work?.highlights ?? []).map((bullet) => bullet.id);
+    const { id } = createApplication(ada, { company: "Stripe", role: "Engineer" });
+    const tailored = async () => (await getApplicationPage(ada, id))?.tailored;
+    const { sectionOrder } = getApplication(ada, id);
+    const reword = { itemId: b1, field: "text" as const, text: "Shipped it", baseText: "" };
+    expect(await tailored()).toBe(false);
+    for (const [change, back] of [
+      [{ pageTarget: 1 }, { pageTarget: null }],
+      [{ excluded: [b2] }, { excluded: [] }],
+      [{ rewordings: [reword] }, { rewordings: [] }],
+      [{ templateId: "minimal" as const }, { templateId: "modern" as const }],
+      [{ sectionOrder: ["skills", "work"] as const }, { sectionOrder }],
+    ] as unknown as Parameters<typeof updateApplication>[2][][]) {
+      updateApplication(ada, id, change ?? {});
+      expect(await tailored(), JSON.stringify(change)).toBe(true);
+      updateApplication(ada, id, back ?? {});
+      expect(await tailored(), JSON.stringify(back)).toBe(false);
+    }
+    // Notes and the job aren't tailoring.
+    updateApplication(ada, id, { notes: "Ask Sam", jobDescription: "All of it" });
+    expect(await tailored()).toBe(false);
+
+    updateApplication(ada, id, { excluded: [b2], rewordings: [reword] });
+    expect(await tailored()).toBe(true);
+    replaceProfile(ada, { ...skilled, work: [] });
+    expect(await tailored()).toBe(false);
   });
 
   it("deletes, and says when it was gone already", async () => {

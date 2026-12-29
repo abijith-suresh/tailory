@@ -18,6 +18,9 @@ const row = (
   offer: false,
   archived: false,
   statusChangedAt: new Date().toISOString(),
+  postingUrl: null,
+  appliedAt: null,
+  closedAt: null,
   updatedAt: new Date().toISOString(),
   waiting: null,
   print: id,
@@ -45,6 +48,7 @@ describe("BoardCard", () => {
           onLinkKeyDown={() => {}}
           onLinkClick={() => {}}
           onOpen={() => {}}
+          onDetails={() => {}}
           onMove={() => {}}
           onArchive={() => {}}
           onOffer={() => {}}

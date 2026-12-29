@@ -112,6 +112,22 @@ the profile reaches it.
 - Applications sent before Tailory kept resumes get one when their data folder is first opened, or
   their export restored: what they print then.
 
+## An application's details
+
+"Edit details", in the menu on an application's page and on its card, has the company, role, posting
+link and dates (`src/components/application/EditDetails.tsx`). It saves what was changed and nothing
+else, in one write that its toast undoes.
+
+- The applied and closed dates are days of the person's calendar, the same in every time zone
+  (`day.ts` in core). A move sets them: leaving Drafting the applied date, closing the closed date.
+  The browser says which day it is there.
+- One rule, in the data layer, refuses a date for the page and the commands alike: one still to
+  come, a closed date before the applied date, or a date the status has none of (`checkDates`).
+- Clearing a date leaves the status as it is, and the date stays empty until the move that sets it
+  is made again.
+
+An application's page has one main button, for what comes next: `src/lib/main-action.ts` says which.
+
 ## Export and restore
 
 Settings exports everything as one JSON file: the profile, the applications, what waits for
@@ -143,6 +159,10 @@ When Tailory isn't running, the app says so and keeps what you typed; leaving a 
 is saved (`src/lib/unsaved.ts`), and the page saves once Tailory is back. When Tailory refuses to
 save something, the page says why and lets you leave without it. After an update, a tab loads the
 new build once nothing in it is unsaved, open or being typed in.
+
+Back on an application's page from its Tailor or Profile, or with the browser's Back, you are where
+you were, with the job description open if it was (`src/lib/place.ts`). From the board it starts at
+the top.
 
 An application's printed page is kept until something it prints changes (`src/server/prints.ts`). The
 board prints one at a time and lets commands go first.
@@ -227,7 +247,8 @@ three panes (`src/styles/layout.css`). A pane, a page or a dialog starts with a 
 (`src/components/Bar.tsx`): its name, a way back, its buttons. The page's name is the `h1` and
 starts at the same place on every page, 24 px from the left; a long one is cut short, with the whole
 of it as its tooltip. Beside the resume the panes scroll; elsewhere the window does, and the bars
-stick. Room for the scrollbar is always kept, so nothing moves from page to page. The header and the
+stick. The job beside an application's resume has a pane that stays and scrolls by itself; under
+64rem it goes under the resume. Room for the scrollbar is always kept, so nothing moves from page to page. The header and the
 page keep it, not the window, so that the header's line reaches the edge; `src/lib/scrollbar.ts`
 measures a scrollbar before the first paint. `e2e/frame.spec.ts` holds the pages to this.
 

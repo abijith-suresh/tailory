@@ -1,5 +1,6 @@
 import {
   type Application,
+  dayOf,
   ENTRY_SECTIONS,
   indexProfileItems,
   isExcludable,
@@ -89,7 +90,7 @@ const typeOf = (name: string, { type }: Field): z.ZodType => {
     case "date":
       return z
         .string()
-        .refine((value) => !Number.isNaN(Date.parse(value)), "must be a date such as 2026-11-26");
+        .refine((value) => dayOf(value) !== null, "must be a date such as 2026-11-26");
     case "count":
       return z.int("must be a whole number, 1 or more").min(1, "must be a whole number, 1 or more");
     case "switch":

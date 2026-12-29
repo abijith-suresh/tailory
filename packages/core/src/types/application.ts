@@ -64,7 +64,7 @@ export interface PrintedResume extends PageFit {
 
 /**
  * One job applied for, and the resume cut from the profile for it: which items it leaves out, how
- * it words them, and how it prints. Dates are ISO 8601 strings.
+ * it words them, and how it prints. Times are ISO 8601 strings.
  */
 export interface Application extends PageFit {
   id: string;
@@ -82,7 +82,9 @@ export interface Application extends PageFit {
   createdAt: string;
   /** When the status or outcome last changed; the creation time until then. */
   statusChangedAt: string;
+  /** The day it was applied for, as `dayOf` reads it. Null while drafting, or when not known. */
   appliedAt: string | null;
+  /** The day it closed, the same way. Null until then, or when not known. */
   closedAt: string | null;
   /**
    * What it printed when it left drafting, and prints until it goes back there. Null while

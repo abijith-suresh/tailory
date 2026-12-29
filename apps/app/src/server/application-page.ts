@@ -6,12 +6,15 @@ import {
   type Application,
   buildResumeRenderModel,
   contactItems,
+  DEFAULT_TEMPLATE_ID,
   type EntrySection,
   findRewording,
   formatDateRange,
   indexProfileItems,
+  isExcludable,
   listLines,
   printedResume,
+  profileSectionOrder,
   type ResumeSchema,
   readProfileText,
   resolveResumeDesignSettings,
@@ -65,6 +68,8 @@ export type ApplicationPage = {
   /** Why there is no PDF, in words, and whether that is because everything is left out. */
   printError: string | null;
   allLeftOut: boolean;
+  /** Something was chosen for this job: a page target, what it leaves out, words or order. */
+  tailored: boolean;
   /** Over the target with tightening off: whether tightening would fit it. */
   tightenFits: boolean | null;
   /** What agents changed that waits for the person. */
@@ -195,6 +200,21 @@ const spotFor = (
   return { text: itemText(profile, id) ?? "", edge: "on", start: placed?.start ?? false };
 };
 
+/** Whether it prints by anything but the profile. What is left of an entry that is gone isn't. */
+const isTailored = (profile: ResumeSchema, application: Application) => {
+  const items = indexProfileItems(profile);
+  const prints = (key: Application["sectionOrder"][number]) =>
+    isEntrySection(key) ? entriesOf(profile, key).length > 0 : Boolean(profile.basics.summary);
+  const order = (sections: Application["sectionOrder"]) => sections.filter(prints).join();
+  return (
+    application.pageTarget !== null ||
+    application.templateId !== DEFAULT_TEMPLATE_ID ||
+    application.excluded.some((id) => isExcludable(items.get(id))) ||
+    application.rewordings.some(({ itemId, field }) => readProfileText(items, itemId, field)) ||
+    order(application.sectionOrder) !== order(profileSectionOrder(profile))
+  );
+};
+
 /** Everything the Application page shows. Null when the user has no application `id`. */
 export const getApplicationPage = async (
   ctx: ReadContext,
@@ -236,6 +256,7 @@ export const getApplicationPage = async (
           ? "Your profile is empty."
           : problem,
     allLeftOut,
+    tailored: isTailored(profile, application),
     tightenFits,
     review,
   };

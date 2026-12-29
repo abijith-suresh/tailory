@@ -29,6 +29,7 @@ const sameInTheDark = [
   "clicks",
   "import",
   "import-swap",
+  "job",
   "live",
   "motion",
   "order",
