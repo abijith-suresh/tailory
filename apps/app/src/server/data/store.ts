@@ -40,7 +40,8 @@ type ApplicationRow = {
 
 const toRecord = (stored: unknown): ApplicationRecord => {
   const { archived, data, pending: _, ...row } = stored as ApplicationRow;
-  return { ...JSON.parse(data), ...row, archived: archived === 1 };
+  // Data from before there was a next step has no field for it.
+  return { nextStep: null, ...JSON.parse(data), ...row, archived: archived === 1 };
 };
 
 /** Every application, most recently changed first. */
@@ -78,6 +79,16 @@ const STANDING = [
 ] as const satisfies readonly (keyof Application)[];
 
 export type Standing = Pick<Application, (typeof STANDING)[number]>;
+
+export const isClosed = (tree: Tree) =>
+  (tree.standing as Standing | undefined)?.status === "closed";
+
+/**
+ * `tree` as an application can be: closed, without a next step. Carrying one of the two from another
+ * version can leave both.
+ */
+export const withoutStrayStep = (tree: Tree): Tree =>
+  isClosed(tree) && tree.nextStep ? { ...tree, nextStep: null } : tree;
 
 /** An application as a document whose edits can be told apart: each cut and wording by its key. */
 export const applicationTree = (application: Application): Tree => {
@@ -209,7 +220,9 @@ const settle = (target: ChangeTarget, pending: Pending | null, current: Tree): P
   const { made, own } = pending;
   // An entry or a line the profile drops for being empty isn't accepted either.
   const accepted =
-    target.kind === "profile" ? normalizeProfile(pending.accepted) : pending.accepted;
+    target.kind === "profile"
+      ? normalizeProfile(pending.accepted)
+      : withoutStrayStep(pending.accepted);
   const waiting = diff(accepted, current).map((edit) => edit.path);
   if (waiting.length === 0) return null;
   const waits = (path: Path) => waiting.some((other) => overlaps(other, path));

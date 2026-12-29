@@ -60,7 +60,7 @@ function Applications() {
             </>
           }
         >
-          <Board rows={board().rows} />
+          <Board rows={board().rows} today={board().today} />
         </Show>
       </Loading>
     </>

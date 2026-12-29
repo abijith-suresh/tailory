@@ -9,6 +9,7 @@ import {
   type EntrySection,
   formatDateRange,
   indexProfileItems,
+  type NextStep,
   profileSectionOrder,
   type ResumeSchema,
   type ResumeSectionKey,
@@ -20,7 +21,7 @@ import {
 import { z } from "zod";
 
 import { sectionSpec } from "../components/profile/sections";
-import { dayText } from "../lib/applications";
+import { dayText, stepText } from "../lib/applications";
 import { ORDER, type Path, sameJson } from "../lib/edits";
 import { factKind, type Known, knownFrom, newFacts } from "../lib/facts";
 import { plural, preview, quote, sentence } from "../lib/review";
@@ -150,18 +151,22 @@ const day = (date: string) => dayText(dayOf(date) ?? date);
 const statusText = (status: string, outcome: ApplicationOutcome | null) =>
   outcome ? `${sentence(status)}, ${outcome}` : sentence(status);
 
-const standingText = (standing: Standing, resent = false) =>
+/** Where an application stands, with its next step where the change took or brought that. */
+type Stood = Standing & { nextStep?: NextStep | null };
+
+const standingText = (standing: Stood, resent = false) =>
   [
     statusText(standing.status, standing.outcome),
     standing.offer && "offer",
     standing.appliedAt && `applied ${day(standing.appliedAt)}`,
     standing.closedAt && `closed ${day(standing.closedAt)}`,
+    standing.nextStep && `next step: ${stepText(standing.nextStep)}`,
     resent && "a new resume",
   ]
     .filter(Boolean)
     .join(" · ");
 
-const describeStanding = (was: Standing, now: Standing): Words => {
+const describeStanding = (was: Stood, now: Stood): Words => {
   const moved = was.status !== now.status || was.outcome !== now.outcome;
   // Moved to drafting and out again, which keeps another resume.
   const resent = Boolean(was.sent && now.sent) && !sameJson(was.sent, now.sent);
@@ -188,6 +193,8 @@ export const APPLICATION_FIELDS: Record<
     name: string;
     /** A value short enough to show where the change is named, as the page says it. */
     text?: (value: unknown) => string;
+    /** What an agent did when it left none. "removed" if it doesn't say. */
+    gone?: string;
   }
 > = {
   company: { name: "the company" },
@@ -197,6 +204,11 @@ export const APPLICATION_FIELDS: Record<
   notes: { name: "the notes" },
   appliedAt: { name: "the applied date" },
   closedAt: { name: "the closed date" },
+  nextStep: {
+    name: "the next step",
+    text: (step) => stepText(step as NextStep | null),
+    gone: "cleared",
+  },
   templateId: {
     name: "the template",
     text: (id) => TEMPLATE_OPTIONS.find((template) => template.id === id)?.label ?? str(id),
@@ -223,7 +235,7 @@ const describeApplicationEdit = (
       return own("tightening", after ? "turned tightening on" : "turned tightening off");
     case "standing":
       return before && after
-        ? describeStanding(before as Standing, after as Standing)
+        ? describeStanding(before as Stood, after as Stood)
         : words("the status");
     case "excluded": {
       const text = itemText(profile, inner);
@@ -254,12 +266,12 @@ const describeApplicationEdit = (
         ...sectionOrders(before, after, profile),
       });
     default: {
-      const { name, text } = APPLICATION_FIELDS[key] ?? { name: key };
+      const { name, text, gone = "removed" } = APPLICATION_FIELDS[key] ?? { name: key };
       if (!text) return aboutField(name, str(before), str(after), { part: name });
       const [was, now] = [text(before), text(after)];
       return aboutField(name, was, now, {
         part: name,
-        title: `${was ? verbFor(was, now) : "set"} ${name}`,
+        title: `${!was ? "set" : now ? "changed" : gone} ${name}`,
         label: `${name.replace(/^the /, "")}: ${now || "none"}${was && `, was ${was}`}`,
       });
     }

@@ -40,8 +40,9 @@ test("the header's line runs to the edge of the window, and what ends a page sta
     return (box?.x ?? 0) + (box?.width ?? 0);
   };
 
-  // The board is short, so no scrollbar stands where the line would end.
-  await page.setViewportSize({ width: 1440, height: 800 });
+  // The board is short, so no scrollbar stands where the line would end. The job pane fits too, and
+  // has no scrollbar of its own.
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await expect(page.locator(".board")).toBeVisible();
   expect(await page.evaluate(room)).toBe(0);

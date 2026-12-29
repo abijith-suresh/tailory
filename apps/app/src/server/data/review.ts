@@ -1,16 +1,27 @@
 import { createHash } from "node:crypto";
 
-import { carry, diff, type Edit, overlaps, type Path, sameJson, takeBack } from "../../lib/edits";
+import {
+  carry,
+  diff,
+  type Edit,
+  overlaps,
+  type Path,
+  sameJson,
+  type Tree,
+  takeBack,
+} from "../../lib/edits";
 import { type Db, transaction } from "../db";
 import { type DataContext, DataError, notFound } from "./context";
 import { type ChangeTarget, lastWriterIn, readChange, type Source } from "./log";
 import {
   distinct,
   EXISTS,
+  isClosed,
   latestMade,
   type Pending,
   readVersion,
   type Version,
+  withoutStrayStep,
   writeVersion,
 } from "./store";
 
@@ -30,8 +41,31 @@ const versionOf = ({ before, after }: Edit) =>
     .digest("base64url")
     .slice(0, 16);
 
-const waitingIn = ({ current, pending }: Version): Edit[] =>
-  pending ? diff(pending.accepted, current) : [];
+const STANDING: Path = ["standing"];
+const NEXT_STEP: Path = ["nextStep"];
+
+/**
+ * What waits. A closed application has no next step, so a change that closes one or opens it again
+ * has the step with it: `nextStep`, beside the rest of where it stood and stands.
+ */
+const waitingIn = ({ current, pending }: Version): Edit[] => {
+  if (!pending) return [];
+  const { accepted } = pending;
+  const edits = diff(accepted, current);
+  const at = (path: Path) => edits.find((edit) => sameJson(edit.path, path));
+  const [standing, step] = [at(STANDING), at(NEXT_STEP)];
+  if (!standing || !step || isClosed(accepted) === isClosed(current)) return edits;
+  const both = {
+    path: STANDING,
+    before: { ...(standing.before as Tree), nextStep: step.before },
+    after: { ...(standing.after as Tree), nextStep: step.after },
+  };
+  return edits.flatMap((edit) => (edit === step ? [] : edit === standing ? both : edit));
+};
+
+/** The places in the document that an edit is about. */
+const pathsOf = ({ path, after }: Edit): Path[] =>
+  sameJson(path, STANDING) && "nextStep" in (after as Tree) ? [path, NEXT_STEP] : [path];
 
 /**
  * What agents changed in `target` that waits for the person. Two agents' edits to one field are
@@ -45,7 +79,9 @@ export const listWaiting = (db: Db, target: ChangeTarget): WaitingEdit[] => {
 /** The same for a version from anywhere, such as an export. */
 export const waitingEdits = (version: Version): WaitingEdit[] =>
   waitingIn(version).map((edit) => {
-    const made = (version.pending?.made ?? []).filter(({ path }) => overlaps(path, edit.path));
+    const made = (version.pending?.made ?? []).filter(({ path }) =>
+      pathsOf(edit).some((part) => overlaps(path, part))
+    );
     return {
       ...edit,
       version: versionOf(edit),
@@ -96,13 +132,13 @@ const review = (
     };
     if (!pending || found.length === 0) return { changeId: null, removed: false, ...result };
 
-    const paths = found.map((edit) => edit.path);
+    const paths = found.flatMap(pathsOf);
     const removed = verdict === "undo" && paths.some((path) => sameJson(path, EXISTS));
     const after =
       verdict === "keep"
         ? { current, pending: { ...pending, accepted: carry(paths, current, pending.accepted) } }
         : { current: carry(paths, pending.accepted, current), pending };
-    const count = `${paths.length} agent ${paths.length === 1 ? "change" : "changes"}`;
+    const count = `${found.length} agent ${found.length === 1 ? "change" : "changes"}`;
     const summary = `${verdict === "keep" ? "Kept" : "Undid"} ${count}`;
     const changeId = writeVersion(ctx, target, before, removed ? null : after, summary);
     return { changeId, removed, ...result };
@@ -138,8 +174,10 @@ export const undoChange = (ctx: DataContext, id: string): ChangeTarget =>
       return target;
     }
     if (!now) throw notFound("Application");
-    const current = takeBack(was.current, became.current, now.current);
-    const accepted = takeBack(acceptedIn(was), acceptedIn(became), acceptedIn(now));
+    const current = withoutStrayStep(takeBack(was.current, became.current, now.current));
+    const accepted = withoutStrayStep(
+      takeBack(acceptedIn(was), acceptedIn(became), acceptedIn(now))
+    );
     if (sameJson({ current, accepted }, { current: now.current, accepted: acceptedIn(now) })) {
       throw conflict();
     }

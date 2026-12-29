@@ -6,6 +6,7 @@ import {
   type Application,
   type ApplicationOutcome,
   type ApplicationStatus,
+  type NextStep,
   type PageFit,
   type PrintedResume,
   type ResumeSectionKey,
@@ -52,6 +53,14 @@ function isoDate(value: unknown): string | null {
   return Number.isNaN(time) ? null : new Date(time).toISOString();
 }
 
+/** A next step on one line, its day kept as a day. Null without a text: a day alone says nothing. */
+export function normalizeNextStep(value: unknown): NextStep | null {
+  if (!isRecord(value)) return null;
+  const words = text(value.text).replace(/\s+/g, " ");
+  const day = typeof value.at === "string" ? dayOf(value.at) : null;
+  return words ? { text: words, at: day && keptDay(day) } : null;
+}
+
 /** A page target is a whole number of pages, at least one; anything else means no target. */
 export function normalizePageTarget(value: unknown): number | null {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 ? value : null;
@@ -88,6 +97,7 @@ export function createApplication(details: ApplicationDetails, now = new Date())
     statusChangedAt: now.toISOString(),
     appliedAt: null,
     closedAt: null,
+    nextStep: null,
     sent: null,
     notes: "",
     excluded: [],
@@ -111,8 +121,8 @@ export interface StatusMove {
 /**
  * Moves an application and keeps its dates in step. Leaving drafting records `today` as the day it
  * was applied for, and going back there clears that. Closing records the day it closed, and
- * reopening clears that and the outcome. A date cleared in between stays empty. Closing
- * needs an outcome, and leaving interviewing clears the offer flag. `statusChangedAt` moves
+ * reopening clears that and the outcome. A date cleared in between stays empty. Closing needs an
+ * outcome and clears the next step, and leaving interviewing clears the offer. `statusChangedAt` moves
  * whenever the status or outcome does. Throws ApplicationStatusError for a closed application
  * without an outcome, an open one with one, and an offer on one that isn't interviewing.
  */
@@ -157,6 +167,7 @@ export function moveApplication(
       : application.status === "closed"
         ? application.closedAt
         : keptDay(ended),
+    nextStep: closed ? null : application.nextStep,
   };
 }
 
@@ -230,6 +241,7 @@ export function normalizeApplication(value: unknown, profile: ResumeSchema): App
     statusChangedAt: isoDate(source.statusChangedAt) ?? createdAt,
     appliedAt: isoDate(source.appliedAt),
     closedAt: isoDate(source.closedAt),
+    nextStep: status === "closed" ? null : normalizeNextStep(source.nextStep),
     sent: status === "drafting" ? null : normalizeSent(source.sent),
     notes: typeof source.notes === "string" ? source.notes : "",
     excluded: [...new Set(excluded)],

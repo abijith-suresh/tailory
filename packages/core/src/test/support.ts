@@ -67,6 +67,7 @@ export function sampleApplication(overrides: Partial<Application> = {}): Applica
     statusChangedAt: "2026-11-01T09:00:00.000Z",
     appliedAt: null,
     closedAt: null,
+    nextStep: null,
     sent: null,
     notes: "",
     excluded: [],

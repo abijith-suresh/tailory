@@ -10,6 +10,7 @@ import {
   indexProfileItems,
   isExcludable,
   localDay,
+  normalizeNextStep,
   RESUME_SECTION_KEYS,
   type ResumeSchema,
   type Rewording,
@@ -20,7 +21,7 @@ import {
   tidyWording,
 } from "@tailory/core";
 import { z } from "zod";
-import { dayIn, dayText } from "../lib/applications";
+import { dayIn, dayText, stepText, stepVersion } from "../lib/applications";
 import { type Tree, valueAt } from "../lib/edits";
 import { agentsOf, conflictTitle, latestOf, quote } from "../lib/review";
 import { Clashed, type Conflict, conflictOf } from "./conflicts";
@@ -73,6 +74,7 @@ export type ApplicationRow = Pick<
   | "postingUrl"
   | "appliedAt"
   | "closedAt"
+  | "nextStep"
   | "statusChangedAt"
   | "updatedAt"
 > & {
@@ -95,7 +97,7 @@ export const listApplicationRows = (
   return applications.map((application) => {
     const { id, company, role, status, outcome, offer, archived, statusChangedAt, updatedAt } =
       application;
-    const { postingUrl, appliedAt, closedAt } = application;
+    const { postingUrl, appliedAt, closedAt, nextStep } = application;
     return {
       id,
       company,
@@ -107,6 +109,7 @@ export const listApplicationRows = (
       postingUrl,
       appliedAt,
       closedAt,
+      nextStep,
       statusChangedAt,
       updatedAt,
       waiting: waitingOf(waiting[id]),
@@ -118,7 +121,8 @@ export const listApplicationRows = (
 /**
  * The board: every application, archived ones too, most recently moved first. The page filters
  * by search and archive itself, so typing and the View menu answer at once. Without any, it says
- * whether an agent's changes to the profile wait instead.
+ * whether an agent's changes to the profile wait instead. `today` is the day here, which the page is
+ * drawn with until the browser says its own.
  */
 export const getBoardView = (ctx: ReadContext) => {
   const rows = listApplicationRows(ctx, { showArchived: true });
@@ -127,7 +131,11 @@ export const getBoardView = (ctx: ReadContext) => {
       Date.parse(b.statusChangedAt) - Date.parse(a.statusChangedAt) ||
       Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
   );
-  return { rows, profileWaits: rows.length === 0 && reviewProfile(ctx).length > 0 };
+  return {
+    rows,
+    profileWaits: rows.length === 0 && reviewProfile(ctx).length > 0,
+    today: localDay(new Date()),
+  };
 };
 
 /** How a card's resume prints, as `print` of its row says. */
@@ -217,6 +225,14 @@ export const applicationEditInput = z.discriminatedUnion("type", [
     offer: z.boolean().optional(),
     today: day.optional(),
   }),
+  z.object({
+    type: z.literal("next-step"),
+    /** Both together: empty for no day, and both empty to clear the step. */
+    nextStep: text(2_000, "The next step"),
+    nextStepAt: z.union([z.literal(""), day], "Enter a date."),
+    /** The steps the page has seen, as `stepVersion` says them. */
+    seen: versions,
+  }),
   z.object({ type: z.literal("archive"), archived: z.boolean() }),
   z.object({ type: z.literal("include"), itemId: z.string(), included: z.boolean() }),
   z.object({
@@ -284,7 +300,12 @@ const personsDay = (said: Day | undefined): Day => {
 };
 
 /** The edits an application takes after its resume was sent. */
-const STAYS_EDITABLE = new Set<ApplicationEditInput["type"]>(["details", "status", "archive"]);
+const STAYS_EDITABLE = new Set<ApplicationEditInput["type"]>([
+  "details",
+  "status",
+  "next-step",
+  "archive",
+]);
 
 /**
  * Turns one edit into the changes to make to the application as it is in the write, with a
@@ -321,6 +342,24 @@ export const editToChanges =
       case "status": {
         const { type: _, today, ...move } = edit;
         return { changes: move, today: personsDay(today) };
+      }
+      case "next-step": {
+        const { nextStep, nextStepAt, seen } = edit;
+        const yours = normalizeNextStep({ text: nextStep, at: nextStepAt });
+        const now = stepVersion(current.nextStep);
+        // A closed application's step went with the move, and what is wrong with a new one is said.
+        if (current.status !== "closed" && isUnseen(now, stepVersion(yours), seen)) {
+          const clash = {
+            name: APPLICATION_FIELDS.nextStep?.name ?? "",
+            yours: stepText(yours),
+            theirs: stepText(current.nextStep),
+            now,
+          };
+          const target: ChangeTarget = { kind: "application", id: current.id };
+          const read = (application: Tree) => valueAt(application, ["nextStep"]);
+          throw new Clashed([{ clash, sources: [{ target, read }] }]);
+        }
+        return { changes: { nextStep, nextStepAt: nextStepAt || null } };
       }
       case "archive":
         return { changes: { archived: edit.archived } };
@@ -453,7 +492,7 @@ export const createApplicationFromForm = (
 /** What an edit did: the change it logged (null when it changed nothing), and where it stands. */
 export type EditOutcome = Pick<
   ApplicationRow,
-  "statusChangedAt" | "appliedAt" | "closedAt" | "waiting"
+  "statusChangedAt" | "appliedAt" | "closedAt" | "nextStep" | "waiting"
 > & { changeId: string | null };
 
 export const editApplication = (
@@ -477,6 +516,7 @@ export const editApplication = (
         statusChangedAt: record.statusChangedAt,
         appliedAt: record.appliedAt,
         closedAt: record.closedAt,
+        nextStep: record.nextStep,
         waiting: waitingOf(reviewApplication(ctx, id)),
       },
     };

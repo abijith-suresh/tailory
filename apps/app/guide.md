@@ -82,7 +82,7 @@ over the resume:
   agent's first setup of a profile is a step for each section.
 - A changed text is highlighted. A new entry has a bar beside it, and what is gone a tab in the
   margin where it was. An order is marked on the heading or title of what moved. What never prints,
-  such as the notes, the photo or the page target, is the last step, opened from the bar.
+  such as the notes, the next step or the page target, is the last step, opened from the bar.
 - "Looked at" means its change was opened since the page was, in the version it has now. Until one
   was, Review is the main button. Once all were, Keep all is.
 - While a change is open, ↑ and ↓ step, K keeps and U undoes, except in a field. Each answer goes on
@@ -99,7 +99,7 @@ is kept with it: the text, template, section order and page fit (`sent`, in `kee
 From then on every page, card, file and command shows that one (`printedResume`), and no change to
 the profile reaches it.
 
-- A sent resume isn't edited. The status, notes and job details still are. The data layer refuses
+- A sent resume isn't edited. The status, next step, notes and job details still are. The data layer refuses
   the rest and says to move it back to Drafting.
 - Back in Drafting it follows the profile again, with its own tailoring, and the resume that was
   sent and the applied date go. The next move out keeps a new one.
@@ -127,6 +127,29 @@ else, in one write that its toast undoes.
   is made again.
 
 An application's page has one main button, for what comes next: `src/lib/main-action.ts` says which.
+
+## The next step
+
+An application has at most one next step: a short text and, if there is one, its day. It is set,
+changed and cleared at the top of the job pane and from a card's menu
+(`src/components/application/EditNextStep.tsx`), and by agents with `application update`. There is no
+calendar, no reminder and no list of earlier steps.
+
+- The text and the day are one thing everywhere: one change to keep or undo, and one question when
+  you and an agent both changed it. A day without a text is refused. The day can be any, and is one
+  of the person's calendar, like the dates above.
+- In a command, a new text is a new step, so it has no day unless one is given with it. A day alone
+  moves the step there is.
+- Closing an application clears its next step in the same change, so undoing that brings it back, and
+  a closed application can't be given one. When an agent closes or reopens an application, the step
+  that goes or comes is part of that change in review (`waitingIn` in `src/server/data/review.ts`).
+- Applied and Interviewing are ordered by it (`src/lib/board.ts`): the soonest day first, passed ones
+  at the top, then steps without a day, then the rest by when they last moved. Drafting and Closed are
+  by when they last moved.
+- Once its day has passed, the card and the job pane say so. The browser says which day it is, also
+  after midnight on an open page (`src/lib/today.ts`).
+- A card without a next step says when the application was applied for or, once closed, when it
+  closed, if that date is known. While drafting it says how the resume fits.
 
 ## Export and restore
 

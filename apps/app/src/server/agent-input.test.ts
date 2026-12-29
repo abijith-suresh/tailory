@@ -181,6 +181,24 @@ describe("input a command doesn't take", () => {
       () => ({ id: app, appliedAt: "2026-03-02" }),
       ["no applied date while drafting"],
     ],
+    [
+      "application update",
+      "a day for a next step there isn't",
+      () => ({ id: app, nextStepAt: "2027-01-06" }),
+      ["Say what the next step on 6 Jan 2027 is."],
+    ],
+    [
+      "application update",
+      "a next step's day that isn't one",
+      () => ({ id: app, nextStep: "Interview", nextStepAt: "Tuesday" }),
+      ["--next-step-at", "2026-11-26"],
+    ],
+    [
+      "application update",
+      "a next step while closing",
+      () => ({ id: app, status: "closed", outcome: "rejected", nextStep: "Call" }),
+      ["A closed application has no next step."],
+    ],
     ["application list", "a status that isn't one", () => ({ status: ["open"] }), ["--status"]],
     ["profile update", "a JSON Resume outside replace", () => RESUME, ['"work"', "replace"]],
     [
@@ -445,6 +463,29 @@ describe("replacing the profile", () => {
     expect(changed).toMatchObject({ basics: ["name"] });
     expect(ignoredFields.sort()).toEqual(["$schema", "basics.pronouns", "meta", "work.team"]);
     expect(getProfile(you).resume.work?.[0]).toMatchObject({ id: work.id, name: "Acme" });
+  });
+
+  it("gives the next step in the list and the application by the names it is set by", async () => {
+    const day = "2027-01-06T00:00:00.000Z";
+    const set = { id: app, nextStep: "Interview", nextStepAt: "2027-01-06" };
+    const answer = await works("application update", set);
+    expect(answer.changed).toEqual({ nextStep: "Interview", nextStepAt: day });
+    const said = { nextStep: "Interview", nextStepAt: day };
+    const read = await works("application get", { id: app });
+    expect(read).toMatchObject(said);
+    // The application is the agent's, and its next step.
+    expect(read.pendingChanges).toBe(2);
+    expect((await works("application list")).applications).toMatchObject([said]);
+
+    const closed = { id: app, status: "closed", outcome: "rejected" };
+    expect((await works("application update", closed)).changed).toMatchObject({
+      nextStep: null,
+      nextStepAt: null,
+    });
+    await works("application update", { id: app, status: "applied", nextStep: "Call" });
+    const cleared = await works("application update", { id: app, nextStep: null });
+    expect(cleared.changed).toEqual({ nextStep: null, nextStepAt: null });
+    expect(await works("application get", { id: app })).not.toHaveProperty("nextStep");
   });
 
   const printed = async () => (await works("application get", { id: app, resume: true })).resume;

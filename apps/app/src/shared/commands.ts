@@ -353,6 +353,16 @@ EOF`,
         off: true,
         help: "An offer waits for the person's answer. Only while interviewing",
       },
+      nextStep: {
+        type: "text",
+        clears: true,
+        help: "What comes next, in a few words. A new one has no day without --next-step-at",
+      },
+      nextStepAt: {
+        type: "date",
+        clears: true,
+        help: "The day of the next step, any day. Alone, it moves the step there is",
+      },
       notes: { type: "long", help: "Your notes, in place of the ones there" },
       appliedAt: {
         type: "date",
@@ -376,7 +386,10 @@ it follows the profile again, with its own tailoring.
 
 The applied and closed dates are days, and can't be in the future. The closed date can't be before
 the applied date. A date that was cleared stays empty until the application is moved to drafting or
-reopened, and out again.`,
+reopened, and out again.
+
+An application has one next step, such as "Interview" on a day or "Send the task" without one. The
+board shows it, soonest first. Closing the application clears it, and a closed one can't have any.`,
     answers: "changed and url, and page while drafting",
     example: "tailory application update <id> --status closed --outcome declined",
   },

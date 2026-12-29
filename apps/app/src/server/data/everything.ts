@@ -18,7 +18,7 @@ import {
 
 export const EXPORT_FORMAT = "tailory-export";
 /** Goes up when what an export holds changes. */
-export const EXPORT_VERSION = 3;
+export const EXPORT_VERSION = 4;
 
 /**
  * Everything Tailory keeps, in one JSON value: the profile and every application, each with what

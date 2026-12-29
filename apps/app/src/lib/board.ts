@@ -5,6 +5,7 @@ import {
   APPLICATION_STATUSES,
   type ApplicationOutcome,
   type ApplicationStatus,
+  dayOf,
 } from "@tailory/core";
 
 import type { ApplicationRow } from "../server/pages";
@@ -23,11 +24,23 @@ export const matchesSearch = (row: Pick<ApplicationRow, "company" | "role">, que
 /** A card on its way somewhere: shown in `status` while it is dragged or picked up. */
 export type Preview = { id: string; status: ApplicationStatus };
 
+/** The columns where something comes next, which the order says. */
+const BY_NEXT_STEP: ReadonlySet<ApplicationStatus> = new Set(["applied", "interviewing"]);
+
+/** Steps with a day by that day, then steps without one, then no step. The rest stays as it was. */
+const byNextStep = (a: ApplicationRow, b: ApplicationRow) => {
+  // No day is after every day, as "~" is after every digit.
+  const [one, other] = [a, b].map(({ nextStep }) =>
+    nextStep ? (dayOf(nextStep.at) ?? "~") : "~~"
+  ) as [string, string];
+  return one < other ? -1 : Number(one > other);
+};
+
 /**
  * The cards in each column: those that match the search, archived ones only when shown or
- * searched for, most recently moved first. A card being moved over another column shows at its
- * top, which is where it lands, since it will be the most recently moved. Over its own column it
- * stays where it is, as nothing would change.
+ * searched for, most recently moved first. In Applied and Interviewing the soonest next step comes
+ * before that. A card being moved over another column shows where it lands there, as the most
+ * recently moved. Over its own column it stays where it is, as nothing would change.
  */
 export const columnsOf = (
   rows: readonly ApplicationRow[],
@@ -51,15 +64,16 @@ export const columnsOf = (
     columns[row.status].push(row);
   }
   if (moving && view.preview) columns[view.preview.status].unshift(moving);
+  for (const status of BY_NEXT_STEP) columns[status].sort(byNextStep);
   return columns;
 };
 
-/** Where a card stands: its status, outcome and offer flag. */
-export type Standing = Pick<ApplicationRow, "status" | "outcome" | "offer">;
+/** Where a card stands: its status, outcome and offer flag, and the next step, which closing clears. */
+export type Standing = Pick<ApplicationRow, "status" | "outcome" | "offer" | "nextStep">;
 
 /**
  * Where a card stands after moving to `status`: closing needs an outcome, opening again clears
- * it, and leaving interviewing clears the offer. Mirrors core's moveApplication, for the optimistic update.
+ * it, and leaving interviewing clears the offer. Closing clears the next step too. Mirrors core's moveApplication, for the optimistic update.
  */
 export const moveTo = (
   from: Standing,
@@ -67,8 +81,13 @@ export const moveTo = (
   outcome: ApplicationOutcome | null = null
 ): Standing =>
   status === "closed"
-    ? { status, outcome: outcome ?? from.outcome, offer: false }
-    : { status, outcome: null, offer: status === "interviewing" && from.offer };
+    ? { status, outcome: outcome ?? from.outcome, offer: false, nextStep: null }
+    : {
+        status,
+        outcome: null,
+        offer: status === "interviewing" && from.offer,
+        nextStep: from.nextStep,
+      };
 
 /** What a card shows of its page result. */
 export type CardPage = {

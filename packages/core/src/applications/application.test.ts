@@ -41,6 +41,7 @@ describe("createApplication", () => {
       statusChangedAt: "2026-11-20T10:00:00.000Z",
       appliedAt: null,
       closedAt: null,
+      nextStep: null,
       sent: null,
       notes: "",
       excluded: [],
@@ -127,6 +128,17 @@ describe("moveApplication", () => {
     expect(closed.closedAt).toBe("2026-11-27T00:00:00.000Z");
     const cleared = { ...closed, closedAt: null };
     expect(moveApplication(cleared, { outcome: "withdrawn" }, LATER).closedAt).toBeNull();
+  });
+
+  it("clears the next step on closing, and at no other move", () => {
+    const nextStep = { text: "Interview", at: "2026-12-01T00:00:00.000Z" };
+    const drafting = { ...sampleApplication(), nextStep };
+    const applied = moveApplication(drafting, { status: "applied" }, NOW);
+    expect(applied.nextStep).toEqual(nextStep);
+    const back = moveApplication(applied, { status: "drafting" }, LATER);
+    expect(back.nextStep).toEqual(nextStep);
+    const closed = moveApplication(applied, { status: "closed", outcome: "rejected" }, LATER);
+    expect(closed.nextStep).toBeNull();
   });
 
   it("needs an outcome to close", () => {
@@ -276,6 +288,20 @@ describe("normalizeApplication", () => {
     expect(normalized.sectionOrder.slice(0, 2)).toEqual(["summary", "skills"]);
     expect(normalized.sectionOrder).toHaveLength(RESUME_SECTION_KEYS.length);
     expect(normalizeApplication(null, sampleProfile()).status).toBe("drafting");
+  });
+
+  it("keeps a next step on one line with its day, and none without a text or once closed", () => {
+    const stepOf = (nextStep: unknown, status = "applied") =>
+      normalizeApplication({ status, nextStep }, sampleProfile()).nextStep;
+    expect(stepOf({ text: " Send\n the task ", at: "2026-12-01" })).toEqual({
+      text: "Send the task",
+      at: "2026-12-01T00:00:00.000Z",
+    });
+    expect(stepOf({ text: "Call", at: "soon" })).toEqual({ text: "Call", at: null });
+    for (const none of [undefined, null, "Call", {}, { text: " ", at: "2026-12-01" }]) {
+      expect(stepOf(none)).toBeNull();
+    }
+    expect(stepOf({ text: "Call", at: null }, "closed")).toBeNull();
   });
 
   it("gives a closed application an outcome, and an open one none", () => {

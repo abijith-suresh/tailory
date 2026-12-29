@@ -92,6 +92,9 @@ const SCHEMA_STEPS: (string | ((db: Db) => void))[] = [
   `,
   // An application past drafting has the resume it was sent with in its `data`.
   keepSentResumes,
+  // An application can have a next step in its `data`. Without one it reads as none, so nothing is
+  // written here; an older Tailory would drop the step, so it may not open the data any more.
+  "",
 ];
 
 // SQLite's result codes: https://www.sqlite.org/rescode.html

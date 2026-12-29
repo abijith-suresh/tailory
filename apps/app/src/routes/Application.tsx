@@ -12,6 +12,7 @@ import {
 } from "solid-js";
 
 import { EditDetails } from "../components/application/EditDetails";
+import { EditNextStep, type StepTask, stepSaid } from "../components/application/EditNextStep";
 import { JobDetails, type StatusMove } from "../components/application/JobDetails";
 import { SentNote } from "../components/application/SentNote";
 import { Bar } from "../components/Bar";
@@ -44,6 +45,7 @@ import { arrive } from "../lib/motion";
 import { indexRuns, placeSpot, textLeft } from "../lib/pdf-marks";
 import { keepPlace, placeFor } from "../lib/place";
 import { toast, UNREACHABLE } from "../lib/toast";
+import { createToday } from "../lib/today";
 import { deleteApplicationById, getApplicationPageView } from "../server/application-functions";
 import type { ApplicationPage, PlacedItem } from "../server/application-page";
 import { changeApplication, getDownloadUrl } from "../server/functions";
@@ -75,6 +77,7 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
   const app = () => props.view.application;
   const id = () => app().id;
   const kept = untrack(() => placeFor(id()));
+  const day = createToday(() => props.view.today);
   const name = () => [app().company, app().role].filter(Boolean).join(", ");
 
   // ── The pages ──────────────────────────────────────────────────────────────────────────────
@@ -214,6 +217,7 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
   };
 
   const [editing, setEditing] = createSignal(false);
+  const [stepTask, setStepTask] = createSignal<StepTask | null>(null);
 
   const [confirmDelete, setConfirmDelete] = createSignal(false);
   const remove = async () => {
@@ -481,6 +485,8 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
           <Bar title="Job" />
           <JobDetails
             application={app()}
+            today={day()}
+            onStep={setStepTask}
             page={props.view.page}
             onFit={(change) => void setFit(change)}
             saveNotes={async (notes, seen) => {
@@ -509,6 +515,18 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
           void props.reload();
           toast("Details saved", { action: undoOf(changeId) });
         }}
+      />
+
+      <EditNextStep
+        task={stepTask()}
+        application={app()}
+        onClose={() => setStepTask(null)}
+        onSaved={({ changeId, nextStep }) => {
+          const had = app().nextStep !== null;
+          void props.reload();
+          toast(stepSaid(had, nextStep !== null), { action: undoOf(changeId) });
+        }}
+        onError={(message) => toast(message, { tone: "error" })}
       />
 
       <Dialog

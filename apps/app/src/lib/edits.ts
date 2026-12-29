@@ -35,6 +35,7 @@ export const ORDER = "#order";
 /** Fields that only make sense together change together. */
 const isWhole = ([first, second, third]: Path) =>
   first === "standing" ||
+  first === "nextStep" ||
   (first === "rewordings" && second !== undefined) ||
   (first === "basics" && second === "profiles" && third !== undefined);
 

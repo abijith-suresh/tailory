@@ -16,6 +16,7 @@ const row = (id: string, overrides: Partial<ApplicationRow> = {}): ApplicationRo
   postingUrl: null,
   appliedAt: null,
   closedAt: null,
+  nextStep: null,
   updatedAt: new Date().toISOString(),
   waiting: null,
   print: id,
@@ -77,25 +78,81 @@ describe("the board's columns", () => {
     });
     expect(ids(over.applied)).toEqual(["3", "2"]);
   });
+
+  const step = (day: string | null) => ({
+    nextStep: { text: "Interview", at: day && `${day}T00:00:00.000Z` },
+  });
+  /** As they are without a next step: 1 to 7. */
+  const mixed = (status: ApplicationRow["status"]) => [
+    row("1", { status }),
+    row("2", { status, ...step(null) }),
+    row("3", { status, ...step("2027-01-12") }),
+    row("4", { status, ...step("2026-12-01") }),
+    row("5", { status, ...step("2027-01-12") }),
+    row("6", { status, ...step(null) }),
+    row("7", { status }),
+  ];
+  const shown = { query: "", showArchived: false };
+
+  it.each(["applied", "interviewing"] as const)(
+    "has the soonest next step first in %s, then those without a day, then the rest",
+    (status) => {
+      expect(ids(columnsOf(mixed(status), shown)[status])).toEqual([
+        ...["4", "3", "5"],
+        ...["2", "6"],
+        ...["1", "7"],
+      ]);
+    }
+  );
+
+  it.each(["drafting", "closed"] as const)("leaves the order of %s alone", (status) => {
+    expect(ids(columnsOf(mixed(status), shown)[status])).toEqual([..."1234567"]);
+  });
+
+  it("shows a card being moved where its next step puts it", () => {
+    const over = (moving: ApplicationRow, status: ApplicationRow["status"]) =>
+      ids(
+        columnsOf([...mixed("applied"), moving], { ...shown, preview: { id: moving.id, status } })[
+          status
+        ]
+      );
+    expect(over(row("9"), "applied")).toEqual(["4", "3", "5", "2", "6", "9", "1", "7"]);
+    const moving = row("9", step("2027-01-12"));
+    const landed = over(moving, "applied");
+    expect(landed).toEqual(["4", "9", "3", "5", "2", "6", "1", "7"]);
+    // It lands there: dropped, it is the most recently moved.
+    const dropped = {
+      ...moving,
+      status: "applied" as const,
+      statusChangedAt: new Date().toISOString(),
+    };
+    expect(ids(columnsOf([...mixed("applied"), dropped], shown).applied)).toEqual(landed);
+  });
 });
 
 describe("a move", () => {
-  it("closes with an outcome and clears the offer; opening again clears the outcome", () => {
-    const offer = { status: "interviewing" as const, outcome: null, offer: true };
+  it("closes with an outcome and clears the offer and the next step; opening again clears the outcome", () => {
+    const nextStep = { text: "Interview", at: null };
+    const offer = { status: "interviewing" as const, outcome: null, offer: true, nextStep };
     expect(moveTo(offer, "closed", "declined")).toEqual({
       status: "closed",
       outcome: "declined",
       offer: false,
+      nextStep: null,
     });
-    expect(moveTo({ status: "closed", outcome: "rejected", offer: false }, "applied")).toEqual({
+    expect(
+      moveTo({ status: "closed", outcome: "rejected", offer: false, nextStep: null }, "applied")
+    ).toEqual({
       status: "applied",
       outcome: null,
       offer: false,
+      nextStep: null,
     });
     expect(moveTo(offer, "applied")).toEqual({
       status: "applied",
       outcome: null,
       offer: false,
+      nextStep,
     });
   });
 });
