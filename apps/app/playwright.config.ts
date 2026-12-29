@@ -46,19 +46,21 @@ export default defineConfig({
   // The pages share one database; one worker keeps the runs from stepping on each other.
   workers: 1,
   use: { baseURL, trace: "retain-on-failure" },
+  // CI gives each of its four jobs a run of tests in this order, with the same number in each. The
+  // light desktop runs take longest, so they stay in the middle, where two jobs share them.
   projects: [
-    { name: "desktop-light", use: { ...desktop, colorScheme: "light" } },
-    {
-      name: "desktop-dark",
-      testIgnore: sameInTheDark,
-      use: { ...desktop, colorScheme: "dark" },
-    },
-    { name: "phone-light", use: { ...phone, colorScheme: "light" } },
     {
       name: "phone-dark",
       testIgnore: sameInTheDark,
       use: { ...phone, colorScheme: "dark" },
     },
+    {
+      name: "desktop-dark",
+      testIgnore: sameInTheDark,
+      use: { ...desktop, colorScheme: "dark" },
+    },
+    { name: "desktop-light", use: { ...desktop, colorScheme: "light" } },
+    { name: "phone-light", use: { ...phone, colorScheme: "light" } },
   ],
   webServer: {
     command: `"${process.execPath}" dist/cli.js server run --port ${port}`,
