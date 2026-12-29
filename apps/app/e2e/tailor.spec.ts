@@ -136,6 +136,70 @@ test("entries, bullets and contact details are left out and put back, and stay v
 });
 
 /** Opens the Senior frontend engineer row and rewords the line starting with `start`. */
+test("a group's skills are reworded and left out for one job, named or not", async ({
+  page,
+  baseURL,
+}) => {
+  const agent = await connectAgent(baseURL as string);
+  // A plain list, as a resume file often has, is a group without a name.
+  await agent.call("profile update", {
+    add: [{ section: "skills", entry: { keywords: ["Figma", "Storybook", "Sketch"] } }],
+  });
+  await page.goto(`${tailorUrl}?sec=skills`);
+  const row = (words: string) => page.locator(".tailor-row", { hasText: words });
+  const box = page.getByRole("textbox", { name: "Skills for this application" });
+
+  // A group shows its list without being opened.
+  await row("Languages").getByRole("button", { name: "TypeScript, JavaScript" }).click();
+  await box.fill("TypeScript, CSS");
+  let save = saved(page);
+  await box.press("Enter");
+  await save;
+  await expect(row("Languages").locator(".reword__from")).toContainText(
+    "Profile: TypeScript, JavaScript, HTML, CSS, GLSL"
+  );
+
+  // A named group can print its name alone.
+  save = saved(page);
+  await page.getByRole("checkbox", { name: /^Frameworks: React/ }).uncheck();
+  await save;
+  await expect(page.locator(".entry-row__when")).toHaveText(["", "", ""]);
+
+  // One without a name is its list: one tick, which leaves it out.
+  const plain = row("Figma, Storybook, Sketch");
+  await expect(plain.getByRole("checkbox")).toHaveCount(1);
+  save = saved(page);
+  await plain.getByRole("checkbox").uncheck();
+  await save;
+  if (!isPhone(page)) {
+    await expect(sidebar(page).getByRole("link", { name: /^Skills/ })).toContainText("2 left out");
+  }
+
+  const application = tailorUrl.split("/")[2] as string;
+  const { resume } = (await agent.call("application get", { id: application, resume: true })) as {
+    resume: { skills: { name?: string; keywords?: string[] }[] };
+  };
+  expect(resume.skills.map(({ name, keywords }) => [name, keywords])).toEqual([
+    ["Languages", ["TypeScript", "CSS"]],
+    ["Frameworks", undefined],
+    ["Practice", expect.arrayContaining(["Playwright"])],
+  ]);
+
+  // The profile has its own words until they are saved to it.
+  await row("Languages").getByRole("button", { name: "TypeScript, CSS" }).click();
+  await box.press("End");
+  await box.pressSequentially(", Rust");
+  await page.getByText("Save to profile too").click();
+  save = saved(page, "saveRewordToProfile");
+  await box.press("Enter");
+  await save;
+  await expect(row("Languages").locator(".reword__from")).toHaveCount(0);
+  const { profile } = (await agent.call("profile get")) as {
+    profile: { skills: { keywords?: string[] }[] };
+  };
+  expect(profile.skills[0]?.keywords).toEqual(["TypeScript", "CSS", "Rust"]);
+});
+
 async function rewordLine(page: Page, start: string, add: string, toProfile: boolean) {
   const senior = page.locator(".tailor-row", { hasText: "Senior frontend engineer" });
   if (!(await senior.locator(".tailor-lines").isVisible())) {

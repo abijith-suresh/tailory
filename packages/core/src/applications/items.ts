@@ -100,6 +100,8 @@ export type ItemKind = keyof typeof REWORDABLE_FIELDS;
 
 const ENTRY_LISTS: Partial<Record<EntrySection, readonly (readonly [string, string])[]>> = {
   education: [["courses", "Courses"]],
+  skills: [["keywords", "Skills"]],
+  interests: [["keywords", "Details"]],
   projects: [
     ["roles", "Roles"],
     ["keywords", "Keywords"],
@@ -122,6 +124,19 @@ export function listLines(section: string, entry: { id: string }): ListLine[] {
     if (!Array.isArray(list) || list.length === 0) return [];
     return [{ id: `${entry.id}:${field}`, field, label, text: list.join(", ") }];
   });
+}
+
+/**
+ * Whether an application leaves an entry out. A group of skills or an interest without a name is
+ * all list, so leaving out its list leaves it out.
+ */
+export function leavesOutEntry(
+  section: string,
+  entry: { id: string; name?: string },
+  isOut: (id: string) => boolean
+): boolean {
+  const allList = (section === "skills" || section === "interests") && !entry.name;
+  return isOut(entry.id) || (allList && isOut(`${entry.id}:keywords`));
 }
 
 /** A comma-separated line as a list, blanks dropped. */

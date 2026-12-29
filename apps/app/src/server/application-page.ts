@@ -13,6 +13,7 @@ import {
   formatDateRange,
   indexProfileItems,
   isExcludable,
+  leavesOutEntry,
   listLines,
   localDay,
   printedResume,
@@ -35,7 +36,7 @@ import {
 import type { WriteResult } from "./pages";
 import { printed } from "./prints";
 import type { PageResult } from "./render";
-import { entriesOf, isEntrySection, itemText, movedSection, str } from "./resume-words";
+import { entriesOf, isEntrySection, itemText, joined, movedSection, str } from "./resume-words";
 import { type ReviewItem, reviewApplication } from "./review";
 
 type ReadContext = Pick<DataContext, "db">;
@@ -126,20 +127,28 @@ const printOrder = (profile: ResumeSchema, application: Application, resume: Res
     }
     if (!isEntrySection(key)) continue;
     for (const entry of entriesOf(profile, key)) {
-      const out = excluded.has(entry.id);
-      // A skill group or an interest has no heading: its line starts with its name, or without
-      // one, with what is in it.
-      const group = entry as { name?: string; keywords?: string[] };
+      const out = leavesOutEntry(key, entry, (id) => excluded.has(id));
+      // Skill groups and interests print one after another, with no heading of their own: each
+      // line starts with its name, or without one, with its list.
+      const inline = key === "skills" || key === "interests";
+      const name = inline ? str(entry.name) : "";
       const title =
-        titles.get(entry.id) ??
-        (key === "skills" || key === "interests"
-          ? str(group.name) || (group.keywords ?? []).join(", ")
-          : "");
+        titles.get(entry.id) ?? (inline ? name || printed(`${entry.id}:keywords`, "text") : "");
       const label = key === "languages" ? str(entry.language) : title;
-      order.push({ id: entry.id, text: out ? null : label || null, start: true });
+      order.push({ id: entry.id, text: out ? null : label || null, start: !inline });
       for (const line of listLines(key, entry)) {
         const gone = out || excluded.has(line.id);
         const text = gone ? "" : printed(line.id, "text");
+        if (inline) {
+          // The whole of it, looked for under the section's heading.
+          order.push({
+            id: line.id,
+            text: text ? joined(": ", name, text) : null,
+            start: false,
+            after: headings.get(key),
+          });
+          continue;
+        }
         // As each prints: courses after their name, keywords on a line of their own, and roles
         // under the entry's name or, in one template, beside it.
         const shown = line.field === "courses" ? `${line.label}: ${text}` : text;

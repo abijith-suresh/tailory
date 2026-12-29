@@ -267,6 +267,16 @@ const TAILOR_WRITES: Record<string, Write> = {
     }),
     says: "reworded 3 bullets",
   },
+  "rewords and leaves out the lists of skills": {
+    input: ({ profile }) => {
+      const [languages, frameworks] = profile.skills ?? [];
+      return {
+        reword: [{ itemId: `${languages?.id}:keywords`, field: "text", text: "TypeScript, CSS" }],
+        exclude: [`${frameworks?.id}:keywords`],
+      };
+    },
+    says: /reworded 1 .+ and left out 1/,
+  },
   "changes how it prints": {
     input: () => ({
       sectionOrder: ["skills", "work"],

@@ -406,7 +406,12 @@ export function TailorEditor(props: { state: TailorState }) {
    * Opens what was clicked on the page: a section, an entry, or a line ready to reword. An entry
    * with nothing to reword has its tick to leave it out by.
    */
-  const openPart = ({ section, item, line }: Part) => {
+  const openPart = ({ section, item, line: bullet }: Part) => {
+    // A group of skills or an interest prints as its list, which is then ready to reword.
+    const inline = section === "skills" || section === "interests";
+    const list = inline && item ? `${item}:keywords` : "";
+    const listed = indexProfileItems(profile).has(list) && !tailoring.excluded.includes(list);
+    const line = bullet ?? (listed ? list : undefined);
     setFromPage(true);
     setOpen(item ?? null);
     setEditing(line ?? null);

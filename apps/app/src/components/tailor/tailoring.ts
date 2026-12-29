@@ -1,4 +1,5 @@
 import {
+  leavesOutEntry,
   listLines,
   type ResumeSchema,
   type ResumeSectionKey,
@@ -96,11 +97,11 @@ export function leftOutNote(
   if (!hasContent(profile, key)) return undefined;
   if (key === "summary") return excluded.includes(SUMMARY_KEY) ? "Left out" : undefined;
   const entries = (profile[key] ?? []) as { id: string; highlights?: { id: string }[] }[];
-  const isOut = ({ id }: { id: string }) => excluded.includes(id);
-  const printed = entries.filter((entry) => !isOut(entry));
+  const isOut = (id: string) => excluded.includes(id);
+  const printed = entries.filter((entry) => !leavesOutEntry(key, entry, isOut));
   if (printed.length === 0) return "Left out";
   const lines = printed.flatMap((entry) => [...listLines(key, entry), ...(entry.highlights ?? [])]);
-  const out = entries.length - printed.length + lines.filter(isOut).length;
+  const out = entries.length - printed.length + lines.filter(({ id }) => isOut(id)).length;
   return out === 0 ? undefined : `${out} left out`;
 }
 

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import { formatInterestsText, formatSkillsText } from "../export/template-helpers.ts";
 import { exportJsonResumeDocument } from "../resume/json.ts";
 import { normalizeResume } from "../resume/normalize.ts";
 import { bullet, job, sampleApplication, sampleProfile } from "../test/support.ts";
+import { indexProfileItems, isExcludable, writeProfileText } from "./items.ts";
 import {
   findRewording,
   keepResume,
@@ -195,6 +197,73 @@ describe("resolveApplication", () => {
       },
     ]);
     expect(JSON.stringify(exported)).not.toContain('"id"');
+  });
+});
+
+describe("skills tailored for one application", () => {
+  const profile = () => ({
+    ...sampleProfile(),
+    skills: [
+      { id: "named", name: "Languages", keywords: ["Go", "SQL", "Java"] },
+      { id: "plain", name: "", keywords: ["Figma", "Sketch", "Miro"] },
+      { id: "bare", name: "Pairing", keywords: [] },
+    ],
+  });
+  const printed = (excluded: string[], rewordings: ReturnType<typeof reworded>[] = []) =>
+    resolveApplication(profile(), { excluded, rewordings }).resume;
+
+  /** The line as read: the spaces around its bars don't break. */
+  const line = (skills: Parameters<typeof formatSkillsText>[0]) =>
+    formatSkillsText(skills)?.replace(/\s+/g, " ");
+
+  it("prints a group's list as the application words it, named or not", () => {
+    const resume = printed(
+      [],
+      [
+        reworded("named:keywords", "text", "SQL, Go", "Go, SQL, Java"),
+        reworded("plain:keywords", "text", "Miro, Figma", "Figma, Sketch, Miro"),
+      ]
+    );
+
+    expect(line(resume.skills)).toBe("Languages: SQL, Go | Miro, Figma | Pairing");
+  });
+
+  it("keeps a named group's name when its list is left out", () => {
+    expect(line(printed(["named:keywords"]).skills)).toBe(
+      "Languages | Figma, Sketch, Miro | Pairing"
+    );
+  });
+
+  it("leaves out a group without a name with its list, from the export too", () => {
+    const resume = printed(["plain:keywords"]);
+
+    expect(line(resume.skills)).toBe("Languages: Go, SQL, Java | Pairing");
+    expect(exportJsonResumeDocument(resume).skills).toHaveLength(2);
+  });
+
+  it("leaves a group as it was for an application that says nothing of its list", () => {
+    expect(printed(["bare"]).skills).toMatchObject([
+      { id: "named", keywords: ["Go", "SQL", "Java"] },
+      { id: "plain", keywords: ["Figma", "Sketch", "Miro"] },
+    ]);
+  });
+
+  it("puts a group's new list in the profile, and lets an agent's line be left out", () => {
+    const saved = profile();
+    writeProfileText(saved, "plain:keywords", "text", "Miro, Figma");
+
+    expect(saved.skills[1]?.keywords).toEqual(["Miro", "Figma"]);
+    expect(isExcludable(indexProfileItems(saved).get("plain:keywords"))).toBe(true);
+  });
+
+  it("treats the list of an interest the same way", () => {
+    const interests = [{ id: "out", name: "Outdoors", keywords: ["Climbing", "Sailing"] }];
+    const { resume } = resolveApplication(
+      { ...sampleProfile(), interests },
+      { excluded: [], rewordings: [reworded("out:keywords", "text", "Sailing", "Climbing")] }
+    );
+
+    expect(formatInterestsText(resume.interests)).toBe("Outdoors: Sailing");
   });
 });
 

@@ -116,9 +116,9 @@ describe("input a command doesn't take", () => {
     ],
     [
       "application tailor",
-      "the skills of a group reworded",
+      "the skills of a group reworded as a field",
       () => ({ id: app, reword: [{ itemId: skill, field: "keywords", text: "SQL" }] }),
-      ['"keywords"', "Rewordable fields: name. Others change only in the profile"],
+      ['"keywords"', `:keywords" and field "text"`],
     ],
     [
       "application tailor",

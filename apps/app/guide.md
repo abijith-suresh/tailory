@@ -299,7 +299,11 @@ new application starts with; Tailor's is that application's own.
 
 Profile lists the sections with something in them, the one that is open and those with a change
 waiting. The rest are under "Add section". Each keeps its place in the order while it is empty, so it
-comes back there. Tailor lists what the profile has something in, and says "1 left out" or "Left
+comes back there. An entry's courses, roles or keywords are a line an application leaves out or
+rewords as it does a bullet (`listLines` in core), those of a skill group or an interest too. A group
+without a name is only its list, so leaving that out leaves out the group.
+
+Tailor lists what the profile has something in, and says "1 left out" or "Left
 out" beside a section when that is true, counting entries, and bullets of those that print.
 
 Text to copy, such as the data folder, is shown by `src/components/Copyable.tsx`.

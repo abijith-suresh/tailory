@@ -44,10 +44,7 @@ export function EditDetails(props: {
   const [pending, setPending] = createSignal(false);
   const [error, setError] = createSignal("");
   // A server error that names a field shows on that field instead.
-  const [fieldError, setFieldError] = createSignal<{
-    name: FieldName;
-    message: string;
-  }>();
+  const [fieldError, setFieldError] = createSignal<{ name: FieldName; message: string }>();
   /** The dates that saving clears. */
   const [cleared, setCleared] = createSignal<readonly FieldName[]>([]);
   const errorFor = (name: FieldName) =>

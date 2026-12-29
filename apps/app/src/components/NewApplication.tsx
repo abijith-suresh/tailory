@@ -26,10 +26,7 @@ export function NewApplication(props: { written?: boolean }) {
   const [open, setOpen] = createSignal(false);
   const [error, setError] = createSignal("");
   // A server error that names a field shows on that field instead.
-  const [fieldError, setFieldError] = createSignal<{
-    name: FieldName;
-    message: string;
-  }>();
+  const [fieldError, setFieldError] = createSignal<{ name: FieldName; message: string }>();
   const [pending, setPending] = createSignal(false);
 
   const errorFor = (name: FieldName) =>

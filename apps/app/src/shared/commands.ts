@@ -141,7 +141,8 @@ ${Object.entries(entries)
   .map(([section, fields]) => `  ${section.padEnd(13)} ${names(fields)}`)
   .join("\n")}
 highlights are the bullets. They, keywords, roles and courses are lists of text; the rest is text.
-A skill with keywords is a group, which prints as "name: keywords". A skill on its own takes only a name.
+A skill with keywords is a group, which prints as "name: keywords", or with no name as the keywords.
+A skill on its own takes only a name.
 Write dates as "2022-03", "Mar 2022" or "2022", and "Present" for the end of what still goes on.
 A new entry goes where its dates put it, newest first.
 
@@ -327,9 +328,10 @@ was written`,
     notes: `Only while drafting: a resume that was sent stays as it is.
 
 Ids come from tailory profile get. These can be left out too: basics:summary, contact:email,
-contact:phone, contact:url, contact:location, and contact:profile:<link id>. A school's courses and a
-project's roles and keywords print as a line each, to leave out or reword like a bullet, with commas
-between the items: <entry id>:courses, <entry id>:roles and <entry id>:keywords. To reword the
+contact:phone, contact:url, contact:location, and contact:profile:<link id>. A school's courses, a
+project's roles and keywords, and the keywords of a skill group or interest are each left out or
+reworded like a bullet, with commas between: <entry id>:courses, <entry id>:roles and
+<entry id>:keywords. To reword the
 summary or the headline, or give this resume one the profile doesn't have, use the itemId basics and
 the field summary or label. Rewording to the
 profile's own text takes the rewording away. The profile never changes.
