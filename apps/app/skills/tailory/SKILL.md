@@ -28,12 +28,15 @@ longer command, such as `npx tailory@<version>`, type that wherever this says `t
    One page suits most people; use what the person asks for.
 3. `tailory application tailor <id>`: the resume starts with the whole profile. Leave out what
    doesn't help with this job, and reword bullets toward the posting. Several changes go in one call.
+   If the job asks for much that the profile doesn't show, say so, and ask what is missing from it.
 4. Read `page` in the answer. While `fits` is false, leave out or shorten more; `linesOver` says how
-   far over it is, with the spacing already tightened as far as it goes. If `lastPageFill` is low,
-   you may be able to put something back.
-5. Read the wording once with `tailory application get <id> --resume`. Only the exported PDF shows
-   the page.
-6. Tell the person what you left out and reworded and whether it fits, and give them the `url`.
+   far over it is, with the spacing already tightened as far as it goes. `lastPageFill` is
+   how much of the last page is used: under about 0.7, see if something left out is worth putting
+   back.
+5. Read the wording once with `tailory application get <id> --resume`. To see the page
+   itself, export it and look at the PDF.
+6. Tell the person what you left out and reworded and whether it fits, and give them the `url` to
+   review it. Tailory stops when nobody has used it for 30 minutes; `tailory ui` opens it again.
 
 If `application get` shows a rewording with `profileText`, the profile changed after you wrote it.
 Reword from the new text, or send exactly the `profileText` to drop the rewording.
@@ -43,11 +46,11 @@ Reword from the new text, or send exactly the `profileText` to drop the rewordin
 - Before you change the profile with `tailory profile update`. Tailoring never changes it. A change
   reaches the resume of every application still in drafting.
 - Before you replace the whole profile. Do that only to set up an empty one, or when they ask.
-- Before you record anything with `tailory application update`: send only what they told you. Once
-  the status leaves drafting, the resume stays as it was sent and can't be tailored. Moving it back
+- Before you record anything they didn't tell you with `tailory application update`. Once the status
+  leaves drafting, the resume stays as it was sent and can't be tailored. Moving it back
   to drafting lets go of the sent resume, so do that only when they ask.
-- Before you export while changes wait for review (`pendingChanges` in `application get`), because
-  the file includes them.
+- Before you give them an exported file to send while changes wait for review (`pendingChanges` in
+  `application get`): the file includes them. One to check the page yourself is fine.
 - Before you add `--force` to an export, which replaces a file.
 - Before you install anything.
 
@@ -71,10 +74,19 @@ Where the shell has no `<<`, as in PowerShell, write the text to a file and pass
 
 ## Set up the profile
 
-Importing a file in the app, which `tailory ui` opens, is simplest. If the person gives you the text
-of a resume instead, send all of it as one JSON Resume in `replace` with `tailory profile update`.
-Tell them how many entries and bullets it holds and what `ignoredFields` lists, and give them the
-`url`.
+The person can import a file in the app, which `tailory ui` opens. If they give you their resume
+instead, as text or as a file, read it yourself and send all of it as one JSON Resume, in their own
+words:
+
+```sh
+tailory profile update --input - <<'EOF'
+{ "replace": { "basics": { "name": "Ada Lane" }, "work": [{ "name": "Lumen", "highlights": ["Built the checkout."] }] } }
+EOF
+```
+
+It waits for review like any change. Tell them how many entries and bullets it holds, what
+`ignoredFields` lists and what you couldn't read, and give them the `url`. Sections print under
+Tailory's own headings.
 
 ## Export and track
 
