@@ -83,8 +83,11 @@
     border-right: 1px solid var(--color-line);
   }
 
+  /* It gets longer as the person reads and adds to it, so its scrollbar has its room from the start. */
   .pane--aside {
     --gutter-left: var(--gutter);
+    --gutter-right: calc(var(--gutter) - min(var(--scrollbar), 10px));
+    scrollbar-gutter: stable;
     border-left: 1px solid var(--color-line);
   }
 
@@ -139,6 +142,7 @@
     .pane--aside {
       --bar-top: var(--header);
       --gutter-left: inherit;
+      --gutter-right: inherit;
       position: relative;
       top: 0;
       height: auto;

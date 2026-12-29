@@ -6,8 +6,8 @@ const TODAY = "2026-12-29";
 
 describe("the day of a next step", () => {
   it.each([
-    ["2026-12-29", "today"],
-    ["2026-12-30", "tomorrow"],
+    ["2026-12-29", "Today"],
+    ["2026-12-30", "Tomorrow"],
     ["2027-01-05", "Tue 5 Jan"],
     ["2027-12-29", "Wed 29 Dec 2027"],
     ["2026-12-28", "Mon 28 Dec has passed"],

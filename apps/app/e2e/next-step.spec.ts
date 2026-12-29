@@ -63,9 +63,7 @@ test("is set, changed and cleared at the top of the job pane, with Undo", async 
   await save(page);
   await expect(what(page)).toBeFocused();
   await expect(what(page)).toHaveAttribute("aria-invalid", "true");
-  await expect(what(page)).toHaveAccessibleDescription(
-    "Say what the next step on 8 Jan 2199 is. A day needs a text."
-  );
+  await expect(what(page)).toHaveAccessibleDescription("Say what comes next on 8 Jan 2199.");
   await what(page).fill("Interview");
   await expect(what(page)).not.toHaveAttribute("aria-invalid", "true");
 
@@ -309,9 +307,9 @@ for (const timezoneId of ["Pacific/Kiritimati", "Pacific/Midway"]) {
       await what(page).fill("Interview");
       await day(page).fill("2026-11-11");
       await save(page);
-      await expect(pane(page)).toContainText("Interview, tomorrow");
+      await expect(pane(page)).toContainText("Interview, Tomorrow");
       await now("2026-11-11T00:00:10");
-      await expect(pane(page)).toContainText("Interview, today");
+      await expect(pane(page)).toContainText("Interview, Today");
       await now("2026-11-12T00:00:10");
       await expect(pane(page)).toContainText("Interview, Wed 11 Nov has passed");
       expect(await stepOf(id)).toEqual(["Interview", "2026-11-11"]);
@@ -319,7 +317,7 @@ for (const timezoneId of ["Pacific/Kiritimati", "Pacific/Midway"]) {
       // Loaded anew, the server's day is another than the browser's.
       await page.clock.setFixedTime(at("2026-11-11T23:59:30"));
       await page.goto("/");
-      await expect(step(page, id)).toHaveText("Interview, today");
+      await expect(step(page, id)).toHaveText("Interview, Today");
       await expect(card(page, sent)).toContainText("Applied 10 days ago");
       await now("2026-11-12T00:00:10");
       await expect(step(page, id)).toHaveText("Interview, Wed 11 Nov has passed");

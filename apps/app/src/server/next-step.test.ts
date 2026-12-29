@@ -105,7 +105,7 @@ describe("on the page", () => {
     };
     expect(reasons(set(" ", "2027-01-06"))).toEqual({
       field: "nextStep",
-      error: "Say what the next step on 6 Jan 2027 is. A day needs a text.",
+      error: "Say what comes next on 6 Jan 2027.",
     });
     expect(reasons(set("Interview", "2027-02-30"))).toEqual({
       field: "nextStepAt",

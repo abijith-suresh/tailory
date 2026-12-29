@@ -47,11 +47,11 @@ export const daysAgo = (day: Day, today: Day) => {
   return relative.format(-Math.round(seconds / size), unit);
 };
 
-/** "Tue 6 Jan", "today": the day of a next step, which says so when it has passed. */
+/** "Tue 6 Jan", "Today": the day of a next step, which says so when it has passed. */
 export const stepDayText = (day: Day, today: Day) => {
   const away = daysBetween(today, day);
-  if (away === 0) return "today";
-  if (away === 1) return "tomorrow";
+  if (away === 0) return "Today";
+  if (away === 1) return "Tomorrow";
   const weekday = new Date(day).toLocaleDateString("en-GB", { timeZone: "UTC", weekday: "short" });
   // The year only where the day alone could be of another.
   const said = `${weekday} ${dayText(day, Math.abs(away) < 180 ? day : today)}`;

@@ -185,7 +185,7 @@ describe("input a command doesn't take", () => {
       "application update",
       "a day for a next step there isn't",
       () => ({ id: app, nextStepAt: "2027-01-06" }),
-      ["Say what the next step on 6 Jan 2027 is."],
+      ["Say what comes next on 6 Jan 2027."],
     ],
     [
       "application update",

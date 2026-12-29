@@ -264,7 +264,7 @@ const nextStepOf = (next: Application, given: StepChanges): NextStep | null => {
   const day = dayOf(at);
   if (at && !day) refuse("nextStepAt", "The day of the next step isn't a date.");
   if (day && !step) {
-    refuse("nextStep", `Say what the next step on ${dayText(day)} is. A day needs a text.`);
+    refuse("nextStep", `Say what comes next on ${dayText(day)}.`);
   }
   if (step && step.text.length > STEP_LENGTH) {
     refuse("nextStep", `The next step can be up to ${STEP_LENGTH} characters.`);
