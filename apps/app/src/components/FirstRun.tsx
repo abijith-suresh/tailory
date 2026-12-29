@@ -70,7 +70,7 @@ export function FirstRun() {
   return (
     <>
       <Title>Welcome · Tailory</Title>
-      <Bar title="Let’s get your resume in" level={1} look="greeting" />
+      <Bar title="Let’s get your resume in" level={1} wrap />
       <div ref={arrive} class="pane-body first-run">
         <div class="first-run__board" aria-hidden="true">
           <For each={COLUMNS}>{(column) => <div class="first-run__column">{column}</div>}</For>

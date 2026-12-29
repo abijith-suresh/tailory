@@ -1,10 +1,18 @@
-import type { FitTrailStep } from "@tailory/core";
-
 import { plural } from "../../lib/review";
 import type { PageResult } from "../../server/render";
 
-// The words the fit bar and the preview button use, and the numbers the fit moment counts
-// through. No Solid here, so it tests on its own.
+// The page targets on offer, and the words the fit bar and the preview button use. No Solid
+// here, so it tests on its own.
+
+/** The page targets on offer: none, one to three, and one an agent set past them. */
+export function pageOptions(target: number | null) {
+  const pages = ["1", "2", "3"];
+  if (target !== null && target > 3) pages.push(String(target));
+  return [{ value: "", label: "Any" }, ...pages.map((value) => ({ value, label: value }))];
+}
+
+export const pageValue = (target: number | null) => (target === null ? "" : String(target));
+export const pageTargetOf = (value: string) => (value === "" ? null : Number(value));
 
 /** "6 lines over 1 page". */
 export const overText = (lines: number, target: number) =>
@@ -40,23 +48,9 @@ export function readout(page: PageResult): Readout {
   return page.fits ? fitsReadout(target) : overReadout(page.linesOver, target);
 }
 
-/** The preview button on smaller screens: "Preview · 2 over", "Preview · 1 page". */
+/** The preview button on smaller screens: "Preview · 2 lines over", "Preview · 1 page". */
 export function previewButtonText(page: PageResult | null | undefined) {
   if (!page) return "Preview";
-  if (!page.fits) return `Preview · ${page.linesOver} over`;
+  if (!page.fits) return `Preview · ${plural(page.linesOver, "line")} over`;
   return `Preview · ${plural(page.pagesNeeded, "page")}`;
-}
-
-/**
- * The numbers the readout counts down through in the fit moment: lines over at each measured
- * step, keeping only the steps that bring it down (a page break can hold one step back), and 0
- * at the end when the last step fits. Every number is a real measure.
- */
-export function countdown(trail: readonly FitTrailStep[]): number[] {
-  const numbers: number[] = [];
-  for (const step of trail) {
-    const last = numbers.at(-1);
-    if (last === undefined || step.linesOver < last) numbers.push(step.linesOver);
-  }
-  return numbers;
 }

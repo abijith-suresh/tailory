@@ -256,6 +256,40 @@ test("what a page or section brings fades in, and the bars don't", async ({ page
   await expect(page.locator("main .pane-body").first()).toHaveCSS("opacity", "1");
 });
 
+test("no page is empty on the way, and a resume seen before is there at once", async ({ page }) => {
+  await page.goto("/profile");
+  // On a phone the resume is drawn in the closed drawer.
+  await expect(page.locator(".sheet canvas").first()).toBeAttached();
+  await tab(page, "Applications").click();
+  await expect(page.locator(".board")).toBeVisible();
+  // Every painted frame from here on: whether there is something to see, and no blank sheet.
+  await page.evaluate(() => {
+    const blank: string[] = [];
+    let left = 90;
+    const opacityOf = (element: Element) => {
+      let opacity = 1;
+      for (let at: Element | null = element; at; at = at.parentElement) {
+        opacity *= Number(getComputedStyle(at).opacity);
+      }
+      return opacity;
+    };
+    const look = () => {
+      const main = document.getElementById("main") as HTMLElement;
+      const shown = [...main.querySelectorAll(".pane-body, .board")].some(
+        (body) => body.children.length > 0 && opacityOf(body) >= 0.35
+      );
+      if (!shown) blank.push("nothing under the bars");
+      if (main.querySelector(".sheet--empty")) blank.push("a blank sheet");
+      if (--left > 0) requestAnimationFrame(look);
+      else Object.assign(window, { blank });
+    };
+    look();
+  });
+  await tab(page, "Profile").click();
+  await page.waitForFunction(() => "blank" in window);
+  expect(await page.evaluate(() => (window as unknown as { blank: string[] }).blank)).toEqual([]);
+});
+
 test("new content takes clicks and focus while it is still coming in", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".board")).toBeVisible();

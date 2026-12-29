@@ -283,7 +283,7 @@
 
   /* ── The fit bar over the preview ─────────────────────────────────── */
 
-  /* One row at every width: it says less where there is less room. */
+  /* One row where it can be: it says less where there is less room. */
   .fit-bar {
     container-type: inline-size;
     display: flex;
@@ -303,8 +303,7 @@
   }
 
   @container (max-width: 33rem) {
-    .fit-readout__text,
-    .fit-bar__more {
+    .fit-readout__text {
       display: none;
     }
 
@@ -314,9 +313,7 @@
   }
 
   @container (max-width: 25rem) {
-    .fit-bar__label,
-    .fit-readout__page,
-    .fit-readout:has(+ .fit-bar__fit) {
+    .fit-readout__page {
       display: none;
     }
   }
@@ -380,16 +377,10 @@
       display: inline;
     }
 
+    /* The narrowest phones have no room for all of it in one row. */
     .fit-bar {
+      flex-wrap: wrap;
       gap: var(--space-2);
-    }
-
-    .fit-bar__pages {
-      flex: 0 1 auto;
-    }
-
-    .fit-bar__fit {
-      min-width: var(--control-height);
     }
   }
 

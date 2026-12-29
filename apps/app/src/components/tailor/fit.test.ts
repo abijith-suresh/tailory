@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { PageResult } from "../../server/render";
-import { countdown, previewButtonText, readout } from "./fit";
+import { pageOptions, pageTargetOf, pageValue, previewButtonText, readout } from "./fit";
 
 const page = (over: Partial<PageResult>): PageResult => ({
   pagesNeeded: 1,
@@ -31,28 +31,18 @@ describe("the fit bar's words", () => {
   });
 
   it("names the fit on the preview button", () => {
-    expect(previewButtonText(page({ fits: false, linesOver: 2 }))).toBe("Preview · 2 over");
+    expect(previewButtonText(page({ fits: false, linesOver: 2 }))).toBe("Preview · 2 lines over");
+    expect(previewButtonText(page({ fits: false, linesOver: 1 }))).toBe("Preview · 1 line over");
     expect(previewButtonText(page({}))).toBe("Preview · 1 page");
     expect(previewButtonText(undefined)).toBe("Preview");
   });
 });
 
-describe("countdown", () => {
-  const step = (stepIndex: number, linesOver: number) => ({
-    stepIndex,
-    level: stepIndex / 10,
-    pagesNeeded: linesOver > 0 ? 2 : 1,
-    linesOver,
-  });
-
-  it("counts down through the measured steps that bring it down, to zero", () => {
-    expect(
-      countdown([step(0, 6), step(1, 5), step(2, 5), step(3, 7), step(4, 2), step(5, 0)])
-    ).toEqual([6, 5, 2, 0]);
-  });
-
-  it("ends above zero when even the tightest runs over", () => {
-    expect(countdown([step(0, 9), step(1, 4)])).toEqual([9, 4]);
-    expect(countdown([])).toEqual([]);
+describe("the page targets", () => {
+  it("can be none, and keeps one set past three", () => {
+    expect(pageOptions(null).map((option) => option.label)).toEqual(["Any", "1", "2", "3"]);
+    expect(pageOptions(5).map((option) => option.label)).toEqual(["Any", "1", "2", "3", "5"]);
+    expect(pageTargetOf(pageValue(null))).toBeNull();
+    expect(pageTargetOf(pageValue(2))).toBe(2);
   });
 });

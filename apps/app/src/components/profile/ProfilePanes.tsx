@@ -1,4 +1,4 @@
-import { createId, type ResumeSchema } from "@tailory/core";
+import { cityAndCountry, createId, type ResumeSchema } from "@tailory/core";
 import { createEffect, createSignal, createStore, For, Show, snapshot } from "solid-js";
 
 import { emailProblem, siteFromUrl } from "../../lib/link-site";
@@ -39,6 +39,13 @@ export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
       draft.basics.location ??= {};
       draft.basics.location[key] = value ?? "";
     });
+  /** "Porto, Portugal" typed into City is a city and a country. */
+  const splitCity = (value: string) => {
+    const place = cityAndCountry(value);
+    if (!place) return;
+    setLocation("city", place.city);
+    setLocation("countryCode", place.countryCode);
+  };
   // Set by leaving the field, and until the address is right: nothing turns red mid-word.
   const [emailLeft, setEmailLeft] = createSignal(false);
 
@@ -87,7 +94,7 @@ export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
             onInput={(event) => set("label", event.currentTarget.value)}
           />
         </div>
-        <div class="entry-form__cell">
+        <div class="entry-form__cell entry-form__cell--wide">
           <Field
             label="Email"
             data-path="resume/basics/email"
@@ -122,6 +129,7 @@ export function BasicsPane(props: { resume: ResumeSchema; edit: Edit }) {
             autocomplete="address-level2"
             value={basics().location?.city ?? ""}
             onInput={(event) => setLocation("city", event.currentTarget.value)}
+            onChange={(event) => splitCity(event.currentTarget.value)}
           />
         </div>
         <div class="entry-form__cell">
@@ -279,6 +287,7 @@ export function SummaryPane(props: { resume: ResumeSchema; edit: Edit }) {
     <SectionPane title="Summary">
       <TextArea
         label="Summary"
+        labelHidden
         data-path="resume/basics/summary"
         rows={6}
         value={props.resume.basics.summary ?? ""}
@@ -312,13 +321,16 @@ const tidy = (entry: Entry): Entry =>
     ? { ...entry, highlights: entry.highlights.filter((l) => l.text.trim()) }
     : entry;
 
-/** Scrolls as little as it takes for an opened row's first bullet to show, or the button for one. */
-const showBullets = (row: string) =>
-  requestAnimationFrame(() =>
-    document
-      .querySelector(`#${CSS.escape(row)} :is(.entry-lines__line, .entry-lines__add)`)
-      ?.scrollIntoView?.({ block: "nearest" })
-  );
+/**
+ * Scrolls as little as it takes for an opened row's first bullet to show, or the button for one.
+ * Its title stays in view: where there isn't room for both, or the row that closed moved it away.
+ */
+const showOpened = (row: string) =>
+  requestAnimationFrame(() => {
+    for (const part of [":is(.entry-lines__line, .entry-lines__add)", ".entry-row__button"]) {
+      document.querySelector(`#${CSS.escape(row)} ${part}`)?.scrollIntoView?.({ block: "nearest" });
+    }
+  });
 
 /** A section of entries: compact rows, newest first. A row opens in place; Add opens a dialog. */
 export function ListPane(props: ListPaneProps) {
@@ -515,7 +527,7 @@ export function ListPane(props: ListPaneProps) {
                       if (isOpen()) done(entry());
                       else {
                         props.onOpen(entry().id);
-                        if (props.spec.lines) showBullets(rowId(entry().id));
+                        showOpened(rowId(entry().id));
                       }
                     }}
                   >

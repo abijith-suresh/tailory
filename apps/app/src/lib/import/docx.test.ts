@@ -204,7 +204,7 @@ Cedar Trust
 });
 
 describe("list items named like a heading", () => {
-  it("keeps them in the list of skills", async () => {
+  it("keeps them in one list of skills, which has no name", async () => {
     const { resume } = await read(`**Experience**
 Porter, Grand Hotel, 2014 – Present
 • Carried bags
@@ -213,11 +213,8 @@ Porter, Grand Hotel, 2014 – Present
 • Training
 • Projects
 • Driving`);
-    expect(resume.skills?.map(({ name }) => name)).toEqual([
-      "Languages",
-      "Training",
-      "Projects",
-      "Driving",
+    expect(resume.skills).toMatchObject([
+      { name: "", keywords: ["Languages", "Training", "Projects", "Driving"] },
     ]);
   });
 
@@ -247,7 +244,7 @@ Excel, Payroll`;
     const { jobs, resume } = await read(text);
     expect(jobs).toEqual(["Grand Hotel / Porter, 2014 – Present, 0"]);
     expect(resume.education).toHaveLength(1);
-    expect(resume.skills).toHaveLength(2);
+    expect(resume.skills?.[0]?.keywords).toEqual(["Excel", "Payroll"]);
   });
 });
 

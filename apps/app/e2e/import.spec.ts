@@ -145,7 +145,11 @@ for (const [name, person, ...without] of [
       for (const words of kept) expect(profile.basics.summary).toContain(words);
       delete header.summary;
     }
-    if (skills) expect(profile.skills?.map((skill) => skill.name)).toEqual(skills);
+    // A plain list of skills is one group without a name, which the JSON leaves out.
+    if (skills) {
+      expect(profile.skills).toMatchObject([{ keywords: skills }]);
+      expect(profile.skills?.[0]).not.toHaveProperty("name");
+    }
     for (const section of without) delete sections[section];
     for (const [section, entries] of Object.entries<Entry[]>(sections))
       sections[section] = entries.map(({ location, authors, ...entry }) => entry);

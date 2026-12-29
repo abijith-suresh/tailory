@@ -1,6 +1,7 @@
 import { createEffect, createSignal, flush, Show, untrack } from "solid-js";
 
 import { dayIn, today } from "../../lib/applications";
+import { withHttps } from "../../lib/link-site";
 import { createSeen } from "../../lib/seen";
 import { UNREACHABLE } from "../../lib/toast";
 import { changeApplication } from "../../server/functions";
@@ -43,7 +44,10 @@ export function EditDetails(props: {
   const [pending, setPending] = createSignal(false);
   const [error, setError] = createSignal("");
   // A server error that names a field shows on that field instead.
-  const [fieldError, setFieldError] = createSignal<{ name: FieldName; message: string }>();
+  const [fieldError, setFieldError] = createSignal<{
+    name: FieldName;
+    message: string;
+  }>();
   /** The dates that saving clears. */
   const [cleared, setCleared] = createSignal<readonly FieldName[]>([]);
   const errorFor = (name: FieldName) =>
@@ -171,6 +175,9 @@ export function EditDetails(props: {
           optional
           placeholder="https://"
           error={errorFor("postingUrl")}
+          onChange={(event) => {
+            event.currentTarget.value = withHttps(event.currentTarget.value);
+          }}
         />
         <Show when={props.details.status !== "drafting"}>
           <div class="form-row">

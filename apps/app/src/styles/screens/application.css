@@ -104,6 +104,8 @@
   }
 
   .job__fit {
+    /* No wider than its section, so the page targets narrow with large text. */
+    min-width: 0;
     display: flex;
     flex-wrap: wrap;
     align-items: center;

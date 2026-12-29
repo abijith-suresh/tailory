@@ -127,10 +127,14 @@ const printOrder = (profile: ResumeSchema, application: Application, resume: Res
     if (!isEntrySection(key)) continue;
     for (const entry of entriesOf(profile, key)) {
       const out = excluded.has(entry.id);
+      // A skill group or an interest has no heading: its line starts with its name, or without
+      // one, with what is in it.
+      const group = entry as { name?: string; keywords?: string[] };
       const title =
         titles.get(entry.id) ??
-        (key === "skills" || key === "interests" ? str(entry.name) : "") ??
-        "";
+        (key === "skills" || key === "interests"
+          ? str(group.name) || (group.keywords ?? []).join(", ")
+          : "");
       const label = key === "languages" ? str(entry.language) : title;
       order.push({ id: entry.id, text: out ? null : label || null, start: true });
       for (const line of listLines(key, entry)) {

@@ -4,14 +4,9 @@
 // person's own. Edits to the application go through
 // changeApplication in functions.ts.
 
+import type { TailoredPreview } from "./render";
 import { asUser } from "./state";
-import {
-  loadTailor,
-  previewTailor,
-  rewordInProfile,
-  type TailorPreview,
-  type TailorState,
-} from "./tailor-page";
+import { loadTailor, previewTailor, rewordInProfile, type TailorState } from "./tailor-page";
 
 /** The application and the profile it takes from; null for an id the caller doesn't have. */
 export async function getTailorState(id: string): Promise<TailorState | null> {
@@ -20,14 +15,10 @@ export async function getTailorState(id: string): Promise<TailorState | null> {
 
 /**
  * The application as the page has it, saved or not, printed for the preview with its page
- * result. With `trail`, also the measured steps the fit moment counts down through.
+ * result.
  */
-export async function previewTailored(
-  id: string,
-  draft: unknown,
-  trail = false
-): Promise<TailorPreview | null> {
-  return previewTailor(asUser(), String(id), draft, { trail: trail === true });
+export async function previewTailored(id: string, draft: unknown): Promise<TailoredPreview | null> {
+  return previewTailor(asUser(), String(id), draft);
 }
 
 /** Rewords a line in the profile too, and drops the application's own wording of it. */

@@ -65,8 +65,10 @@ Keep or an Undo included, and what changed again since stays.
 An import, or an agent's write of the website or the links, that leaves one address as both the
 website (`basics.url`) and a link keeps it once (`withOneWebsite` in core): a site with a name, such
 as GitHub, stays with the links, and any other stays the website. What the person types in the
-browser is kept as typed. The profile's Website field shows `basics.url`, or else the first link to
-a personal site, which keeps its place in the links.
+browser is kept as typed, but a web address typed without a scheme gets `https://` once the field is
+left (`withHttps`), and "Porto, Portugal" typed as a city is split into city and country. The
+profile's Website field shows `basics.url`, or else the first link to a personal site, which keeps
+its place in the links.
 
 While an agent's change waits for review, the profile or application also keeps the version you last
 accepted. What waits is the difference between the two, field by field (`src/lib/edits.ts`). Keep
@@ -298,7 +300,7 @@ new application starts with; Tailor's is that application's own.
 Profile lists the sections with something in them, the one that is open and those with a change
 waiting. The rest are under "Add section". Each keeps its place in the order while it is empty, so it
 comes back there. Tailor lists what the profile has something in, and says "1 left out" or "Left
-out" beside a section when that is true.
+out" beside a section when that is true, counting entries, and bullets of those that print.
 
 Text to copy, such as the data folder, is shown by `src/components/Copyable.tsx`.
 
@@ -309,7 +311,7 @@ In dev, `/dev/components` shows every shared component and the motion demos.
 
 Styles are plain CSS in cascade layers (`reset, tokens, base, layout, components, screens`), one
 file per concern, pulled in by `src/styles/index.css`. `tokens.css` has one scale: the colours, which
-match the website's, six text styles, seven spaces, four corner sizes and two control heights, 36 and
+match the website's, five text styles, seven spaces, four corner sizes and two control heights, 36 and
 28 px, both 44 px under 45rem or on a touch screen. The bar's height, the gutter, the widths of the
 columns, and the durations and curves of what moves are tokens too. The layout changes at 45rem
 (phone) and 64rem (panes side by side) and nowhere else. A file in `screens/` can place a shared
@@ -324,8 +326,10 @@ Motion shows where you went, and nothing waits for it (`src/lib/motion.ts`, `src
   across, as the way is the width of the window.
 - A dragged row follows the pointer while the others slide out of its way (`flip`), and slides into
   its place when let go. Escape, or anything else that calls the drag off, puts it back.
-- What a new page or section brings fades in over 150 ms (`arrive`). The old one goes at once, bars
-  don't fade, and nothing fades on load or when data is read again. There are no View Transitions.
+- A page stays until the next one has its data (one `Loading` boundary in `App.tsx`), so none is
+  empty in between, and a resume seen before shows as it was until it is drawn again. What a new
+  page or section brings fades in over 150 ms (`arrive`), from part way. Bars don't fade, and
+  nothing fades on load or when data is read again. There are no View Transitions.
 - With `prefers-reduced-motion`, the tokens drop movement and keep short fades.
 
 `*.test.tsx` renders components on the server and queries the HTML. `*.dom.test.tsx` mounts them

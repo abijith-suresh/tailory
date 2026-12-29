@@ -354,7 +354,7 @@ const HEADER_CASES: [string, Sample["expected"]][] = [
       name: "Maya Fernandes",
       label: "Project Manager",
       email: "maya@x.com",
-      city: "Porto, Portugal",
+      city: "Porto, PT",
     },
   ],
   [
@@ -376,7 +376,7 @@ const HEADER_CASES: [string, Sample["expected"]][] = [
   ],
   [
     "Maya Fernandes\nProject Manager\nLagos, Lagos State, Nigeria\nmaya@x.com",
-    { label: "Project Manager", city: "Lagos, Lagos State, Nigeria" },
+    { label: "Project Manager", city: "Lagos, Lagos State, NG" },
   ],
   [
     "Maya Fernandes\nLondon, England\nProject Manager\nmaya@x.com",
@@ -1234,7 +1234,7 @@ Mentor, ADPList
       name: "Noor Haddad",
       label: "Product Designer",
       email: "noor@x.com",
-      city: "Dubai, UAE",
+      city: "Dubai, AE",
       about: "I design calm tools for busy people.",
       work: [
         "Careem / Product Designer @ Dubai, 2021 – now",
@@ -1549,7 +1549,7 @@ March 2016 - July 2020
       label: "Customer Success Lead",
       email: "sam@x.ng",
       phone: "+234 803 123 4567",
-      city: "Lagos, Nigeria",
+      city: "Lagos, NG",
       about: "Customer success lead with a background in support.",
       work: [
         "Flutterwave / Customer Success Lead, August 2020 – Present, 3 bullets",
@@ -1582,7 +1582,7 @@ Project Coordinator
       name: "Ingrid Olsen",
       label: "Project Coordinator",
       email: "ingrid@x.no",
-      city: "Oslo, Norway",
+      city: "Oslo, NO",
       work: ["Norconsult AS, Oslo / Project Coordinator, 2019 – Present, 1 bullet"],
       volunteer: [
         "Red Cross Norway / First Aid Instructor, 2018 – Present, 1 bullet",
@@ -1645,7 +1645,7 @@ Ensino Secundário, 2013`,
       name: "Carla Mendes",
       label: "Office Administrator",
       email: "carla@x.pt",
-      city: "Porto, Portugal",
+      city: "Porto, PT",
       work: [
         "Clínica São João, Porto / Office Administrator, 2017 – Present",
         "Livraria Lello, Porto / Shop Assistant, 2013 – 2017",
@@ -1678,7 +1678,7 @@ System Administrator\t2014 – 2019
       name: "Peter Novak",
       label: "Site Reliability Engineer",
       email: "peter@x.cz",
-      city: "Prague, Czech Republic",
+      city: "Prague, CZ",
       work: [
         "Avast / Site Reliability Engineer, May 2019 – Present, 3 bullets",
         "Seznam.cz / System Administrator, 2014 – 2019, 1 bullet",
@@ -1706,7 +1706,7 @@ UX Writer
       label: "UX Writer",
       email: "lena@x.ch",
       phone: "+41 79 123 45 67",
-      city: "Zurich, Switzerland",
+      city: "Zurich, CH",
       about:
         "I write words for products used by millions of people every day.\nBefore that I was a journalist.",
       work: ["Google Zurich / UX Writer, 2018 – Present, 1 bullet"],

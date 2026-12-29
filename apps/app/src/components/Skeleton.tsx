@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { For } from "solid-js";
+import { For, Match, Switch } from "solid-js";
 
 import { Bar } from "./Bar";
 
@@ -237,5 +237,35 @@ export function RowsSkeleton() {
     <Screen class="skeleton--rows">
       <Rows />
     </Screen>
+  );
+}
+
+/**
+ * What shows while the first page loads, shaped like it. Going from one page to another, the last
+ * one stays until the next can be drawn.
+ */
+export function PageSkeleton(props: { pathname: string }) {
+  return (
+    <Switch>
+      <Match when={props.pathname === "/"}>
+        <Bar title="Applications" level={1} below={<SearchSkeleton />} />
+        <BoardSkeleton />
+      </Match>
+      <Match when={props.pathname === "/profile"}>
+        <EditorSkeleton title="Profile" />
+      </Match>
+      <Match when={props.pathname.endsWith("/tailor")}>
+        <EditorSkeleton />
+      </Match>
+      <Match when={props.pathname.startsWith("/applications/")}>
+        <ApplicationSkeleton />
+      </Match>
+      <Match when={props.pathname.startsWith("/settings")}>
+        <Bar title="Settings" level={1} />
+        <div class="pane-body settings">
+          <RowsSkeleton />
+        </div>
+      </Match>
+    </Switch>
   );
 }

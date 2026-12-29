@@ -604,8 +604,8 @@ const splitList = (text: string) =>
     .map((part) => stripBullet(part.trim()).replace(/[.:;,]+$/, ""))
     .filter(Boolean);
 
-/** A "Label: a, b" line is a group with its skills; any other word or phrase stands alone. */
-function parseSkills(text: string): ResumeSkill[] {
+/** A "Label: a, b" line is a group with its names; any other word or phrase stands alone. */
+function parseGroups(text: string): ResumeSkill[] {
   const seen = new Set<string>();
   return text.split("\n").flatMap((line) => {
     // "Tools: SQL, Python", or a column of labels: "Tools | SQL, Python".
@@ -616,6 +616,19 @@ function parseSkills(text: string): ResumeSkill[] {
     const names = splitList(line).filter((name) => !seen.has(name.toLowerCase()));
     for (const name of names) seen.add(name.toLowerCase());
     return names.map((name) => ({ id: id(), name, keywords: [] }));
+  });
+}
+
+/** Skills a file lists without a group are one group without a name, not a group each. */
+function parseSkills(text: string): ResumeSkill[] {
+  const groups = parseGroups(text);
+  const alone = groups.filter((group) => !group.keywords?.length);
+  const [first] = alone;
+  if (!first) return groups;
+  const together = { ...first, name: "", keywords: alone.map((group) => group.name ?? "") };
+  return groups.flatMap((group) => {
+    if (group === first) return [together];
+    return group.keywords?.length ? [group] : [];
   });
 }
 
@@ -751,7 +764,7 @@ export async function parseResume(rawText: string): Promise<ParseResult> {
     publications: parsePublications(section("publications")),
     skills: parseSkills(section("skills")),
     languages: parseLanguages(section("languages")),
-    interests: parseSkills(section("interests")),
+    interests: parseGroups(section("interests")),
     references: parseReferences(section("references")),
     projects: parseProjects(section("projects")),
   };

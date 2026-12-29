@@ -1,5 +1,6 @@
 import { createSignal } from "solid-js";
 
+import { withHttps } from "../lib/link-site";
 import { UNREACHABLE } from "../lib/toast";
 import { newApplication } from "../server/functions";
 import { Button } from "./Button";
@@ -25,7 +26,10 @@ export function NewApplication(props: { written?: boolean }) {
   const [open, setOpen] = createSignal(false);
   const [error, setError] = createSignal("");
   // A server error that names a field shows on that field instead.
-  const [fieldError, setFieldError] = createSignal<{ name: FieldName; message: string }>();
+  const [fieldError, setFieldError] = createSignal<{
+    name: FieldName;
+    message: string;
+  }>();
   const [pending, setPending] = createSignal(false);
 
   const errorFor = (name: FieldName) =>
@@ -118,6 +122,9 @@ export function NewApplication(props: { written?: boolean }) {
           placeholder="https://"
           autocomplete="off"
           error={errorFor("postingUrl")}
+          onChange={(event) => {
+            event.currentTarget.value = withHttps(event.currentTarget.value);
+          }}
           onInput={() => clearFor("postingUrl")}
         />
         <TextArea

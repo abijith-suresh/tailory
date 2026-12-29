@@ -102,15 +102,35 @@ export function Field(props: FieldProps) {
   );
 }
 
-type TextAreaProps = JSX.TextareaHTMLAttributes<HTMLTextAreaElement> & Common;
+type TextAreaProps = JSX.TextareaHTMLAttributes<HTMLTextAreaElement> &
+  Common & {
+    /** The label is for screen readers only: the heading above already says it. */
+    labelHidden?: boolean;
+  };
 
 /** A labelled multi-line input that grows with its text. */
 export function TextArea(props: TextAreaProps) {
-  const rest = omit(props, "label", "hint", "error", "optional", "aside", "id", "class");
+  const rest = omit(
+    props,
+    "label",
+    "labelHidden",
+    "hint",
+    "error",
+    "optional",
+    "aside",
+    "id",
+    "class"
+  );
   const ids = fieldIds(props);
   return (
     <div class={props.class ? `field ${props.class}` : "field"}>
-      <FieldHead for={ids.id} label={props.label} optional={props.optional} aside={props.aside} />
+      <FieldHead
+        for={ids.id}
+        label={props.label}
+        optional={props.optional}
+        aside={props.aside}
+        hidden={props.labelHidden}
+      />
       <textarea
         {...rest}
         id={ids.id}

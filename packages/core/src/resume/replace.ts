@@ -70,7 +70,8 @@ const pair = <T>(current: readonly T[], next: readonly T[], keys: readonly Key<T
 const pairEntries = (section: EntrySection, current: readonly Entry[], next: readonly Entry[]) => {
   const name: Key<Entry> = (entry) => {
     const values = NAMED_BY[section].map((field) => (entry as Record<string, unknown>)[field]);
-    return values.some(Boolean) ? JSON.stringify(values) : null;
+    // A plain list of skills is a group without a name, and it is the same one while there is one.
+    return values.some(Boolean) || section === "skills" ? JSON.stringify(values) : null;
   };
   const dateOf = (entry: Entry) => {
     const { startDate, date, releaseDate, endDate } = exportEntry(entry);

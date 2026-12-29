@@ -1,6 +1,6 @@
 // Shared by the Applications screens and the server: how times and days read.
 
-import { type Day, dayOf, localDay, type NextStep } from "@tailory/core";
+import { type Day, dayOf, localDay, MONTHS, type NextStep } from "@tailory/core";
 
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["year", 365 * 24 * 60 * 60],
@@ -22,14 +22,15 @@ export const timeAgo = (iso: string, now = Date.now()) => {
   return "just now";
 };
 
-/** "15 Dec 2026". `today` leaves out the year when it is this one. */
-export const dayText = (day: Day, today?: Day) =>
-  new Date(day).toLocaleDateString("en-GB", {
-    timeZone: "UTC",
-    day: "numeric",
-    month: "short",
-    ...(day.slice(0, 4) !== today?.slice(0, 4) && { year: "numeric" }),
-  });
+/**
+ * "15 Dec 2026", the one way a date is written, with months as a resume has them. `today` leaves
+ * out the year when it is this one.
+ */
+export const dayText = (day: Day, today?: Day) => {
+  const [year = "", month, date] = day.split("-");
+  const said = `${Number(date)} ${MONTHS[Number(month) - 1]}`;
+  return year === today?.slice(0, 4) ? said : `${said} ${year}`;
+};
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const daysBetween = (from: Day, to: Day) =>
@@ -74,6 +75,9 @@ export const dayIn = (date: string | null) => dayOf(date) ?? "";
 /** The day it is where the person is. */
 export const today = () => localDay(new Date());
 
-/** A date and time to show in full, in a tooltip. */
-export const fullTime = (iso: string) =>
-  new Date(iso).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" });
+/** "15 Dec 2026, 16:05": a moment to show in full, where the person is. */
+export const fullTime = (iso: string) => {
+  const at = new Date(iso);
+  const time = at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return `${dayText(localDay(at))}, ${time}`;
+};

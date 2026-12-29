@@ -121,7 +121,7 @@ export function Dialog(props: DialogProps) {
         if (props.open) props.onClose();
       }}
     >
-      <Bar title={props.title} id={titleId} look="wrap">
+      <Bar title={props.title} id={titleId} wrap>
         <Button
           variant="quiet"
           icon

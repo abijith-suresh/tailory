@@ -134,9 +134,11 @@ export function Resume(props: ResumeProps) {
   createEffect(
     () => props.drawing.of(),
     (print, before) => {
-      if (!print || (before && !print.own)) return;
+      // A picture kept from last time says nothing of where the parts are.
+      const last = before?.blocks ? before : undefined;
+      if (!print || (last && !print.own)) return;
       // Once the new pages are where the last ones were: that would take this back.
-      requestAnimationFrame(() => bringIn("at once", Boolean(before)));
+      requestAnimationFrame(() => bringIn("at once", Boolean(last)));
     }
   );
 

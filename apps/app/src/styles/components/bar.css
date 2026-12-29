@@ -160,12 +160,6 @@
     white-space: normal;
   }
 
-  /* The greeting on a page with nothing in it yet. */
-  h1.bar__title--greeting {
-    font: var(--type-display);
-    letter-spacing: -0.035em;
-  }
-
   /* Where the pane is narrow, "Add role" says "Add". */
   @container (max-width: 20.5rem) {
     .bar__more {

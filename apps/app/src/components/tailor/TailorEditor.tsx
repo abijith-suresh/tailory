@@ -20,20 +20,22 @@ import {
   untrack,
 } from "solid-js";
 
+import { startDownload } from "../../lib/download";
 import { createEditQueue } from "../../lib/edit-queue";
 import { sameJson } from "../../lib/edits";
+import { withHttps } from "../../lib/link-site";
 import { stopped, wrote } from "../../lib/live";
 import { play, prefersReducedMotion } from "../../lib/motion";
 import { askReview } from "../../lib/place";
-import { plural } from "../../lib/review";
 import { moveSection } from "../../lib/section-order";
 import { createSeen } from "../../lib/seen";
 import { failedSaveToast, toast } from "../../lib/toast";
 import { keepUnsaved } from "../../lib/unsaved";
-import { changeApplication, getDownloadUrl } from "../../server/functions";
+import { changeApplication } from "../../server/functions";
 import type { ApplicationEditInput, WriteResult } from "../../server/pages";
+import type { TailoredPreview } from "../../server/render";
 import { previewTailored, saveRewordToProfile } from "../../server/tailor-functions";
-import type { TailorChange, TailorPreview, TailorState } from "../../server/tailor-page";
+import type { TailorChange, TailorState } from "../../server/tailor-page";
 import { SentNote } from "../application/SentNote";
 import { Bar } from "../Bar";
 import { Button, LinkButton } from "../Button";
@@ -49,7 +51,7 @@ import { ResumePane } from "../resume/ResumePane";
 import { WhatWaits } from "../review/WhatWaits";
 import { Segmented } from "../Segmented";
 import { Switch } from "../Switch";
-import { countdown, fitsReadout, fitsText, overReadout, previewButtonText, readout } from "./fit";
+import { fitsText, pageOptions, pageTargetOf, pageValue, previewButtonText, readout } from "./fit";
 import {
   JobPane,
   JobPeek,
@@ -75,14 +77,6 @@ const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 export const DETAILS_DELAY_MS = 800;
 /** How long an edit pauses before the preview prints again. */
 export const PREVIEW_DELAY_MS = 300;
-/** How long the fit moment's count takes, from the first number to the last. */
-const COUNT_MS = 900;
-
-const PAGE_OPTIONS = [
-  { value: "1", label: "1" },
-  { value: "2", label: "2" },
-  { value: "3", label: "3" },
-] as const;
 
 type JobField = "company" | "role" | "postingUrl" | "jobDescription";
 
@@ -139,7 +133,7 @@ export function TailorEditor(props: { state: TailorState }) {
   const id = first.application.id;
   const [profile, setProfile] = createStore(structuredClone(first.profile));
   const [tailoring, setTailoring] = createStore<Tailoring>(fromState(first));
-  const [printed, setPrinted] = createSignal<(TailorPreview & { own: boolean }) | undefined>();
+  const [printed, setPrinted] = createSignal<(TailoredPreview & { own: boolean }) | undefined>();
   const [open, setOpen] = createSignal<string | null>(null);
   /** The line being reworded. */
   const [editing, setEditing] = createSignal<string | null>(null);
@@ -147,9 +141,6 @@ export function TailorEditor(props: { state: TailorState }) {
   const [fromPage, setFromPage] = createSignal(false);
   const [jobOpen, setJobOpen] = createSignal(false);
   const [jobErrors, setJobErrors] = createSignal<Record<string, string>>({});
-  // The fit moment: the number of lines over the readout shows while it counts down. Null when
-  // it isn't playing.
-  const [counting, setCounting] = createSignal<number | null>(null);
   const [fitting, setFitting] = createSignal(false);
   // The seam turns green after a fit, until the next edit.
   const [seam, setSeam] = createSignal(false);
@@ -168,7 +159,7 @@ export function TailorEditor(props: { state: TailorState }) {
   let previewRun = 0;
   /** The person changed something since the last print. */
   let own = false;
-  const drawing = createDrawing(() => {
+  const drawing = createDrawing(`application:${id}`, () => {
     const print = printed();
     return print?.preview && { ...print.preview, own: print.own };
   });
@@ -326,7 +317,8 @@ export function TailorEditor(props: { state: TailorState }) {
   const saveJobField = (field: JobField) => {
     jobTimers.delete(field);
     const value = tailoring[field];
-    saveText({ kind: "details", field, text: field === "postingUrl" ? value.trim() : value });
+    const text = field === "postingUrl" ? withHttps(value.trim()) : value;
+    saveText({ kind: "details", field, text });
   };
   const changeJob = (field: JobField, value: string) => {
     update((draft) => {
@@ -335,7 +327,7 @@ export function TailorEditor(props: { state: TailorState }) {
     const problem =
       (field === "company" || field === "role") && !value.trim()
         ? `${field === "company" ? "Company" : "Role"} is needed`
-        : field === "postingUrl" && !isWebAddress(value)
+        : field === "postingUrl" && !isWebAddress(withHttps(value))
           ? "Enter a web address."
           : "";
     setJobErrors((errors) => {
@@ -455,11 +447,6 @@ export function TailorEditor(props: { state: TailorState }) {
 
   // ── Fitting ──────────────────────────────────────────────────────────────────────────────
   let momentRun = 0;
-  let momentTimer: ReturnType<typeof setTimeout> | undefined;
-  const wait = (ms: number) =>
-    new Promise<void>((resolve) => {
-      momentTimer = setTimeout(resolve, ms);
-    });
 
   /** Brings the cut line on the preview into view, if there is one. */
   const showCut = (smooth: boolean) => {
@@ -479,46 +466,31 @@ export function TailorEditor(props: { state: TailorState }) {
   };
 
   /**
-   * The fit moment. The page is measured at each step from as designed until it fits; the
-   * readout counts down through those real numbers, then the preview shows the fitted page and
-   * the cut line turns into a green seam. Reduced motion skips the count.
+   * The fit moment. The readout keeps its last answer while the page is measured; then the preview
+   * shows the fitted page and the cut line turns into a green seam.
    */
   const fitNow = async () => {
     const target = tailoring.pageTarget;
     if (target === null) return;
     const run = ++momentRun;
-    clearTimeout(momentTimer);
     clearTimeout(previewTimer);
     previewRun++;
     setFitting(true);
     setSeam(false);
     showCut(true);
-    let next: TailorPreview | null = null;
+    let next: TailoredPreview | null = null;
     try {
-      next = await previewTailored(id, draftOf(snapshot(tailoring)), true);
+      next = await previewTailored(id, draftOf(snapshot(tailoring)));
     } catch {
       next = null;
     }
     if (run !== momentRun) return;
+    setFitting(false);
     if (!next) {
-      setFitting(false);
-      setCounting(null);
       toast("Couldn’t fit the page. Try again.", { tone: "error" });
       return;
     }
-    const numbers = countdown(next.trail ?? []);
-    if (!prefersReducedMotion() && numbers.length > 1) {
-      setCounting(numbers[0] as number);
-      const each = Math.round(COUNT_MS / (numbers.length - 1));
-      for (const number of numbers.slice(1)) {
-        await wait(each);
-        if (run !== momentRun) return;
-        setCounting(number);
-      }
-    }
     setPrinted({ ...next, own: false });
-    setCounting(null);
-    setFitting(false);
     if (!next.page.fits) return;
     setSeam(true);
     settleWhenDrawn(run, next.preview?.pdf);
@@ -545,41 +517,37 @@ export function TailorEditor(props: { state: TailorState }) {
     }
   };
 
+  /** Prints again as it now is, dropping a fit on its way. */
+  const stopFit = () => {
+    momentRun++;
+    setFitting(false);
+    edited();
+  };
+
   const setTighten = (on: boolean) => {
     update((draft) => {
       draft.autoFit = on;
     });
     save("fit:tighten", { kind: "app", edit: { type: "fit", autoFit: on } });
     if (on) void fitNow();
-    else {
-      momentRun++;
-      setFitting(false);
-      setCounting(null);
-      edited();
-    }
+    else stopFit();
   };
 
-  const setTarget = (pages: number) => {
+  const setTarget = (pages: number | null) => {
     update((draft) => {
       draft.pageTarget = pages;
     });
     save("fit:target", { kind: "app", edit: { type: "fit", pageTarget: pages } });
-    if (tailoring.autoFit) void fitNow();
-    else edited();
+    if (tailoring.autoFit && pages !== null) void fitNow();
+    else stopFit();
   };
 
   /** How it falls on its pages, when there is something to print. */
   const page = () => (printed()?.preview ? printed()?.page : undefined);
   const shownReadout = () => {
-    const count = counting();
-    const target = tailoring.pageTarget;
-    if (count !== null && target !== null) {
-      return count > 0 ? overReadout(count, target) : fitsReadout(target);
-    }
     const result = page();
     return result ? readout(result) : null;
   };
-  const canFit = () => Boolean(printed()?.canTighten && !tailoring.autoFit);
 
   // ── Download ─────────────────────────────────────────────────────────────────────────────
   const download = async () => {
@@ -590,11 +558,7 @@ export function TailorEditor(props: { state: TailorState }) {
       if (reason) toast(reason, { tone: "error" });
       return;
     }
-    try {
-      window.location.assign(await getDownloadUrl(id, "pdf"));
-    } catch {
-      toast("Couldn’t start the download. Try again.", { tone: "error" });
-    }
+    await startDownload(id);
   };
 
   // ── Keeping up ───────────────────────────────────────────────────────────────────────────
@@ -607,6 +571,10 @@ export function TailorEditor(props: { state: TailorState }) {
       const unsent = Object.keys(jobErrors()) as JobField[];
       const kept = unsent.map((field) => [field, tailoring[field]]);
       const next: Tailoring = { ...fromState(state), ...Object.fromEntries(kept) };
+      // A link saved while it is typed has "https://" there, and gets it here once it is left.
+      if (withHttps(tailoring.postingUrl) === next.postingUrl) {
+        next.postingUrl = tailoring.postingUrl;
+      }
       // What is there instead of a detail that stays, the person hasn't seen.
       const known = unsent.map((field) => [field, seenOf({ kind: "details", field, text: "" })[0]]);
       loaded = state;
@@ -639,7 +607,6 @@ export function TailorEditor(props: { state: TailorState }) {
     return () => {
       done();
       clearTimeout(previewTimer);
-      clearTimeout(momentTimer);
       previewRun++;
       momentRun++;
     };
@@ -712,21 +679,21 @@ export function TailorEditor(props: { state: TailorState }) {
                     label="Pages"
                     class="fit-bar__pages"
                     numbers
-                    options={PAGE_OPTIONS}
-                    value={tailoring.pageTarget === null ? "" : String(tailoring.pageTarget)}
-                    onChange={(value) => setTarget(Number(value))}
+                    options={pageOptions(tailoring.pageTarget)}
+                    value={pageValue(tailoring.pageTarget)}
+                    onChange={(value) => setTarget(pageTargetOf(value))}
                   />
-                  <Switch
-                    class="fit-bar__tighten"
-                    label="Tighten"
-                    checked={tailoring.autoFit}
-                    onChange={(event) => setTighten(event.currentTarget.checked)}
-                  />
+                  <Show when={tailoring.pageTarget !== null}>
+                    <Switch
+                      class="fit-bar__tighten"
+                      label="Tighten"
+                      checked={tailoring.autoFit}
+                      onChange={(event) => setTighten(event.currentTarget.checked)}
+                    />
+                  </Show>
                   <span
                     class={["fit-readout", `fit-readout--${shownReadout()?.tone ?? "none"}`]}
                     role="status"
-                    // The countdown changes the text every few frames: announce only where it lands.
-                    aria-live={counting() !== null || fitting() ? "off" : "polite"}
                     aria-busy={fitting() ? "true" : "false"}
                   >
                     <span class="fit-readout__page" aria-hidden="true" />
@@ -734,24 +701,6 @@ export function TailorEditor(props: { state: TailorState }) {
                     <span class="fit-readout__text">{shownReadout()?.text ?? ""}</span>
                     <span class="fit-readout__short">{shownReadout()?.short ?? ""}</span>
                   </span>
-                  <Show when={canFit()}>
-                    <Button
-                      size="small"
-                      variant={waiting().length > 0 ? "secondary" : "primary"}
-                      class="fit-bar__fit"
-                      onClick={(event) => {
-                        // The button goes once it fits; focus moves to the switch it turned on.
-                        const bar = event.currentTarget.closest(".fit-bar");
-                        setTighten(true);
-                        queueMicrotask(() =>
-                          bar?.querySelector<HTMLElement>(".fit-bar__tighten input")?.focus()
-                        );
-                      }}
-                    >
-                      Fit
-                      <span class="fit-bar__more">{` to ${plural(tailoring.pageTarget ?? 1, "page")}`}</span>
-                    </Button>
-                  </Show>
                 </div>
               </Show>
             }

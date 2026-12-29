@@ -78,6 +78,15 @@ export function linkProblem(value: string): string | undefined {
   return "Enter a web address, like github.com/you";
 }
 
+/**
+ * "example.com/job" with "https://" in front, for a link the person has finished typing. What
+ * has a scheme already, or isn't a web address, stays as it is.
+ */
+export function withHttps(value: string): string {
+  const typed = value.trim();
+  return !/^[a-z][a-z\d+-]*:/i.test(typed) && normalizeUrl(typed) ? `https://${typed}` : value;
+}
+
 /** What's wrong with an email address, or undefined when it looks like one (or is empty). */
 export function emailProblem(value: string): string | undefined {
   const trimmed = value.trim();

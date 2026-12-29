@@ -42,6 +42,8 @@ export type SectionSpec = {
   lines?: boolean;
   /** The field that has to be filled in; it names the entry. */
   required: string;
+  /** A field that will do in its place. */
+  orElse?: string;
   /** The start date, the end date when there is one, and whether the start date is required. */
   dates?: { start: string; end?: string; required?: boolean };
   /** The label on the switch that means the entry hasn't ended. */
@@ -77,8 +79,8 @@ export const SECTIONS: SectionSpec[] = [
     one: "role",
     many: "roles",
     fields: [
-      { key: "position", label: "Role" },
-      { key: "name", label: "Company" },
+      { key: "position", label: "Role", wide: true },
+      { key: "name", label: "Company", wide: true },
       START,
       END,
       { key: "location", label: "Location" },
@@ -143,8 +145,8 @@ export const SECTIONS: SectionSpec[] = [
     one: "role",
     many: "roles",
     fields: [
-      { key: "position", label: "Role" },
-      { key: "organization", label: "Organisation" },
+      { key: "position", label: "Role", wide: true },
+      { key: "organization", label: "Organisation", wide: true },
       START,
       END,
       { ...LINK, ...MORE },
@@ -199,8 +201,10 @@ export const SECTIONS: SectionSpec[] = [
       { key: "keywords", label: "Skills", kind: "list" },
     ],
     required: "name",
-    rowTitle: (e) => text(e.name),
-    rowSub: (e) => listText(e.keywords),
+    // A plain list of skills, as a file often has, is a group without a name.
+    orElse: "keywords",
+    rowTitle: (e) => text(e.name) || listText(e.keywords),
+    rowSub: (e) => (text(e.name) ? listText(e.keywords) : ""),
   },
   {
     key: "languages",
@@ -323,7 +327,10 @@ export const blankEntry = (spec: SectionSpec, id: string): Entry => {
  */
 export function entryProblem(spec: SectionSpec, entry: Entry): [string, string] | null {
   const required = spec.fields.find((field) => field.key === spec.required);
-  if (!text(entry[spec.required])) return [spec.required, `${required?.label ?? "This"} is needed`];
+  const instead = spec.orElse ? listText(entry[spec.orElse]) : "";
+  if (!text(entry[spec.required]) && !instead) {
+    return [spec.required, `${required?.label ?? "This"} is needed`];
+  }
   if (spec.dates) {
     const start = text(entry[spec.dates.start]);
     const startLabel = spec.fields.find((field) => field.key === spec.dates?.start)?.label;

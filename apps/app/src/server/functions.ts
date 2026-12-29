@@ -34,12 +34,12 @@ export async function changeApplication(id: string, edit: unknown) {
 }
 
 /**
- * A link that downloads an application's resume, good for an hour. The path is
- * relative, so it works on whatever loopback address the page was opened at.
+ * A link that downloads an application's resume, or the profile's for a null id, good for an
+ * hour. The path is relative, so it works on whatever loopback address the page was opened at.
  */
-export async function getDownloadUrl(id: string, format: "pdf" | "json") {
+export async function getDownloadUrl(id: string | null, format: "pdf" | "json") {
   return createDownloadPath({
-    applicationId: String(id),
+    applicationId: id === null ? null : String(id),
     format: format === "json" ? "json" : "pdf",
   });
 }

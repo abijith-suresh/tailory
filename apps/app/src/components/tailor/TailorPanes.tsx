@@ -61,7 +61,7 @@ export function JobPane(props: {
   return (
     <SectionPane title="Job">
       <div class="entry-form__grid">
-        <div class="entry-form__cell">
+        <div class="entry-form__cell entry-form__cell--wide">
           <Field
             label="Company"
             data-path="application/company"
@@ -70,7 +70,7 @@ export function JobPane(props: {
             onInput={(event) => props.onChange("company", event.currentTarget.value)}
           />
         </div>
-        <div class="entry-form__cell">
+        <div class="entry-form__cell entry-form__cell--wide">
           <Field
             label="Role"
             data-path="application/role"
@@ -394,8 +394,8 @@ export function TailorListPane(props: ListProps) {
               const title = () => props.spec.rowTitle(entry()) || `Untitled ${props.spec.one}`;
               const state = () => {
                 if (out()) return "Left out";
-                if (lines().length === 0) return "";
                 const kept = lines().filter((line) => !isOut(props.tailoring, line.id)).length;
+                if (kept === lines().length) return "";
                 return `${kept} of ${plural(lines().length, "bullet")}`;
               };
               const text = () => (
