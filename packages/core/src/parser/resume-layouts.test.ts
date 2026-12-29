@@ -11,7 +11,7 @@ const HEADINGS = new Set<string>([
 ]);
 /** Labels a field replaces, "Role:" among them, "to" between dates, "at" before a company, "o" bullets, countries. */
 const REPLACED = new Set(
-  "dates duration position held role employer company main activities to at o t e tel phone mobil email mail address linkedin github gpa cgpa uk india germany france".split(
+  "dates duration position held role employer company main activities to at o t e tel phone mobil email mail address linkedin github gpa cgpa uk india germany france portugal nigeria uae norway czech republic switzerland".split(
     " "
   )
 );

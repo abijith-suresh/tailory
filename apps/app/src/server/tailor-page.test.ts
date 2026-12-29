@@ -103,7 +103,6 @@ describe("the Tailor page's server side", () => {
     expect(over?.page).toMatchObject({ fits: false, pageTarget: 1 });
     expect(over?.page.linesOver).toBeGreaterThan(0);
     expect(over?.preview?.blocks.some((block) => block.item === "job")).toBe(true);
-    expect(over?.trail).toBeNull();
 
     const fewer = await previewTailor(you, applicationId, {
       ...draft,
@@ -113,20 +112,6 @@ describe("the Tailor page's server side", () => {
     // Nothing was written.
     expect(getApplication(you, applicationId).pageTarget).toBeNull();
     expect(await previewTailor(you, applicationId, { excluded: "all" })).toBeNull();
-  });
-
-  it("measures each step towards the target for the fit moment", async () => {
-    const application = getApplication(you, applicationId);
-    const result = await previewTailor(
-      you,
-      applicationId,
-      { ...draftOf(application), pageTarget: 2, autoFit: true },
-      { trail: true }
-    );
-    const trail = result?.trail ?? [];
-    expect(trail.length).toBeGreaterThan(0);
-    expect(trail[0]?.stepIndex).toBe(0);
-    expect(trail.at(-1)?.linesOver).toBe(result?.page.fits ? 0 : result?.page.linesOver);
   });
 
   const lineText = () => getProfile(you).resume.work?.[0]?.highlights?.[1]?.text ?? "";

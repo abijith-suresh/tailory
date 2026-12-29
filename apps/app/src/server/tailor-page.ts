@@ -6,7 +6,6 @@
 import {
   type Application,
   ENTRY_SECTIONS,
-  type FitTrailStep,
   indexProfileItems,
   listLines,
   normalizeApplication,
@@ -40,7 +39,7 @@ import {
   type WriteResult,
   wordingInput,
 } from "./pages";
-import { applicationFitTrail, printApplicationPreview, type TailoredPreview } from "./render";
+import { printApplicationPreview, type TailoredPreview } from "./render";
 import { entriesOf, movedSection } from "./resume-words";
 import { type ReviewItem, reviewApplication } from "./review";
 
@@ -121,20 +120,15 @@ export const tailorDraftInput = z.object({
 
 export type TailorDraft = z.infer<typeof tailorDraftInput>;
 
-/** The preview, and with `trail`, the measured steps towards the target for the fit moment. */
-export type TailorPreview = TailoredPreview & { trail: FitTrailStep[] | null };
-
 /**
- * The application printed as the page has it, saved or not, against the stored profile. With
- * `trail`, also every step from as designed until one fits, measured. Nothing is written. Null
- * for an id the user doesn't have, or a draft that isn't valid.
+ * The application printed as the page has it, saved or not, against the stored profile. Nothing
+ * is written. Null for an id the user doesn't have, or a draft that isn't valid.
  */
 export const previewTailor = async (
   ctx: ReadContext,
   id: string,
-  draft: unknown,
-  options: { trail?: boolean } = {}
-): Promise<TailorPreview | null> => {
+  draft: unknown
+): Promise<TailoredPreview | null> => {
   const parsed = tailorDraftInput.safeParse(draft);
   if (!parsed.success) return null;
   const state = loadTailor(ctx, id);
@@ -143,11 +137,7 @@ export const previewTailor = async (
     { ...state.application, ...parsed.data },
     state.profile
   );
-  const [printed, trail] = await Promise.all([
-    printApplicationPreview(state.profile, application),
-    options.trail ? applicationFitTrail(state.profile, application) : Promise.resolve(null),
-  ]);
-  return { ...printed, trail };
+  return printApplicationPreview(state.profile, application);
 };
 
 /** The fields a line can be reworded in from Tailor and saved back to the profile. */

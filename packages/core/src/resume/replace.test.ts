@@ -100,6 +100,15 @@ describe("replaceResume", () => {
     expect(new Set(fresh).size).toBe(3);
   });
 
+  it("knows the group without a name when a skill is added to it", () => {
+    const before = resume({ skills: [{ id: "plain", name: "", keywords: ["Go"] }] });
+    const after = replaceResume(
+      before,
+      resume({ skills: [{ name: "", keywords: ["Go", "SQL"] }] })
+    );
+    expect(after.skills).toMatchObject([{ id: "plain", keywords: ["Go", "SQL"] }]);
+  });
+
   it("knows a bullet under a retitled job", () => {
     const next = replaceResume(
       profile(),

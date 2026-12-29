@@ -81,6 +81,8 @@ export function play(
 }
 
 const FADE: Keyframe[] = [{ opacity: 0 }, { opacity: 1 }];
+/** New content comes in from part way: from nothing, its first frame is an empty page. */
+const ARRIVAL: Keyframe[] = [{ opacity: 0.4 }, { opacity: 1 }];
 
 let moved = false;
 
@@ -96,10 +98,14 @@ export function leavingPage() {
 export function arrive(element: Element) {
   if (!moved) return;
   // Not yet: a ref runs before the element is in the page, and an animation begun there never
-  // moves on from its first frame, which would leave it unseen for good.
-  queueMicrotask(() => {
-    if (element.isConnected) void play(element, FADE, { duration: "fade" });
-  });
+  // moves on from its first frame, which would leave it unseen for good. A page that waits for
+  // its data is built before it is put in, so look again before each frame is painted.
+  let frames = 600;
+  const come = () => {
+    if (element.isConnected) void play(element, ARRIVAL, { duration: "fade" });
+    else if (--frames) requestAnimationFrame(come);
+  };
+  queueMicrotask(come);
 }
 
 /**

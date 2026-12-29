@@ -87,6 +87,13 @@ describe("the profile's sections", () => {
     expect(sortEntries(skills, groups).map((e) => e.id)).toEqual(["b", "a"]);
   });
 
+  it("takes a skill group without a name, and names its row by its skills", () => {
+    const plain = { ...blankEntry(skills, "s"), keywords: ["Go", "SQL"] };
+    expect(entryProblem(skills, plain)).toBeNull();
+    expect([skills.rowTitle(plain), skills.rowSub(plain)]).toEqual(["Go, SQL", ""]);
+    expect(entryProblem(skills, blankEntry(skills, "s"))).toEqual(["name", "Group is needed"]);
+  });
+
   it("says what an entry is missing, in the label's place", () => {
     expect(entryProblem(work, blankEntry(work, "x"))).toEqual(["position", "Role is needed"]);
     expect(entryProblem(work, job("x", ""))).toEqual(["startDate", "Start is needed"]);

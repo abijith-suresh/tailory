@@ -68,9 +68,9 @@ describe("parseResume", () => {
   it("extracts skills", async () => {
     const result = await parseResume(SAMPLE_RESUME);
     expect(result.data.skills).toBeDefined();
-    expect(result.data.skills?.length).toBeGreaterThan(3);
-    const skillNames = result.data.skills?.map((s) => s.name);
-    expect(skillNames).toContain("TypeScript");
+    const listed = result.data.skills?.flatMap((s) => s.keywords ?? []);
+    expect(listed?.length).toBeGreaterThan(3);
+    expect(listed).toContain("TypeScript");
   });
 
   it("extracts projects", async () => {
@@ -122,10 +122,8 @@ TypeScript | SolidJS | PostgreSQL
     expect(result.rawSections).toHaveProperty("work");
     expect(result.rawSections).toHaveProperty("skills");
     expect(result.data.work?.[0]?.name).toBe("Acme Corp");
-    expect(result.data.skills?.map((skill) => skill.name)).toEqual([
-      "TypeScript",
-      "SolidJS",
-      "PostgreSQL",
+    expect(result.data.skills).toMatchObject([
+      { name: "", keywords: ["TypeScript", "SolidJS", "PostgreSQL"] },
     ]);
   });
 
@@ -158,6 +156,39 @@ Jun 2018 - Dec 2020
       startDate: "Jun 2018",
       endDate: "Dec 2020",
     });
+  });
+
+  it.each([
+    ["Porto, Portugal", { city: "Porto", countryCode: "PT" }],
+    ["Portland, OR", { city: "Portland", region: "OR" }],
+    ["Portland, OR, US", { city: "Portland", region: "OR", countryCode: "US" }],
+    ["Atlanta, Georgia", { city: "Atlanta", region: "Georgia" }],
+  ])("reads the place %s", async (place, location) => {
+    const { data } = await parseResume(`Noor Halim\n${place}\nnoor.halim@example.com`);
+    expect(data.basics.location).toEqual(location);
+  });
+
+  it("reads a plain list of skills as one group without a name, beside the named ones", async () => {
+    const result = await parseResume(`
+Noor Halim
+noor.halim@example.com
+
+SKILLS
+Rust, Go
+Cloud: AWS, GCP
+• Terraform
+go
+
+INTERESTS
+Sailing, Chess
+`);
+
+    expect(result.data.skills?.map((skill) => [skill.name, skill.keywords])).toEqual([
+      ["", ["Rust", "Go", "Terraform"]],
+      ["Cloud", ["AWS", "GCP"]],
+    ]);
+    // Interests stay one each.
+    expect(result.data.interests?.map((interest) => interest.name)).toEqual(["Sailing", "Chess"]);
   });
 
   it("keeps a skills label as the group's name", async () => {
@@ -212,10 +243,8 @@ SKILLS: TypeScript | SolidJS | PostgreSQL
     expect(result.data.basics.name).toBe("JANE DOE - Senior Software Engineer");
     expect(result.data.basics.email).toBe("jane.doe@email.com");
     expect(result.rawSections.summary).toBe("Product-minded engineer building web apps.");
-    expect(result.data.skills?.map((skill) => skill.name)).toEqual([
-      "TypeScript",
-      "SolidJS",
-      "PostgreSQL",
+    expect(result.data.skills).toMatchObject([
+      { name: "", keywords: ["TypeScript", "SolidJS", "PostgreSQL"] },
     ]);
   });
 
@@ -501,9 +530,7 @@ Skills - TypeScript, Go
 `);
 
     expect(result.data.basics.summary).toBe("Backend engineer focused on APIs.");
-    expect(result.data.skills?.map((skill) => skill.name)).toEqual(
-      expect.arrayContaining(["TypeScript", "Go"])
-    );
+    expect(result.data.skills).toMatchObject([{ name: "", keywords: ["TypeScript", "Go"] }]);
   });
 
   it("does not read large numbers as years", async () => {
@@ -617,7 +644,7 @@ Cloud: AWS (EC2, S3), GCP
       { name: "Kubernetes Administrator", date: "Jan 2020 – Jan 2023" },
     ]);
     expect(data.skills).toMatchObject([
-      { name: "Designing and running large scale usability research programmes" },
+      { name: "", keywords: ["Designing and running large scale usability research programmes"] },
       { name: "Cloud", keywords: ["AWS (EC2, S3)", "GCP"] },
     ]);
   });
@@ -1350,8 +1377,8 @@ describe("a very long run of marks", () => {
 
   it("keeps the words around it", async () => {
     const { data } = await parseResume(`Jane Doe\n\nSkills\nLean ${run(".")} Excel, SAP`);
-    const [first, second] = data.skills ?? [];
-    expect(first?.name).toMatch(/^Lean \.+ Excel$/);
-    expect(second?.name).toBe("SAP");
+    const [first, second] = data.skills?.[0]?.keywords ?? [];
+    expect(first).toMatch(/^Lean \.+ Excel$/);
+    expect(second).toBe("SAP");
   });
 });

@@ -4,6 +4,7 @@ import {
   profileSectionOrder,
   type ResumeSchema,
   type ResumeSectionKey,
+  validateResumeForExport,
 } from "@tailory/core";
 import {
   createEffect,
@@ -17,6 +18,7 @@ import {
 } from "solid-js";
 
 import { type AutosaveStatus, createAutosave, type SaveOutcome } from "../../lib/autosave";
+import { startDownload } from "../../lib/download";
 import { carry, merge, sameJson, type Tree, valueAt } from "../../lib/edits";
 import { focusIsAdrift, inPlace, keepField } from "../../lib/focus";
 import type { ImportPreview } from "../../lib/import/import-file";
@@ -163,7 +165,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
   let previewRun = 0;
   /** The person changed something since the last print. */
   let own = false;
-  const drawing = createDrawing(printed);
+  const drawing = createDrawing("profile", printed);
   /** Prints what the editor shows. */
   const printNow = async () => {
     clearTimeout(previewTimer);
@@ -332,6 +334,14 @@ export function ProfileEditor(props: { state: ProfileState }) {
   const saveTyped = async () => {
     await saver.flush();
     return !saver.pending() || status() === "unsaved";
+  };
+
+  const download = async () => {
+    if (!(await saveTyped())) return conflict.open();
+    // A message says why there is nothing to download yet.
+    const { message } = validateResumeForExport(typed());
+    if (message) toast(message, { tone: "error" });
+    else await startDownload(null);
   };
 
   /** Saves what is typed, runs a write, then shows the profile it left. */
@@ -558,7 +568,7 @@ export function ProfileEditor(props: { state: ProfileState }) {
         when={!unstarted() || byHand()}
         fallback={
           <>
-            <Bar title="Start your profile" level={1} look="greeting" />
+            <Bar title="Start your profile" level={1} wrap />
             <div ref={arrive} class="pane-body profile-start">
               <p class="profile-start__text">
                 Your profile is your whole career. Each application takes what it needs from it.
@@ -592,7 +602,10 @@ export function ProfileEditor(props: { state: ProfileState }) {
           head={
             <Bar title="Profile" level={1}>
               <SectionMenu
-                items={[{ label: "Import a resume", onSelect: () => setImporting(true) }]}
+                items={[
+                  { label: "Download PDF", onSelect: () => void download() },
+                  { label: "Import a resume", onSelect: () => setImporting(true) },
+                ]}
               />
             </Bar>
           }

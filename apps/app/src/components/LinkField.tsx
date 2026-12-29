@@ -1,13 +1,13 @@
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, omit, Show } from "solid-js";
 
-import { linkProblem, siteFromUrl } from "../lib/link-site";
+import { linkProblem, siteFromUrl, withHttps } from "../lib/link-site";
 import { FieldError, FieldHead, fieldIds } from "./Field";
 import { Icon } from "./Icon";
 
 type LinkFieldProps = Omit<
   JSX.InputHTMLAttributes<HTMLInputElement>,
-  "value" | "onInput" | "onBlur"
+  "value" | "onInput" | "onChange" | "onBlur"
 > & {
   label: string;
   value: string;
@@ -90,6 +90,12 @@ export function LinkField(props: LinkFieldProps) {
             const { value } = event.currentTarget;
             if (!linkProblem(value)) setLeft(false);
             props.onInput(value);
+          }}
+          // Once it has been typed: on leaving the field, or with Enter.
+          onChange={(event) => {
+            const { value } = event.currentTarget;
+            const full = withHttps(value);
+            if (full !== value) props.onInput(full);
           }}
           onBlur={() => setLeft(true)}
         />

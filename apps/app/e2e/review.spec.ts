@@ -265,7 +265,17 @@ const TAILOR_WRITES: Record<string, Write> = {
         text: ["Algorithms", "Author", "TypeScript, React"][at],
       })),
     }),
-    says: "reworded 3 bullets",
+    says: /changed (education and projects|projects and education)/,
+  },
+  "rewords and leaves out the lists of skills": {
+    input: ({ profile }) => {
+      const [languages, frameworks] = profile.skills ?? [];
+      return {
+        reword: [{ itemId: `${languages?.id}:keywords`, field: "text", text: "TypeScript, CSS" }],
+        exclude: [`${frameworks?.id}:keywords`],
+      };
+    },
+    says: "changed skills and left out 1",
   },
   "changes how it prints": {
     input: () => ({

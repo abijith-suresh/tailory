@@ -168,6 +168,18 @@ describe("the Application page's server side", () => {
     expect(page?.tightenFits).toEqual(expect.any(Boolean));
   });
 
+  it("finds a skill group without a name on the page, by its skills", async () => {
+    const [plain, cloud] = [
+      { id: "", name: "", keywords: ["Go", "SQL"] },
+      { id: "", name: "Cloud", keywords: ["AWS"] },
+    ];
+    const saved = replaceProfile(ada, { ...profile(), skills: [plain, cloud] }).resume.skills;
+    const { id } = createApplication(ada, { company: "Stripe", role: "Engineer" });
+    updateApplication(agent, id, { excluded: [saved?.[1]?.id ?? ""] });
+    const [change] = (await getApplicationPage(ada, id))?.review ?? [];
+    expect(JSON.stringify(change)).toContain('"Go, SQL"');
+  });
+
   it("is tailored once something was chosen for the job, and not by what is left of an entry", async () => {
     const skilled = { ...profile(), skills: [{ id: "", name: "Mathematics", keywords: [] }] };
     const [work] = replaceProfile(ada, skilled).resume.work ?? [];

@@ -1,9 +1,8 @@
 import { Title } from "@solidjs/meta";
 import { useNavigate, useParams } from "@solidjs/router";
-import { createEffect, Loading } from "solid-js";
+import { createEffect } from "solid-js";
 
 import { Bar } from "../components/Bar";
-import { RowsSkeleton } from "../components/Skeleton";
 import { arrive } from "../lib/motion";
 import Data from "./settings/Data";
 import General from "./settings/General";
@@ -25,10 +24,8 @@ export default function Settings() {
       <Title>Settings · Tailory</Title>
       <Bar title="Settings" level={1} />
       <div ref={arrive} class="pane-body settings">
-        <Loading fallback={<RowsSkeleton />}>
-          <General />
-          <Data />
-        </Loading>
+        <General />
+        <Data />
       </div>
     </>
   );

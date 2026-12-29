@@ -32,15 +32,35 @@ const pixelsFor = (width: number) => {
 
 const NOTHING: Drawn = { pages: [], of: null, failed: false };
 
+/** How many resumes keep a picture of their last pages. */
+const KEPT = 4;
+const kept = new Map<string, Drawn>();
+
+/**
+ * Keeps the pages as a picture of no print: it has no text to find anything by, so nothing is
+ * placed on it, or taken as drawn, until the print is drawn again.
+ */
+const keep = (key: string, { pages }: Drawn) => {
+  kept.delete(key);
+  if (pages.length === 0) return;
+  kept.set(key, {
+    pages: pages.map((page) => ({ ...page, runs: [], look: "" })),
+    of: null,
+    failed: false,
+  });
+  for (const old of [...kept.keys()].slice(0, -KEPT)) kept.delete(old);
+};
+
 export type Drawing = ReturnType<typeof createDrawing>;
 
 /**
  * Keeps a print drawn. The last pages stay until the next ones are ready, and then go all at once.
  * They are drawn for the width they show at, once the `Resume` has said it.
  * `print` is undefined while there is nothing to go on, and null when nothing prints.
+ * `key` says whose resume it is: it starts on the pages that one last showed, until it is drawn.
  */
-export function createDrawing(print: () => Print | null | undefined) {
-  const [drawn, setDrawn] = createSignal<Drawn>(NOTHING);
+export function createDrawing(key: string, print: () => Print | null | undefined) {
+  const [drawn, setDrawn] = createSignal<Drawn>((!isServer && kept.get(key)) || NOTHING);
   const [pixels, setPixels] = createSignal(0);
   let run = 0;
   /** What was drawn last, or is being drawn. */
@@ -54,6 +74,7 @@ export function createDrawing(print: () => Print | null | undefined) {
       if (!next) {
         run++;
         latest = {};
+        kept.delete(key);
         setDrawn(NOTHING);
         return;
       }
@@ -63,10 +84,15 @@ export function createDrawing(print: () => Print | null | undefined) {
       const stale = () => current !== run;
       drawPdf(next.pdf, wide, drawn().pages, stale).then(
         (pages) => {
-          if (pages && !stale()) inPlace(() => setDrawn({ pages, of: next, failed: false }));
+          if (!pages || stale()) return;
+          const now = { pages, of: next, failed: false };
+          keep(key, now);
+          inPlace(() => setDrawn(now));
         },
         () => {
-          if (!stale()) inPlace(() => setDrawn({ pages: [], of: next, failed: true }));
+          if (stale()) return;
+          kept.delete(key);
+          inPlace(() => setDrawn({ pages: [], of: next, failed: true }));
         }
       );
     }

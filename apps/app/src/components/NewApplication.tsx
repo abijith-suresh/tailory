@@ -1,5 +1,6 @@
 import { createSignal } from "solid-js";
 
+import { withHttps } from "../lib/link-site";
 import { UNREACHABLE } from "../lib/toast";
 import { newApplication } from "../server/functions";
 import { Button } from "./Button";
@@ -118,6 +119,9 @@ export function NewApplication(props: { written?: boolean }) {
           placeholder="https://"
           autocomplete="off"
           error={errorFor("postingUrl")}
+          onChange={(event) => {
+            event.currentTarget.value = withHttps(event.currentTarget.value);
+          }}
           onInput={() => clearFor("postingUrl")}
         />
         <TextArea

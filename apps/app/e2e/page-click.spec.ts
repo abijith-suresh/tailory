@@ -191,6 +191,7 @@ test("clicking a part of the page opens it in Tailor, a bullet ready to reword",
     ["Rebuilt the booking flow", "Experience", "Rebuilt the booking flow"],
     ["Perception, Typography", "Education", "Perception, Typography"],
     ["Rust, Wasm", "Projects", "Rust, Wasm"],
+    ["Vite, Figma", "Skills", "Vite, Figma"],
     ["Builds quick and quiet", "Summary", "Builds quick and quiet"],
   ] as const) {
     const stays = await clickOn(page, find, words);
@@ -212,7 +213,6 @@ test("clicking a part of the page opens it in Tailor, a bullet ready to reword",
     await stays();
   }
   for (const [words, section, name] of [
-    ["Vite, Figma", "Skills", "Tools"],
     ["Spanish (Good)", "Languages", "Spanish"],
     ["Speaker of the year", "Awards", "Speaker of the year"],
     ["Accessibility core", "Certifications", "Accessibility core"],

@@ -3,10 +3,11 @@ import "./styles/index.css";
 import { Link, Meta, Title } from "@solidjs/meta";
 import { createRouter, useBeforeLeave, useLocation } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createEffect, Errored, lazy, onSettled, untrack } from "solid-js";
+import { createEffect, Errored, Loading, latest, lazy, onSettled, untrack } from "solid-js";
 
 import { AppHeader } from "./components/AppHeader";
 import { PageProblem } from "./components/PageProblem";
+import { PageSkeleton } from "./components/Skeleton";
 import { Toaster } from "./components/Toaster";
 import { keepUp, outdated } from "./lib/live";
 import { leavingPage } from "./lib/motion";
@@ -42,9 +43,10 @@ const Router = createRouter({
 });
 
 /**
- * What is around every page: the header, and the region under it. The old page goes at once and the
- * new one's content fades in (see `arrive`); nothing waits for an animation. A toast or an open
- * menu belongs to the page it came from and goes with it.
+ * What is around every page: the header, and the region under it. The old page stays until the new
+ * one has its data, which then fades in (see `arrive`); nothing waits for an animation. That takes
+ * one `Loading` for them all: a page with its own would show a skeleton first, which is an empty
+ * page for a moment. A toast or an open menu belongs to the page it came from and goes with it.
  */
 function Shell(props: { children?: JSX.Element }) {
   const location = useLocation();
@@ -121,10 +123,13 @@ function Shell(props: { children?: JSX.Element }) {
       >
         Skip to content
       </a>
-      <AppHeader pathname={location.pathname} />
+      {/* Where the person is going, so its mark moves on the click. */}
+      <AppHeader pathname={latest(() => location.pathname)} />
       <main id="main" class="app-main" tabindex="-1">
         <Errored fallback={(error, retry) => <PageProblem error={error()} retry={retry} />}>
-          {props.children}
+          <Loading fallback={<PageSkeleton pathname={location.pathname} />}>
+            {props.children}
+          </Loading>
         </Errored>
       </main>
       <Toaster />

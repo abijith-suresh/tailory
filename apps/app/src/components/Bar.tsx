@@ -14,8 +14,8 @@ type BarProps = {
   detail?: string;
   /** Where this page came from. */
   back?: { href: string; label: string };
-  /** "wrap": the whole name, however long. "greeting": the same, larger, on a page yet to fill. */
-  look?: "wrap" | "greeting";
+  /** The whole name shows, however long. */
+  wrap?: boolean;
   /** In place of a name, or after it, from the left. */
   start?: JSX.Element;
   /** Controls beside the buttons that take a line of their own on a phone. */
@@ -40,7 +40,7 @@ export function Bar(props: BarProps) {
       : [props.title, props.detail].filter(Boolean).join(", ") || undefined;
 
   return (
-    <div class={["bar", { "bar--wraps": props.look !== undefined }]}>
+    <div class={["bar", { "bar--wraps": Boolean(props.wrap) }]}>
       <Show when={props.back}>
         {(back) => (
           <a class="bar__back" href={back().href} aria-label={back().label} title={back().label}>
@@ -52,7 +52,7 @@ export function Bar(props: BarProps) {
         <div class="bar__text" title={full()}>
           <Dynamic
             component={`h${props.level ?? 2}`}
-            class={["bar__title", { "bar__title--greeting": props.look === "greeting" }]}
+            class="bar__title"
             id={props.id}
             tabindex={props.id ? "-1" : undefined}
           >

@@ -1,6 +1,7 @@
 import { createEffect, createSignal, flush, Show, untrack } from "solid-js";
 
 import { dayIn, today } from "../../lib/applications";
+import { withHttps } from "../../lib/link-site";
 import { createSeen } from "../../lib/seen";
 import { UNREACHABLE } from "../../lib/toast";
 import { changeApplication } from "../../server/functions";
@@ -171,6 +172,9 @@ export function EditDetails(props: {
           optional
           placeholder="https://"
           error={errorFor("postingUrl")}
+          onChange={(event) => {
+            event.currentTarget.value = withHttps(event.currentTarget.value);
+          }}
         />
         <Show when={props.details.status !== "drafting"}>
           <div class="form-row">

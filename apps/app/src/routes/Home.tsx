@@ -1,12 +1,11 @@
 import { Title } from "@solidjs/meta";
-import { Loading, Show } from "solid-js";
+import { Show } from "solid-js";
 import { Bar } from "../components/Bar";
 import { LinkButton } from "../components/Button";
 import { Board } from "../components/board/Board";
 import { EmptyState } from "../components/EmptyState";
 import { FirstRun } from "../components/FirstRun";
 import { NewApplication } from "../components/NewApplication";
-import { BoardSkeleton, SearchSkeleton } from "../components/Skeleton";
 import { live } from "../lib/live";
 import { arrive } from "../lib/motion";
 import { getBoard } from "../server/functions";
@@ -16,11 +15,9 @@ import { isFirstRun } from "../server/settings-functions";
 export default function Home() {
   const [firstRun] = live(() => "", isFirstRun);
   return (
-    <Loading fallback={<BoardLoading />}>
-      <Show when={!firstRun()} fallback={<FirstRun />}>
-        <Applications />
-      </Show>
-    </Loading>
+    <Show when={!firstRun()} fallback={<FirstRun />}>
+      <Applications />
+    </Show>
   );
 }
 
@@ -30,48 +27,37 @@ function Applications() {
   return (
     <>
       <Title>Applications · Tailory</Title>
-      <Loading fallback={<BoardLoading />}>
-        <Show
-          when={board().rows.length > 0}
-          fallback={
-            <>
-              <Bar title="Applications" level={1}>
-                <Show when={board().profileWaits}>
-                  <NewApplication />
-                </Show>
-              </Bar>
-              <div ref={arrive} class="pane-body">
-                <Show
-                  when={board().profileWaits}
-                  fallback={
-                    <EmptyState title="No applications yet" actions={<NewApplication written />}>
-                      <p>Add a job you’re applying for. Its resume starts from your profile.</p>
-                    </EmptyState>
-                  }
-                >
-                  <EmptyState
-                    title="No applications yet"
-                    actions={<LinkButton href="/profile">Review your profile</LinkButton>}
-                  >
-                    <p>An agent’s changes to your profile are waiting for review.</p>
+      <Show
+        when={board().rows.length > 0}
+        fallback={
+          <>
+            <Bar title="Applications" level={1}>
+              <Show when={board().profileWaits}>
+                <NewApplication />
+              </Show>
+            </Bar>
+            <div ref={arrive} class="pane-body">
+              <Show
+                when={board().profileWaits}
+                fallback={
+                  <EmptyState title="No applications yet" actions={<NewApplication written />}>
+                    <p>Add a job you’re applying for. Its resume starts from your profile.</p>
                   </EmptyState>
-                </Show>
-              </div>
-            </>
-          }
-        >
-          <Board rows={board().rows} today={board().today} />
-        </Show>
-      </Loading>
-    </>
-  );
-}
-
-function BoardLoading() {
-  return (
-    <>
-      <Bar title="Applications" level={1} below={<SearchSkeleton />} />
-      <BoardSkeleton />
+                }
+              >
+                <EmptyState
+                  title="No applications yet"
+                  actions={<LinkButton href="/profile">Review your profile</LinkButton>}
+                >
+                  <p>An agent’s changes to your profile are waiting for review.</p>
+                </EmptyState>
+              </Show>
+            </div>
+          </>
+        }
+      >
+        <Board rows={board().rows} today={board().today} />
+      </Show>
     </>
   );
 }

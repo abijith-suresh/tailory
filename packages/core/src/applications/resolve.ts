@@ -9,6 +9,7 @@ import {
   type ItemKind,
   indexProfileItems,
   isRewordableField,
+  leavesOutEntry,
   listLines,
   type ProfileItem,
   readProfileText,
@@ -131,7 +132,7 @@ export function resolveApplication(
     const entries: Array<{ id: string; highlights?: ResumeHighlight[] }> =
       normalized[section] ?? [];
     resume[section] = entries
-      .filter((entry) => !excluded.has(entry.id))
+      .filter((entry) => !leavesOutEntry(section, entry, (id) => excluded.has(id)))
       .map((entry) => {
         const worded = reword(entry, entry.id, section, wording);
         const reworded = resolveLists(section, worded, excluded, wording);

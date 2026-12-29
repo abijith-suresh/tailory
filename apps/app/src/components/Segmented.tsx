@@ -11,13 +11,13 @@ type SegmentedProps<T extends string> = {
   value: T;
   onChange: (value: T) => void;
   name?: string;
-  /** The labels are single figures, such as page counts. */
+  /** The labels are figures or as short, such as page counts and "Any". */
   numbers?: boolean;
   class?: string;
 };
 
 /**
- * A segmented control: two to four options side by side, one chosen. Radio buttons underneath,
+ * A segmented control: a few options side by side, one chosen. Radio buttons underneath,
  * so arrow keys move the choice and forms read it.
  */
 export function Segmented<T extends string>(props: SegmentedProps<T>) {

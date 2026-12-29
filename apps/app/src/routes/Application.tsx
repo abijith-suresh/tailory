@@ -1,15 +1,6 @@
 import { Title } from "@solidjs/meta";
 import { useBeforeLeave, useNavigate, useParams } from "@solidjs/router";
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  flush,
-  Loading,
-  onSettled,
-  Show,
-  untrack,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, flush, onSettled, Show, untrack } from "solid-js";
 
 import { EditDetails } from "../components/application/EditDetails";
 import { EditNextStep, type StepTask, stepSaid } from "../components/application/EditNextStep";
@@ -28,7 +19,6 @@ import { type Cut, Resume } from "../components/resume/Resume";
 import { ChangePopover, type LineEdit } from "../components/review/ChangePopover";
 import { createReview, type Run } from "../components/review/create-review";
 import { ReviewBar } from "../components/review/ReviewBar";
-import { ApplicationSkeleton } from "../components/Skeleton";
 import {
   ArchivedTag,
   BOARD_STATUS_LABELS,
@@ -40,6 +30,7 @@ import {
 } from "../components/StatusTag";
 import { fitsText, overText } from "../components/tailor/fit";
 import { today } from "../lib/applications";
+import { startDownload } from "../lib/download";
 import { isSecondClick } from "../lib/focus";
 import { check, live, wrote } from "../lib/live";
 import { mainAction } from "../lib/main-action";
@@ -50,7 +41,7 @@ import { toast, UNREACHABLE } from "../lib/toast";
 import { createToday } from "../lib/today";
 import { deleteApplicationById, getApplicationPageView } from "../server/application-functions";
 import type { ApplicationPage, PlacedItem } from "../server/application-page";
-import { changeApplication, getDownloadUrl } from "../server/functions";
+import { changeApplication } from "../server/functions";
 import { undoLoggedChange } from "../server/review-functions";
 
 export default function Application() {
@@ -58,19 +49,17 @@ export default function Application() {
   const [screen, reload] = live(() => params.id, getApplicationPageView);
 
   return (
-    <Loading fallback={<ApplicationSkeleton />}>
-      <Show
-        when={screen()}
-        fallback={<Missing title="Application not found" reason="It may have been deleted." />}
-      >
-        {(view) => (
-          // A new id is a new screen: nothing from the last application carries over.
-          <Show when={view().application.id} keyed>
-            <ApplicationScreen view={view()} reload={reload} />
-          </Show>
-        )}
-      </Show>
-    </Loading>
+    <Show
+      when={screen()}
+      fallback={<Missing title="Application not found" reason="It may have been deleted." />}
+    >
+      {(view) => (
+        // A new id is a new screen: nothing from the last application carries over.
+        <Show when={view().application.id} keyed>
+          <ApplicationScreen view={view()} reload={reload} />
+        </Show>
+      )}
+    </Show>
   );
 }
 
@@ -85,7 +74,7 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
   const name = () => [app().company, app().role].filter(Boolean).join(", ");
 
   // ── The pages ──────────────────────────────────────────────────────────────────────────────
-  const drawing = createDrawing(() => {
+  const drawing = createDrawing(`application:${untrack(id)}`, () => {
     const { pdf } = props.view;
     return pdf === null ? null : { pdf };
   });
@@ -253,13 +242,7 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
     }
   };
 
-  const download = async (format: "pdf" | "json") => {
-    try {
-      window.location.assign(await getDownloadUrl(id(), format));
-    } catch {
-      toast("Couldn’t start the download. Try again.", { tone: "error" });
-    }
-  };
+  const download = (format: "pdf" | "json") => startDownload(id(), format);
 
   const statusItems = (): MenuEntry[] => [
     ...(["drafting", "applied", "interviewing"] as const).map(

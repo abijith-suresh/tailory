@@ -97,7 +97,11 @@ export const itemText = (profile: ResumeSchema, id: string): string | null => {
       const bullet = entry.highlights?.find((highlight) => highlight.id === id);
       if (bullet) return bullet.text;
       const list = listLines(section, entry).find((line) => line.id === id);
-      if (list) return `${list.label}: ${list.text}`;
+      if (list) {
+        // A group of skills or an interest says which by its name; a list under an entry, by its own.
+        const group = section === "skills" || section === "interests" ? str(entry.name) : "";
+        return `${group || list.label}: ${list.text}`;
+      }
     }
   }
   return null;

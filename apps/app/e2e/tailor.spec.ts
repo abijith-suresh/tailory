@@ -101,6 +101,8 @@ test("entries, bullets and contact details are left out and put back, and stay v
   );
 
   const senior = page.locator(".tailor-row", { hasText: "Senior frontend engineer" });
+  // With nothing left out, a row has nothing to count.
+  await expect(senior).not.toContainText("bullets");
   await senior.getByRole("button", { name: /Senior frontend engineer/ }).click();
   const line = senior.locator(".tailor-line", { hasText: "Mentored four engineers" });
   save = saved(page);
@@ -108,6 +110,10 @@ test("entries, bullets and contact details are left out and put back, and stay v
   await save;
   await expect(line).toHaveClass(/tailor-line--out/);
   await expect(senior).toContainText("7 of 8 bullets");
+  // The section counts it too, beside the entry.
+  await expect(sidebar(page).getByRole("link", { name: /^Experience/ })).toHaveText(
+    "Experience2 left out"
+  );
 
   await openSection(page, "Basics");
   const linkedin = page.locator(".tailor-tick", { hasText: "LinkedIn" });
@@ -127,6 +133,70 @@ test("entries, bullets and contact details are left out and put back, and stay v
   await expect(page.locator(".tailor-row", { hasText: "Senior frontend engineer" })).toContainText(
     "7 of 8 bullets"
   );
+});
+
+test("a group's skills are reworded and left out for one job, named or not", async ({
+  page,
+  baseURL,
+}) => {
+  const agent = await connectAgent(baseURL as string);
+  // A plain list, as a resume file often has, is a group without a name.
+  await agent.call("profile update", {
+    add: [{ section: "skills", entry: { keywords: ["Figma", "Storybook", "Sketch"] } }],
+  });
+  await page.goto(`${tailorUrl}?sec=skills`);
+  const row = (words: string) => page.locator(".tailor-row", { hasText: words });
+  const box = page.getByRole("textbox", { name: "Skills for this application" });
+
+  // A group shows its list without being opened.
+  await row("Languages").getByRole("button", { name: "TypeScript, JavaScript" }).click();
+  await box.fill("TypeScript, CSS");
+  let save = saved(page);
+  await box.press("Enter");
+  await save;
+  await expect(row("Languages").locator(".reword__from")).toContainText(
+    "Profile: TypeScript, JavaScript, HTML, CSS, GLSL"
+  );
+
+  // A named group can print its name alone.
+  save = saved(page);
+  await page.getByRole("checkbox", { name: /^Frameworks: React/ }).uncheck();
+  await save;
+  await expect(page.locator(".entry-row__when")).toHaveText(["", "", ""]);
+
+  // One without a name is its list: one tick, which leaves it out.
+  const plain = row("Figma, Storybook, Sketch");
+  await expect(plain.getByRole("checkbox")).toHaveCount(1);
+  save = saved(page);
+  await plain.getByRole("checkbox").uncheck();
+  await save;
+  if (!isPhone(page)) {
+    await expect(sidebar(page).getByRole("link", { name: /^Skills/ })).toContainText("2 left out");
+  }
+
+  const application = tailorUrl.split("/")[2] as string;
+  const { resume } = (await agent.call("application get", { id: application, resume: true })) as {
+    resume: { skills: { name?: string; keywords?: string[] }[] };
+  };
+  expect(resume.skills.map(({ name, keywords }) => [name, keywords])).toEqual([
+    ["Languages", ["TypeScript", "CSS"]],
+    ["Frameworks", undefined],
+    ["Practice", expect.arrayContaining(["Playwright"])],
+  ]);
+
+  // The profile has its own words until they are saved to it.
+  await row("Languages").getByRole("button", { name: "TypeScript, CSS" }).click();
+  await box.press("End");
+  await box.pressSequentially(", Rust");
+  await page.getByText("Save to profile too").click();
+  save = saved(page, "saveRewordToProfile");
+  await box.press("Enter");
+  await save;
+  await expect(row("Languages").locator(".reword__from")).toHaveCount(0);
+  const { profile } = (await agent.call("profile get")) as {
+    profile: { skills: { keywords?: string[] }[] };
+  };
+  expect(profile.skills[0]?.keywords).toEqual(["TypeScript", "CSS", "Rust"]);
 });
 
 /** Opens the Senior frontend engineer row and rewords the line starting with `start`. */
@@ -256,56 +326,63 @@ test("the headline and summary reword for this application", async ({ page }) =>
   await expect(sidebar(page).getByRole("link", { name: /^Summary/ })).toHaveText("SummaryLeft out");
 });
 
-test("fitting counts down to a green seam, and reports what's over at the tightest", async ({
+test("fitting lands on a green seam, without counting, and reports what's over", async ({
   page,
 }) => {
   test.skip(isPhone(page), "The fit bar is beside the editor on wide screens");
   const pages = page.getByRole("radiogroup", { name: "Pages" });
+  const tighten = page.getByRole("switch", { name: "Tighten" });
   await expect(page.locator(".sheet canvas")).not.toHaveCount(0);
 
-  // Tighten off: two pages run over, with Fit to 2 pages.
-  await page.getByRole("switch", { name: "Tighten" }).uncheck();
+  // Without a target there is nothing to tighten.
+  await expect(tighten).toHaveCount(0);
   await pages.getByText("2", { exact: true }).click();
+  await expect(readout(page)).toHaveText("Fits on 2 pages");
+  await tighten.uncheck();
   await expect(readout(page)).toHaveText(/^\d+ lines? over 2 pages$/);
   await expect(page.locator(".cut-line")).toBeVisible();
   await expect(page.locator(".fit-readout")).toHaveClass(/fit-readout--over/);
+  // The switch fits it, with no button beside it that does the same.
+  await expect(page.getByRole("button", { name: /^Fit/ })).toHaveCount(0);
 
-  const counted: string[] = [];
-  const watcher = setInterval(() => {
-    void readout(page)
-      .textContent()
-      .then((text) => text && counted.push(text))
-      .catch(() => {});
-  }, 30);
-  await page.getByRole("button", { name: "Fit to 2 pages" }).click();
+  // The count goes from what it was to where it lands.
+  await readout(page).evaluate((element) => {
+    const said: string[] = [];
+    Object.assign(window, { said });
+    new MutationObserver(() => said.push(element.textContent ?? "")).observe(element, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+  });
+  await tighten.check();
   await expect(readout(page)).toHaveText("Fits on 2 pages");
-  clearInterval(watcher);
   await expect(page.locator(".seam")).toBeInViewport();
   await expect(page.locator(".toast")).toContainText("Fits on 2 pages");
-  await expect(page.getByRole("switch", { name: "Tighten" })).toBeChecked();
-  // The readout counted down through real numbers on the way.
-  const numbers = counted
-    .map((text) => /^(\d+) lines? over/.exec(text)?.[1])
-    .filter(Boolean)
-    .map(Number);
-  expect(new Set(numbers).size).toBeGreaterThan(1);
-  expect([...numbers].sort((a, b) => b - a)).toEqual(numbers);
+  const said = await page.evaluate(() => (window as unknown as { said: string[] }).said);
+  expect([...new Set(said)]).toEqual(["Fits on 2 pages"]);
 
   // Undo turns tightening off again.
   await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByRole("switch", { name: "Tighten" })).not.toBeChecked();
+  await expect(tighten).not.toBeChecked();
   await expect(readout(page)).toHaveText(/over 2 pages$/);
 
   // One page is past the floor: tightened as far as it goes, it says so.
-  await page.getByRole("switch", { name: "Tighten" }).check();
+  await tighten.check();
   await expect(readout(page)).toHaveText("Fits on 2 pages");
   await pages.getByText("1", { exact: true }).click();
   await expect(readout(page)).toHaveText(/lines? over 1 page$/);
-  // Without it, Fit isn't offered: it wouldn't.
-  await page.getByRole("switch", { name: "Tighten" }).uncheck();
-  await expect(readout(page)).toHaveText(/^\d\d lines over 1 page$/);
-  await expect(page.locator(".fit-bar__fit")).toHaveCount(0);
   await expect(page.locator(".seam")).toHaveCount(0);
+
+  // The target can be taken away again, and stays away.
+  const save = saved(page);
+  await pages.getByText("Any", { exact: true }).click();
+  await save;
+  await expect(readout(page)).toHaveText(/^\d pages?$/);
+  await expect(tighten).toHaveCount(0);
+  await expect(page.locator(".cut-line, .seam")).toHaveCount(0);
+  await page.reload();
+  await expect(pages.getByRole("radio", { name: "Any" })).toBeChecked();
 });
 
 test("a save that fails says so, and Try again sends it", async ({ page, pageErrors }) => {
@@ -334,11 +411,12 @@ test("on a phone the sections are chips and the preview shows the fit", async ({
   await button.click();
   const preview = page.getByRole("dialog", { name: "Preview" });
   await expect(preview).toBeInViewport({ ratio: 0.95 });
-  await preview.getByRole("switch", { name: "Tighten" }).uncheck();
+  await expect(preview.getByText("Pages", { exact: true })).toBeVisible();
   await preview.getByRole("radiogroup", { name: "Pages" }).getByText("1", { exact: true }).click();
+  await preview.getByRole("switch", { name: "Tighten" }).uncheck();
   await expect(readout(page)).toHaveText(/lines? over 1 page$/);
   await page.getByRole("button", { name: "Close preview" }).click();
-  await expect(button).toHaveText(/Preview · \d+ over/);
+  await expect(button).toHaveText(/Preview · \d+ lines? over/);
 });
 
 test("leaving and coming back leaves nothing behind", async ({ page }) => {
@@ -375,9 +453,9 @@ test("nothing in the preview bar is over anything else, and nothing is cut", asy
   const phone = isPhone(page);
   const bar = page.locator(".section-editor__preview .bar");
   if (phone) await page.locator(".section-editor__fab").click();
-  await page.getByRole("switch", { name: "Tighten" }).uncheck();
   await page.getByRole("radiogroup", { name: "Pages" }).getByText("2", { exact: true }).click();
-  await expect(page.locator(".fit-bar__fit")).toBeVisible();
+  await page.getByRole("switch", { name: "Tighten" }).uncheck();
+  await expect(page.locator(".fit-readout")).toHaveClass(/fit-readout--over/);
 
   for (const width of phone
     ? [700, 560, 480, 460, 430, 390, 360, 320]

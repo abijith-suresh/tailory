@@ -43,6 +43,19 @@ const expectAsked = async (page: Page) => {
   ).toBeVisible();
 };
 
+test("the empty screens have headings of the size of the others", async ({ page }) => {
+  const size = () =>
+    page.getByRole("heading", { level: 1 }).evaluate((title) => getComputedStyle(title).fontSize);
+  await openFirstRun(page);
+  const first = await size();
+  await page.goto("/profile");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Start your profile");
+  const start = await size();
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Settings");
+  expect([first, start]).toEqual([await size(), await size()]);
+});
+
 test("a profile an agent sets up while the file is read is asked about", async ({ page }) => {
   await openFirstRun(page);
   const release = await holdReader(page);

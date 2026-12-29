@@ -192,11 +192,16 @@ for (const [where, path] of [
       const label = (pages: string) =>
         page.locator(".segmented label, .segmented__option").filter({ hasText: pages }).first();
       const tighten = page.getByRole("switch", { name: "Tighten" });
+      // A new application has no target, and so no switch.
+      await label("1").click();
+      await expect(tighten).toBeVisible();
       await label("1").scrollIntoViewIfNeeded();
       // The drawer comes to rest.
       await page.waitForTimeout(400);
       const places = async () => {
-        const boxes = [label("1"), label("3"), tighten].map((control) => control.boundingBox());
+        const controls = [label("Any"), label("1"), label("3")];
+        if (await tighten.isVisible()) controls.push(tighten);
+        const boxes = controls.map((control) => control.boundingBox());
         return (await Promise.all(boxes)).map((box) => [box?.x ?? 0, box?.y ?? 0]);
       };
       let before = await places();
@@ -207,6 +212,9 @@ for (const [where, path] of [
         [() => label("1").click(), over],
         [() => tighten.click({ force: true }), "Fits on 1 page"],
         [() => tighten.click({ force: true }), over],
+        // The target goes, and comes back.
+        [() => label("Any").click(), /^\d pages?$/],
+        [() => label("1").click(), over],
       ] as const) {
         await press();
         await expect(said).toHaveText(words);
@@ -214,9 +222,12 @@ for (const [where, path] of [
         await page.waitForTimeout(250);
         // The window scrolls by whole pixels, so what it holds can be off by a part of one.
         const now = await places();
-        const moved = now.flatMap((at, index) =>
-          at.map((value, axis) => Math.abs(value - (before[index]?.[axis] ?? 0)))
-        );
+        // Each that is there both times. The switch isn't, without a target.
+        const moved = now
+          .slice(0, before.length)
+          .flatMap((at, index) =>
+            at.map((value, axis) => Math.abs(value - (before[index]?.[axis] ?? 0)))
+          );
         expect(Math.max(...moved), `${width}${path}`).toBeLessThanOrEqual(1);
         before = now;
       }

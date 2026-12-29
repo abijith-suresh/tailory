@@ -20,7 +20,7 @@ import { ConflictDialog, createConflict } from "../ConflictDialog";
 import { Icon } from "../Icon";
 import { Segmented } from "../Segmented";
 import { Switch } from "../Switch";
-import { readout } from "../tailor/fit";
+import { pageOptions, pageTargetOf, pageValue, readout } from "../tailor/fit";
 import type { StepTask } from "./EditNextStep";
 
 export type StatusMove = {
@@ -142,13 +142,6 @@ export function JobDetails(props: JobDetailsProps) {
     }
   );
 
-  const targets = () => {
-    const values = ["1", "2", "3"];
-    const current = app().pageTarget;
-    if (current !== null && current > 3) values.push(String(current));
-    return values.map((value) => ({ value, label: value }));
-  };
-
   return (
     <div ref={arrive} class="pane-body job">
       <Show when={app().status !== "closed"}>
@@ -213,16 +206,18 @@ export function JobDetails(props: JobDetailsProps) {
           <div class="job__fit" data-hold-place>
             <Segmented
               label="Pages"
-              options={targets()}
-              value={app().pageTarget === null ? "" : String(app().pageTarget)}
-              onChange={(value) => props.onFit({ pageTarget: Number(value) })}
+              numbers
+              options={pageOptions(app().pageTarget)}
+              value={pageValue(app().pageTarget)}
+              onChange={(value) => props.onFit({ pageTarget: pageTargetOf(value) })}
             />
-            <Switch
-              label="Tighten"
-              checked={app().autoFit}
-              disabled={app().pageTarget === null}
-              onChange={(event) => props.onFit({ autoFit: event.currentTarget.checked })}
-            />
+            <Show when={app().pageTarget !== null}>
+              <Switch
+                label="Tighten"
+                checked={app().autoFit}
+                onChange={(event) => props.onFit({ autoFit: event.currentTarget.checked })}
+              />
+            </Show>
           </div>
           {/* Otherwise the bar over the resume says how far it runs over. */}
           <p class={["job__fit-result", { "job__fit-result--over": props.page?.fits === false }]}>

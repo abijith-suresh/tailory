@@ -86,6 +86,26 @@ describe("leftOutNote", () => {
     expect(leftOutNote(profile, ["a", "b"], "work")).toBe("Left out");
   });
 
+  it("counts bullets left out too, and those of an entry left out only as the entry", () => {
+    const printed = normalizeResume({
+      basics: { name: "Ada" },
+      work: [
+        { id: "a", name: "Cartwheel", position: "One", highlights: [{ id: "a1", text: "Built" }] },
+        {
+          id: "b",
+          name: "Fernway",
+          position: "Two",
+          highlights: [
+            { id: "b1", text: "Ran" },
+            { id: "b2", text: "Led" },
+          ],
+        },
+      ],
+    });
+    expect(leftOutNote(printed, ["a1", "b1"], "work")).toBe("2 left out");
+    expect(leftOutNote(printed, ["a", "a1", "b1"], "work")).toBe("2 left out");
+  });
+
   it("says when the summary is, and nothing for a section with nothing in it", () => {
     expect(leftOutNote(profile, [SUMMARY_KEY], "summary")).toBe("Left out");
     expect(leftOutNote(profile, [], "summary")).toBeUndefined();

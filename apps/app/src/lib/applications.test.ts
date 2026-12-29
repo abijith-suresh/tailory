@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { daysAgo, stepDayText, stepText, stepVersion } from "./applications";
+import { daysAgo, dayText, fullTime, stepDayText, stepText, stepVersion } from "./applications";
 
 const TODAY = "2026-12-29";
 
@@ -41,4 +41,11 @@ it("says a whole step in one text, and tells its versions apart", () => {
   expect(stepText(null)).toBe("");
   const versions = [step, { ...step, at: null }, { ...step, text: "Call" }, null].map(stepVersion);
   expect(new Set(versions).size).toBe(4);
+});
+
+it("writes a day one way, with months as a resume has them", () => {
+  expect(dayText("2026-09-03")).toBe("3 Sep 2026");
+  expect(dayText("2026-09-03", "2026-12-29")).toBe("3 Sep");
+  // A moment is written the same, then its time.
+  expect(fullTime(new Date(2026, 8, 3, 16, 5).toISOString())).toBe("3 Sep 2026, 16:05");
 });

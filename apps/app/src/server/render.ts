@@ -11,10 +11,8 @@ import {
   type FitDensity,
   type FitResult,
   type FitStep,
-  type FitTrailStep,
   fitApplication,
   fitResume,
-  fitTrail,
   type InlineEntry,
   inlineEntries,
   type MeasurePages,
@@ -318,8 +316,6 @@ export interface TailoredPreview {
   /** Null when there is nothing to print. */
   preview: PrintedPreview | null;
   page: PageResult;
-  /** It runs over with tightening off, and tightening would fit it. */
-  canTighten: boolean;
 }
 
 /**
@@ -332,31 +328,12 @@ export async function printApplicationPreview(
 ): Promise<TailoredPreview> {
   const fitted = await fitApplicationResult(profile, application);
   const { page } = fitted;
-  if (!validateResumeForExport(fitted.resume).ok) {
-    return { preview: null, page, canTighten: false };
-  }
-  const canTighten =
-    !page.fits &&
-    !application.autoFit &&
-    !application.sent &&
-    (await fitApplicationResult(profile, { ...application, autoFit: true })).page.fits;
+  if (!validateResumeForExport(fitted.resume).ok) return { preview: null, page };
   const doc = buildPdfDocument(fitted.resume, fitted.template, {
     fitStep: fitted.fit.step,
     sectionOrder: fitted.sectionOrder,
   });
-  return { preview: await printPreview(doc, fitted.resume), page, canTighten };
-}
-
-/**
- * Each step from as designed towards the tightest, measured, until one fits the application's
- * page target (see core's `fitTrail`). The Tailor fit moment counts down through it.
- */
-export async function applicationFitTrail(
-  profile: ResumeSchema,
-  application: Application
-): Promise<FitTrailStep[]> {
-  const { templateId: template, ...printed } = printedResume(profile, application);
-  return fitTrail({ ...printed, template, autoFit: true }, measurePages);
+  return { preview: await printPreview(doc, fitted.resume), page };
 }
 
 async function printPreview(

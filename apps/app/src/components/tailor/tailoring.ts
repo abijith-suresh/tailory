@@ -1,4 +1,6 @@
 import {
+  leavesOutEntry,
+  listLines,
   type ResumeSchema,
   type ResumeSectionKey,
   type Rewording,
@@ -83,7 +85,10 @@ export const hasContent = (profile: ResumeSchema, key: ResumeSectionKey) =>
     ? Boolean(text(profile.basics.summary))
     : ((profile[key] as unknown[] | undefined)?.length ?? 0) > 0;
 
-/** What a section's row in the list says: "1 left out", "Left out", or nothing. */
+/**
+ * What a section's row in the list says: "1 left out", "Left out", or nothing. It counts entries,
+ * and in those that print, their bullets and lists.
+ */
 export function leftOutNote(
   profile: ResumeSchema,
   excluded: readonly string[],
@@ -91,10 +96,13 @@ export function leftOutNote(
 ): string | undefined {
   if (!hasContent(profile, key)) return undefined;
   if (key === "summary") return excluded.includes(SUMMARY_KEY) ? "Left out" : undefined;
-  const entries = (profile[key] ?? []) as { id: string }[];
-  const out = entries.filter((entry) => excluded.includes(entry.id)).length;
-  if (out === 0) return undefined;
-  return out === entries.length ? "Left out" : `${out} left out`;
+  const entries = (profile[key] ?? []) as { id: string; highlights?: { id: string }[] }[];
+  const isOut = (id: string) => excluded.includes(id);
+  const printed = entries.filter((entry) => !leavesOutEntry(key, entry, isOut));
+  if (printed.length === 0) return "Left out";
+  const lines = printed.flatMap((entry) => [...listLines(key, entry), ...(entry.highlights ?? [])]);
+  const out = entries.length - printed.length + lines.filter(({ id }) => isOut(id)).length;
+  return out === 0 ? undefined : `${out} left out`;
 }
 
 export { SUMMARY_KEY };

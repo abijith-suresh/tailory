@@ -1,4 +1,4 @@
-import { COUNTRY_CODES } from "../resume/countries.ts";
+import { countryCodeOf } from "../resume/countries.ts";
 import type { ResumeLocation } from "../types/resume.ts";
 import { wordCount } from "./lines.ts";
 
@@ -39,7 +39,7 @@ export const mayBePlace = (text: string) => Boolean(placeParts(text)?.every(isCi
 
 export function readPlace(text: string): ResumeLocation {
   const [city = text, ...rest] = placeParts(text) ?? [];
-  const country = COUNTRY_CODES[rest.at(-1)?.toLowerCase() ?? ""];
+  const country = countryCodeOf(rest.at(-1) ?? "");
   if (country) rest.pop();
   return {
     city,

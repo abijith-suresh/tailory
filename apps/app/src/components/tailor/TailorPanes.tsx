@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { contactItems, listLines, type ResumeSchema } from "@tailory/core";
+import { contactItems, leavesOutEntry, listLines, type ResumeSchema } from "@tailory/core";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
 
 import { plural } from "../../lib/review";
@@ -61,7 +61,7 @@ export function JobPane(props: {
   return (
     <SectionPane title="Job">
       <div class="entry-form__grid">
-        <div class="entry-form__cell">
+        <div class="entry-form__cell entry-form__cell--wide">
           <Field
             label="Company"
             data-path="application/company"
@@ -70,7 +70,7 @@ export function JobPane(props: {
             onInput={(event) => props.onChange("company", event.currentTarget.value)}
           />
         </div>
-        <div class="entry-form__cell">
+        <div class="entry-form__cell entry-form__cell--wide">
           <Field
             label="Role"
             data-path="application/role"
@@ -383,26 +383,34 @@ export function TailorListPane(props: ListProps) {
         <ul class="entry-rows tailor-rows">
           <For each={entries()} keyed={(entry) => entry.id}>
             {(entry) => {
-              const out = () => isOut(props.tailoring, entry().id);
+              const out = () =>
+                leavesOutEntry(props.spec.key, entry(), (id) => isOut(props.tailoring, id));
               // The entry's lists that print as lines, such as its courses, then its bullets.
-              const lines = (): { id: string; label?: string; text: string }[] => [
+              const lines = (): Line[] => [
                 ...listLines(props.spec.key, entry()),
                 ...(entry().highlights ?? []),
               ];
-              const expandable = () => Boolean(props.spec.lines) || lines().length > 0;
+              // Skills and interests are no more than a name and a list, so the row shows its
+              // list. One without a name is only the list, and the row's tick is the list's.
+              const inline = () => props.spec.key === "skills" || props.spec.key === "interests";
+              const group = () => (inline() ? String(entry().name ?? "") : undefined);
+              const alone = () => group() === "" && lines().length > 0;
+              const expandable = () =>
+                !inline() && (Boolean(props.spec.lines) || lines().length > 0);
               const isOpen = () => expandable() && props.open === entry().id;
               const title = () => props.spec.rowTitle(entry()) || `Untitled ${props.spec.one}`;
               const state = () => {
                 if (out()) return "Left out";
-                if (lines().length === 0) return "";
+                if (inline()) return "";
                 const kept = lines().filter((line) => !isOut(props.tailoring, line.id)).length;
+                if (kept === lines().length) return "";
                 return `${kept} of ${plural(lines().length, "bullet")}`;
               };
               const text = () => (
                 <>
                   <span class="entry-row__text">
                     <span class="entry-row__title">{title()}</span>
-                    <Show when={props.spec.rowSub(entry())}>
+                    <Show when={!inline() && props.spec.rowSub(entry())}>
                       <span class="entry-row__sub">{props.spec.rowSub(entry())}</span>
                     </Show>
                   </span>
@@ -415,40 +423,61 @@ export function TailorListPane(props: ListProps) {
                   class={[
                     "entry-row",
                     "tailor-row",
-                    { "entry-row--open": isOpen(), "tailor-row--out": out() },
+                    {
+                      "entry-row--open": isOpen(),
+                      "tailor-row--group": inline(),
+                      "tailor-row--out": out(),
+                    },
                   ]}
                   data-flip-key={entry().id}
                 >
-                  <div class="tailor-row__head">
+                  <div class={["tailor-row__head", { "tailor-row__head--own": alone() }]}>
                     <input
                       type="checkbox"
                       class="checkbox__input tailor-row__tick"
                       checked={!out()}
                       aria-label={title()}
-                      onChange={(event) =>
-                        props.actions.setIncluded(entry().id, event.currentTarget.checked)
-                      }
+                      onChange={(event) => {
+                        const { checked } = event.currentTarget;
+                        props.actions.setIncluded(entry().id, checked);
+                        // An agent may have left out the list instead.
+                        const list = `${entry().id}:keywords`;
+                        if (checked && alone() && isOut(props.tailoring, list)) {
+                          props.actions.setIncluded(list, true);
+                        }
+                      }}
                     />
                     <Show
-                      when={expandable()}
-                      fallback={<div class="entry-row__button tailor-row__static">{text()}</div>}
+                      when={!alone()}
+                      fallback={
+                        <ul class="tailor-row__own">
+                          <For each={lines()} keyed={(line) => line.id}>
+                            {(line) => <TailorLine {...props} line={line()} out={out()} group="" />}
+                          </For>
+                        </ul>
+                      }
                     >
-                      <button
-                        type="button"
-                        class="entry-row__button"
-                        aria-expanded={isOpen() ? "true" : "false"}
-                        aria-controls={isOpen() ? `row-${entry().id}-panel` : undefined}
-                        onClick={() => {
-                          props.onEdit(null);
-                          props.onOpen(isOpen() ? null : entry().id);
-                        }}
+                      <Show
+                        when={expandable()}
+                        fallback={<div class="entry-row__button tailor-row__static">{text()}</div>}
                       >
-                        {text()}
-                        <Icon name="chevron-down" class="entry-row__chevron" />
-                      </button>
+                        <button
+                          type="button"
+                          class="entry-row__button"
+                          aria-expanded={isOpen() ? "true" : "false"}
+                          aria-controls={isOpen() ? `row-${entry().id}-panel` : undefined}
+                          onClick={() => {
+                            props.onEdit(null);
+                            props.onOpen(isOpen() ? null : entry().id);
+                          }}
+                        >
+                          {text()}
+                          <Icon name="chevron-down" class="entry-row__chevron" />
+                        </button>
+                      </Show>
                     </Show>
                   </div>
-                  <Show when={isOpen()}>
+                  <Show when={isOpen() || (inline() && !alone() && lines().length > 0)}>
                     <Show
                       when={lines().length > 0}
                       fallback={
@@ -459,87 +488,9 @@ export function TailorListPane(props: ListProps) {
                     >
                       <ul id={`row-${entry().id}-panel`} class="tailor-lines">
                         <For each={lines()} keyed={(line) => line.id}>
-                          {(line) => {
-                            const lineOut = () => out() || isOut(props.tailoring, line().id);
-                            const wording = () =>
-                              findWording(props.tailoring.rewordings, line().id, "text");
-                            const shown = () => wording()?.text ?? line().text;
-                            const named = () =>
-                              line().label ? `${line().label}: ${shown()}` : shown();
-                            return (
-                              <li
-                                class={["tailor-line", { "tailor-line--out": lineOut() }]}
-                                data-line={line().id}
-                              >
-                                <input
-                                  type="checkbox"
-                                  class="checkbox__input tailor-line__tick"
-                                  checked={!lineOut()}
-                                  disabled={out()}
-                                  aria-label={named()}
-                                  onChange={(event) =>
-                                    props.actions.setIncluded(
-                                      line().id,
-                                      event.currentTarget.checked
-                                    )
-                                  }
-                                />
-                                <div class="tailor-line__body">
-                                  <Show
-                                    when={!lineOut()}
-                                    fallback={<p class="tailor-line__text">{named()}</p>}
-                                  >
-                                    <Show
-                                      when={props.editing === line().id}
-                                      fallback={
-                                        <>
-                                          <button
-                                            type="button"
-                                            class="tailor-line__text tailor-line__reword"
-                                            title="Reword for this application"
-                                            onClick={() => props.onEdit(line().id)}
-                                          >
-                                            {named()}
-                                          </button>
-                                          <Show when={wording()}>
-                                            <ProfileWording
-                                              text={line().text}
-                                              stale={isStale(wording(), line().text)}
-                                            />
-                                          </Show>
-                                        </>
-                                      }
-                                    >
-                                      <RewordBox
-                                        label={`${line().label ?? "Bullet"} for this application`}
-                                        autofocus
-                                        value={shown()}
-                                        profileText={line().text}
-                                        reworded={wording() !== undefined}
-                                        stale={isStale(wording(), line().text)}
-                                        onInput={(next) =>
-                                          props.actions.setWording(line().id, "text", next)
-                                        }
-                                        onDone={(toProfile, byKey) => {
-                                          const id = line().id;
-                                          if (props.editing === id) props.onEdit(null);
-                                          props.actions.commitWording(id, "text", toProfile);
-                                          if (!byKey) return;
-                                          requestAnimationFrame(() =>
-                                            document
-                                              .querySelector<HTMLElement>(
-                                                `[data-line="${id}"] .tailor-line__reword`
-                                              )
-                                              ?.focus({ preventScroll: true })
-                                          );
-                                        }}
-                                      />
-                                    </Show>
-                                  </Show>
-                                </div>
-                              </li>
-                            );
-                          }}
+                          {(line) => (
+                            <TailorLine {...props} line={line()} out={out()} group={group()} />
+                          )}
                         </For>
                       </ul>
                     </Show>
@@ -551,5 +502,93 @@ export function TailorListPane(props: ListProps) {
         </ul>
       </Show>
     </SectionPane>
+  );
+}
+
+type Line = { id: string; label?: string; text: string };
+
+/** One line of an entry: its tick, and its words, which a click rewords for this application. */
+function TailorLine(
+  props: ListProps & {
+    line: Line;
+    /** The whole entry is left out. */
+    out: boolean;
+    /** For a list that is all a skill group or an interest has: its name, or "". */
+    group?: string;
+  }
+) {
+  const lineOut = () => props.out || isOut(props.tailoring, props.line.id);
+  const wording = () => findWording(props.tailoring.rewordings, props.line.id, "text");
+  const shown = () => wording()?.text ?? props.line.text;
+  // A list under an entry says which it is. In a group of its own the heading has said it.
+  const named = () =>
+    props.group === undefined && props.line.label ? `${props.line.label}: ${shown()}` : shown();
+  return (
+    <li
+      class={[
+        "tailor-line",
+        { "tailor-line--out": lineOut(), "tailor-line--alone": props.group === "" },
+      ]}
+      data-line={props.line.id}
+    >
+      <Show when={props.group !== ""}>
+        <input
+          type="checkbox"
+          class="checkbox__input tailor-line__tick"
+          checked={!lineOut()}
+          disabled={props.out}
+          aria-label={props.group ? `${props.group}: ${shown()}` : named()}
+          onChange={(event) =>
+            props.actions.setIncluded(props.line.id, event.currentTarget.checked)
+          }
+        />
+      </Show>
+      <div class="tailor-line__body">
+        <Show when={!lineOut()} fallback={<p class="tailor-line__text">{named()}</p>}>
+          <Show
+            when={props.editing === props.line.id}
+            fallback={
+              <>
+                <button
+                  type="button"
+                  class="tailor-line__text tailor-line__reword"
+                  title="Reword for this application"
+                  onClick={() => props.onEdit(props.line.id)}
+                >
+                  {named()}
+                </button>
+                <Show when={wording()}>
+                  <ProfileWording
+                    text={props.line.text}
+                    stale={isStale(wording(), props.line.text)}
+                  />
+                </Show>
+              </>
+            }
+          >
+            <RewordBox
+              label={`${props.line.label ?? "Bullet"} for this application`}
+              autofocus
+              value={shown()}
+              profileText={props.line.text}
+              reworded={wording() !== undefined}
+              stale={isStale(wording(), props.line.text)}
+              onInput={(next) => props.actions.setWording(props.line.id, "text", next)}
+              onDone={(toProfile, byKey) => {
+                const id = props.line.id;
+                if (props.editing === id) props.onEdit(null);
+                props.actions.commitWording(id, "text", toProfile);
+                if (!byKey) return;
+                requestAnimationFrame(() =>
+                  document
+                    .querySelector<HTMLElement>(`[data-line="${id}"] .tailor-line__reword`)
+                    ?.focus({ preventScroll: true })
+                );
+              }}
+            />
+          </Show>
+        </Show>
+      </div>
+    </li>
   );
 }
