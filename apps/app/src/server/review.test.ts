@@ -1,6 +1,7 @@
 import { EMPTY_RESUME, profileSectionOrder, type ResumeSchema } from "@tailory/core";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { describeReview } from "../lib/review";
 import {
   createApplication,
   type DataContext,
@@ -317,6 +318,21 @@ describe("an entry's lists and the fields beside them, in words", () => {
       rewordings: [{ itemId, field: "text", text: after, baseText: before }],
     });
     expect(said(reviewApplication(you, id))).toEqual([{ title: "reworded this", before, after }]);
+  });
+
+  it("counts reworded bullets alone, and names the section of a reworded list", () => {
+    const { id } = createApplication(you, { company: "Stripe", role: "Engineer" });
+    const bullet = getProfile(you).resume.work?.[0]?.highlights?.[0]?.id ?? "";
+    updateApplication(agent, id, {
+      rewordings: [
+        { itemId: bullet, field: "text", text: "Led Acme", baseText: "Joined Acme" },
+        { itemId: "uni:courses", field: "text", text: "Logic", baseText: "Logic, Databases" },
+        { itemId: "ledger:keywords", field: "text", text: "Kafka", baseText: "Rust, Kafka" },
+      ],
+    });
+    expect(describeReview(reviewApplication(you, id))).toMatch(
+      /^changed (education and projects|projects and education) and reworded 1 bullet$/
+    );
   });
 
   it("says what changed in each field of an entry and the place, with before and after", () => {

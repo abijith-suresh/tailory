@@ -9,6 +9,7 @@ import {
   type EntrySection,
   formatDateRange,
   indexProfileItems,
+  listLines,
   type NextStep,
   profileSectionOrder,
   type ResumeSchema,
@@ -251,12 +252,16 @@ const describeApplicationEdit = (
       const [was, now] = [before, after].map(
         (side) => (side as Rewording | undefined)?.text ?? own
       );
+      const list = listSection(profile, itemId);
       return aboutLine(now as string, "reworded this", "reworded", {
         before: was as string,
         after: now as string,
-        ...(field === "text"
+        ...(field === "text" && !list
           ? { group: "reworded" }
-          : { part: itemId === "basics" ? BASICS_NAMES[field] : "an entry" }),
+          : {
+              part:
+                itemId === "basics" ? BASICS_NAMES[field] : list ? SECTION_NAMES[list] : "an entry",
+            }),
         wording: { itemId, field },
       });
     }
@@ -277,6 +282,14 @@ const describeApplicationEdit = (
     }
   }
 };
+
+/** The section of a list line, such as the skills of a group. Undefined for anything else. */
+const listSection = (profile: ResumeSchema, id: string) =>
+  ENTRY_SECTIONS.find((section) =>
+    entriesOf(profile, section).some((entry) =>
+      listLines(section, entry).some((line) => line.id === id)
+    )
+  );
 
 /** The item and field of a rewording, from its key. */
 const splitWording = (key: string) => {

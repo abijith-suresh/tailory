@@ -135,7 +135,6 @@ test("entries, bullets and contact details are left out and put back, and stay v
   );
 });
 
-/** Opens the Senior frontend engineer row and rewords the line starting with `start`. */
 test("a group's skills are reworded and left out for one job, named or not", async ({
   page,
   baseURL,
@@ -200,6 +199,7 @@ test("a group's skills are reworded and left out for one job, named or not", asy
   expect(profile.skills[0]?.keywords).toEqual(["TypeScript", "CSS", "Rust"]);
 });
 
+/** Opens the Senior frontend engineer row and rewords the line starting with `start`. */
 async function rewordLine(page: Page, start: string, add: string, toProfile: boolean) {
   const senior = page.locator(".tailor-row", { hasText: "Senior frontend engineer" });
   if (!(await senior.locator(".tailor-lines").isVisible())) {
