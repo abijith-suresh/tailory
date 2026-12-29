@@ -1,23 +1,6 @@
 /* Tailor (/applications/:id/tailor): the parts of the section editor only Tailor has. */
 
 @layer screens {
-  /* ── Sidebar ──────────────────────────────────────────────────────── */
-
-  /* Job comes first, set apart from the sections that print. */
-  .tailor .section-editor__sections > li:first-child {
-    margin-bottom: var(--space-2);
-    padding-bottom: var(--space-2);
-    border-bottom: 1px solid var(--color-line);
-  }
-
-  @media (max-width: 45rem) {
-    .tailor .section-editor__sections > li:first-child {
-      margin: 0;
-      padding: 0;
-      border: 0;
-    }
-  }
-
   /* ── The job description, one click away ──────────────────────────── */
 
   .jd-peek {

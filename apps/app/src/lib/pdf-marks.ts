@@ -191,7 +191,7 @@ const meet = (a: MarkPlace, b: MarkPlace, reach: number) => {
 };
 
 /** One mark on the pages: what it stands for, and everywhere it shows, down the pages. */
-export type Mark<Item> = { items: Item[]; places: MarkPlace[] };
+type Mark<Item> = { items: Item[]; places: MarkPlace[] };
 
 /**
  * The marks for what is `placed`, with those at the same spot joined into one: cuts closer than

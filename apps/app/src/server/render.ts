@@ -272,7 +272,7 @@ export function renderJsonResume(
 }
 
 /** Where one part of the resume starts on the printed page, in points from the page's top. */
-export interface PreviewBlock {
+interface PreviewBlock {
   page: number;
   top: number;
   /** `basics` or a section key. */

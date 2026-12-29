@@ -22,7 +22,7 @@ export const samePart = (a: Part | null | undefined, b: Part | null | undefined)
     (a?.line ?? null) === (b?.line ?? null));
 
 /** Which part of the resume prints where. Pages count from 0; places are fractions of a page. */
-export type PrintMap = {
+type PrintMap = {
   /** The part at a place: the smallest there is, or null for bare paper. */
   at: (page: number, x: number, y: number) => Part | null;
   /** Where a part prints: a box on each page it reaches, or one per line beside other entries. */
