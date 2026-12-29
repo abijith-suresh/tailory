@@ -31,7 +31,7 @@ function renderSectionTitle(
     return (
       <h2
         class="resume-document__section-title mb-1 border-b pb-0.5 text-xs font-bold uppercase tracking-widest"
-        style={{ color: accentColor, "border-color": "#ccddd4" }}
+        style={{ color: accentColor, "border-color": accentColor }}
       >
         {section.title}
       </h2>
@@ -138,7 +138,7 @@ const ResumeDocument: Component<ResumeDocumentProps> = (props) => {
   const model = () => buildResumeRenderModel(local.resume, local.design);
   const headerClass = () =>
     local.design.template === "modern"
-      ? "resume-document__header mb-4 border-b-2 pb-3"
+      ? "resume-document__header mb-4"
       : local.design.template === "compact-ats"
         ? "resume-document__header mb-2"
         : "resume-document__header mb-6";
@@ -155,12 +155,7 @@ const ResumeDocument: Component<ResumeDocumentProps> = (props) => {
       class={`resume-document resume-document--${local.design.template} ${local.class ?? ""}`.trim()}
       style={{ "--resume-accent": local.design.accentColor }}
     >
-      <div
-        class={headerClass()}
-        style={
-          local.design.template === "modern" ? { "border-color": local.design.accentColor } : {}
-        }
-      >
+      <div class={headerClass()}>
         <h1 class={nameClass()}>{model().header.name || "Your Name"}</h1>
         <Show when={model().header.label}>
           <p class="resume-document__label mt-0.5 text-xs text-gray-500">{model().header.label}</p>

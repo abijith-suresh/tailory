@@ -46,18 +46,15 @@ const design = resolveResumeDesignSettings({ template: "modern" });
     aria-hidden="true"
   >
     <span class="text-ui-sm">Linear · Product designer</span>
-    <span class="font-mono text-ui-xs text-fg-muted">1 page, fits</span>
+    <span class="font-mono text-ui-xs text-fg-muted">Fits on 1 page</span>
   </div>
 
   <div
     class="flex flex-wrap items-center gap-2 rounded-xl px-3 py-2 ring-1 ring-line"
     aria-hidden="true"
   >
-    <span class="flex min-w-0 flex-[1_1_16rem] items-center gap-3 text-body-sm text-fg-muted">
-      <span class="swatch"></span>
-      <span>
-        <b class="font-semibold text-fg">Claude Code</b> reworded 2 bullets and left out 2 · just now
-      </span>
+    <span class="min-w-0 flex-[1_1_16rem] text-body-sm text-fg-muted">
+      <b class="font-semibold text-fg">Claude Code</b> reworded 2 bullets and left out 2
     </span>
     <span class="chip ml-auto ring-1 ring-line-strong">Undo all</span>
     <span class="chip ring-1 ring-line-strong">Keep all</span>
@@ -80,15 +77,6 @@ const design = resolveResumeDesignSettings({ template: "modern" });
 </figure>
 
 <style>
-  .swatch {
-    width: calc(var(--spacing) * 3);
-    height: calc(var(--spacing) * 3);
-    flex: none;
-    border-radius: var(--radius-xs);
-    background: color-mix(in srgb, var(--color-primary) 22%, transparent);
-    box-shadow: -3px 0 0 -1px var(--color-primary);
-  }
-
   .chip {
     border-radius: var(--radius-button-sm);
     padding: var(--spacing) calc(var(--spacing) * 3);
