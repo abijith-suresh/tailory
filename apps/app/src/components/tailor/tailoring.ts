@@ -54,6 +54,22 @@ export function reword(
   ];
 }
 
+/**
+ * The rewordings once the profile, which said `before`, has `saved` for a line. The application no
+ * longer needs words of its own there, unless the person has typed others since.
+ */
+export function savedToProfile(
+  rewordings: readonly Rewording[],
+  itemId: string,
+  field: string,
+  saved: string,
+  before: string
+): Rewording[] {
+  const own = findWording(rewordings, itemId, field);
+  const others = rewordings.filter((r) => r !== own);
+  return reword(others, itemId, field, own?.text ?? before, saved, true);
+}
+
 export const findWording = (rewordings: readonly Rewording[], itemId: string, field: string) =>
   rewordings.find((r) => r.itemId === itemId && r.field === field);
 

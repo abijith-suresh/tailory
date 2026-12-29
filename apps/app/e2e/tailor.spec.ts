@@ -204,6 +204,40 @@ test("Save to profile too puts the new words in the profile", async ({ page }) =
   );
 });
 
+test("words typed while the profile is being saved to stay", async ({ page }) => {
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route(/saveRewordToProfile/, async (route) => {
+    const response = await route.fetch();
+    await held;
+    await route.fulfill({ response });
+  });
+  const senior = await rewordLine(page, "Mentored four", " FIRST.", true);
+  await senior.locator(".tailor-line__reword", { hasText: "FIRST." }).click();
+  const box = page.getByRole("textbox", { name: "Bullet for this application" });
+  await box.press("End");
+  await box.pressSequentially(" SECOND.");
+
+  const profileSave = saved(page, "saveRewordToProfile");
+  answer();
+  await profileSave;
+  // What the answer does shows under the box: the profile has the first words.
+  await expect(senior.locator(".reword__from")).toHaveText(/FIRST\.$/);
+  await expect(box).toHaveValue(/ FIRST\. SECOND\.$/);
+  const save = saved(page);
+  await box.press("Enter");
+  await save;
+
+  await page.reload();
+  await page.getByRole("button", { name: /Senior frontend engineer/ }).click();
+  const line = page.locator(".tailor-line", { hasText: "Mentored four" });
+  await expect(line.locator(".tailor-line__reword")).toHaveText(/ FIRST\. SECOND\.$/);
+  await expect(line.locator(".reword__from")).toHaveText(/ FIRST\.$/);
+  await expect(line.locator(".reword__stale")).toHaveCount(0);
+});
+
 test("the headline and summary reword for this application", async ({ page }) => {
   await openSection(page, "Basics");
   const headline = page.getByRole("textbox", { name: "Headline" });
