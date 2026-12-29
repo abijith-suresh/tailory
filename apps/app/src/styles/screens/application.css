@@ -118,6 +118,11 @@
     font: var(--type-ui);
   }
 
+  .job__fit-result--over {
+    color: var(--color-over);
+    font-weight: var(--weight-bold);
+  }
+
   .posting-link {
     display: flex;
     align-items: center;

@@ -49,10 +49,12 @@ export const undoAll = async (page: Page) => {
 
 /** Opens the first change nobody has looked at, or any. */
 export const review = async (page: Page) => {
-  await toChanges(page);
-  if (await popover(page).isVisible()) return;
-  const start = bar(page).getByRole("button", { name: "Review", exact: true });
-  await start.or(marks(page)).filter({ visible: true }).first().click();
+  await expect(bar(page)).toBeAttached();
+  // A phone's button for the profile's pages opens the first change with them.
+  if (!(await bar(page).isVisible())) await reviewButton(page).click();
+  else if (await popover(page).isVisible()) return;
+  // Review, or once that was pressed the arrow in its place.
+  else await bar(page).locator(".stage-bar__next").click();
   await expect(popover(page)).toBeVisible();
 };
 

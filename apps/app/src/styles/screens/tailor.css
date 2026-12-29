@@ -1,6 +1,18 @@
 /* Tailor (/applications/:id/tailor): the parts of the section editor only Tailor has. */
 
 @layer screens {
+  /* ── What waits for review ────────────────────────────────────────── */
+
+  .tailor-waiting:has(.stage-bar) {
+    padding: var(--space-3) var(--gutter-right) 0 var(--gutter-left);
+  }
+
+  @media (min-width: 64rem) {
+    .tailor-waiting {
+      display: none;
+    }
+  }
+
   /* ── The job description, one click away ──────────────────────────── */
 
   .jd-peek {

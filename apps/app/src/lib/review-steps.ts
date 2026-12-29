@@ -3,7 +3,7 @@
 // everything that has no place on the page, which the bar holds.
 
 import type { ReviewItem } from "../server/review";
-import { sameJson } from "./edits";
+import { EXISTS, sameJson } from "./edits";
 import { downThePage, type MarkPlace } from "./pdf-marks";
 
 /** A change that knows what it is decided together with. */
@@ -19,9 +19,16 @@ export type Step<Item> = {
 /** The step for what isn't on the page. */
 export const OFF_PAGE = "off the page";
 
+/** The step for an application an agent started, which is decided by itself. */
+export const START = "the start";
+
+/** Whether a change is the start of the application: undoing it deletes the application. */
+export const isStart = ({ path }: Pick<Reviewable, "path">) => sameJson(path, EXISTS);
+
 /**
- * The steps through `items` in the order they print, what isn't on the page last. `placeOf` says
- * where a change shows: null for nowhere, and undefined while that isn't known, which leaves it out.
+ * The steps through `items` in the order they print, then what isn't on the page, then the start of
+ * the application. `placeOf` says where a change shows: null for nowhere, and undefined while that
+ * isn't known, which leaves it out.
  */
 export function stepsOf<Item extends Reviewable>(
   items: readonly Item[],
@@ -31,7 +38,7 @@ export function stepsOf<Item extends Reviewable>(
   for (const item of items) {
     const place = placeOf(item);
     if (place === undefined) continue;
-    const key = place ? item.step : OFF_PAGE;
+    const key = place ? item.step : isStart(item) ? START : OFF_PAGE;
     const step = steps.get(key) ?? { key, items: [], places: [] };
     step.items.push(item);
     // A city and its country are the same words on the page.
@@ -47,6 +54,7 @@ export function stepsOf<Item extends Reviewable>(
   const start = ({ places }: Step<Item>) => places[0];
   return all.sort((a, b) => {
     const [one, other] = [start(a), start(b)];
-    return one && other ? downThePage(one, other) : Number(!one) - Number(!other);
+    if (one && other) return downThePage(one, other);
+    return Number(!one) - Number(!other) || Number(a.key === START) - Number(b.key === START);
   });
 }

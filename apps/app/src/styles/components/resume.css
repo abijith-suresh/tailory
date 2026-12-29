@@ -229,6 +229,29 @@
     outline-offset: 2px;
   }
 
+  /* Where the text was that is gone, from its tab across to the other margin, as wide as this one. */
+  .mark-gap {
+    position: absolute;
+    inset-inline: calc(var(--text-left) - 0.75rem) var(--text-left);
+    /* As much as there is between two lines, however large the page is. */
+    height: 0.45%;
+    min-height: 3px;
+    translate: 0 10%;
+    border-block: 1px dashed var(--paper-mark);
+    background: color-mix(in srgb, var(--paper-mark) 14%, transparent);
+    transform-origin: left center;
+    transition:
+      opacity var(--duration-enter) var(--ease-out),
+      scale var(--duration-enter) var(--ease-out);
+  }
+
+  @starting-style {
+    .mark-gap {
+      opacity: 0;
+      scale: 0 1;
+    }
+  }
+
   .mark-cut {
     position: absolute;
     right: calc(100% - var(--text-left) + 0.75rem);

@@ -194,7 +194,7 @@ test("saving the notes doesn't change the change that is open", async ({ page })
   const id = await firstPass(claude, { company: "Spindrift", role: "Engineer" });
   await openApplication(page, id);
   await claude.call("application update", { id, role: "Staff engineer" });
-  const off = page.getByRole("button", { name: "1 not on the page" });
+  const off = bar(page).getByRole("button", { name: "Review", exact: true });
   await expect(off).toBeVisible();
 
   const release = await holdSaves(page);

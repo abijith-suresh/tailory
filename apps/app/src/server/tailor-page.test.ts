@@ -8,6 +8,7 @@ import {
   getProfile,
   listChanges,
   replaceProfile,
+  updateApplication,
 } from "./data";
 import { editApplication } from "./pages";
 import { loadTailor, previewTailor, rewordInProfile, type TailorDraft } from "./tailor-page";
@@ -18,7 +19,13 @@ const profile = (): ResumeSchema => {
   const base = structuredClone(EMPTY_RESUME);
   return {
     ...base,
-    basics: { ...base.basics, name: "Ada Lovelace", label: "Engineer", summary: "Builds things." },
+    basics: {
+      ...base.basics,
+      name: "Ada Lovelace",
+      email: "ada@example.com",
+      label: "Engineer",
+      summary: "Builds things.",
+    },
     work: [
       {
         id: "job",
@@ -58,6 +65,35 @@ describe("the Tailor page's server side", () => {
     expect(state?.application.company).toBe("Northwind");
     expect(state?.profile.work?.[0]?.highlights).toHaveLength(40);
     expect(loadTailor(you, "nope")).toBeNull();
+  });
+
+  it("says what agents changed that waits, and which part of the page each is in", () => {
+    const agent: DataContext = { db: you.db, actor: { kind: "agent", client: "Codex" } };
+    expect(loadTailor(you, applicationId)?.review).toEqual([]);
+    updateApplication(agent, applicationId, {
+      role: "Lead",
+      notes: "Hi",
+      pageTarget: 1,
+      excluded: ["b1", "contact:email", "job"],
+      rewordings: [
+        { itemId: "basics", field: "summary", text: "Builds shops.", baseText: "Builds things." },
+        { itemId: "b2", field: "text", text: "Shipped it.", baseText: "" },
+      ],
+    });
+    const panes = loadTailor(you, applicationId)?.review.map(({ path, pane }) => [
+      path.slice(0, 2).join(" "),
+      pane,
+    ]);
+    expect(panes).toEqual([
+      ["notes", null],
+      ["pageTarget", null],
+      ["role", "job"],
+      ["excluded b1", "work"],
+      ["excluded contact:email", "basics"],
+      ["excluded job", "work"],
+      ["rewordings basics/summary", "summary"],
+      ["rewordings b2/text", "work"],
+    ]);
   });
 
   it("prints the draft as the page has it, without saving it", async () => {

@@ -4,6 +4,7 @@ import {
   carry,
   diff,
   type Edit,
+  EXISTS,
   overlaps,
   type Path,
   sameJson,
@@ -15,7 +16,6 @@ import { type DataContext, DataError, notFound } from "./context";
 import { type ChangeTarget, lastWriterIn, readChange, type Source } from "./log";
 import {
   distinct,
-  EXISTS,
   isClosed,
   latestMade,
   type Pending,
@@ -100,7 +100,10 @@ export type ShownEdit = Pick<WaitingEdit, "path" | "version">;
 export type Reviewed = {
   /** The logged change, which `undoChange` takes back. Null when nothing was left to review. */
   changeId: string | null;
-  /** How many of the shown edits had changed again and still wait, so they were left alone. */
+  /**
+   * How many of the shown edits had changed again and still wait, so they were left alone. Where
+   * undoing would have taken away the application, how many edits wait that nobody had seen.
+   */
   changedSince: number;
   /** Undoing took away the application itself, which an agent had added. */
   removed: boolean;
@@ -112,16 +115,17 @@ const review = (
   ctx: DataContext,
   target: ChangeTarget,
   shown: readonly ShownEdit[],
-  verdict: "keep" | "undo"
+  verdict: "keep" | "undo",
+  seen: readonly ShownEdit[] = shown
 ): Reviewed =>
   transaction(ctx.db, () => {
     const before = readVersion(ctx.db, target);
     if (!before) throw notFound("Application");
     const { current, pending } = before;
     const waiting = waitingIn(before);
-    const found = waiting.filter((edit) =>
-      shown.some((item) => sameJson(item.path, edit.path) && item.version === versionOf(edit))
-    );
+    const isIn = (items: readonly ShownEdit[]) => (edit: Edit) =>
+      items.some((item) => sameJson(item.path, edit.path) && item.version === versionOf(edit));
+    const found = waiting.filter(isIn(shown));
     const left = waiting.filter((edit) => !found.includes(edit));
     const result = {
       changedSince: shown.filter(({ path }) => left.some((edit) => overlaps(edit.path, path)))
@@ -134,6 +138,9 @@ const review = (
 
     const paths = found.flatMap(pathsOf);
     const removed = verdict === "undo" && paths.some((path) => sameJson(path, EXISTS));
+    // Everything in the application would go with it, so only when all of it was on the page.
+    const unseen = removed ? waiting.length - waiting.filter(isIn(seen)).length : 0;
+    if (unseen > 0) return { changeId: null, removed: false, ...result, changedSince: unseen };
     const after =
       verdict === "keep"
         ? { current, pending: { ...pending, accepted: carry(paths, current, pending.accepted) } }
@@ -148,9 +155,16 @@ const review = (
 export const keepEdits = (ctx: DataContext, target: ChangeTarget, shown: readonly ShownEdit[]) =>
   review(ctx, target, shown, "keep");
 
-/** Puts back what the person had accepted before the agents' edits the page showed. */
-export const undoEdits = (ctx: DataContext, target: ChangeTarget, shown: readonly ShownEdit[]) =>
-  review(ctx, target, shown, "undo");
+/**
+ * Puts back what the person had accepted before `shown`, the agents' edits this answers. An
+ * application goes only when the page showed all that waits in it: `seen`, where that is more.
+ */
+export const undoEdits = (
+  ctx: DataContext,
+  target: ChangeTarget,
+  shown: readonly ShownEdit[],
+  seen?: readonly ShownEdit[]
+) => review(ctx, target, shown, "undo", seen);
 
 const acceptedIn = ({ current, pending }: Version) => pending?.accepted ?? current;
 

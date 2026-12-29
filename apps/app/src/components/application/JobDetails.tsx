@@ -36,6 +36,8 @@ type JobDetailsProps = {
   /** Sets or changes the next step, or clears it. */
   onStep: (task: StepTask) => void;
   page: PageResult | null;
+  /** How far it runs over is said here, while the bar over the resume is about something else. */
+  saysOver: boolean;
   onFit: (fit: { pageTarget?: number | null; autoFit?: boolean }) => void;
   /** Saves the notes, over any of those in `seen`. */
   saveNotes: (notes: string, seen: string[]) => Promise<WriteResult<unknown>>;
@@ -222,8 +224,10 @@ export function JobDetails(props: JobDetailsProps) {
               onChange={(event) => props.onFit({ autoFit: event.currentTarget.checked })}
             />
           </div>
-          {/* Over the target, the bar above the resume says so; this says only what fits. */}
-          <p class="job__fit-result">{props.page?.fits ? readout(props.page).text : ""}</p>
+          {/* Otherwise the bar over the resume says how far it runs over. */}
+          <p class={["job__fit-result", { "job__fit-result--over": props.page?.fits === false }]}>
+            {props.page && (props.page.fits || props.saysOver) ? readout(props.page).text : ""}
+          </p>
         </section>
       </Show>
 

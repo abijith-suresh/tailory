@@ -37,7 +37,8 @@ type Shown<Item> = {
 
 /**
  * The agents' marks on one page: changed lines highlighted with a bar in the margin, a bar beside
- * an entry that is new, and a scissors tab where something was left out or removed. Each mark is
+ * an entry that is new, and a scissors tab where something was left out or removed, which draws a
+ * line across the page at the gap while its change is open. Each mark is
  * one button, where it starts; the rest of it opens the same popover on a click or tap. A click in
  * a new entry's text is still the entry's: only the bar beside it is the mark's.
  */
@@ -89,6 +90,12 @@ export function MarkLayer<Item extends Reviewable>(props: {
     });
   });
 
+  /** Where on this page something was that the open change left out or removed. */
+  const gaps = () =>
+    (props.review.open()?.places ?? []).flatMap((place) =>
+      place.kind === "point" && place.page === props.page ? place.top : []
+    );
+
   /** Opens the change a mark is for. Again on one that stands for several opens the next. */
   const openIn = (steps: readonly Step<Item>[]) => {
     const at = steps.findIndex(({ key }) => key === props.review.open()?.key);
@@ -104,6 +111,9 @@ export function MarkLayer<Item extends Reviewable>(props: {
         layer = element;
       }}
     >
+      <For each={gaps()} keyed={false}>
+        {(top) => <span class="mark-gap" aria-hidden="true" style={{ top: pct(top()) }} />}
+      </For>
       {/* Room to tap around each line, under every line's own box so that it never covers one. */}
       <For each={here()} keyed={(mark) => mark.key}>
         {(mark) => (

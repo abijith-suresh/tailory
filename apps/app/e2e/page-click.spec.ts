@@ -259,6 +259,9 @@ test("the keyboard does the same from the list, and the pages add nothing to Tab
 }) => {
   test.skip(isPhone(page), "The resume is beside the editor on wide screens");
   const { id } = (await claude.call("application create", NORTHWIND)) as { id: string };
+  // Kept, as the bar for what waits has a link.
+  await page.goto(`/applications/${id}`);
+  await keepAll(page);
   for (const address of ["/profile", `/applications/${id}/tailor`]) {
     await page.goto(address);
     await expect(canvases(page).first()).toBeVisible();

@@ -5,11 +5,14 @@
 
 import {
   type Application,
+  ENTRY_SECTIONS,
   type FitTrailStep,
   indexProfileItems,
+  listLines,
   normalizeApplication,
   RESUME_SECTION_KEYS,
   type ResumeSchema,
+  SUMMARY_KEY,
   sameText,
   tidyWording,
   writeProfileText,
@@ -38,14 +41,47 @@ import {
   wordingInput,
 } from "./pages";
 import { applicationFitTrail, printApplicationPreview, type TailoredPreview } from "./render";
+import { entriesOf, movedSection } from "./resume-words";
+import { type ReviewItem, reviewApplication } from "./review";
 
 type ReadContext = Pick<DataContext, "db">;
+
+/** An agent's change that waits, and the part of Tailor it is in. Null for one in none of them. */
+export type TailorChange = ReviewItem & { pane: string | null };
 
 /** Everything the Tailor page starts from. */
 export type TailorState = {
   application: ApplicationRecord;
   /** The profile the application takes its entries and wording from. */
   profile: ResumeSchema;
+  /** What agents changed that waits. Tailor says so; it is answered on the application's page. */
+  review: TailorChange[];
+};
+
+const JOB_FIELDS: ReadonlySet<string> = new Set([
+  "company",
+  "role",
+  "postingUrl",
+  "jobDescription",
+]);
+
+const paneOf = (item: ReviewItem, profile: ResumeSchema): string | null => {
+  const [key = "", id = ""] = item.path;
+  if (JOB_FIELDS.has(key)) return "job";
+  if (key === "sectionOrder") return movedSection(item) ?? null;
+  const itemId = item.wording?.itemId ?? (key === "excluded" ? id : null);
+  if (itemId === null) return null;
+  if (itemId === SUMMARY_KEY || item.wording?.field === "summary") return "summary";
+  const section = ENTRY_SECTIONS.find((name) =>
+    entriesOf(profile, name).some(
+      (entry) =>
+        entry.id === itemId ||
+        entry.highlights?.some((line) => line.id === itemId) ||
+        listLines(name, entry).some((line) => line.id === itemId)
+    )
+  );
+  // The contact details and the headline.
+  return section ?? "basics";
 };
 
 /** The application and the profile, or null when the user has no application `id`. */
@@ -58,7 +94,11 @@ export const loadTailor = (ctx: ReadContext, id: string): TailorState | null => 
     throw error;
   }
   const { resume } = getProfile(ctx);
-  return { application, profile: resume };
+  const review = reviewApplication(ctx, id).map((item) => ({
+    ...item,
+    pane: paneOf(item, resume),
+  }));
+  return { application, profile: resume, review };
 };
 
 /** What the page has of the application's tailoring, saved or not. */

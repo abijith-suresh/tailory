@@ -616,6 +616,34 @@ describe("the data layer", () => {
       });
     });
 
+    it("doesn't take away an application with something in it that nobody had seen", () => {
+      const { id } = createApplication(claude(), { company: "Stripe", role: "Engineer" });
+      const one = { kind: "application", id } as const;
+      updateApplication(claude(), id, { pageTarget: 1 });
+      const seen = listWaiting(you.db, one);
+      const start = seen.filter(({ path }) => path[0] === "id");
+      expect(seen).toHaveLength(2);
+
+      // A newer version of one the page showed, or one more than it did.
+      for (const more of [{ pageTarget: 2 }, { pageTarget: 1, notes: "Ask for Maria" }]) {
+        updateApplication(claude(), id, more);
+        for (const shown of [start, seen]) {
+          expect(undoEdits(you, one, shown, seen)).toMatchObject({
+            changeId: null,
+            changedSince: 1,
+            removed: false,
+          });
+        }
+        expect(getApplication(you, id)).toMatchObject(more);
+      }
+
+      // The start alone, with all that waits in view.
+      const now = listWaiting(you.db, one);
+      expect(undoEdits(you, one, start)).toMatchObject({ removed: false, changedSince: 2 });
+      expect(undoEdits(you, one, start, now)).toMatchObject({ removed: true, changedSince: 0 });
+      expect(listApplications(you)).toEqual([]);
+    });
+
     it("keeps the job of an application an agent added once the person moves it", () => {
       const { id } = createApplication(claude(), {
         company: "Stripe",

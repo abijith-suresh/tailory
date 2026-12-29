@@ -24,6 +24,7 @@ import { createEditQueue } from "../../lib/edit-queue";
 import { sameJson } from "../../lib/edits";
 import { stopped, wrote } from "../../lib/live";
 import { play, prefersReducedMotion } from "../../lib/motion";
+import { askReview } from "../../lib/place";
 import { plural } from "../../lib/review";
 import { moveSection } from "../../lib/section-order";
 import { createSeen } from "../../lib/seen";
@@ -32,10 +33,10 @@ import { keepUnsaved } from "../../lib/unsaved";
 import { changeApplication, getDownloadUrl } from "../../server/functions";
 import type { ApplicationEditInput, WriteResult } from "../../server/pages";
 import { previewTailored, saveRewordToProfile } from "../../server/tailor-functions";
-import type { TailorPreview, TailorState } from "../../server/tailor-page";
+import type { TailorChange, TailorPreview, TailorState } from "../../server/tailor-page";
 import { SentNote } from "../application/SentNote";
 import { Bar } from "../Bar";
-import { Button } from "../Button";
+import { Button, LinkButton } from "../Button";
 import { ConflictDialog, createConflict } from "../ConflictDialog";
 import { goTo } from "../editor/go-to";
 import { type EditorSection, SectionEditor, SectionMenu } from "../editor/SectionEditor";
@@ -45,6 +46,7 @@ import { createDrawing } from "../resume/drawing";
 import type { Part } from "../resume/print-map";
 import type { Cut } from "../resume/Resume";
 import { ResumePane } from "../resume/ResumePane";
+import { WhatWaits } from "../review/WhatWaits";
 import { Segmented } from "../Segmented";
 import { Switch } from "../Switch";
 import { countdown, fitsReadout, fitsText, overReadout, previewButtonText, readout } from "./fit";
@@ -374,16 +376,21 @@ export function TailorEditor(props: { state: TailorState }) {
     tailoring.sectionOrder.filter((key) => hasContent(profile, key) || key === current())
   );
 
+  /** What agents changed that waits. It is answered on the application's page. */
+  const waiting = () => props.state.review;
+  const changed = (key: string) => waiting().some(({ pane }) => pane === key);
+
   const sections = createMemo((): EditorSection[] => [
-    { key: "job", label: "Job", fixed: true },
+    { key: "job", label: "Job", changed: changed("job"), fixed: true },
     ...(sent()
       ? []
       : [
-          { key: "basics", label: "Basics", fixed: true },
+          { key: "basics", label: "Basics", changed: changed("basics"), fixed: true },
           ...order().map((key) => ({
             key,
             label: sectionSpec(key)?.title ?? "Summary",
             note: leftOutNote(profile, tailoring.excluded, key),
+            changed: changed(key),
           })),
         ]),
   ]);
@@ -694,6 +701,7 @@ export function TailorEditor(props: { state: TailorState }) {
                 <span class="tailor-download__label">Download PDF</span>
               </Button>
             }
+            over={<WaitingBar id={id} items={waiting()} />}
             controls={
               <Show when={!sent()} fallback={<SentNote at={props.state.application.appliedAt} />}>
                 <div class="fit-bar">
@@ -729,7 +737,7 @@ export function TailorEditor(props: { state: TailorState }) {
                   <Show when={canFit()}>
                     <Button
                       size="small"
-                      variant="primary"
+                      variant={waiting().length > 0 ? "secondary" : "primary"}
                       class="fit-bar__fit"
                       onClick={(event) => {
                         // The button goes once it fits; focus moves to the switch it turned on.
@@ -750,6 +758,10 @@ export function TailorEditor(props: { state: TailorState }) {
           />
         }
       >
+        {/* On a smaller screen the resume, with the bar over it, is behind a button. */}
+        <div class="tailor-waiting">
+          <WaitingBar id={id} items={waiting()} />
+        </div>
         <Show when={current() === "job"}>
           <JobPane tailoring={tailoring} errors={jobErrors()} onChange={changeJob} />
         </Show>
@@ -782,5 +794,31 @@ export function TailorEditor(props: { state: TailorState }) {
       </SectionEditor>
       <ConflictDialog conflict={conflict} onSettle={settle} />
     </>
+  );
+}
+
+/** What waits for the person, and the way to where they answer it. */
+function WaitingBar(props: { id: string; items: readonly TailorChange[] }) {
+  return (
+    <Show when={props.items.length > 0}>
+      <div class="stage-bar stage-bar--link" role="group" aria-label="Changes to review">
+        <div class="stage-bar__row">
+          <WhatWaits items={props.items} />
+          <div class="stage-bar__answers">
+            <LinkButton
+              size="small"
+              variant="primary"
+              href={`/applications/${props.id}`}
+              onClick={({ ctrlKey, metaKey, shiftKey }) => {
+                // Opened in another tab, that one doesn't know.
+                if (!ctrlKey && !metaKey && !shiftKey) askReview(props.id);
+              }}
+            >
+              Review
+            </LinkButton>
+          </div>
+        </div>
+      </div>
+    </Show>
   );
 }
