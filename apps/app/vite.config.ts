@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import solid from "@solidjs/vite-plugin";
 import { defineConfig, type Plugin } from "vite";
+
+import { dataIn } from "./src/testing/data-home";
 
 const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as {
   version: string;
@@ -42,9 +45,12 @@ const serverEntry = (): Plugin => ({
 });
 
 export default defineConfig(({ command }) => {
-  // `npm run dev` keeps its database in apps/app/.data/tailory, away from the user's data folder.
-  if (command === "serve")
-    process.env.XDG_DATA_HOME ??= fileURLToPath(new URL("./.data", import.meta.url));
+  // `npm run dev` keeps its data in apps/app/.data, or in TAILORY_DEV_HOME, and never in the
+  // person's own data folder, whatever XDG_DATA_HOME says.
+  if (command === "serve") {
+    const own = fileURLToPath(new URL("./.data", import.meta.url));
+    Object.assign(process.env, dataIn(resolve(process.env.TAILORY_DEV_HOME ?? own)));
+  }
   return {
     define: {
       __TAILORY_VERSION__: JSON.stringify(pkg.version),

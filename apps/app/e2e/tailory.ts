@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
+import { dataIn } from "../src/testing/data-home";
 import { type Agent, runCommand } from "./agent";
 import { test as base, expect, type Page } from "./test";
 
@@ -40,8 +40,8 @@ export const test = base.extend<{ tailory: Tailory; newerBuild: string }>({
   tailory: async ({}, use) => {
     const home = mkdtempSync(join(tmpdir(), "tailory-e2e-own-"));
     // The commands a test runs go to this one; see runCommand.
-    const shared = process.env.XDG_DATA_HOME;
-    process.env.XDG_DATA_HOME = home;
+    const shared = process.env.TAILORY_E2E_DATA_HOME;
+    process.env.TAILORY_E2E_DATA_HOME = home;
     let running: ChildProcess | undefined;
     const tailory: Tailory = {
       url: "",
@@ -58,6 +58,7 @@ export const test = base.extend<{ tailory: Tailory; newerBuild: string }>({
           [join(dist, "cli.js"), "server", "run", "--port", port],
           {
             stdio: ["ignore", "pipe", "inherit"],
+            env: { ...process.env, ...dataIn(home) },
           }
         );
         running = server;
@@ -75,7 +76,7 @@ export const test = base.extend<{ tailory: Tailory; newerBuild: string }>({
     await tailory.start();
     await use(tailory);
     await tailory.stop();
-    process.env.XDG_DATA_HOME = shared;
+    process.env.TAILORY_E2E_DATA_HOME = shared;
     rmSync(home, { recursive: true, force: true });
   },
   baseURL: ({ tailory }, use) => use(tailory.url),
