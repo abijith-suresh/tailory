@@ -186,7 +186,13 @@ export async function fitProfileResult(
   const autoFit = options.autoFit ?? false;
   const { resume } = resolveApplication(profile, { excluded: [], rewordings: [] });
   const fit = await fitResume(
-    { resume, template, pageTarget: options.pageTarget ?? null, autoFit },
+    {
+      resume,
+      template,
+      sectionOrder: profileSectionOrder(profile),
+      pageTarget: options.pageTarget ?? null,
+      autoFit,
+    },
     measurePages
   );
   return { resume, template, page: pageResult(fit, autoFit), fit };
