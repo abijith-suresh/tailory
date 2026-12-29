@@ -358,12 +358,12 @@ test("fitting lands on a green seam, without counting, and reports what's over",
   await tighten.check();
   await expect(readout(page)).toHaveText("Fits on 2 pages");
   await expect(page.locator(".seam")).toBeInViewport();
-  await expect(page.locator(".toast")).toContainText("Fits on 2 pages");
+  await expect(page.locator(".toast:not([data-leaving])")).toContainText("Fits on 2 pages");
   const said = await page.evaluate(() => (window as unknown as { said: string[] }).said);
   expect([...new Set(said)]).toEqual(["Fits on 2 pages"]);
 
   // Undo turns tightening off again.
-  await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
+  await page.locator(".toast:not([data-leaving])").getByRole("button", { name: "Undo" }).click();
   await expect(tighten).not.toBeChecked();
   await expect(readout(page)).toHaveText(/over 2 pages$/);
 
