@@ -3,7 +3,7 @@ import { createEffect, createMemo, createSignal } from "solid-js";
 import { textField } from "../../lib/focus";
 import type { MarkPlace } from "../../lib/pdf-marks";
 import { plural, possessive, reviewers } from "../../lib/review";
-import { type Reviewable, type Step, stepsOf } from "../../lib/review-steps";
+import { isStart, type Reviewable, START, type Step, stepsOf } from "../../lib/review-steps";
 import { toast } from "../../lib/toast";
 import type { ChangeTarget } from "../../server/data";
 import type { WriteResult } from "../../server/pages";
@@ -106,6 +106,9 @@ export function createReview<Item extends Reviewable>(page: Page<Item>) {
   /** Whether every change has its step, which takes the pages to be drawn. */
   const known = () => steps().reduce((sum, step) => sum + step.items.length, 0) === items().length;
 
+  /** What Undo all undoes. */
+  const undoable = createMemo(() => items().filter((item) => !isStart(item)));
+
   const stepWith = (keys: readonly string[]) =>
     steps().findIndex((step) => step.items.some(({ key }) => keys.includes(key)));
 
@@ -151,12 +154,15 @@ export function createReview<Item extends Reviewable>(page: Page<Item>) {
     }
   );
 
-  /** Goes on from an answer to `chosen`: to the step after it now, or once that is drawn. */
-  const goOnFrom = (chosen: readonly Item[]) => {
+  /**
+   * Goes on from an answer to `chosen`: to the step after it now, or once that is drawn. An Undo
+   * doesn't go on to the start, where the button in its place deletes the application.
+   */
+  const goOnFrom = (chosen: readonly Item[], verdict: "keep" | "undo" = "keep") => {
     const at = stepWith(keysOf(chosen));
     const others = chosen.length < items().length;
-    const after = steps()[(at + 1) % steps().length];
-    const next = others && after !== steps()[at] ? after : undefined;
+    const rest = [...steps().slice(at + 1), ...steps().slice(0, Math.max(at, 0))];
+    const next = others ? rest.find(({ key }) => verdict === "keep" || key !== START) : undefined;
     const later = others && !next && !known();
     return () => {
       show(next);
@@ -167,21 +173,23 @@ export function createReview<Item extends Reviewable>(page: Page<Item>) {
   const answer = async (verdict: "keep" | "undo", chosen: readonly Item[], bar = false) => {
     if (bar) focus.fromBar();
     const asked = opened();
+    const seenHere = items().map(({ path, version }) => ({ path, version }));
     const every = chosen.length === items().length;
-    const goOn = goOnFrom(chosen);
+    const deletes = verdict === "undo" && chosen.some(isStart);
+    const goOn = goOnFrom(chosen, verdict);
     const whole = bar || open()?.items.length === chosen.length;
     const many = bar || chosen.length > 1;
     setSettling(new Set(keysOf(chosen)));
-    if (bar) show(undefined);
+    if (bar || deletes) show(undefined);
     else if (whole) {
       goOn();
       setMoving(true);
     }
-    const send = verdict === "keep" ? keepChanges : undoChanges;
     const shown = chosen.map(({ path, version }) => ({ path, version }));
     const target = page.target();
     const done = await page.run(
-      () => send(target, shown),
+      () =>
+        verdict === "keep" ? keepChanges(target, shown) : undoChanges(target, shown, seenHere),
       ({ removed }) => (removed ? "/" : null)
     );
     if (!done) {
@@ -193,7 +201,7 @@ export function createReview<Item extends Reviewable>(page: Page<Item>) {
     const one = verdict === "keep" ? "Kept" : "Undone";
     const all = `${verdict === "keep" ? "Kept" : "Undid"} ${every ? `${possessive(reviewers(chosen))} changes` : plural(chosen.length, "change")}`;
     const said = [
-      ...(changeId ? [many ? all : one] : []),
+      ...(changeId ? [removed ? "Application deleted" : many ? all : one] : []),
       ...(changedSince > 0
         ? [`${many ? "Some" : "It"} changed again since you opened this page`]
         : []),
@@ -206,7 +214,7 @@ export function createReview<Item extends Reviewable>(page: Page<Item>) {
       leaves: removed,
       action: changeId
         ? {
-            label: verdict === "keep" ? "Undo" : "Redo",
+            label: verdict === "keep" || removed ? "Undo" : "Redo",
             run: () =>
               void page.run(
                 () => undoLoggedChange(changeId),
@@ -225,6 +233,7 @@ export function createReview<Item extends Reviewable>(page: Page<Item>) {
     open,
     shows,
     focus,
+    undoable,
     known: createMemo(known),
     /** Where the review is among the steps, from 0, or -1 when that step is gone. */
     at: createMemo(() => stepWith(opened() ?? last())),
@@ -236,6 +245,11 @@ export function createReview<Item extends Reviewable>(page: Page<Item>) {
     start() {
       if (known()) show(first());
       else setStarting(true);
+    },
+    /** Opens the step it was on again, after a click beside it closed it. */
+    reopen() {
+      const step = steps()[stepWith(last())];
+      if (step) show(step);
     },
     /** Goes to the step after this one, or before it, and round from the last to the first. */
     go(by: 1 | -1) {
@@ -254,7 +268,8 @@ export function createReview<Item extends Reviewable>(page: Page<Item>) {
     keep: (chosen: readonly Item[]) => answer("keep", chosen),
     undo: (chosen: readonly Item[]) => answer("undo", chosen),
     keepAll: () => answer("keep", items(), true),
-    undoAll: () => answer("undo", items(), true),
+    /** The application an agent started stays: deleting it is an answer of its own. */
+    undoAll: () => answer("undo", undoable(), true),
   };
 }
 

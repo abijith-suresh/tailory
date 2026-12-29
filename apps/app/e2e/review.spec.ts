@@ -445,16 +445,53 @@ test("undoing what application create did", async ({ page }) => {
   const { id } = made as { id: string };
   await openApplication(page, id);
   await expect(bar(page)).toContainText("added this application");
-  const before = await application(id);
+  await claude("application update", { id, notes: "Ask about the team." });
+  await expect(bar(page)).toContainText("added this application and changed the notes");
+  // Undo all takes back what was done to it, and leaves whether it stays at all as its own answer.
   await undoAll(page);
+  await holdToast(page, "Undid 1 change");
+  await expect(bar(page)).toContainText(/^Claude Code added this application/);
+  await expect(bar(page).getByRole("button", { name: /^Undo/ })).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(id));
+  const before = await application(id);
+
+  await review(page);
+  await expect(popover(page).getByRole("button", { name: /^Undo/ })).toHaveCount(0);
+  await popover(page).getByRole("button", { name: "Delete application" }).click();
   await expect(page).toHaveURL(/\/$/);
-  await holdToast(page, "Undid Claude Code’s changes");
+  await holdToast(page, "Application deleted");
   await expect(claude("application get", { id })).rejects.toThrow("not found");
 
-  await toast(page).getByRole("button", { name: "Redo" }).click();
+  await toast(page).getByRole("button", { name: "Undo" }).click();
   await expect(page).toHaveURL(new RegExp(id));
   await expect(bar(page)).toContainText("added this application");
   expect(await application(id)).toEqual(before);
+});
+
+test("an application isn't deleted with a change in it that the page didn't show", async ({
+  page,
+}) => {
+  const { id } = (await claude("application create", CREATE_INPUT)) as { id: string };
+  await openApplication(page, id);
+  await missUpdates(page);
+  await claude("application update", { id, notes: "Ask for Maria." });
+
+  await review(page);
+  const remove = popover(page).getByRole("button", { name: "Delete application" });
+  await remove.click();
+  await expect(toast(page)).toContainText("It changed again since you opened this page");
+  // The page now shows it, to choose again.
+  await expect(bar(page)).toContainText("added this application and changed the notes");
+  await expect(page.getByRole("textbox", { name: "Notes" })).toHaveValue("Ask for Maria.");
+  await expect(page).toHaveURL(new RegExp(id));
+
+  const next = bar(page).getByRole("button", { name: "Next change" });
+  await next.click();
+  await expect(popover(page)).toContainText("Ask for Maria.");
+  await next.click();
+  await remove.click();
+  await expect(toast(page)).toContainText("Application deleted");
+  await expect(claude("application get", { id })).rejects.toThrow("not found");
 });
 
 test("keeps only what the page showed, and Keep can be undone", async ({ page }) => {
@@ -490,7 +527,7 @@ test("the board says an application waits only while its page has something to r
   await expect(waiting).toContainText("Changes from 2 agents");
   await openApplication(page, id);
   await expect(bar(page)).toContainText(/^Claude Code and Codex /);
-  await expect(marks(page)).toHaveText(["2 not on the page"]);
+  await expect(marks(page)).toHaveCount(0);
   await review(page);
   await expect(popover(page).getByRole("listitem")).toContainText([
     "Added the notes",
@@ -556,16 +593,15 @@ test("the popover opens where its change will be, and doesn't travel with the pa
   await expect(popover(page)).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
   await expect(marks(page)).toBeInViewport({ ratio: 0.9 });
-  await page.waitForFunction(
-    () =>
-      new Promise((done) => {
-        const { scrollY } = window;
-        setTimeout(() => done(window.scrollY === scrollY), 150);
-      })
-  );
-  // A pixel, for where the page can stop between two.
-  const all = (await tops()).map(Number.parseFloat);
-  expect(Math.max(...all) - Math.min(...all)).toBeLessThanOrEqual(1);
+  // Until it has stopped. `waitForFunction` would take the promise itself for a yes.
+  const stands = () =>
+    page.evaluate(async () => {
+      const { scrollY } = window;
+      await new Promise((done) => setTimeout(done, 150));
+      return window.scrollY === scrollY;
+    });
+  await expect.poll(stands).toBe(true);
+  expect(await tops()).toHaveLength(1);
 });
 
 test("the popover stays where it is while an answer draws the page again", async ({ page }) => {
@@ -620,7 +656,9 @@ test("marks at one spot share a tab, and every mark is in reach", async ({ page 
   await expect(bar(page)).toContainText(
     "Claude Code changed the page target, reworded 3 bullets and left out 3"
   );
-  await expect(bar(page).getByRole("button", { name: "1 not on the page" })).toBeVisible();
+  await expect(
+    bar(page).getByRole("button", { name: "See 1 change not on the page" })
+  ).toBeVisible();
   const count = await marks(page).count();
   // The cuts are apart or joined, never on top of one another.
   expect(count).toBeGreaterThanOrEqual(5);
@@ -641,7 +679,9 @@ test("marks at one spot share a tab, and every mark is in reach", async ({ page 
     expect(hit, await mark.getAttribute("aria-label").then(String)).toBe(true);
     await mark.click();
     await expect(popover(page)).toBeVisible();
-    for (const text of await popover(page).locator(".change-pop__was").allInnerTexts()) {
+    for (const text of await popover(page)
+      .locator(".change-pop__was", { hasNotText: /^Now/ })
+      .allInnerTexts()) {
       titles.add(text);
     }
     await page.keyboard.press("Escape");
@@ -709,7 +749,7 @@ const openSection = async (page: Page, section: string) => {
 
 test("writing in an agent's new entry keeps those words, and the rest still waits", async ({
   page,
-}) => {
+}, info) => {
   await openKeptProfile(page);
   await claude("profile update", {
     add: [
@@ -736,9 +776,12 @@ test("writing in an agent's new entry keeps those words, and the rest still wait
   await review(page);
   const changes = popover(page).getByRole("listitem");
   await expect(changes).toContainText(["Added the name", "Added this bullet", "Added the link"]);
-  // Enter held down opens it, and answers nothing.
+  // Escape goes back to what opened it. Enter held down opens it, and answers nothing.
   await page.keyboard.press("Escape");
-  await expect(marks(page)).toBeFocused();
+  const opener = bar(page).getByRole("button", { name: "Review", exact: true });
+  // A phone's pages opened with it, so there it goes to them.
+  if (!info.project.use.isMobile) await expect(opener).toBeFocused();
+  await marks(page).focus();
   for (let i = 0; i < 6; i++) await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
   await expect(popover(page)).toBeFocused();
@@ -777,7 +820,7 @@ test("writing in an agent's new application keeps that, and the rest still waits
   const { id } = made as { id: string };
   await openApplication(page, id);
   await page.getByRole("textbox", { name: "Notes" }).fill("Met them in May");
-  await expect(marks(page)).toHaveText(["4 not on the page"]);
+  await expect(bar(page)).not.toContainText("added this application");
   await openApplication(page, id);
   await review(page);
   await expect(popover(page).getByRole("listitem")).toContainText([

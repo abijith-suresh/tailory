@@ -8,7 +8,7 @@ import {
   type ResumeSchema,
 } from "@tailory/core";
 
-import { carry, diff, overlaps, type Path, sameJson, type Tree } from "../../lib/edits";
+import { carry, diff, EXISTS, overlaps, type Path, sameJson, type Tree } from "../../lib/edits";
 import type { Db } from "../db";
 import { type DataContext, DataError } from "./context";
 import { type ChangeTarget, recordChange } from "./log";
@@ -294,9 +294,6 @@ const normalize = (db: Db, target: ChangeTarget, tree: Tree): Tree =>
   target.kind === "profile"
     ? normalizeProfile(tree)
     : applicationTree(toApplication(tree, readProfile(db).resume));
-
-/** An application's own id is an edit like any other: accepting it accepts the application. */
-export const EXISTS = ["id"] as const;
 
 /**
  * What an application an agent adds starts with that the agent chose, as if it hadn't. The company

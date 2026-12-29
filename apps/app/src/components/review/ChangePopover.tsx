@@ -9,10 +9,10 @@ import {
 } from "solid-js";
 
 import { timeAgo } from "../../lib/applications";
-import { focusIsAdrift, scrollerOf } from "../../lib/focus";
+import { focusIsAdrift, isSecondClick, scrollerOf } from "../../lib/focus";
 import { prefersReducedMotion } from "../../lib/motion";
 import { latestOf, listWords, reviewers, sentence } from "../../lib/review";
-import { OFF_PAGE, type Reviewable } from "../../lib/review-steps";
+import { OFF_PAGE, type Reviewable, START } from "../../lib/review-steps";
 import type { ReviewItem } from "../../server/review";
 import { Button } from "../Button";
 import { Icon } from "../Icon";
@@ -22,8 +22,8 @@ const GAP = 8;
 const EDGE = 8;
 /** What it leaves at the end of the window, for the toast that can take the last answer back. */
 const TOAST = 72;
-/** The least it is squeezed to before it covers what it is about. */
-const LEAST = 200;
+/** The least it is squeezed to before it covers what it is about, in the size of the text. */
+const LEAST = 12.5;
 /** How far inside the view a change has to be to count as seen, in pixels. */
 const CLEAR = 16;
 
@@ -32,7 +32,8 @@ export type LineEdit = NonNullable<ReviewItem["wording"]> & { text: string; seen
 
 /**
  * Where the review bar ends, once the page has scrolled `further`: what is under it can't be seen,
- * and it is never covered. It goes up with the page until it sticks.
+ * and it is never covered. It goes up with the page until it sticks. In a short window it goes on up,
+ * and this is where what stays over the page ends.
  */
 const barEnd = (further = 0) => {
   const bar = document.querySelector(".stage-bar");
@@ -40,7 +41,9 @@ const barEnd = (further = 0) => {
   if (!bar || !sticks) return 0;
   const scroller = scrollerOf(sticks);
   const edge = scroller === document.documentElement ? 0 : scroller.getBoundingClientRect().top;
-  const stuck = edge + (Number.parseFloat(getComputedStyle(sticks).top) || 0);
+  const { position, top } = getComputedStyle(sticks);
+  const stuck = edge + (Number.parseFloat(top) || 0);
+  if (position === "static") return stuck;
   const up = Math.min(further, Math.max(0, sticks.getBoundingClientRect().top - stuck));
   return bar.getBoundingClientRect().bottom - Math.max(0, up);
 };
@@ -94,10 +97,29 @@ export function ChangePopover<Item extends Reviewable>(props: {
   /** The only change in it. */
   const only = () => (items().length === 1 ? items()[0] : undefined);
   const all = () => (only() ? "" : ` all ${items().length}`);
+  /** Undoing the start deletes the application: its button says so, and no key does it. */
+  const starts = () => shown()?.key === START;
+
+  /** Where it fits next to the page, or null for a window with no room there. */
+  const beside = (anchor: Element) => {
+    const sheet = anchor.closest(".sheet")?.getBoundingClientRect();
+    if (!element || !sheet) return null;
+    const width = element.offsetWidth;
+    if (sheet.right + GAP + width + EDGE <= window.innerWidth) return sheet.right + GAP;
+    return sheet.left - GAP - width >= EDGE ? sheet.left - GAP - width : null;
+  };
+  /** The room over and under `box`, below what stays over the page. */
+  const roomBy = (box: DOMRect, ceiling: number) => {
+    const end = window.innerHeight - TOAST;
+    return {
+      over: Math.min(box.top, end) - GAP - ceiling,
+      under: end - GAP - Math.max(box.bottom, ceiling),
+    };
+  };
 
   const place = () => {
     const open = props.review.open();
-    const anchor = open && props.review.focus.markOf(open.items);
+    const anchor = open && props.review.focus.markOf(open);
     if (!element || !anchor || pinned) return;
     const { innerWidth, innerHeight } = window;
     const width = element.offsetWidth;
@@ -105,16 +127,15 @@ export function ChangePopover<Item extends Reviewable>(props: {
     tallest = Math.max(tallest, element.offsetHeight);
     const ceiling = Math.max(EDGE, barEnd(further()) + GAP);
     const box = boxOf(anchor);
-    const sheet = anchor.closest(".sheet")?.getBoundingClientRect();
-    let left = box.left;
+    const side = beside(anchor);
+    let left = side ?? box.left;
     let top = box.top;
-    if (sheet && sheet.right + GAP + width + EDGE <= innerWidth) left = sheet.right + GAP;
-    else if (sheet && sheet.left - GAP - width >= EDGE) left = sheet.left - GAP - width;
-    else {
-      const over = Math.min(box.top, innerHeight - TOAST) - GAP - ceiling;
-      const under = innerHeight - TOAST - GAP - Math.max(box.bottom, ceiling);
+    if (side === null) {
+      const { over, under } = roomBy(box, ceiling);
       const above = tallest > under && over > under;
-      const height = Math.min(tallest, Math.max(over, under, LEAST));
+      const text = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const least = Math.min(LEAST * text, innerHeight - TOAST - ceiling);
+      const height = Math.min(tallest, Math.max(over, under, least));
       top = above ? box.top - GAP - height : box.bottom + GAP;
       element.style.maxHeight = `${height}px`;
     }
@@ -125,10 +146,13 @@ export function ChangePopover<Item extends Reviewable>(props: {
     element.style.top = `${top}px`;
   };
 
-  /** Scrolls the page to the open change where it is out of view. */
-  const reveal = () => {
+  /**
+   * Scrolls the page to the open change where it is out of view, or where there is too little room
+   * over and under it to show what changed: then it goes up to the bar.
+   */
+  const reveal = (opening: boolean) => {
     const open = props.review.open();
-    const anchor = open && props.review.focus.markOf(open.items);
+    const anchor = open && props.review.focus.markOf(open);
     if (!anchor || pinned || anchor.closest(".stage-bar")) return;
     const scroller = scrollerOf(anchor);
     const page = scroller === document.documentElement;
@@ -138,10 +162,19 @@ export function ChangePopover<Item extends Reviewable>(props: {
     const room = bottom - top - CLEAR * 2;
     // The start of one that is taller than the view is enough.
     const end = Math.min(box.bottom, box.top + room);
-    if (box.top >= top + CLEAR && end <= bottom - CLEAR) return;
-    const by = box.top - top - Math.max(CLEAR, (room - Math.min(box.height, room)) / 3);
+    const seen = box.top >= top + CLEAR && end <= bottom - CLEAR;
+    let by = seen ? 0 : box.top - top - Math.max(CLEAR, (room - Math.min(box.height, room)) / 3);
+    if (element && opening && beside(anchor) === null) {
+      box.y -= by;
+      element.style.maxHeight = "";
+      const { over, under } = roomBy(box, Math.max(EDGE, barEnd(further() + by) + GAP));
+      if (Math.max(over, under) < element.offsetHeight)
+        by += box.top - barEnd(Number.POSITIVE_INFINITY) - CLEAR;
+    }
+    if (by === 0) return;
     const furthest = scroller.scrollHeight - scroller.clientHeight;
-    const to = Math.max(0, Math.min((going?.top ?? scroller.scrollTop) + by, furthest));
+    // A whole pixel, as the page stops on one: between two, what is placed by this would then move.
+    const to = Math.round(Math.max(0, Math.min((going?.top ?? scroller.scrollTop) + by, furthest)));
     going = Math.abs(to - scroller.scrollTop) < 1 ? null : { scroller, top: to };
     scroller.scrollTo({
       top: to,
@@ -179,13 +212,13 @@ export function ChangePopover<Item extends Reviewable>(props: {
         next = 0;
         pinned = false;
         setDraft(null);
-        const anchor = props.review.focus.markOf(open.items);
+        const anchor = props.review.focus.markOf(open);
         if (anchor) props.review.focus.from(anchor);
       } else if (gone >= 0) {
         next = gone;
         pinned = true;
       }
-      if (opening || steps !== before?.steps) reveal();
+      if (opening || steps !== before?.steps) reveal(opening);
       place();
       // Its buttons can't take focus while an answer is on its way.
       if (!opening && (busy || !focusIsAdrift())) return;
@@ -205,7 +238,7 @@ export function ChangePopover<Item extends Reviewable>(props: {
     // Held down, a key would answer one change after another.
     if (repeat || props.review.busy()) return;
     if (key.toLowerCase() === "k") return () => void props.review.keep(open.items);
-    if (key.toLowerCase() === "u") return () => void props.review.undo(open.items);
+    if (key.toLowerCase() === "u" && !starts()) return () => void props.review.undo(open.items);
   };
 
   if (typeof window !== "undefined") {
@@ -250,7 +283,7 @@ export function ChangePopover<Item extends Reviewable>(props: {
 
   /** An answer by click. The second of a double click would be to a change nobody has read. */
   const answer = (verdict: "keep" | "undo", chosen: readonly Item[]) => (event: MouseEvent) => {
-    if (event.detail > 1) return;
+    if (isSecondClick(event)) return;
     void props.review[verdict](chosen);
   };
 
@@ -370,27 +403,42 @@ export function ChangePopover<Item extends Reviewable>(props: {
                 </Show>
                 <NewFacts facts={item().facts} />
                 <Side label="Before" text={item().before} other={item().after} />
-                {/* The page says it already where it has a mark. */}
+                {/* The page says it already where it has a mark, unless it is too small to read. */}
                 <Side
                   label="Now"
-                  text={shown()?.key === OFF_PAGE ? item().after : null}
+                  text={item().after}
                   other={item().before}
+                  printed={shown()?.key !== OFF_PAGE}
                 />
               </li>
             )}
           </For>
         </ul>
         <div class="change-pop__actions">
-          <Button
-            size="small"
-            class={only() ? "change-pop__undo" : undefined}
-            title="Undo (U)"
-            aria-keyshortcuts="U"
-            disabled={props.review.busy()}
-            onClick={(event) => answer("undo", items())(event)}
+          <Show
+            when={!starts()}
+            fallback={
+              <Button
+                size="small"
+                variant="danger"
+                disabled={props.review.busy()}
+                onClick={(event) => answer("undo", items())(event)}
+              >
+                Delete application
+              </Button>
+            }
           >
-            Undo{all()}
-          </Button>
+            <Button
+              size="small"
+              class={only() ? "change-pop__undo" : undefined}
+              title="Undo (U)"
+              aria-keyshortcuts="U"
+              disabled={props.review.busy()}
+              onClick={(event) => answer("undo", items())(event)}
+            >
+              Undo{all()}
+            </Button>
+          </Show>
           <Show when={props.onEdit && only()?.wording && only()}>
             {(item) => (
               <Button
@@ -439,10 +487,16 @@ function NewFacts(props: { facts: readonly string[] }) {
 }
 
 /** What one side says, under its name when there are two. */
-function Side(props: { label: string; text: string | null; other: string | null }) {
+function Side(props: {
+  label: string;
+  text: string | null;
+  other: string | null;
+  /** The page has it too, which is enough where the page can be read. */
+  printed?: boolean;
+}) {
   return (
     <Show when={props.text}>
-      <div class="change-pop__was">
+      <div class={["change-pop__was", { "change-pop__was--printed": Boolean(props.printed) }]}>
         <Show when={props.other}>
           <span class="change-pop__was-label">{props.label}</span>
         </Show>

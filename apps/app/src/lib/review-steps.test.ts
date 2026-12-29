@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { MarkPlace } from "./pdf-marks";
-import { OFF_PAGE, type Reviewable, stepsOf } from "./review-steps";
+import { OFF_PAGE, type Reviewable, START, stepsOf } from "./review-steps";
 
 const line = (page: number, top: number): MarkPlace => ({
   kind: "line",
@@ -12,7 +12,9 @@ const cut = (page: number, top: number): MarkPlace => ({ kind: "point", page, to
 /** Changes by key, each with its step and where it shows. */
 const steps = (changes: Record<string, [step: string, place: MarkPlace | null | undefined]>) =>
   stepsOf(
-    Object.entries(changes).map(([key, [step]]) => ({ key, step }) as Reviewable),
+    Object.entries(changes).map(
+      ([key, [step]]) => ({ key, step, path: [key] }) as unknown as Reviewable
+    ),
     ({ key }) => changes[key]?.[1]
   );
 const keys = (from: ReturnType<typeof steps>) =>
@@ -32,6 +34,19 @@ describe("the steps through what waits", () => {
       ["c", "gone"],
       ["b", "later"],
       [OFF_PAGE, "photo", "notes"],
+    ]);
+  });
+
+  it("end with the start of the application, by itself", () => {
+    const from = steps({
+      id: ["id", null],
+      notes: ["notes", null],
+      first: ["a", line(0, 0.2)],
+    });
+    expect(keys(from)).toEqual([
+      ["a", "first"],
+      [OFF_PAGE, "notes"],
+      [START, "id"],
     ]);
   });
 

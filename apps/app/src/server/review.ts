@@ -582,14 +582,17 @@ export const reviewApplications = (ctx: ReadContext): Record<string, ReviewItem[
 
 // ── The person's answers ─────────────────────────────────────────────────────────────────────
 
+const shownInput = z.array(
+  z.object({ path: z.array(z.string()).min(1).max(10), version: z.string() })
+);
+
 const answerInput = z.object({
   target: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("profile") }),
     z.object({ kind: z.literal("application"), id: z.string().max(100) }),
   ]),
-  items: z
-    .array(z.object({ path: z.array(z.string()).min(1).max(10), version: z.string() }))
-    .min(1),
+  items: shownInput.min(1),
+  seen: shownInput.optional(),
 });
 
 type Answered = Omit<Reviewed, "yours"> & {
@@ -611,10 +614,10 @@ export const answerReview = (
 ): WriteResult<Answered> => {
   const parsed = answerInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "That change isn't valid." };
-  const { target, items } = parsed.data;
+  const { target, items, seen } = parsed.data;
   try {
-    const answer = verdict === "keep" ? keepEdits : undoEdits;
-    const { yours, ...reviewed } = answer(ctx, target, items);
+    const { yours, ...reviewed } =
+      verdict === "keep" ? keepEdits(ctx, target, items) : undoEdits(ctx, target, items, seen);
     const describe = target.kind === "profile" ? describeProfileEdit : describeApplicationEdit;
     const { resume } = getProfile(ctx);
     const stays = yours.flatMap(

@@ -81,15 +81,25 @@ over the resume:
   new entry, or a section that is new as a whole (`profile-spots.ts`, `application-page.ts`). So an
   agent's first setup of a profile is a step for each section.
 - A changed text is highlighted. A new entry has a bar beside it, and what is gone a tab in the
-  margin where it was. An order is marked on the heading or title of what moved. What never prints,
-  such as the notes, the next step or the page target, is the last step, opened from the bar.
+  margin where it was, with a line across the page at the gap while its change is open. An order is
+  marked on the heading or title of what moved. What never prints, such as the notes, the next step
+  or the page target, is a step after those, opened from the bar.
+- An application an agent started is the last step. Its undo is Delete application, by that button
+  and no key. Undo all leaves it to be answered, and an Undo never goes on to it. With a change in
+  it that the page didn't show, nothing is deleted: the page shows the change, to choose again.
+- The bar says who changed what, whole at every width, then has the answers. Once the review has
+  begun the arrows are where Review was, and nothing else moves. The second click of a double click
+  answers nothing.
 - "Looked at" means its change was opened since the page was, in the version it has now. Until one
   was, Review is the main button. Once all were, Keep all is.
+- On a phone a change shows its new words too, as the page is too small to read there.
 - While a change is open, ↑ and ↓ step, K keeps and U undoes, except in a field. Each answer goes on
   to the next step. What arrives meanwhile isn't part of it.
 - A "new fact" is a number, date, name, employer or skill the accepted profile doesn't have. It is a
   comparison of text (`src/lib/facts.ts`): it can miss one, and says nothing of a first profile or a
   section that is new.
+- Tailor marks the sections with something waiting, as Profile does, and says what waits over the
+  resume. Review there goes to the application's page and opens the first change.
 
 ## Sent resumes
 

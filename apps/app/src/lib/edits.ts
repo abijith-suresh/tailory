@@ -32,6 +32,9 @@ type Item = { id: string };
 /** Ends the path of an edit to the order of a list's items. */
 export const ORDER = "#order";
 
+/** An application's own id is an edit like any other: accepting it accepts the application. */
+export const EXISTS: Path = ["id"];
+
 /** Fields that only make sense together change together. */
 const isWhole = ([first, second, third]: Path) =>
   first === "standing" ||

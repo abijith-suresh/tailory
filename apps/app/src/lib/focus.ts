@@ -129,3 +129,6 @@ export const keepField = <T>(data: T): T | undefined => {
   holder[key] = own;
   return kept;
 };
+
+/** The second click of a double click or tap: what is under it may not be what it was meant for. */
+export const isSecondClick = (event: MouseEvent) => event.detail > 1;

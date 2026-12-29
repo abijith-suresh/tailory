@@ -29,6 +29,16 @@
     display: none;
   }
 
+  /*
+   * In a short window, or with large text, it would cover most of the page it is about, so it
+   * scrolls away with it.
+   */
+  @media (max-height: 36rem) {
+    .over-resume {
+      position: static;
+    }
+  }
+
   .stage-bar {
     container-type: inline-size;
     border: 1px solid var(--color-line);
@@ -47,24 +57,23 @@
 
   .stage-bar__row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2) var(--space-3);
+    gap: var(--space-1) var(--space-3);
     padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
   }
 
-  /* One line: what the agent did is cut short, what to look out for is not. */
+  /* Read whole, on as many lines as it needs. */
   .stage-bar__text {
-    display: flex;
     flex: 1 1 0;
-    gap: var(--space-3);
-    min-width: 0;
+    min-width: min(100%, 12rem);
     color: var(--color-fg-muted);
+    overflow-wrap: anywhere;
   }
 
-  .stage-bar__said {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  /* With more than one button after it, those that don't fit beside it on one line go under it. */
+  .stage-bar__text:has(~ .stage-bar__answers > .stage-bar__way) {
+    flex-basis: auto;
   }
 
   .stage-bar__text b {
@@ -72,16 +81,15 @@
     font-weight: var(--weight-bold);
   }
 
-  .stage-bar__over,
   .stage-bar__fact {
-    flex: none;
+    white-space: nowrap;
     color: var(--color-over);
     font-weight: var(--weight-bold);
   }
 
   /* Dashed as the tabs in the page's margin are: a mark for what has no place there. */
   .stage-bar__off {
-    flex: none;
+    margin-right: auto;
     min-height: var(--control-height-small);
     padding: var(--space-1) var(--space-3);
     border: 1px dashed color-mix(in srgb, var(--color-primary) 70%, transparent);
@@ -89,7 +97,6 @@
     background: transparent;
     color: var(--color-primary);
     font: var(--type-ui);
-    white-space: nowrap;
     cursor: pointer;
     transition: background-color var(--duration-hover) var(--ease-out);
   }
@@ -107,42 +114,53 @@
     gap: var(--space-2);
   }
 
+  /* At the end of the bar, on whichever line they are. */
+  .stage-bar__answers {
+    margin-left: auto;
+  }
+
+  /* What isn't on the page follows the sentence, or starts the line under it. */
+  .stage-bar__answers:has(> .stage-bar__off) {
+    flex: 1 0 auto;
+  }
+
+  .stage-bar__text:has(~ .stage-bar__answers > .stage-bar__off) {
+    flex-grow: 0;
+  }
+
+  /*
+   * Review and the arrows that take its place are as wide as each other, so the answers beside them
+   * stay where they are and nothing that answers comes under a pointer that just pressed Review.
+   */
+  .stage-bar__way {
+    display: grid;
+    min-width: calc(2 * var(--control-height-small) + var(--count));
+    --count: 3.5rem;
+  }
+
   .stage-bar__steps {
     gap: 0;
   }
 
   /* As wide for "9 of 12" as for "2 of 12", so the arrows stay under the pointer. */
   .stage-bar__count {
-    min-width: 3.5rem;
+    flex: 1;
+    min-width: var(--count);
     text-align: center;
     font-variant-numeric: tabular-nums;
   }
 
-  /* No room for all of it: who and which facts are new, each change says when it is open. */
-  @container (max-width: 44rem) {
-    .stage-bar__row:has(.stage-bar__off):has(.stage-bar__over)
-      :is(.stage-bar__said, .stage-bar__fact) {
-      display: none;
-    }
-  }
-
-  /* Two lines on a phone: what waits, then the way through it with the answers at the end. */
+  /* On a phone the answers have a line of their own. Large text takes one more. */
   @container (max-width: 36rem) {
-    .stage-bar__row {
-      flex-wrap: wrap;
-    }
-
-    /* Room for what isn't on the page beside it. */
-    .stage-bar__text {
-      flex-basis: 40%;
-      justify-content: space-between;
-    }
-
-    /* Large text takes a line more. */
-    .stage-bar__answers {
+    .stage-bar:not(.stage-bar--link) .stage-bar__answers {
       flex: 1 1 100%;
       flex-wrap: wrap;
       justify-content: flex-end;
+    }
+
+    /* A line of its own, so that Undo all and Keep all stay side by side. */
+    .stage-bar__off {
+      flex: 1 1 100%;
     }
 
     /* One too long for the line even alone goes on. */
@@ -151,14 +169,6 @@
       height: auto;
       min-height: var(--control-height-small);
       white-space: normal;
-    }
-
-    .stage-bar__steps {
-      margin-right: auto;
-    }
-
-    .stage-bar__off {
-      padding-inline: var(--space-2);
     }
   }
 
@@ -277,6 +287,10 @@
     margin-top: var(--space-1);
   }
 
+  .change-pop__was--printed {
+    display: none;
+  }
+
   .change-pop__was-label {
     display: block;
     margin-bottom: 2px;
@@ -310,6 +324,7 @@
 
   .change-pop__actions {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-2);
   }
 
@@ -317,7 +332,19 @@
     margin-left: auto;
   }
 
+  /* Large text needs more of the window. */
+  @media (max-height: 36rem) {
+    .change-pop {
+      max-height: min(24rem, 75dvh);
+    }
+  }
+
   @media (max-width: 45rem) {
+    /* The page is too small to read there. */
+    .change-pop__was--printed {
+      display: block;
+    }
+
     .change-pop__head {
       align-items: center;
     }

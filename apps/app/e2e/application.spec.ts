@@ -52,10 +52,11 @@ async function seed(page: Page, company = NORTHWIND.company) {
   return id;
 }
 
-/** Answers what waits. Until then the bar is about the changes, and only says it runs over. */
+/** Answers what waits. Until then the bar is about the changes, and the page fit says it runs over. */
 async function keepAll(page: Page) {
   await expect(page.locator(".stage-bar")).toHaveCount(1);
-  await expect(bar(page)).toContainText("over 1 page");
+  await expect(page.locator(".job__fit-result")).toHaveText(/lines? over 1 page$/);
+  await expect(bar(page)).not.toContainText("over 1 page");
   await expect(page.locator(".stage .button--primary")).toHaveText("Review");
   await bar(page).getByRole("button", { name: "Keep all" }).click();
   await expect(bar(page)).toHaveCount(0);
@@ -194,7 +195,7 @@ test("downloading doesn't keep the changes, or ask about a resume that runs over
 }) => {
   const id = await seed(page);
   await agent.call("application tailor", { id, autoFit: false });
-  await expect(bar(page)).toContainText("over 1 page");
+  await expect(page.locator(".job__fit-result")).toHaveText(/lines? over 1 page$/);
   // One bar and one main button, whatever there is to say.
   await expect(page.locator(".stage-bar")).toHaveCount(1);
   await expect(page.locator(".button--primary:visible")).toHaveText(["Review"]);

@@ -40,11 +40,12 @@ import {
 } from "../components/StatusTag";
 import { fitsText, overText } from "../components/tailor/fit";
 import { today } from "../lib/applications";
+import { isSecondClick } from "../lib/focus";
 import { check, live, wrote } from "../lib/live";
 import { mainAction } from "../lib/main-action";
-import { arrive } from "../lib/motion";
+import { arrive, prefersReducedMotion } from "../lib/motion";
 import { indexRuns, placeSpot, textLeft } from "../lib/pdf-marks";
-import { keepPlace, placeFor } from "../lib/place";
+import { asksReview, keepPlace, placeFor } from "../lib/place";
 import { toast, UNREACHABLE } from "../lib/toast";
 import { createToday } from "../lib/today";
 import { deleteApplicationById, getApplicationPageView } from "../server/application-functions";
@@ -77,7 +78,9 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
   const navigate = useNavigate();
   const app = () => props.view.application;
   const id = () => app().id;
-  const kept = untrack(() => placeFor(id()));
+  /** The person came from Tailor to review, which starts where the first change is. */
+  const reviews = untrack(() => asksReview(id()));
+  const kept = reviews ? null : untrack(() => placeFor(id()));
   const day = createToday(() => props.view.today);
   const name = () => [app().company, app().role].filter(Boolean).join(", ");
 
@@ -122,6 +125,9 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
     drawn,
     run,
     home: () => document.getElementById("application-title"),
+  });
+  onSettled(() => {
+    if (reviews) review.start();
   });
   const [marksHidden, setMarksHidden] = createSignal(kept?.marksHidden ?? false);
   /** Hidden to read the page. A change that is open shows where it is all the same. */
@@ -189,14 +195,23 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
     const before = { status: app().status, outcome: app().outcome };
     const statusMoves =
       next.status !== before.status || (next.outcome ?? before.outcome) !== before.outcome;
+    const wasSent = sent();
     const done = await run(() =>
       changeApplication(id(), { type: "status", ...next, today: today() })
     );
+    if (!wasSent && sent()) requestAnimationFrame(showSent);
     if (done === null || !statusMoves) return;
     toast(`Moved to ${statusWords(next.status, next.outcome ?? null)}`, {
       action: undoOf(done.changeId),
     });
   };
+
+  /** What a sent resume says comes in over the page, out of view of who had scrolled down. */
+  const showSent = () =>
+    document.querySelector(".sent-note")?.scrollIntoView({
+      block: "nearest",
+      behavior: prefersReducedMotion() ? "instant" : "smooth",
+    });
 
   const setFit = (change: { pageTarget?: number | null; autoFit?: boolean }) =>
     run(() => changeApplication(id(), { type: "fit", ...change }));
@@ -421,6 +436,10 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
                                 size="small"
                                 variant={mainButton() === "leave out" ? "primary" : "secondary"}
                                 href={tailorHref()}
+                                // It came where Keep all was.
+                                onClick={(event) => {
+                                  if (isSecondClick(event)) event.preventDefault();
+                                }}
                               >
                                 Choose what to leave out
                               </LinkButton>
@@ -430,7 +449,9 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
                               size="small"
                               variant={mainButton() === "tighten" ? "primary" : "secondary"}
                               disabled={busy()}
-                              onClick={() => void tighten()}
+                              onClick={(event) => {
+                                if (!isSecondClick(event)) void tighten();
+                              }}
                             >
                               Tighten to fit
                             </Button>
@@ -440,11 +461,7 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
                     </div>
                   )}
                 </Show>
-                <ReviewBar review={review}>
-                  <Show when={over()}>
-                    {(words) => <span class="stage-bar__over">{words()}</span>}
-                  </Show>
-                </ReviewBar>
+                <ReviewBar review={review} />
               </div>
 
               <Show
@@ -495,6 +512,7 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
             today={day()}
             onStep={setStepTask}
             page={props.view.page}
+            saysOver={reviewing()}
             onFit={(change) => void setFit(change)}
             saveNotes={async (notes, seen) => {
               const edit = { type: "details", notes, seen: { notes: seen } };

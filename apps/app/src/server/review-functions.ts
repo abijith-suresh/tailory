@@ -11,9 +11,12 @@ export async function keepChanges(target: ChangeTarget, items: ShownEdit[]) {
   return answerReview(asUser(), "keep", { target, items });
 }
 
-/** Undoes the edits the page showed. Any that changed since stay as they are. */
-export async function undoChanges(target: ChangeTarget, items: ShownEdit[]) {
-  return answerReview(asUser(), "undo", { target, items });
+/**
+ * Undoes some of the edits the page showed. Any that changed since stay as they are. `seen` is all
+ * the page showed: an application with more than that waiting in it isn't deleted.
+ */
+export async function undoChanges(target: ChangeTarget, items: ShownEdit[], seen: ShownEdit[]) {
+  return answerReview(asUser(), "undo", { target, items, seen });
 }
 
 /** Takes back one logged change: an undo, a keep, a move, an archive or an import. */
