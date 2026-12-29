@@ -30,6 +30,7 @@ import { createReview, type Run } from "../components/review/create-review";
 import { ReviewBar } from "../components/review/ReviewBar";
 import { ApplicationSkeleton } from "../components/Skeleton";
 import {
+  ArchivedTag,
   BOARD_STATUS_LABELS,
   OfferTag,
   OUTCOME_LABELS,
@@ -325,7 +326,7 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
                 <Menu
                   items={statusItems()}
                   triggerClass="button button--secondary status-pill"
-                  triggerLabel={`Status: ${statusWords(app().status, app().outcome)}${app().offer ? ", offer" : ""}`}
+                  triggerLabel={`Status: ${statusWords(app().status, app().outcome)}${app().offer ? ", offer" : ""}${app().archived ? ", archived" : ""}`}
                   trigger={
                     <>
                       <StatusTag status={app().status} />
@@ -334,6 +335,9 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
                       </Show>
                       <Show when={app().offer}>
                         <OfferTag />
+                      </Show>
+                      <Show when={app().archived}>
+                        <ArchivedTag />
                       </Show>
                       <Icon name="chevron-down" class="status-pill__chevron" />
                     </>
@@ -403,8 +407,11 @@ function ApplicationScreen(props: { view: ApplicationPage; reload: () => Promise
                     <div class="stage-bar stage-bar--over">
                       <div class="stage-bar__row">
                         <p class="stage-bar__text">
-                          <b>{words()}.</b>
-                          <Show when={!canTighten()}> Tightening won’t fit it.</Show>
+                          {/* One run of words: the bar would space two apart. */}
+                          <span>
+                            <b>{words()}.</b>
+                            <Show when={!canTighten()}> Tightening won’t fit it.</Show>
+                          </span>
                         </p>
                         <div class="stage-bar__answers">
                           <Show

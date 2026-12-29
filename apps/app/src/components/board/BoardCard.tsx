@@ -8,7 +8,7 @@ import type { ApplicationRow } from "../../server/pages";
 import type { StepTask } from "../application/EditNextStep";
 import { Icon } from "../Icon";
 import { Menu } from "../Menu";
-import { BOARD_STATUS_LABELS, OfferTag, OutcomeTag } from "../StatusTag";
+import { ArchivedTag, BOARD_STATUS_LABELS, OfferTag, OutcomeTag } from "../StatusTag";
 import { createCardPrint } from "./card-print";
 import { PageFit } from "./PageFit";
 
@@ -101,7 +101,7 @@ export function BoardCard(props: BoardCardProps) {
               <OfferTag />
             </Show>
             <Show when={props.row.archived}>
-              <span class="tag">Archived</span>
+              <ArchivedTag />
             </Show>
           </p>
         </Show>

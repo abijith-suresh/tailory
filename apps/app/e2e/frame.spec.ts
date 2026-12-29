@@ -66,6 +66,15 @@ test.describe("in a wide window", () => {
     }
   });
 
+  test("at 1024 px the board fits beside a scrollbar", async ({ page }) => {
+    // What is left of 1024 px beside the widest scrollbar, Windows' 17 px. Playwright's takes none.
+    await page.setViewportSize({ width: 1007, height: 768 });
+    await open(page, "/");
+    const board = page.locator(".board");
+    await expect(board).toBeVisible();
+    expect(await board.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+  });
+
   // The same with scrollbars that take room is in scrollbars.spec.ts.
   test("nothing in the header moves between pages", async ({ page, pageErrors }) => {
     await expectStillHeader(page, id);
@@ -299,7 +308,7 @@ test("on a phone the section's bar scrolls away under the page's own", async ({
   expect(over).toBe(true);
 });
 
-test("on a phone with text at twice the size, both tabs and the gear show", async ({
+test("on a phone with text at twice the size, the tabs and the board are read whole", async ({
   page,
   context,
   viewport,
@@ -307,12 +316,49 @@ test("on a phone with text at twice the size, both tabs and the gear show", asyn
   test.skip((viewport?.width ?? 0) >= 720, "the phone's frame");
   const browser = await context.newCDPSession(page);
   await browser.send("Page.setFontSizes", { fontSizes: { standard: 32 } });
-  for (const [name, path] of Object.entries(pagesFor(await create(LONG)))) {
-    await open(page, path);
-    expect(await sideways(page), name).toBe(0);
-    expect(await faultsInBars(page), name).toEqual([]);
-    const links = page.getByRole("navigation", { name: "Main" }).getByRole("link");
-    // The words; the room beside them may be cut.
-    for (const link of await links.all()) await expect(link).toBeInViewport({ ratio: 0.85 });
+  const long = await create(LONG);
+  // With all a status can say.
+  const away = await create(NORTHWIND);
+  await claude.call("application update", {
+    id: away,
+    status: "closed",
+    outcome: "withdrawn",
+    archived: true,
+  });
+  await claude.call("application update", {
+    id,
+    nextStep: "Portfolio review with the design systems team",
+    nextStepAt: "2030-03-12",
+  });
+  const paths = { ...pagesFor(long), "put away": `/applications/${away}` };
+  for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const [name, path] of Object.entries(paths)) {
+      await open(page, path);
+      expect(await sideways(page), `${name} at ${width}`).toBe(0);
+      expect(await faultsInBars(page), `${name} at ${width}`).toEqual([]);
+      const links = page.getByRole("navigation", { name: "Main" }).getByRole("link");
+      for (const link of await links.all()) await expect(link).toBeInViewport({ ratio: 1 });
+      // Nothing of the tabs is past the edge of their list, which would scroll it.
+      const list = page.locator(".app-nav__list");
+      expect(
+        await list.evaluate((element) => element.scrollWidth - element.clientWidth),
+        `${name} at ${width}`
+      ).toBeLessThanOrEqual(0);
+    }
+
+    await open(page, "/");
+    const words = page.locator(".board-card__company, .board-card__role, .board-card__step-text");
+    await expect(words.filter({ hasText: "Portfolio review" })).toBeVisible();
+    const cut = await words.evaluateAll((elements) =>
+      elements
+        .filter(
+          (element) =>
+            element.scrollWidth > element.clientWidth ||
+            element.scrollHeight > element.clientHeight + 1
+        )
+        .map((element) => element.textContent)
+    );
+    expect(cut, `at ${width}`).toEqual([]);
   }
 });

@@ -42,6 +42,38 @@ const settled = async (page: Page) => {
   if ((await bar(page).count()) > 0) await keepAll(page);
 };
 
+// ── What the page says ──────────────────────────────────────────────────────────────────────────
+
+test("an archived application says so beside its status", async ({ page }) => {
+  const id = await create();
+  await open(page, id);
+  const status = page.locator(".status-pill");
+  await expect(status).not.toContainText("Archived");
+  await update(id, { archived: true });
+  await expect(status.locator(".tag")).toHaveText("Archived");
+  await expect(status).toHaveAttribute("aria-label", "Status: Drafting, archived");
+});
+
+test("the bar over a resume that won't fit reads as one text", async ({ page }) => {
+  const id = await firstPass(claude, NORTHWIND, { autoFit: false });
+  await open(page, id);
+  await keepAll(page);
+  const words = page.locator(".stage-bar--over .stage-bar__text");
+  await expect(words).toHaveText(/over 1 page\. Tightening won’t fit it\.$/);
+  // From the end of the first sentence to the start of the second: a space, or a new line.
+  const apart = await words.evaluate((text) => {
+    const first = text.querySelector("b") as HTMLElement;
+    const rest = document.createRange();
+    rest.setStartAfter(first);
+    rest.setEndAfter(first.parentElement?.lastChild as Node);
+    const [end, start] = [first.getBoundingClientRect(), rest.getClientRects()[0] as DOMRect];
+    return start.top < end.bottom - 2
+      ? start.left - end.right
+      : start.left - text.getBoundingClientRect().left;
+  });
+  expect(apart).toBeLessThan(8);
+});
+
 // ── The resume first ─────────────────────────────────────────────────────────────────────────────
 
 test("starts with the resume, and has the job beside it or under it", async ({ page }) => {

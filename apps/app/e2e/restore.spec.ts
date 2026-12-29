@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 
-import { type Agent, connectAgent, ensureProfile, firstPass, NORTHWIND, profileIds } from "./agent";
+import { type Agent, connectAgent, firstPass, NORTHWIND, profileIds, setProfile } from "./agent";
 import { eraseAll, FIRST_RUN, fillProfile, holdSaves } from "./helpers";
 import { bar } from "./review";
 import { expect, type Page, test } from "./test";
@@ -14,7 +14,7 @@ import { expect, type Page, test } from "./test";
 async function agentWork(page: Page, baseURL: string) {
   await eraseAll(page);
   const agent = await connectAgent(baseURL);
-  await ensureProfile(agent);
+  await setProfile(agent);
   const id = await firstPass(agent, NORTHWIND);
   return { agent, id };
 }
@@ -117,7 +117,7 @@ test("a restore can be undone, with what was waiting still waiting", async ({
   await fillProfile(page, "Someone Else");
   const other = await exportTo(page, testInfo.outputPath("other.json"));
   await eraseAll(page);
-  await ensureProfile(agent);
+  await setProfile(agent);
   const mine = await firstPass(agent, NORTHWIND);
   const kept = await answers(agent, mine);
   expect(kept.application.pendingChanges).toBe(before.application.pendingChanges);

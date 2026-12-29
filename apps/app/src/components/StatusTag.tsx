@@ -50,6 +50,11 @@ export function OutcomeTag(props: { outcome: Outcome }) {
   return <span class={OUTCOME_TONE[props.outcome]}>{OUTCOME_LABELS[props.outcome]}</span>;
 }
 
+/** Put away: the board hides it unless asked. */
+export function ArchivedTag() {
+  return <span class="tag">Archived</span>;
+}
+
 /** An offer not yet accepted or declined. */
 export function OfferTag() {
   return <span class="pill pill--positive">Offer</span>;

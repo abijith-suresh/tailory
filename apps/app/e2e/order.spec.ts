@@ -451,3 +451,29 @@ test("a section an agent fills joins the list without taking focus", async ({ pa
   await expect(link(page, "Languages")).toHaveText(/changes to review/);
   await expect(email).toBeFocused();
 });
+
+test("a row keeps the keyboard when an agent moves it, where a move would take it", async ({
+  page,
+}) => {
+  // As in a browser without `moveBefore`: an element that changes places is taken out to be put in.
+  await page.addInitScript(() => {
+    delete (Element.prototype as { moveBefore?: unknown }).moveBefore;
+  });
+  await openProfile(page);
+  // Which rows are taken out to make an order is Solid's choice, so every row has a turn.
+  const sections = ["work", "projects", "education", "skills"];
+  const names = ["Experience", "Projects", "Education", "Skills"];
+  for (const [turn, name] of names.entries()) {
+    const reversed = turn % 2 === 0;
+    await link(page, name).focus();
+    await claude.call("profile update", {
+      sectionOrder: ["summary", ...(reversed ? sections.toReversed() : sections)],
+    });
+    await expect(rows(page)).toHaveText(
+      ["Basics", "Summary", ...(reversed ? names.toReversed() : names)].map(
+        (row) => new RegExp(`^${row}`)
+      )
+    );
+    await expect(link(page, name)).toBeFocused();
+  }
+});

@@ -1,12 +1,12 @@
 import {
   type Agent,
   connectAgent,
-  ensureProfile,
   firstPass,
   NORTHWIND,
   profileIds,
   REWORDS,
   secondPass,
+  setProfile,
 } from "./agent";
 import { bar, popover } from "./review";
 import { expect, type Page, test } from "./test";
@@ -21,7 +21,7 @@ let agent: Agent;
 
 test.beforeAll(async ({ baseURL }) => {
   agent = await connectAgent(baseURL as string);
-  await ensureProfile(agent);
+  await setProfile(agent);
 });
 
 test.afterAll(async () => {

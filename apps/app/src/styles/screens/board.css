@@ -102,7 +102,7 @@
     position: relative;
     display: grid;
     grid-auto-flow: column;
-    grid-auto-columns: minmax(14.5rem, 1fr);
+    grid-auto-columns: minmax(14rem, 1fr);
     gap: var(--space-3);
     padding: 0 var(--gutter-right) var(--gutter) var(--gutter-left);
     scroll-padding-inline: var(--gutter-left) var(--gutter-right);
@@ -166,6 +166,7 @@
   /* ── Cards ──────────────────────────────────────────────────────── */
 
   .board-card {
+    container-type: inline-size;
     position: relative;
     /* With large text the words go under the page instead of into what is left beside it. */
     display: flex;
@@ -439,6 +440,27 @@
     .board-card__more {
       top: 2px;
       right: 2px;
+    }
+  }
+
+  /*
+   * A card only a few words wide, as with large text: the menu is beside the page, over none of the
+   * words, and they are all read, on as many lines as they take.
+   */
+  @container (max-width: 12rem) {
+    .board-card__company {
+      padding-right: 0;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+
+    .board-card__role,
+    .board-card__step-text {
+      -webkit-line-clamp: none;
+    }
+
+    .board-card__agent {
+      white-space: normal;
     }
   }
 

@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { connectAgent, ensureProfile } from "./agent";
+import { connectAgent, setProfile } from "./agent";
 import { openImport } from "./helpers";
 import { expect, type Page, test } from "./test";
 
@@ -46,7 +46,7 @@ const sectionStartInView = (page: Page) =>
 const saved = (page: Page) =>
   page.waitForResponse((response) => response.url().includes("saveProfileEdit"));
 
-test.beforeAll(async ({ baseURL }) => ensureProfile(await connectAgent(baseURL as string)));
+test.beforeAll(async ({ baseURL }) => setProfile(await connectAgent(baseURL as string)));
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/profile");

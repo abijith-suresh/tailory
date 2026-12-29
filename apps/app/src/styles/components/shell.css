@@ -142,23 +142,25 @@
     }
   }
 
-  /* Text at twice its size on a phone: the tabs need the mark's room. */
+  /*
+   * Text at twice its size on a phone: the tabs need the mark's room, and most of the space around
+   * them, so that both words are whole at 360px.
+   */
   @container (max-width: 15rem) {
     .app-header__brand {
       display: none;
     }
 
     .app-nav {
-      padding-inline: calc(var(--gutter-left) - var(--space-2))
-        calc(var(--gutter-right) - var(--space-2));
+      padding-inline: calc(var(--gutter-left) - var(--space-1)) var(--space-1);
     }
 
     .app-nav__link {
-      padding-inline: var(--space-2);
+      padding-inline: var(--space-1);
     }
 
     .app-nav__link > .here {
-      inset-inline: var(--space-2);
+      inset-inline: var(--space-1);
     }
   }
 }

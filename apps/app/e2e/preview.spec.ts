@@ -1,11 +1,11 @@
 import type { Locator } from "@playwright/test";
 
-import { ensureProfile, NORTHWIND, profileIds } from "./agent";
+import { NORTHWIND, profileIds, setProfile } from "./agent";
 import { claude, expect, type Page, test } from "./tailory";
 
 /** The preview beside Profile and Tailor shows what the person is working on. */
 
-test.beforeEach(() => ensureProfile(claude));
+test.beforeEach(() => setProfile(claude));
 
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 720;
 const canvases = (page: Page) => page.locator(".sheet canvas");
