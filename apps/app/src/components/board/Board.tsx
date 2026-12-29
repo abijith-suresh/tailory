@@ -16,6 +16,7 @@ import {
 } from "solid-js";
 
 import { COLUMNS, columnsOf, moveTo, type Preview, type Standing } from "../../lib/board";
+import { followPointer } from "../../lib/drag";
 import { wrote } from "../../lib/live";
 import { arrive, flip, play, prefersReducedMotion } from "../../lib/motion";
 import { toast, UNREACHABLE } from "../../lib/toast";
@@ -46,6 +47,8 @@ type Drag = {
   y: number;
   tilt: number;
   frame: number;
+  /** Stops following the pointer. */
+  stop: () => void;
 };
 
 /**
@@ -386,18 +389,6 @@ export function Board(props: { rows: ApplicationRow[] }) {
     }
   };
 
-  const stopDragListeners = () => {
-    window.removeEventListener("pointermove", onDragMove);
-    window.removeEventListener("pointerup", onDragEnd);
-    window.removeEventListener("pointercancel", onDragCancel);
-    window.removeEventListener("keydown", onDragKey);
-    window.removeEventListener("touchmove", blockScroll);
-  };
-
-  const blockScroll = (event: TouchEvent) => {
-    if (drag) event.preventDefault();
-  };
-
   /** Lands the ghost on the card's place, then drops the ghost. */
   const land = async (current: Drag) => {
     const target = document.querySelector<HTMLElement>(`[data-flip-key="${current.id}"]`);
@@ -421,7 +412,7 @@ export function Board(props: { rows: ApplicationRow[] }) {
     if (!current) return;
     drag = null;
     cancelAnimationFrame(current.frame);
-    stopDragListeners();
+    current.stop();
     document.documentElement.classList.remove("board-dragging");
     swallowClick = true;
     setTimeout(() => {
@@ -434,15 +425,6 @@ export function Board(props: { rows: ApplicationRow[] }) {
     }
     void land(current);
     void move(current.id, to);
-  };
-
-  const onDragEnd = () => finishDrag(false);
-  const onDragCancel = () => finishDrag(true);
-  const onDragKey = (event: KeyboardEvent) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      finishDrag(true);
-    }
   };
 
   const beginDrag = (id: string, card: HTMLElement, x: number, y: number) => {
@@ -467,16 +449,16 @@ export function Board(props: { rows: ApplicationRow[] }) {
       y,
       tilt: 0,
       frame: 0,
+      stop: followPointer({
+        move: onDragMove,
+        drop: () => finishDrag(false),
+        cancel: () => finishDrag(true),
+      }),
     };
     placeGhost();
     document.documentElement.classList.add("board-dragging");
     setDragging(id);
     setPreview({ id, status: row.status });
-    window.addEventListener("pointermove", onDragMove, { passive: false });
-    window.addEventListener("pointerup", onDragEnd);
-    window.addEventListener("pointercancel", onDragCancel);
-    window.addEventListener("keydown", onDragKey);
-    window.addEventListener("touchmove", blockScroll, { passive: false });
     drag.frame = requestAnimationFrame(autoScroll);
     navigator.vibrate?.(8);
   };
@@ -557,9 +539,9 @@ export function Board(props: { rows: ApplicationRow[] }) {
     if (drag) {
       cancelAnimationFrame(drag.frame);
       drag.ghost.remove();
+      drag.stop();
       drag = null;
     }
-    stopDragListeners();
     document.documentElement.classList.remove("board-dragging");
   });
 

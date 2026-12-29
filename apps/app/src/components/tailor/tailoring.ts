@@ -67,24 +67,18 @@ export const hasContent = (profile: ResumeSchema, key: ResumeSectionKey) =>
     ? Boolean(text(profile.basics.summary))
     : ((profile[key] as unknown[] | undefined)?.length ?? 0) > 0;
 
-/**
- * The order with `key` moved one place up (-1) or down (1) among the sections that print,
- * stepping over empty ones, or null when it can't move that way.
- */
-export function moveSection(
-  order: readonly ResumeSectionKey[],
-  key: ResumeSectionKey,
-  direction: -1 | 1,
-  printed: (key: ResumeSectionKey) => boolean
-): ResumeSectionKey[] | null {
-  const next = [...order];
-  const from = next.indexOf(key);
-  let to = from + direction;
-  while (to >= 0 && to < next.length && !printed(next[to] as ResumeSectionKey)) to += direction;
-  if (from < 0 || to < 0 || to >= next.length) return null;
-  next.splice(from, 1);
-  next.splice(to, 0, key);
-  return next;
+/** What a section's row in the list says: "1 left out", "Left out", or nothing. */
+export function leftOutNote(
+  profile: ResumeSchema,
+  excluded: readonly string[],
+  key: ResumeSectionKey
+): string | undefined {
+  if (!hasContent(profile, key)) return undefined;
+  if (key === "summary") return excluded.includes(SUMMARY_KEY) ? "Left out" : undefined;
+  const entries = (profile[key] ?? []) as { id: string }[];
+  const out = entries.filter((entry) => excluded.includes(entry.id)).length;
+  if (out === 0) return undefined;
+  return out === entries.length ? "Left out" : `${out} left out`;
 }
 
 export { SUMMARY_KEY };

@@ -31,6 +31,7 @@ const sameInTheDark = [
   "import-swap",
   "live",
   "motion",
+  "order",
   "restore",
   "scrollbars",
   "sent",

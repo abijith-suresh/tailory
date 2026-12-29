@@ -4,7 +4,7 @@ import { createSignal, createUniqueId, For, Show } from "solid-js";
 
 import { plural } from "../../lib/review";
 import { Checkbox } from "../Checkbox";
-import { type SectionMoves, SectionPane } from "../editor/SectionPane";
+import { SectionPane } from "../editor/SectionPane";
 import { Field, TextArea } from "../Field";
 import { Icon } from "../Icon";
 import { LinkField } from "../LinkField";
@@ -309,10 +309,10 @@ export function TailorBasicsPane(props: PaneProps) {
 }
 
 /** Whether the summary prints, and its wording for this application. */
-export function TailorSummaryPane(props: PaneProps & { moves: SectionMoves; peek: JSX.Element }) {
+export function TailorSummaryPane(props: PaneProps & { peek: JSX.Element }) {
   const included = () => !isOut(props.tailoring, SUMMARY_KEY);
   return (
-    <SectionPane title="Summary" moves={props.moves}>
+    <SectionPane title="Summary">
       {props.peek}
       <Show
         when={(props.profile.basics.summary ?? "").trim()}
@@ -350,7 +350,6 @@ export function TailorSummaryPane(props: PaneProps & { moves: SectionMoves; peek
 
 type ListProps = PaneProps & {
   spec: SectionSpec;
-  moves: SectionMoves;
   peek: JSX.Element;
   open: string | null;
   onOpen: (id: string | null) => void;
@@ -368,7 +367,7 @@ export function TailorListPane(props: ListProps) {
     sortEntries(props.spec, (props.profile[props.spec.key] ?? []) as unknown as Entry[]);
 
   return (
-    <SectionPane title={props.spec.title} moves={entries().length > 0 ? props.moves : undefined}>
+    <SectionPane title={props.spec.title}>
       {props.peek}
       <Show
         when={entries().length > 0}

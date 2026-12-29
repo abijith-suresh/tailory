@@ -68,21 +68,20 @@ test("import shows what it found, replaces the profile, and Undo puts it back", 
   await expect(rows(page).first()).toHaveText("Senior frontend engineer");
 });
 
-test("sections list every part, with a count where there is something, and the preview follows the selection", async ({
+test("sections list what has something in it, and the preview follows the selection", async ({
   page,
 }) => {
   test.skip(isPhone(page), "The preview is beside the editor on wide screens");
   await expect(sidebar(page).getByRole("link")).toHaveText([
     "Basics",
     "Summary",
-    "Experience4",
-    "Projects3",
-    "Education2",
-    "Volunteer1",
-    "Awards1",
-    "Certifications",
-    "Skills3",
-    "Languages3",
+    "Experience",
+    "Projects",
+    "Education",
+    "Volunteer",
+    "Awards",
+    "Skills",
+    "Languages",
   ]);
   await expect(page.locator(".sheet canvas")).not.toHaveCount(0);
 
@@ -170,7 +169,6 @@ test("Add asks for what's missing, then the entry lands in date order", async ({
     "Software engineering intern",
   ]);
   await expect(page.locator(".entry-row").nth(2)).toHaveClass(/motion-landed/);
-  await expect(sidebar(page).getByRole("link", { name: /^Experience/ })).toContainText("5");
 });
 
 test("a row opens in place to edit, and Remove has Undo", async ({ page }) => {
@@ -286,24 +284,6 @@ test("a link that isn't a web address leaves the stored one", async ({ page }) =
   await page.reload();
   await page.locator(".entry-row__button").first().click();
   await expect(link).toHaveValue(before);
-});
-
-test("the profile's section order can change", async ({ page }) => {
-  await openSection(page, "Projects");
-  const save = saved(page);
-  await page.getByRole("button", { name: "Move Projects up the page" }).click();
-  await save;
-  const links = sidebar(page).getByRole("link");
-  await expect(links.nth(2)).toHaveText(/^Projects/);
-  await expect(links.nth(3)).toHaveText(/^Experience/);
-  await page.reload();
-  await expect(sidebar(page).getByRole("link").nth(2)).toHaveText(/^Projects/);
-
-  // An import keeps the profile's order, so put it back for the tests after this one.
-  const back = saved(page);
-  await page.getByRole("button", { name: "Move Projects down the page" }).click();
-  await back;
-  await expect(sidebar(page).getByRole("link").nth(2)).toHaveText(/^Experience/);
 });
 
 test("saving says nothing when it works and is loud when it fails", async ({

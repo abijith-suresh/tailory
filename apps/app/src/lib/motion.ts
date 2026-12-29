@@ -173,12 +173,13 @@ const flipChildren = (container: Element, selector: string) =>
  *
  * For items spread over several lists, such as cards moving between board columns, pass the
  * element holding the lists and `{ deep: true }`: every `[data-flip-key]` inside takes part, so
- * an item keeps its key across lists and slides from one to the other.
+ * an item keeps its key across lists and slides from one to the other. `except` is left alone,
+ * such as a row the pointer is holding.
  */
 export async function flip(
   container: HTMLElement,
   change: () => unknown,
-  options: { deep?: boolean } = {}
+  options: { deep?: boolean; except?: Element } = {}
 ): Promise<string[]> {
   const selector = options.deep ? "[data-flip-key]" : ":scope > [data-flip-key]";
   const before = new Map<string, DOMRect>();
@@ -194,6 +195,7 @@ export async function flip(
   const added: string[] = [];
   const moves: Promise<void>[] = [];
   for (const [key, element] of flipChildren(container, selector)) {
+    if (element === options.except) continue;
     const first = before.get(key);
     if (!first) {
       added.push(key);

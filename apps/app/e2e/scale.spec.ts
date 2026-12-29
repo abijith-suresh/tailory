@@ -30,21 +30,32 @@ test.describe("on a wide touch screen", () => {
 test("the small text on the selected side bar row reads at 4.5:1", async ({ page }) => {
   await fillProfile(page, "Scale Check");
   await page.goto("/profile?sec=work");
-  const count = page.locator('.sidenav__link[aria-current="true"] .sidenav__count');
-  await expect(page.getByRole("button", { name: "Add role" }).first()).toBeVisible();
-  if ((await count.count()) === 0) {
-    await page.getByRole("button", { name: "Add role" }).first().click();
-    const dialog = page.getByRole("dialog", { name: "Add role" });
-    await dialog.getByLabel("Role", { exact: true }).fill("Engineer");
-    await dialog.getByLabel("Company", { exact: true }).fill("Cartwheel");
-    await dialog.getByRole("button", { name: /^Start/ }).click();
-    await page.getByRole("button", { name: /^January / }).click();
-    await dialog.getByRole("button", { name: "Add role" }).click();
-    await expect(dialog).toBeHidden();
-  }
-  await expect(count).toBeVisible();
+  await page.getByRole("button", { name: "Add role" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Add role" });
+  await dialog.getByLabel("Role", { exact: true }).fill("Engineer");
+  await dialog.getByLabel("Company", { exact: true }).fill("Cartwheel");
+  await dialog.getByRole("button", { name: /^Start/ }).click();
+  await page.getByRole("button", { name: /^January / }).click();
+  await dialog.getByRole("button", { name: "Add role" }).click();
+  await expect(dialog).toBeHidden();
 
-  const contrast = await count.evaluate((text) => {
+  // The note a row has in Tailor: what is left out of it.
+  await page.goto("/");
+  await page.getByRole("button", { name: "New application" }).first().click();
+  const form = page.getByRole("dialog", { name: "New application" });
+  await form.getByLabel("Company").fill("Scale Works");
+  await form.getByLabel("Role").fill("Engineer");
+  await form.getByRole("button", { name: "Create application" }).click();
+  await page.waitForURL(/\/applications\/[^/]+$/);
+  await page.goto(`${new URL(page.url()).pathname}/tailor?sec=work`);
+  await page
+    .getByRole("checkbox", { name: /Engineer/ })
+    .first()
+    .uncheck();
+  const note = page.locator('.sidenav__link[aria-current="true"] .sidenav__note');
+  await expect(note).toBeVisible();
+
+  const contrast = await note.evaluate((text) => {
     const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
     if (!paint) throw new Error("no canvas");
     // Every background behind the text, painted from the page up, then the text over it.

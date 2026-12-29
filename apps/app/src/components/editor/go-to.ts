@@ -9,6 +9,8 @@ type Place = {
   /** What to bring to the top of the pane, or to its middle. The form's start without it. */
   show?: HTMLElement;
   middle?: boolean;
+  /** What to do once it is there. */
+  act?: () => void;
 };
 
 /** Brings a place in the form into view and into focus, once `find` gives it. */
@@ -26,13 +28,14 @@ export function goTo(find: () => Place | null) {
     document
       .querySelector(".section-editor__nav [aria-current='true']")
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    const { focus, show, middle } = found;
+    const { focus, show, middle, act } = found;
     focus.focus({ preventScroll: true });
     if (show) show.scrollIntoView({ block: middle ? "center" : "start" });
     else {
       document.querySelector(".pane--main")?.scrollTo(0, 0);
       window.scrollTo(0, 0);
     }
+    act?.();
   };
   requestAnimationFrame(look);
 }

@@ -25,6 +25,7 @@ import { sameJson } from "../../lib/edits";
 import { stopped, wrote } from "../../lib/live";
 import { play, prefersReducedMotion } from "../../lib/motion";
 import { plural } from "../../lib/review";
+import { moveSection } from "../../lib/section-order";
 import { createSeen } from "../../lib/seen";
 import { failedSaveToast, toast } from "../../lib/toast";
 import { keepUnsaved } from "../../lib/unsaved";
@@ -37,10 +38,9 @@ import { Bar } from "../Bar";
 import { Button } from "../Button";
 import { ConflictDialog, createConflict } from "../ConflictDialog";
 import { goTo } from "../editor/go-to";
-import { type EditorSection, flipSections, SectionEditor } from "../editor/SectionEditor";
-import type { SectionMoves } from "../editor/SectionPane";
+import { type EditorSection, SectionEditor, SectionMenu } from "../editor/SectionEditor";
 import { Icon } from "../Icon";
-import { isProfileSection, OPTIONAL_SECTIONS, sectionSpec } from "../profile/sections";
+import { sectionSpec } from "../profile/sections";
 import { createDrawing } from "../resume/drawing";
 import type { Part } from "../resume/print-map";
 import type { Cut } from "../resume/Resume";
@@ -56,15 +56,7 @@ import {
   TailorListPane,
   TailorSummaryPane,
 } from "./TailorPanes";
-import {
-  findWording,
-  hasContent,
-  include,
-  moveSection,
-  reword,
-  SUMMARY_KEY,
-  type Tailoring,
-} from "./tailoring";
+import { findWording, hasContent, include, leftOutNote, reword, type Tailoring } from "./tailoring";
 
 /** A JSON copy: server function arguments must be plain JSON. */
 const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -128,7 +120,7 @@ const isWebAddress = (value: string) => !value.trim() || /^https?:\/\/\S+\.\S+/i
 
 /**
  * One application in the section editor. Ticks keep or leave out entries, lines and contact
- * details; a line rewords in place; sections move up and down; the bar over the preview fits it
+ * details; a line rewords in place; sections drag into order in the list; the bar over the preview fits it
  * to a page count. Every edit shows at once and saves in the background, logged as yours, with a
  * red toast when a save fails. Once the resume is sent, only the job is left to edit.
  */
@@ -359,62 +351,35 @@ export function TailorEditor(props: { state: TailorState }) {
   };
 
   // ── Sections ─────────────────────────────────────────────────────────────────────────────
-  /** Sections with something to print from the profile. A move steps over the others. */
-  const printable = (key: ResumeSectionKey) =>
-    key === "summary"
-      ? Boolean(profile.basics.summary?.trim() || profile.basics.label?.trim())
-      : hasContent(profile, key);
-
-  const order = createMemo(() =>
-    tailoring.sectionOrder.filter(
-      (key) =>
-        key === "summary" ||
-        (isProfileSection(key) && (!OPTIONAL_SECTIONS.has(key) || hasContent(profile, key)))
-    )
-  );
-
-  const entriesIn = (key: ResumeSectionKey) =>
-    ((profile[key as keyof ResumeSchema] as { id: string }[] | undefined) ?? []).map((e) => e.id);
-
-  const keptOf = (key: ResumeSectionKey) => {
-    const ids = entriesIn(key);
-    return {
-      kept: ids.filter((entry) => !tailoring.excluded.includes(entry)).length,
-      total: ids.length,
-    };
-  };
-
   const sent = () => props.state.application.sent !== null;
-  const resumeSections = (): EditorSection[] => [
-    { key: "basics", label: "Basics" },
-    ...order().map((key) => {
-      if (key === "summary") {
-        return {
-          key,
-          label: "Summary",
-          count: tailoring.excluded.includes(SUMMARY_KEY) ? "Out" : undefined,
-        };
-      }
-      const { kept, total } = keptOf(key);
-      return {
-        key,
-        label: sectionSpec(key)?.title ?? key,
-        count: total === 0 ? undefined : `${kept}/${total}`,
-      };
-    }),
-  ];
-
-  const sections = createMemo((): EditorSection[] => [
-    { key: "job", label: "Job" },
-    ...(sent() ? [] : resumeSections()),
-  ]);
-
   const current = () => {
     const key = sent() ? "job" : params.sec;
     if (key === "job" || key === "basics" || key === "summary") return key;
     if (key && sectionSpec(key)) return key;
     return hasContent(profile, "work") ? "work" : "basics";
   };
+
+  /**
+   * The sections the sidebar lists, in the order this application prints them: those the profile
+   * has something in, and the open one. There is nothing to tailor in the others.
+   */
+  const order = createMemo(() =>
+    tailoring.sectionOrder.filter((key) => hasContent(profile, key) || key === current())
+  );
+
+  const sections = createMemo((): EditorSection[] => [
+    { key: "job", label: "Job", fixed: true },
+    ...(sent()
+      ? []
+      : [
+          { key: "basics", label: "Basics", fixed: true },
+          ...order().map((key) => ({
+            key,
+            label: sectionSpec(key)?.title ?? "Summary",
+            note: leftOutNote(profile, tailoring.excluded, key),
+          })),
+        ]),
+  ]);
 
   const openSection = (key: string) => setParams({ sec: key }, { replace: true, scroll: false });
   const openEntry = (id: string | null) => {
@@ -459,29 +424,19 @@ export function TailorEditor(props: { state: TailorState }) {
     });
   };
 
-  const moves = (key: ResumeSectionKey, label: string): SectionMoves => {
-    const go = (direction: -1 | 1) => {
-      const next = moveSection(tailoring.sectionOrder, key, direction, printable);
-      return next
-        ? () => {
-            void flipSections(() =>
-              update((draft) => {
-                draft.sectionOrder = next;
-              })
-            );
-            save(`move:${key}:${Date.now()}`, {
-              kind: "app",
-              edit: {
-                type: "move-section",
-                section: key,
-                above: next[next.indexOf(key) + 1] ?? null,
-              },
-            });
-            edited();
-          }
-        : undefined;
-    };
-    return { label, up: go(-1), down: go(1) };
+  const move = (key: string, to: number) => {
+    const section = key as ResumeSectionKey;
+    const next = moveSection(tailoring.sectionOrder, order(), section, to);
+    if (!next) return;
+    update((draft) => {
+      draft.sectionOrder = next;
+    });
+    save(`move:${section}:${Date.now()}`, {
+      kind: "app",
+      edit: { type: "move-section", section, above: next[next.indexOf(section) + 1] ?? null },
+    });
+    // The page redraws where it is: nothing of what is being edited went anywhere.
+    edited(false);
   };
 
   // ── Fitting ──────────────────────────────────────────────────────────────────────────────
@@ -704,7 +659,9 @@ export function TailorEditor(props: { state: TailorState }) {
             detail={tailoring.role}
             level={1}
             back={{ href: `/applications/${id}`, label: "Back to the application" }}
-          />
+          >
+            <SectionMenu />
+          </Bar>
         }
         foot={
           <Button
@@ -720,6 +677,7 @@ export function TailorEditor(props: { state: TailorState }) {
         sections={sections()}
         current={current()}
         onSelect={select}
+        onMove={move}
         previewButton={previewButtonText(sent() ? null : page())}
         preview={
           <ResumePane
@@ -797,7 +755,6 @@ export function TailorEditor(props: { state: TailorState }) {
             profile={profile}
             tailoring={tailoring}
             actions={actions}
-            moves={moves("summary", "Summary")}
             peek={peek()}
           />
         </Show>
@@ -808,7 +765,6 @@ export function TailorEditor(props: { state: TailorState }) {
               profile={profile}
               tailoring={tailoring}
               actions={actions}
-              moves={moves(spec.key, spec.title)}
               peek={peek()}
               open={open()}
               onOpen={openEntry}

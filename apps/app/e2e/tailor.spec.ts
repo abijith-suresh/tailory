@@ -6,7 +6,7 @@ import { expect, type Page, test } from "./test";
 /**
  * Tailor (/applications/:id/tailor): one application in the section editor. Keep or leave out
  * entries, lines and contact details; reword a line for this application or the profile too;
- * move sections; fit to a page count; saving that fails loudly with a way to try again; the phone preview.
+ * fit to a page count; saving that fails loudly with a way to try again; the phone preview.
  * Every test starts from the same imported profile and a new application.
  */
 
@@ -80,9 +80,9 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator("#pane-title")).toHaveText("Experience");
 });
 
-test("the header links back, and the sidebar counts what each section keeps", async ({ page }) => {
+test("the header links back, and the sidebar lists what there is to tailor", async ({ page }) => {
   const back = page.locator(".bar__back");
-  await expect(page.locator(".pane--side .bar")).toHaveText(
+  await expect(page.locator(".pane--side .bar__text")).toHaveText(
     "Northwind PaymentsStaff frontend engineer"
   );
   await expect(back).toHaveAttribute("href", tailorUrl.replace(/\/tailor$/, ""));
@@ -90,14 +90,13 @@ test("the header links back, and the sidebar counts what each section keeps", as
     "Job",
     "Basics",
     "Summary",
-    "Experience4/4",
-    "Projects3/3",
-    "Education2/2",
-    "Volunteer1/1",
-    "Awards1/1",
-    "Certifications",
-    "Skills3/3",
-    "Languages3/3",
+    "Experience",
+    "Projects",
+    "Education",
+    "Volunteer",
+    "Awards",
+    "Skills",
+    "Languages",
   ]);
 
   // The job description is a panel on every section, and its own item.
@@ -123,7 +122,7 @@ test("entries, bullets and contact details are left out and put back, and stay v
   await expect(intern).toHaveClass(/tailor-row--out/);
   await expect(intern).toContainText("Left out");
   await expect(sidebar(page).getByRole("link", { name: /^Experience/ })).toHaveText(
-    "Experience3/4"
+    "Experience1 left out"
   );
 
   const senior = page.locator(".tailor-row", { hasText: "Senior frontend engineer" });
@@ -245,23 +244,7 @@ test("the headline and summary reword for this application", async ({ page }) =>
   await include.uncheck();
   await left;
   await expect(page.getByRole("textbox", { name: "Summary for this application" })).toHaveCount(0);
-  await expect(sidebar(page).getByRole("link", { name: /^Summary/ })).toHaveText("SummaryOut");
-});
-
-test("sections move up and down for this application", async ({ page }) => {
-  const save = saved(page);
-  await page.getByRole("button", { name: "Move Experience down the page" }).click();
-  await save;
-  const links = sidebar(page).getByRole("link");
-  await expect(links.nth(3)).toHaveText(/^Projects/);
-  await expect(links.nth(4)).toHaveText(/^Experience/);
-  await page.reload();
-  await expect(sidebar(page).getByRole("link").nth(4)).toHaveText(/^Experience/);
-  // The profile's own order is untouched.
-  await page.goto("/profile");
-  await expect(
-    page.getByRole("navigation", { name: "Profile sections" }).getByRole("link").nth(2)
-  ).toHaveText(/^Experience/);
+  await expect(sidebar(page).getByRole("link", { name: /^Summary/ })).toHaveText("SummaryLeft out");
 });
 
 test("fitting counts down to a green seam, and reports what's over at the tightest", async ({

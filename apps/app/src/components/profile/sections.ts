@@ -265,13 +265,6 @@ export const SECTIONS: SectionSpec[] = [
   },
 ];
 
-/** Sections that only show in the sidebar when the profile has entries in them. */
-export const OPTIONAL_SECTIONS = new Set<ProfileSection>([
-  "publications",
-  "interests",
-  "references",
-]);
-
 export const sectionSpec = (key: string) => SECTIONS.find((spec) => spec.key === key);
 
 export const FLUENCY = ["Native", "Fluent", "Professional", "Conversational", "Basic"];

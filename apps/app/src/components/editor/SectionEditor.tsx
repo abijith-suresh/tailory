@@ -6,15 +6,17 @@ import {
   createEffect,
   createSignal,
   onCleanup,
+  onSettled,
   Show,
   untrack,
   useContext,
 } from "solid-js";
 
 import { trapTab } from "../../lib/focus";
-import { flip } from "../../lib/motion";
 import { Button } from "../Button";
+import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
+import { Menu, type MenuEntry } from "../Menu";
 import { SideNav, type SideNavItem } from "../SideNav";
 
 // The section editor's shell, shared by Profile and Tailor: sections on the left, the chosen
@@ -38,6 +40,12 @@ export type SectionEditorProps = {
   /** The key of the section the middle pane shows. */
   current: string;
   onSelect: (key: string) => void;
+  /** Moves a section to place `to` among those that move. It has to show at once. */
+  onMove: (key: string, to: number) => void;
+  /** The sections not in the list yet, offered under "Add section". */
+  add?: readonly { key: string; label: string }[];
+  /** Called once the section chosen there is selected. */
+  onAdd?: (key: string) => void;
   /** The middle pane: the current section's editor. */
   children: JSX.Element;
   /** The right pane: usually a ResumePane. */
@@ -56,6 +64,10 @@ type Shell = {
   picked: () => number;
   /** Closes the preview if it lies over the form, then goes on: focus is the caller's to place. */
   toForm: (then: () => void) => void;
+  /** Whether there is an order to change: two sections that move. */
+  canReorder: () => boolean;
+  /** Opens the list in a dialog, to be put in order. */
+  reorder: () => void;
 };
 
 const ShellContext = createContext<Shell | undefined>(undefined);
@@ -79,17 +91,42 @@ export function PreviewClose() {
   );
 }
 
-const SECTION_LIST = "section-editor__sections";
 /** From here up, the preview is beside the editor. */
 const WIDE = "(min-width: 64rem)";
+/** Where the sections are a strip of chips, which can't be dragged. */
+const PHONE = "(max-width: 45rem)";
 
 /**
- * Runs a change to the order of the sections through FLIP, so the sidebar's items slide to their
- * new places. Use it when moving a section.
+ * The ⋯ of the side pane's bar. On a phone it also has "Reorder sections". Nothing shows while it
+ * has nothing to offer.
  */
-export function flipSections(change: () => unknown) {
-  const list = document.querySelector<HTMLElement>(`.${SECTION_LIST}`);
-  return list ? flip(list, change) : Promise.resolve(change()).then(() => []);
+export function SectionMenu(props: { items?: readonly MenuEntry[] }) {
+  const shell = useContext(ShellContext);
+  const [phone, setPhone] = createSignal(false);
+  onSettled(() => {
+    const query = window.matchMedia(PHONE);
+    const onChange = () => setPhone(query.matches);
+    onChange();
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  });
+  const entries = (): MenuEntry[] => [
+    ...(props.items ?? []),
+    ...(phone() && shell?.canReorder()
+      ? [{ label: "Reorder sections", onSelect: () => shell.reorder() }]
+      : []),
+  ];
+  return (
+    <Show when={entries().length > 0}>
+      <Menu
+        align="end"
+        triggerLabel="More"
+        triggerClass="button button--quiet button--icon"
+        trigger={<Icon name="more" />}
+        items={entries()}
+      />
+    </Show>
+  );
 }
 
 /**
@@ -101,6 +138,9 @@ export function flipSections(change: () => unknown) {
 export function SectionEditor(props: SectionEditorProps) {
   const [open, setOpen] = createSignal(false);
   const [picked, setPicked] = createSignal(0);
+  const [reordering, setReordering] = createSignal(false);
+  // The dialog's list is drawn when it is first opened, and stays while the dialog leaves.
+  const [reordered, setReordered] = createSignal(false);
   const location = useLocation();
   const navigate = useNavigate();
   // Resolved once: reading a JSX prop twice builds it twice and upsets hydration.
@@ -189,8 +229,16 @@ export function SectionEditor(props: SectionEditorProps) {
     return () => header?.removeAttribute("inert");
   });
 
+  const items = () =>
+    props.sections.map((section) => ({ ...section, href: `?sec=${section.key}` }));
+  const canReorder = () => props.sections.filter((section) => !section.fixed).length > 1;
+  const reorder = () => {
+    setReordered(true);
+    setReordering(true);
+  };
+
   return (
-    <ShellContext value={{ closePreview, picked, toForm }}>
+    <ShellContext value={{ closePreview, picked, toForm, canReorder, reorder }}>
       <div
         class={["section-editor frame frame--resume", props.class]}
         data-preview-open={open() ? "" : undefined}
@@ -200,10 +248,15 @@ export function SectionEditor(props: SectionEditorProps) {
           <SideNav
             label={props.label}
             class="section-editor__nav"
-            listClass={SECTION_LIST}
-            items={props.sections.map((section) => ({ ...section, href: `?sec=${section.key}` }))}
+            items={items()}
             current={props.current}
             onSelect={pick}
+            onMove={props.onMove}
+            add={props.add}
+            onAdd={(key) => {
+              pick(key);
+              props.onAdd?.(key);
+            }}
           />
           <Show when={foot.toArray().length > 0}>
             <div class="section-editor__foot">{foot()}</div>
@@ -247,6 +300,22 @@ export function SectionEditor(props: SectionEditorProps) {
           <span>{props.previewButton}</span>
         </button>
       </div>
+      <Dialog
+        open={reordering()}
+        onClose={() => setReordering(false)}
+        title="Reorder sections"
+        size="small"
+        dismissable
+      >
+        <Show when={reordered()}>
+          <SideNav
+            label="Sections in order"
+            class="sidenav--dialog"
+            items={items()}
+            onMove={props.onMove}
+          />
+        </Show>
+      </Dialog>
     </ShellContext>
   );
 }

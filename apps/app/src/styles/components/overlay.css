@@ -214,8 +214,28 @@
     background: var(--color-tint-press);
   }
 
+  .menu__item:disabled {
+    color: var(--color-fg-subtle);
+    background: transparent;
+    cursor: default;
+  }
+
   .menu__item--danger {
     color: var(--color-danger);
+  }
+
+  .menu__keys {
+    margin-left: auto;
+    padding-left: var(--space-4);
+    color: var(--color-fg-subtle);
+    font: var(--type-note);
+  }
+
+  /* A finger has no Alt key. */
+  @media (pointer: coarse) {
+    .menu__keys {
+      display: none;
+    }
   }
 
   .menu__item[aria-checked="true"] {

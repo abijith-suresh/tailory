@@ -756,8 +756,8 @@ test("a section moves once, also when the answer is lost and the page sends it a
     },
     { times: 1 }
   );
-  await page.getByRole("button", { name: "Move Skills up the page" }).click();
-  const titles = page.locator(".section-editor__sections a");
+  await page.getByRole("link", { name: "Skills" }).press("Alt+ArrowUp");
+  const titles = page.locator(".section-editor__nav a");
   const moved = await titles.allTextContents();
   await page.locator(".toast--error").getByRole("button", { name: "Try again" }).click();
   await expect(page.locator(".toast--error")).toHaveCount(0);
@@ -777,7 +777,7 @@ test("moving a section keeps the order an agent gave the others", async ({ page 
   });
   await page.goto(`/applications/${id}/tailor?sec=skills`);
   const release = await holdSaves(page);
-  await page.getByRole("button", { name: "Move Skills up the page" }).click();
+  await page.getByRole("link", { name: "Skills" }).press("Alt+ArrowUp");
   await claude.call("application tailor", {
     id,
     sectionOrder: ["projects", "summary", "work", "education", "skills"],

@@ -168,11 +168,6 @@
 
   /* ── The middle pane ──────────────────────────────────────────────── */
 
-  .section-moves {
-    display: inline-flex;
-    gap: var(--space-1);
-  }
-
   .pane-empty {
     display: grid;
     justify-items: start;

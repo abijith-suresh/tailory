@@ -39,7 +39,6 @@ const list = (key: "education" | "projects", open: string, left: string[] = []) 
         commitWording: () => {},
       }}
       spec={sectionSpec(key) as NonNullable<ReturnType<typeof sectionSpec>>}
-      moves={{ label: "Projects" }}
       peek={null}
       open={open}
       onOpen={() => {}}

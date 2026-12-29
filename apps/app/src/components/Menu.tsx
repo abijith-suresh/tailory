@@ -4,7 +4,16 @@ import { createSignal, createUniqueId, For, Match, onCleanup, Show, Switch } fro
 import { Icon } from "./Icon";
 
 export type MenuEntry =
-  | { kind?: "item"; label: string; onSelect: () => void; icon?: JSX.Element; danger?: boolean }
+  | {
+      kind?: "item";
+      label: string;
+      onSelect: () => void;
+      icon?: JSX.Element;
+      danger?: boolean;
+      disabled?: boolean;
+      /** The keys that do the same from where the menu was opened: "Alt ↑". */
+      keys?: string;
+    }
   | { kind: "checkbox"; label: string; checked: boolean; onChange: (checked: boolean) => void }
   | { kind: "separator" }
   | { kind: "label"; label: string };
@@ -43,7 +52,8 @@ export function Menu(props: MenuProps) {
   let trigger: HTMLButtonElement | undefined;
   let menu: HTMLDivElement | undefined;
 
-  const items = () => (menu ? [...menu.querySelectorAll<HTMLElement>("[data-menu-item]")] : []);
+  const items = () =>
+    menu ? [...menu.querySelectorAll<HTMLElement>("[data-menu-item]:not(:disabled)")] : [];
 
   const place = () => {
     if (!trigger || !menu) return;
@@ -101,6 +111,8 @@ export function Menu(props: MenuProps) {
   });
 
   const onTriggerKeyDown = (event: KeyboardEvent) => {
+    // With a modifier the arrows are someone else's.
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
     // Enter and Space reach onClick as a native button press.
     if (event.key === "ArrowDown") {
       event.preventDefault();
@@ -211,10 +223,16 @@ export function Menu(props: MenuProps) {
             role="menuitem"
             tabindex="-1"
             data-menu-item
+            disabled={item().disabled}
             onClick={() => choose(item().onSelect)}
           >
             {item().icon}
             {item().label}
+            <Show when={item().keys}>
+              <span class="menu__keys" aria-hidden="true">
+                {item().keys}
+              </span>
+            </Show>
           </button>
         )}
       </Match>
