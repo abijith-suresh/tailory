@@ -18,6 +18,7 @@ import {
   type ResumeVolunteer,
   type ResumeWork,
 } from "../types/resume.ts";
+import { tidyCountry } from "./countries.ts";
 import { formatMonth, isPresent, PRESENT, parseMonth } from "./dates.ts";
 import { createId } from "./ids.ts";
 import { inferProfileLink, WEBSITE_NETWORK } from "./links.ts";
@@ -204,7 +205,7 @@ function normalizeLocation(location: unknown): ResumeLocation {
     address: normalizeInlineText(source.address),
     postalCode: normalizeInlineText(source.postalCode),
     city: normalizeInlineText(source.city),
-    countryCode: normalizeInlineText(source.countryCode).toUpperCase(),
+    countryCode: tidyCountry(normalizeInlineText(source.countryCode)),
     region: normalizeInlineText(source.region),
   };
 }

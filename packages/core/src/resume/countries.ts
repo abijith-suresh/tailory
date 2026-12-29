@@ -90,6 +90,12 @@ export function countryCodeOf(name: string): string | undefined {
   return codesByName.get(plain(name));
 }
 
+/** A country as it is stored: its code, also from "UK" or "Portugal". Other text stays, in capitals. */
+export const tidyCountry = (text: string): string => {
+  const code = text.toUpperCase();
+  return COUNTRY_ISO_CODES.includes(code) ? code : (countryCodeOf(text) ?? code);
+};
+
 /** "Porto, Portugal" as a city and its country. Null for anything less clear. */
 export function cityAndCountry(text: string): { city: string; countryCode: string } | null {
   const [city = "", name = "", ...more] = text.split(",").map((part) => part.trim());

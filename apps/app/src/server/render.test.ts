@@ -4,6 +4,7 @@ import {
   createPageMeasurer,
   EMPTY_RESUME,
   type FitResult,
+  normalizeResume,
   parseJsonResumeDocument,
   RESUME_SECTION_KEYS,
   ResumeExportValidationError,
@@ -110,6 +111,16 @@ describe("fitApplicationResult", () => {
 });
 
 describe("fitProfileResult", () => {
+  it("counts the pages in the profile's own section order, which moves where they break", async () => {
+    const profile = veryLongResume();
+    const [first] = profile.work ?? [];
+    if (first) first.summary = "One line\n".repeat(6);
+    profile.sectionOrder = ["education", "skills", "summary", "work"];
+    const ordered = normalizeResume(profile);
+    const { page } = await fitProfileResult(ordered);
+    expect(page.pagesNeeded).toBe(countPdfPages(await renderPdf(ordered, null)));
+  });
+
   it("counts pages without a target", async () => {
     const fitted = await fitProfileResult(longResume());
     expect(fitted.page).toMatchObject({ pagesNeeded: 2, pageTarget: null, fits: true });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cityAndCountry, countryCodeOf } from "./countries.ts";
+import { cityAndCountry, countryCodeOf, tidyCountry } from "./countries.ts";
 
 describe("cityAndCountry", () => {
   it.each([
@@ -28,4 +28,15 @@ describe("cityAndCountry", () => {
     for (const letters of ["OR", "CA", "DE", "IN", "ON", "NL"])
       expect(countryCodeOf(letters)).toBeUndefined();
   });
+});
+
+it.each([
+  ["gb", "GB"],
+  ["UK", "GB"],
+  ["U.S.A.", "US"],
+  ["Portugal", "PT"],
+  ["", ""],
+  ["Atlantis", "ATLANTIS"],
+])("stores the country %o as %o", (text, code) => {
+  expect(tidyCountry(text)).toBe(code);
 });

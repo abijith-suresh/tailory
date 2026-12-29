@@ -135,6 +135,7 @@ Sections you leave out follow in the order they had, and the summary stays first
 
 const PROFILE_NOTES = `In basics, location takes ${names(location)}, and profiles is
 the whole list of links, each with ${names(link)}; the url alone is enough.
+countryCode is two letters, such as GB.
 
 The sections, and the fields of their entries:
 ${Object.entries(entries)
@@ -301,8 +302,8 @@ EOF`,
     answers: `the job's fields without the empty ones, tailoring, page, pendingChanges and url.
 page is there while drafting. Later the resume is the one that was sent.
 pendingChanges counts what waits for review: starting the application, each thing left out, put back
-or reworded, and each detail set. Changes to the profile can wait too, and aren't counted. A rewording has profileText if the profile's text changed after it
-was written`,
+or reworded, and each detail set. Changes to the profile can wait too, and aren't counted.
+A rewording has profileText if the profile's text changed after it was written`,
     example: "tailory application get <id>",
   },
   "application tailor": {
@@ -328,13 +329,15 @@ was written`,
     notes: `Only while drafting: a resume that was sent stays as it is.
 
 Ids come from tailory profile get. These can be left out too: basics:summary, contact:email,
-contact:phone, contact:url, contact:location, and contact:profile:<link id>. A school's courses, a
-project's roles and keywords, and the keywords of a skill group or interest are each left out or
-reworded like a bullet, with commas between: <entry id>:courses, <entry id>:roles and
-<entry id>:keywords. To reword the
-summary or the headline, or give this resume one the profile doesn't have, use the itemId basics and
-the field summary or label. Rewording to the
-profile's own text takes the rewording away. The profile never changes.
+contact:phone, contact:url, contact:location, and contact:profile:<link id>.
+
+An entry's lists are each left out or reworded like a bullet, with commas between: <entry id>:courses
+for a school, <entry id>:roles and <entry id>:keywords for a project, and <entry id>:keywords for a
+skill group or interest.
+
+To reword the summary or the headline, or give this resume one the profile doesn't have, use the
+itemId basics and the field summary or label. Rewording to the profile's own text takes the rewording
+away. The profile never changes.
 
 ${SECTION_ORDER_NOTE}`,
     answers: "changed, page and url. staleRewordings counts those to look at with application get",
