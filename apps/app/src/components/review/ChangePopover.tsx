@@ -30,8 +30,20 @@ const CLEAR = 16;
 /** New wording for a line, over what the popover shows it as. */
 export type LineEdit = NonNullable<ReviewItem["wording"]> & { text: string; seen: string[] };
 
-/** Where the review bar ends: what is under it can't be seen, and it is never covered. */
-const barEnd = () => document.querySelector(".stage-bar")?.getBoundingClientRect().bottom ?? 0;
+/**
+ * Where the review bar ends, once the page has scrolled `further`: what is under it can't be seen,
+ * and it is never covered. It goes up with the page until it sticks.
+ */
+const barEnd = (further = 0) => {
+  const bar = document.querySelector(".stage-bar");
+  const sticks = bar?.closest(".over-resume");
+  if (!bar || !sticks) return 0;
+  const scroller = scrollerOf(sticks);
+  const edge = scroller === document.documentElement ? 0 : scroller.getBoundingClientRect().top;
+  const stuck = edge + (Number.parseFloat(getComputedStyle(sticks).top) || 0);
+  const up = Math.min(further, Math.max(0, sticks.getBoundingClientRect().top - stuck));
+  return bar.getBoundingClientRect().bottom - Math.max(0, up);
+};
 
 /**
  * What a step's changes did, with one Undo and one Keep for all of them. With several, each can be
@@ -60,6 +72,19 @@ export function ChangePopover<Item extends Reviewable>(props: {
    * next answer is under the pointer, until the person scrolls.
    */
   let pinned = false;
+  /**
+   * Where the page is scrolling to, to show the change. It opens where the change will be then: it
+   * doesn't travel with the page, as a click on it could land beside it and close it.
+   */
+  let going: { scroller: Element; top: number } | null = null;
+  /** How far it still has to go. */
+  const further = () => (going ? going.top - going.scroller.scrollTop : 0);
+  /** Where `anchor` is on the screen once the page has got there. */
+  const boxOf = (anchor: Element) => {
+    const box = anchor.getBoundingClientRect();
+    box.y -= further();
+    return box;
+  };
 
   /** What is open, or was: closing, it fades with its words. */
   const shown = createMemo(
@@ -78,8 +103,8 @@ export function ChangePopover<Item extends Reviewable>(props: {
     const width = element.offsetWidth;
     element.style.maxHeight = "";
     tallest = Math.max(tallest, element.offsetHeight);
-    const ceiling = Math.max(EDGE, barEnd() + GAP);
-    const box = anchor.getBoundingClientRect();
+    const ceiling = Math.max(EDGE, barEnd(further()) + GAP);
+    const box = boxOf(anchor);
     const sheet = anchor.closest(".sheet")?.getBoundingClientRect();
     let left = box.left;
     let top = box.top;
@@ -109,14 +134,17 @@ export function ChangePopover<Item extends Reviewable>(props: {
     const page = scroller === document.documentElement;
     const top = Math.max(page ? 0 : scroller.getBoundingClientRect().top, barEnd());
     const bottom = page ? window.innerHeight : scroller.getBoundingClientRect().bottom;
-    const box = anchor.getBoundingClientRect();
+    const box = boxOf(anchor);
     const room = bottom - top - CLEAR * 2;
     // The start of one that is taller than the view is enough.
     const end = Math.min(box.bottom, box.top + room);
     if (box.top >= top + CLEAR && end <= bottom - CLEAR) return;
     const by = box.top - top - Math.max(CLEAR, (room - Math.min(box.height, room)) / 3);
-    scroller.scrollBy({
-      top: by,
+    const furthest = scroller.scrollHeight - scroller.clientHeight;
+    const to = Math.max(0, Math.min((going?.top ?? scroller.scrollTop) + by, furthest));
+    going = Math.abs(to - scroller.scrollTop) < 1 ? null : { scroller, top: to };
+    scroller.scrollTo({
+      top: to,
       behavior: prefersReducedMotion() ? "instant" : "smooth",
     });
   };
@@ -178,9 +206,18 @@ export function ChangePopover<Item extends Reviewable>(props: {
   };
 
   if (typeof window !== "undefined") {
-    const follow = () => place();
+    const follow = () => {
+      if (Math.abs(further()) < 1) going = null;
+      place();
+    };
+    // Got there, or was stopped on the way.
+    const stop = () => {
+      going = null;
+      place();
+    };
     const unpin = () => {
       pinned = false;
+      going = null;
     };
     const onKey = (event: KeyboardEvent) => {
       const { target, defaultPrevented, altKey, ctrlKey, metaKey } = event;
@@ -192,12 +229,14 @@ export function ChangePopover<Item extends Reviewable>(props: {
       act();
     };
     window.addEventListener("scroll", follow, { passive: true, capture: true });
+    window.addEventListener("scrollend", stop, { capture: true });
     window.addEventListener("resize", follow);
     window.addEventListener("wheel", unpin, { passive: true });
     window.addEventListener("touchmove", unpin, { passive: true });
     window.addEventListener("keydown", onKey);
     onCleanup(() => {
       window.removeEventListener("scroll", follow, { capture: true });
+      window.removeEventListener("scrollend", stop, { capture: true });
       window.removeEventListener("resize", follow);
       window.removeEventListener("wheel", unpin);
       window.removeEventListener("touchmove", unpin);

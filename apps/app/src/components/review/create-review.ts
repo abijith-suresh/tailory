@@ -26,6 +26,8 @@ type Page<Item> = {
   /** Where a change shows: null for nowhere, undefined while the pages for it aren't drawn. */
   placeOf: (item: Item) => MarkPlace | null | undefined;
   busy: () => boolean;
+  /** The pages on screen are the ones the items are about. */
+  drawn: () => boolean;
   run: Run;
   /** What the changes are in, which takes focus once none are left to focus. */
   home: () => HTMLElement | null;
@@ -39,6 +41,9 @@ const staying = (names: readonly string[]) => {
     `Your own ${names.length === 1 ? "change" : "changes"} to ${names.join(" and ")} ${names.length === 1 ? "stays" : "stay"}`,
   ];
 };
+
+/** The longest an answer waits for the pages it changed, which can fail to print. */
+const PAGES_MS = 1000;
 
 /** A change as it is now. One that changed again since it was looked at hasn't been. */
 const version = (item: Reviewable) => `${item.key} ${item.version}`;
@@ -60,7 +65,24 @@ export function createReview<Item extends Reviewable>(page: Page<Item>) {
   const [seen, setSeen] = createSignal<ReadonlySet<string>>(new Set());
   /** Review was pressed before the pages were drawn. */
   const [starting, setStarting] = createSignal(false);
+  /** The step an answer went on to moves with its mark when the pages are drawn again. */
+  const [moving, setMoving] = createSignal(false);
+  /** An answer now could be to something else, or land beside the popover and close it. */
+  const busy = createMemo(() => page.busy() || moving());
   const focus = createMarkFocus(page.home);
+
+  createEffect(
+    () => ({ wait: moving() && !page.busy(), drawn: page.drawn() }),
+    ({ wait, drawn }) => {
+      if (!wait) return;
+      if (drawn) {
+        setMoving(false);
+        return;
+      }
+      const timer = setTimeout(() => setMoving(false), PAGES_MS);
+      return () => clearTimeout(timer);
+    }
+  );
 
   createEffect(page.items, () => {
     setSettling(new Set<string>());
@@ -148,7 +170,10 @@ export function createReview<Item extends Reviewable>(page: Page<Item>) {
     const many = bar || chosen.length > 1;
     setSettling(new Set(keysOf(chosen)));
     if (bar) show(undefined);
-    else if (whole) goOn();
+    else if (whole) {
+      goOn();
+      setMoving(true);
+    }
     const send = verdict === "keep" ? keepChanges : undoChanges;
     const shown = chosen.map(({ path, version }) => ({ path, version }));
     const target = page.target();
@@ -193,7 +218,7 @@ export function createReview<Item extends Reviewable>(page: Page<Item>) {
   return {
     items,
     steps,
-    busy: page.busy,
+    busy,
     open,
     focus,
     known: createMemo(known),
