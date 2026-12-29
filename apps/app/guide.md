@@ -257,23 +257,27 @@ npm run test:smoke:global --workspace tailory  # pack, install -g into a temp pr
 - `src/server/render.ts` fits, prints and exports resumes with pdfmake, bundled into the build. The
   installed package has no dependencies.
 - Profile and Tailor share one section editor (`src/components/editor/SectionEditor.tsx`).
-- Profile, Tailor and an application show the resume with one component
-  (`src/components/resume/Resume.tsx`): the same PDF a download gives, drawn with pdf.js. The
-  server says where each section, entry and bullet starts (`print-map.ts`), so a click on the page
-  opens that part in the form. The form is what the keyboard uses, so nothing on the pages is a tab
-  stop. The agents' marks (`MarkLayer.tsx`) are a layer passed to `Resume`; a click on one is the
-  mark's. Pages that print the same keep their canvas, and only what the person edits here may
-  scroll them.
 
 Every page has the same frame: the header with its two tabs and the gear for Settings, then one to
 three panes (`src/styles/layout.css`). A pane, a page or a dialog starts with a `Bar`
 (`src/components/Bar.tsx`): its name, a way back, its buttons. The page's name is the `h1` and
-starts at the same place on every page, 24 px from the left; a long one is cut short, with the whole
-of it as its tooltip. Beside the resume the panes scroll; elsewhere the window does, and the bars
-stick. The job beside an application's resume has a pane that stays and scrolls by itself; under
-64rem it goes under the resume. Room for the scrollbar is always kept, so nothing moves from page to page. The header and the
-page keep it, not the window, so that the header's line reaches the edge; `src/lib/scrollbar.ts`
-measures a scrollbar before the first paint. `e2e/frame.spec.ts` holds the pages to this.
+starts at the same place on every page, at the gutter: 24 px from the left, 16 on a phone. A name
+too long for its bar is cut short, with the whole of it as its tooltip; on a phone, a bar with
+buttons under the name wraps it instead. In Profile and Tailor, from 64rem, the panes scroll;
+elsewhere the window does, and the bars stick. The job beside an application's resume is a pane that
+stays and scrolls by itself; under 64rem it goes under the resume. Room for the scrollbar is always
+kept, so nothing moves from page to page. The header and the page keep it, not the window, so that
+the header's line reaches the edge; `src/lib/scrollbar.ts` measures a scrollbar before the first
+paint. `e2e/frame.spec.ts` holds the pages to this.
+
+Profile, Tailor and an application show the resume with one component
+(`src/components/resume/Resume.tsx`): the PDF a download gives, drawn with pdf.js, every page whole
+and at its real size at most. In Profile and Tailor a click on the page opens that part in the form,
+as the server says where each section, entry and bullet starts (`print-map.ts`), and a line in the
+margin marks the section being edited. Under 64rem they open the resume over the form from a button.
+The form is what the keyboard uses, so nothing on the pages is a tab stop. The agents' marks
+(`MarkLayer.tsx`) are a layer passed to `Resume`; a click on one is the mark's. Pages that print the
+same keep their canvas, and only what the person edits here may scroll them.
 
 The list of sections in Profile and Tailor is one component, `src/components/SideNav.tsx`, and it is
 where they are put in order: drag a row (a finger by its grip), use the menu on the grip, or press
@@ -294,14 +298,13 @@ had, lead to it. Nothing in the app says how to set up an agent: the website's s
 In dev, `/dev/components` shows every shared component and the motion demos.
 
 Styles are plain CSS in cascade layers (`reset, tokens, base, layout, components, screens`), one
-file per concern, pulled in by `src/styles/index.css`. Every colour, text style, space, corner,
-control height, duration and curve is a token in `tokens.css`; the colours match the website's.
-Controls are 36 px or 28 px, and 44 px under 45rem or on a touch screen. The bar's height, the
-gutter and the widths of the columns are tokens too. The layout changes at 45rem (phone) and 64rem
-(panes side by side) and nowhere else. A file in `screens/` can place a shared component but not
-restyle it: a class that `components/` or `layout.css` defines is styled there and nowhere else.
-`src/styles/styles.test.ts` holds the stylesheets to this.
-With `prefers-reduced-motion`, the tokens drop movement and keep short fades.
+file per concern, pulled in by `src/styles/index.css`. `tokens.css` has one scale: the colours, which
+match the website's, six text styles, seven spaces, four corner sizes and two control heights, 36 and
+28 px, both 44 px under 45rem or on a touch screen. The bar's height, the gutter, the widths of the
+columns, and the durations and curves of what moves are tokens too. The layout changes at 45rem
+(phone) and 64rem (panes side by side) and nowhere else. A file in `screens/` can place a shared
+component but not restyle it: a class that `components/` or `layout.css` defines is styled there and
+nowhere else. `src/styles/styles.test.ts` holds the stylesheets to this.
 
 Motion shows where you went, and nothing waits for it (`src/lib/motion.ts`, `src/lib/toast.ts`):
 
@@ -313,6 +316,7 @@ Motion shows where you went, and nothing waits for it (`src/lib/motion.ts`, `src
   its place when let go. Escape, or anything else that calls the drag off, puts it back.
 - What a new page or section brings fades in over 150 ms (`arrive`). The old one goes at once, bars
   don't fade, and nothing fades on load or when data is read again. There are no View Transitions.
+- With `prefers-reduced-motion`, the tokens drop movement and keep short fades.
 
 `*.test.tsx` renders components on the server and queries the HTML. `*.dom.test.tsx` mounts them
 in jsdom for focus, keys and timers. `src/client/commands.test.ts` drives the whole resume flow

@@ -38,6 +38,9 @@ CI splits the browser tests over four jobs and connects to browsers in Playwrigh
 test saves a download with `saveAs()`; `path()` doesn't work there. It also runs `pack:check` on the
 oldest Node the package supports, `engines.node` in `apps/app/package.json`.
 
+The app's browser tests that import `e2e/test.ts` share one Tailory, so each file sets up the
+profile it needs; those that import `e2e/tailory.ts` get one of their own.
+
 Add a focused test beside the module you change, and a regression test when you change import,
 parsing, tailoring, page fit, review or export. Leave the full suite to CI.
 
