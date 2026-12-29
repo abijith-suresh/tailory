@@ -593,16 +593,15 @@ test("the popover opens where its change will be, and doesn't travel with the pa
   await expect(popover(page)).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
   await expect(marks(page)).toBeInViewport({ ratio: 0.9 });
-  await page.waitForFunction(
-    () =>
-      new Promise((done) => {
-        const { scrollY } = window;
-        setTimeout(() => done(window.scrollY === scrollY), 150);
-      })
-  );
-  // A pixel, for where the page can stop between two.
-  const all = (await tops()).map(Number.parseFloat);
-  expect(Math.max(...all) - Math.min(...all)).toBeLessThanOrEqual(1);
+  // Until it has stopped. `waitForFunction` would take the promise itself for a yes.
+  const stands = () =>
+    page.evaluate(async () => {
+      const { scrollY } = window;
+      await new Promise((done) => setTimeout(done, 150));
+      return window.scrollY === scrollY;
+    });
+  await expect.poll(stands).toBe(true);
+  expect(await tops()).toHaveLength(1);
 });
 
 test("the popover stays where it is while an answer draws the page again", async ({ page }) => {

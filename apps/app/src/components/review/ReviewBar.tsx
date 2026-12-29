@@ -85,7 +85,6 @@ export function ReviewBar<Item extends Reviewable>(props: { review: Review<Item>
               Keep{all()}
             </Button>
             {/* biome-ignore lint/a11y/useKeyWithClickEvents: only a pointer clicks twice */}
-            {/* biome-ignore lint/a11y/noStaticElementInteractions: the buttons in it do the work */}
             <div
               class="stage-bar__way"
               onClick={(event) => {

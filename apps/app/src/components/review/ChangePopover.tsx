@@ -173,7 +173,8 @@ export function ChangePopover<Item extends Reviewable>(props: {
     }
     if (by === 0) return;
     const furthest = scroller.scrollHeight - scroller.clientHeight;
-    const to = Math.max(0, Math.min((going?.top ?? scroller.scrollTop) + by, furthest));
+    // A whole pixel, as the page stops on one: between two, what is placed by this would then move.
+    const to = Math.round(Math.max(0, Math.min((going?.top ?? scroller.scrollTop) + by, furthest)));
     going = Math.abs(to - scroller.scrollTop) < 1 ? null : { scroller, top: to };
     scroller.scrollTo({
       top: to,
