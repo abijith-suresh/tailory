@@ -29,7 +29,7 @@ test("in Tailor only the checkbox leaves an entry out, whatever the section", as
   ]) {
     await sections.getByRole("link", { name: new RegExp(`^${section}`) }).click();
     const row = page.locator(".tailor-row", { hasText: entry });
-    const tick = row.getByRole("checkbox");
+    const tick = row.locator(".tailor-row__tick");
     await row.locator(".entry-row__title").click();
     await expect(tick, `${section}, the row`).toBeChecked();
     await tick.click();
